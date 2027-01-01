@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { addBlock, getBlock, noteFragmentName, pageBlockIds, pageFragment, readDocs, readSettings } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import * as Y from "yjs";
-import { migrateTabsToDocs } from "./migrate-docs.ts";
+import { migrateTabsToDocs } from "../migrate/docs-to-ydoc.ts";
 
 /** A document of two tabs: the first with a group and loose blocks, the second with a note and a block shown from the first. */
 function fixture() {

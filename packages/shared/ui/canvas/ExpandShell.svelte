@@ -40,7 +40,7 @@
 		bind:this={shell}
 		onkeydown={(event) => variant === "full" && shell && trapTab(event, shell)}
 		class={cx(
-			"flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface",
+			"flex min-h-0 min-w-0 flex-col overflow-hidden bg-(--panel)",
 			variant === "overlay" ? "h-full w-full" : "absolute inset-0 z-40",
 		)}
 	>

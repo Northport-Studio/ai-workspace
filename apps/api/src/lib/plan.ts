@@ -9,6 +9,10 @@ import { workspaceAccess } from "./workspace-scope.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { syncLinks } from "./links.ts";
 import { follow, noteActivity } from "./subscriptions.ts";
+import { allocateItemNumber, itemFollows } from "./items/index.ts";
+import type { Broker } from "../ws/broker.ts";
+import { normalizeTaskAgent } from "@yard/shared/normalize";
+import { readStored } from "./normalized.ts";
 
 export type CycleRow = typeof cycle.$inferSelect;
 export type GoalRow = typeof cycleGoal.$inferSelect;
@@ -109,7 +113,7 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 			project: project
 				? { ...project, pulls: pulls.filter((pull) => pull.containerId === project.id && pull.number && pull.url && pull.state).map((pull) => ({ number: pull.number!, url: pull.url!, state: pull.state! })) }
 				: null,
-			agent: row.agent ?? null,
+			agent: ((a) => (a === undefined ? (row.agent ?? null) : a))(readStored(normalizeTaskAgent, row.agent)),
 			docId: row.docId,
 			repoIds: row.repoIds,
 			position: row.position,
@@ -120,15 +124,19 @@ export async function taskDtos(db: Db, rows: TaskRow[]): Promise<TaskDto[]> {
 	});
 }
 
-/** The next task number of a workspace. Two at once: the unique index refuses one, and it is retried. */
+/**
+ * The next task number of a workspace: the project's item counter (DM12), so tasks and items share one sequence. Two
+ * at once: each takes its own number; a clash with an old row is refused by the unique index and retried.
+ */
 export async function nextTaskNumber(db: Db, workspaceId: string): Promise<number> {
-	const [row] = await db.select({ n: max(task.number) }).from(task).where(eq(task.workspaceId, workspaceId));
-	return (row?.n ?? 0) + 1;
+	return allocateItemNumber(db, workspaceId);
 }
 
-/** A task's links (from its text, and `started_from` its project) and its search entry. */
-export async function taskWritten(db: Db, row: TaskRow, userId: string | null): Promise<void> {
+/** A task's item (dual-write, DM12), its links (from its text, and `started_from` its project) and its search entry. */
+export async function taskWritten(db: Db, row: TaskRow, userId: string | null, broker?: Pick<Broker, "publish">): Promise<void> {
 	const key = `task:${row.id}`;
+	// The item first: the object links below resolve `task:` to it.
+	await itemFollows({ db, broker }, { taskId: row.id });
 	const targets = [...referencesOfMarkdown(row.body ?? "").map((ref) => ({ key: entityKey(ref) })), ...(row.containerId ? [{ key: `project:${row.containerId}`, relation: "started_from" as const }] : [])];
 	await syncLinks(db, { workspaceId: row.workspaceId, originKey: key, fromKey: key, targets, userId });
 	const [author] = await db.select({ name: user.name }).from(user).where(eq(user.id, row.createdBy));
@@ -167,7 +175,7 @@ export interface SheetGoal {
 }
 
 /** Splits one CSV or TSV line, with quoted fields. */
-function splitLine(line: string, sep: string): string[] {
+export function splitLine(line: string, sep: string): string[] {
 	const out: string[] = [];
 	let field = "";
 	let quoted = false;
@@ -266,7 +274,7 @@ export async function checkTaskFields(db: Db, workspaceId: string, body: TaskFie
 }
 
 /** Make a task: the workspace's next number, last in order. Checked first; its links and search entry written after. */
-export async function createTask(db: Db, workspaceId: string, userId: string, body: z.infer<typeof CreateTaskBody>): Promise<TaskRow> {
+export async function createTask(db: Db, workspaceId: string, userId: string, body: z.infer<typeof CreateTaskBody>, broker?: Pick<Broker, "publish">): Promise<TaskRow> {
 	await checkTaskFields(db, workspaceId, body);
 	const [last] = await db.select({ n: max(task.position) }).from(task).where(eq(task.workspaceId, workspaceId));
 	let row: TaskRow | undefined;
@@ -301,12 +309,13 @@ export async function createTask(db: Db, workspaceId: string, userId: string, bo
 			if (attempt >= 4 || !String(err).includes("task_ws_number_unique")) throw err;
 		}
 	}
-	await taskWritten(db, row, userId);
+	// With a broker the item's events go out on the project topic (`item.created`, `item.moved`).
+	await taskWritten(db, row, userId, broker);
 	return row;
 }
 
 /** Change a task. Leaving a cycle leaves its goal too; `doneAt` follows the status. */
-export async function updateTask(db: Db, row: TaskRow, userId: string, given: TaskFields): Promise<TaskRow> {
+export async function updateTask(db: Db, row: TaskRow, userId: string, given: TaskFields, broker?: Pick<Broker, "publish">): Promise<TaskRow> {
 	// Its first project starts it, as "Start now" does: a Todo task is In progress from then (the start box links it so).
 	const body = given.containerId && !row.containerId && given.status === undefined && row.status === "todo" ? { ...given, status: "doing" as const } : given;
 	await checkTaskFields(db, row.workspaceId, body, row);
@@ -317,6 +326,6 @@ export async function updateTask(db: Db, row: TaskRow, userId: string, given: Ta
 		.set({ ...body, ...(leavesGoal ? { cycleGoalId: null } : {}), ...doneAt })
 		.where(eq(task.id, row.id))
 		.returning();
-	await taskWritten(db, next!, userId);
+	await taskWritten(db, next!, userId, broker);
 	return next!;
 }

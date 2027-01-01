@@ -2,7 +2,7 @@ import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
 import type { LinkRelation } from "@yard/shared/contract";
 import { createdAt, id } from "./_columns.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * One link between two things of a workspace, fed by every system that writes references: docs on save, comments,

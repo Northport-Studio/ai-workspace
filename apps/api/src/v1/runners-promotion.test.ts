@@ -120,8 +120,7 @@ describe("deciding", () => {
 		const before = await row(id);
 		const p = (await body(await submit(id))) as RunnerPromotion;
 		expect(p.preview).toMatchObject({ workspaces: 1, orgs: [{ id: orgA, workspaces: 1 }], nameTaken: false });
-		const overview = await body(await root.get("/v1/admin/overview"));
-		expect(overview.runners.pendingPromotions).toBeGreaterThan(0);
+
 		const res = await confirm(root, p.id, { tier: "pro" });
 		expect(res.status).toBe(200);
 		const after = await row(id);

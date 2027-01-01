@@ -93,8 +93,9 @@ describe("yard project create --batch", () => {
 		const more = await call("audit", "turn-batch", { op: "projects.createBatch", items: [{ title: "One more", instructions: "" }] });
 		expect(more).toMatchObject({ ok: false, code: "subproject_limit" });
 		expect((more as { error: string }).error).toContain(String(SUBPROJECTS_PER_TURN));
-		// A hundred whole project creations, each some 90 queries on PGlite: about 5 s on its own, more next to other files.
-	}, 30_000);
+		// A hundred whole project creations, each some 90 queries on PGlite: about 8 s on its own, but the file takes ~50 s
+		// in the parallel suite (node_modules/.cache/test-timings.json), so 30 s was not enough there.
+	}, 90_000);
 });
 
 describe("family", () => {

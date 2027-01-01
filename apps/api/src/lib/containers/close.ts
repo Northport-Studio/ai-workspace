@@ -1,9 +1,8 @@
 import type { ContextEntity } from "@yard/shared/contract";
 import { RequestError } from "@yard/shared";
-import { SINGLE_FRAME_FILE_BYTES } from "../file-stream.ts";
 import { docsPlace } from "../sheets.ts";
-import { addBlock, Block, deleteBlocks, docIds, emptySpot, getBlock, noteFragmentName, readBlocks, SPEC_FRAGMENT, specSummary, updateBlock, titleOfBlock } from "@yard/shared/canvas";
-import { type ContainerArchive, type FileConflict } from "@yard/shared/contract";
+import { addBlock, deleteBlocks, docIds, emptySpot, getBlock, noteFragmentName, readBlocks, SPEC_FRAGMENT, specSummary, updateBlock } from "@yard/shared/canvas";
+import { type FileConflict } from "@yard/shared/contract";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { workspaceHost } from "../chat/context-host.ts";
 import { entitiesOfBody } from "../chat/entities/of-body.ts";
@@ -160,6 +159,7 @@ export abstract class ContainersClose extends ContainersTurns {
 	private async liftAndAnnounce(row: ContainerRow, only?: { open?: boolean }): Promise<void> {
 		const moved = await liftChildren(this.deps.db, row, only);
 		for (const id of moved) {
+			await this.followItem(id);
 			const child = await this.byId(id);
 			if (child) this.announce(child);
 		}
@@ -268,48 +268,6 @@ export abstract class ContainersClose extends ContainersTurns {
 		const closed = await this.set(row.id, { closedAt: new Date(), blockId: null, agentState: "idle" });
 		await this.settleAsks(row.id);
 		return closed;
-	}
-
-	/**
-	 * What a closed project keeps, to read on its page: spec.md as it was when it was closed, and the top-level blocks
-	 * of its document (its context, and what it made). Read from the runner's archive directory, `~/.archived/<slug>`:
-	 * the copy of the document the runner wrote there last (`.yard/snapshot.json`), else spec.md alone.
-	 */
-	async archive(row: ContainerRow): Promise<ContainerArchive> {
-		if (!row.closedAt) throw new RequestError(409, "not_closed", "This project is open: its spec and context are on its page.");
-		const ws = await this.workspaceOf(row);
-		const runnerId = this.runnerOf(ws);
-		const root = { workspaceId: ws.id, scope: "workspace" as const };
-		const read = (path: string) =>
-			this.deps.links
-				.call(runnerId, "fs.read", { root, path: `.archived/${row.slug}/${path}`, maxBytes: SINGLE_FRAME_FILE_BYTES })
-				.then((file) => (file.encoding === "utf8" && !file.truncated ? file.content : null))
-				.catch(() => null);
-		const json = (text: string | null): unknown => {
-			try {
-				return text === null ? null : JSON.parse(text);
-			} catch {
-				return null;
-			}
-		};
-		const snapshot = json(await read(".yard/snapshot.json")) as { updatedAt?: unknown; blocks?: unknown; notes?: unknown; spec?: unknown } | null;
-		if (!snapshot || !Array.isArray(snapshot.blocks)) {
-			const spec = await read("spec.md");
-			if (spec === null) throw new RequestError(404, "archive_not_found", "This project's files are no longer in the archive.");
-			return { spec, blocks: [], savedAt: null };
-		}
-		const notes = snapshot.notes && typeof snapshot.notes === "object" ? (snapshot.notes as Record<string, unknown>) : {};
-		const blocks = snapshot.blocks.flatMap((value) => {
-			const parsed = Block.safeParse(value);
-			if (!parsed.success) return [];
-			const block = parsed.data;
-			if (block.parent || block.archived || block.type === "setup" || block.type === "container" || block.type === "chatlog" || block.type === "mirror") return [];
-			const text = notes[block.id];
-			const title = titleOfBlock(block, typeof text === "string" ? text : null);
-			const detail = block.type === "link" ? block.url : block.type === "file" || block.type === "image" ? block.file : block.type === "code" ? (block.repo ?? null) : null;
-			return [{ id: block.id, type: block.type, title, detail }];
-		});
-		return { spec: typeof snapshot.spec === "string" ? snapshot.spec : await read("spec.md"), blocks, savedAt: typeof snapshot.updatedAt === "string" ? snapshot.updatedAt : null };
 	}
 
 	/** Deletes every closed container of a workspace for good. */
@@ -453,11 +411,13 @@ export abstract class ContainersClose extends ContainersTurns {
 			return done;
 		});
 		for (const id of lifted) {
+			await this.followItem(id);
 			const child = await this.byId(id);
 			if (child) this.announce(child);
 		}
 		// Someone else started deleting it a moment ago.
 		if (!marked) return;
+		await this.followItem(marked.id);
 		this.announce(marked);
 		const job = this.finishInBackground(marked);
 		if (options.wait) await job;
@@ -507,6 +467,8 @@ export abstract class ContainersClose extends ContainersTurns {
 			return tx.update(container).set({ deletedAt: new Date(), agentState: "idle" }).where(and(eq(container.id, row.id), isNull(container.deletedAt))).returning();
 		});
 		if (gone) this.announce(gone, true);
+		// Its item goes to the trash with it (a task's item stays: the task is the one of record).
+		await this.followItem(row.id);
 		await this.settleAsks(row.id);
 	}
 

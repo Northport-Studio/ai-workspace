@@ -25,7 +25,7 @@
 	const noop = () => {};
 </script>
 
-{#snippet more()}<IconButton label="More for {title}" size={28} onclick={noop}><Icon name="dots" size={16} /></IconButton>{/snippet}
+{#snippet more()}<IconButton label="More for {title}" size={28} onclick={noop}><Icon name="ellipsis" size={16} /></IconButton>{/snippet}
 
 <div class="{variant === 'table' || variant === 'customers' || variant === 'funnel' ? 'w-[520px]' : 'w-[360px]'} max-w-full">
 	{#if variant === "number"}

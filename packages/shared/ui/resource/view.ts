@@ -5,7 +5,7 @@
 import { canonicalKind, capabilitiesOf, entityKey, kindOf, type EntityRef } from "../../src/entity/index.ts";
 import { itemOfEntity } from "../dnd/entity.ts";
 import { setItemDrag, type DragItem } from "../dnd/item.ts";
-import { ICONS, type IconName } from "../icons.ts";
+import { isIconName, type IconName } from "../icons.ts";
 
 export interface ResourceView {
 	key: string;
@@ -20,7 +20,7 @@ export interface ResourceView {
 	expandable: boolean;
 }
 
-const iconOf = (name: string | undefined): IconName => (name && name in ICONS ? (name as IconName) : "file");
+const iconOf = (name: string | undefined): IconName => (isIconName(name) ? name : "file");
 
 /** `label` wins over the ref's own; a ref with neither shows its id. A kind nobody registered draws plainly and can do nothing. */
 export function resourceView(ref: EntityRef, label?: string): ResourceView {

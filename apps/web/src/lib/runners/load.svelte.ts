@@ -1,3 +1,4 @@
+import { plural } from "@yard/shared";
 import { api, unwrap } from "#lib/api.ts";
 import type { components } from "@yard/shared/client";
 import { errorText } from "#lib/format/nav.ts";
@@ -123,6 +124,6 @@ export class RunnerQueueState {
 
 /** "Retried 3 chats and 1 project", for a toast. */
 export function retriedText(result: { chats: number; projects: number }): string {
-	const parts = [result.chats ? `${result.chats} chat${result.chats === 1 ? "" : "s"}` : null, result.projects ? `${result.projects} project${result.projects === 1 ? "" : "s"}` : null].filter(Boolean);
+	const parts = [result.chats ? plural(result.chats, "chat") : null, result.projects ? plural(result.projects, "project") : null].filter(Boolean);
 	return parts.length ? `Queued again: ${parts.join(" and ")}. They run in turn.` : "Nothing had failed.";
 }

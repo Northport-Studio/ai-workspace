@@ -14,7 +14,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { githubInstallation, modInstall, modKv, modRevision, modSource, modWebhook } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { GithubError, githubRest } from "../github/rest.ts";
-import { checkMod, findMod, visibleMods, type ModEntry, type ModPlace } from "./catalog.ts";
+import { checkMod, findMod, modItemId, visibleMods, type ModEntry, type ModPlace } from "./catalog.ts";
 import { createDraft, mayChange, type ModActor } from "./drafts.ts";
 
 type Deps = Pick<AppDeps, "db" | "env" | "repos" | "githubUsers" | "links">;
@@ -211,7 +211,7 @@ export async function installFromRepo(
 			const scopeId = input.for === "me" ? actor.userId : input.for === "project" ? actor.projectId! : input.for === "org" ? actor.orgId : actor.workspaceId;
 			await tx
 				.insert(modInstall)
-				.values({ orgId: actor.orgId, modId: mod.id, scope, scopeId, source: "github", version: mod.version, enabled: true, installedBy: actor.userId })
+				.values({ orgId: actor.orgId, modId: mod.id, scope, scopeId, itemId: modItemId(scope, scopeId), source: "github", version: mod.version, enabled: true, installedBy: actor.userId })
 				.onConflictDoUpdate({ target: [modInstall.orgId, modInstall.modId, modInstall.scope, modInstall.scopeId], set: { enabled: true, source: "github", version: mod.version, updatedAt: new Date() } });
 		});
 		done.push(mod.id);

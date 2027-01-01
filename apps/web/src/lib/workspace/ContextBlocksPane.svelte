@@ -14,15 +14,15 @@
 	import { MiniBoard } from "#lib/container/mini-board.svelte.ts";
 	import { pickerCanvas } from "#lib/container/picker-canvas.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
-	import { blockIcon } from "#lib/library/library.svelte.ts";
+	import { blockIcon } from "#lib/library/block-chip.ts";
 	import { placeName, tabName } from "#lib/format/sheets.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { intersects, WHOLE_THINGS, type ContextChoice, type WholeThing } from "./context-dialog.svelte.ts";
 	import type { WorkRef } from "@yard/shared/ui";
 	import { blockRef } from "./context-ref.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		choice: ContextChoice;
 		query: string;
 		onlySelected: boolean;
@@ -51,7 +51,7 @@
 	const board = new MiniBoard();
 	$effect(() => {
 		void view;
-		void session.workspace;
+		void session.project;
 		return untrack(() => {
 			const close = choice.openCanvas((sheetId) => pickerCanvas(session, sheetId));
 			board.refit();
@@ -156,11 +156,11 @@
 	const rowsOn = $derived(rows.length > 0 && rows.every((ref) => choice.has(ref.id)));
 
 	const kindOf = (type: string) => BLOCK_KIND[type] ?? "Block";
-	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
+	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-(--r-2) border-none px-2 text-left text-(length:--text-md)/(--lh) text-fg max-sm:min-h-11";
 </script>
 
 {#snippet inTag()}
-	<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-control bg-surface-active px-2 text-small text-fg" data-picker-taken><Icon name="check-circle" size={14} class="flex-none text-ok-text" />{takenLabel}</span>
+	<span class="inline-flex h-6 flex-none items-center gap-1 whitespace-nowrap rounded-(--r-2) bg-(--press) px-2 text-(length:--text-sm)/(--lh) text-fg" data-picker-taken><Icon name="circle-check" size={14} class="flex-none text-ok-text" />{takenLabel}</span>
 {/snippet}
 
 {#snippet selectAllButton(all: boolean, total: number, onclick: () => void)}
@@ -169,33 +169,33 @@
 
 {#snippet emptyList(text: string)}
 	<div class="flex flex-col items-center gap-2 px-6 py-10 text-center" data-picker-state="empty">
-		<Icon name={filtering ? "search" : "layers"} size={20} class="text-fg-muted" />
-		<p class="m-0 max-w-[360px] text-body text-fg-muted">{text}</p>
+		<Icon name={filtering ? "search" : "layers"} size={20} class="text-(--text-2)" />
+		<p class="m-0 max-w-[360px] text-(length:--text-md)/(--lh) text-(--text-2)">{text}</p>
 		{#if filtering}<Button variant="ghost" size="sm" onclick={onclearsearch}>Clear the search</Button>{/if}
 	</div>
 {/snippet}
 
 <nav aria-label="Where to pick from" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-picker-places>
-	<h3 class="m-0 px-2 pb-1 pt-2 text-small font-semibold text-fg-muted">Docs</h3>
+	<h3 class="m-0 px-2 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Docs</h3>
 	{#each homes as item (item.id ?? "workspace")}
 		{@const on = view.kind === "library" && view.sheetId === item.id}
 		{@const chosen = choice.countOn([item.id])}
-		<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-home={item.id ?? "workspace"} onclick={() => (choice.view = { kind: "library", sheetId: item.id })}>
-			<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
+		<button type="button" class={[LEFT, on ? "bg-(--press) font-semibold" : "bg-transparent hover:bg-(--hover)"]} aria-current={on ? "true" : undefined} data-picker-home={item.id ?? "workspace"} onclick={() => (choice.view = { kind: "library", sheetId: item.id })}>
+			<Icon name="file-text" size={16} class="flex-none text-(--text-2)" />
 			<span class="min-w-0 flex-1 truncate">{item.id ? item.name : "Library"}</span>
-			{#if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg" data-picker-home-count>{chosen} selected</span>{/if}
+			{#if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-(length:--text-sm)/(--lh) font-normal text-fg" data-picker-home-count>{chosen} selected</span>{/if}
 		</button>
 	{/each}
-	<h3 class="m-0 px-2 pb-1 pt-4 text-small font-semibold text-fg-muted">Whole things</h3>
+	<h3 class="m-0 px-2 pb-1 pt-4 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Whole things</h3>
 	{#each WHOLE_THINGS as thing (thing.id)}
 		{@const on = view.kind === "whole" && view.id === thing.id}
 		{@const total = wholeRows(thing.id).length}
 		{@const chosen = wholeRows(thing.id).filter((ref) => choice.has(ref.id)).length}
-		<button type="button" class={[LEFT, on ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => (choice.view = { kind: "whole", id: thing.id })}>
-			<Icon name={thing.icon} size={16} class="flex-none text-fg-muted" />
+		<button type="button" class={[LEFT, on ? "bg-(--press) font-semibold" : "bg-transparent hover:bg-(--hover)"]} aria-current={on ? "true" : undefined} data-picker-whole={thing.id} onclick={() => (choice.view = { kind: "whole", id: thing.id })}>
+			<Icon name={thing.icon} size={16} class="flex-none text-(--text-2)" />
 			<span class="min-w-0 flex-1 truncate">{thing.label}</span>
-			{#if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg">{chosen}</span>{/if}
-			{#if total > 0}<span class="flex-none text-small font-normal text-fg-muted">{total}</span>{/if}
+			{#if chosen > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-(length:--text-sm)/(--lh) font-normal text-fg">{chosen}</span>{/if}
+			{#if total > 0}<span class="flex-none text-(length:--text-sm)/(--lh) font-normal text-(--text-2)">{total}</span>{/if}
 		</button>
 	{/each}
 </nav>
@@ -203,8 +203,8 @@
 <div class="flex min-h-0 min-w-0 flex-1 flex-col">
 	{#if view.kind === "library"}
 		<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4" data-picker-head="library">
-			<h3 class="m-0 min-w-0 truncate text-body font-semibold">{view.sheetId && shownSheet ? shownSheet.name : "Library"}</h3>
-			{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-small text-fg-muted">{filtering ? `${shownItems.length} of ${items.length}` : items.length === 1 ? "1 item" : `${items.length} items`}</span>{/if}
+			<h3 class="m-0 min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{view.sheetId && shownSheet ? shownSheet.name : "Library"}</h3>
+			{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)">{filtering ? `${shownItems.length} of ${items.length}` : items.length === 1 ? "1 item" : `${items.length} items`}</span>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if candidates.length > 0}{@render selectAllButton(allOn, candidates.length, selectAll)}{/if}
 		</div>
@@ -225,8 +225,8 @@
 		</div>
 	{:else if view.kind === "canvas"}
 		<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4" data-picker-head="canvas">
-			<h3 class="m-0 min-w-0 truncate text-body font-semibold">{shownSheet ? tabName(shownSheet) : "Canvas"}</h3>
-			{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-small text-fg-muted" data-canvas-count>{itemCount === 1 ? "1 item" : `${itemCount} items`}</span>{/if}
+			<h3 class="m-0 min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{shownSheet ? tabName(shownSheet) : "Canvas"}</h3>
+			{#if canvas?.sync === "synced"}<span class="flex-none whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)" data-canvas-count>{itemCount === 1 ? "1 item" : `${itemCount} items`}</span>{/if}
 			<span class="min-w-0 flex-1"></span>
 			{#if candidates.length > 0}{@render selectAllButton(allOn, candidates.length, selectAll)}{/if}
 		</div>
@@ -261,7 +261,7 @@
 					{@const on = choice.has(id)}
 					<button
 						type="button"
-						class={["absolute rounded-panel border-2 border-transparent bg-transparent p-0", can ? "cursor-pointer" : block.parent ? "pointer-events-none" : "cursor-not-allowed", can && !on && "hover:border-line-strong"]}
+						class={["absolute rounded-(--r-3) border-2 border-transparent bg-transparent p-0", can ? "cursor-pointer" : block.parent ? "pointer-events-none" : "cursor-not-allowed", can && !on && "hover:border-line-strong"]}
 						style="left:{rect.x}px;top:{rect.y}px;width:{rect.w}px;height:{rect.h}px"
 						aria-pressed={can ? on : undefined}
 						aria-disabled={!can || undefined}
@@ -278,19 +278,19 @@
 				{#if state.sync !== "synced" && blocks.length === 0}
 					<div class="absolute inset-0 grid place-items-center" data-picker-state="loading"><Spinner size={18} /></div>
 				{:else if blocks.length === 0}
-					<p class="absolute inset-0 m-0 grid place-items-center p-6 text-center text-body text-fg-muted" data-picker-state="empty">Nothing on this canvas yet.</p>
+					<p class="absolute inset-0 m-0 grid place-items-center p-6 text-center text-(length:--text-md)/(--lh) text-(--text-2)" data-picker-state="empty">Nothing on this canvas yet.</p>
 				{/if}
 			{/if}
 			{#if choice.box}
-				<div class="pointer-events-none absolute rounded-control border border-focus bg-accent-subtle opacity-60" style="left:{choice.box.x}px;top:{choice.box.y}px;width:{choice.box.w}px;height:{choice.box.h}px" data-picker-box></div>
+				<div class="pointer-events-none absolute rounded-(--r-2) border border-accent bg-accent-subtle opacity-60" style="left:{choice.box.x}px;top:{choice.box.y}px;width:{choice.box.w}px;height:{choice.box.h}px" data-picker-box></div>
 			{/if}
 			{#if blocks.length > 0}
-				<p class="pointer-events-none absolute bottom-3 left-3 m-0 flex items-center gap-1.5 rounded-panel border border-line bg-surface px-2.5 py-1.5 text-small text-fg-muted shadow-overlay max-sm:hidden" data-picker-hint><Icon name="info" size={14} class="flex-none" />Click a block, or drag a box around several</p>
+				<p class="pointer-events-none absolute bottom-3 left-3 m-0 flex items-center gap-1.5 rounded-(--r-3) border border-line bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2) shadow-overlay max-sm:hidden" data-picker-hint><Icon name="info" size={14} class="flex-none" />Click a block, or drag a box around several</p>
 			{/if}
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="absolute bottom-3 right-3 flex items-center gap-1 rounded-panel border border-line bg-surface p-1 shadow-overlay" onpointerdown={(event) => event.stopPropagation()}>
+			<div class="absolute bottom-3 right-3 flex items-center gap-1 rounded-(--r-3) border border-line bg-(--panel) p-1 shadow-overlay" onpointerdown={(event) => event.stopPropagation()}>
 				<IconButton label="Zoom out" onclick={() => board.zoomBy(1 / 1.25)}><Icon name="minus" size={16} /></IconButton>
-				<span class="w-12 text-center font-mono text-small text-fg-muted">{Math.round(board.viewport.zoom * 100)}%</span>
+				<span class="w-12 text-center font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{Math.round(board.viewport.zoom * 100)}%</span>
 				<IconButton label="Zoom in" onclick={() => board.zoomBy(1.25)}><Icon name="plus" size={16} /></IconButton>
 				<Button variant="ghost" size="sm" onclick={() => board.fit(rects)}>Fit</Button>
 			</div>
@@ -298,7 +298,7 @@
 	{:else}
 		{@const thing = WHOLE_THINGS.find((item) => item.id === view.id)!}
 		<div class="flex h-11 flex-none items-center gap-2 border-b border-line px-4">
-			<h3 class="m-0 min-w-0 flex-1 truncate text-body font-semibold">{thing.label}</h3>
+			<h3 class="m-0 min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-semibold">{thing.label}</h3>
 			{#if rows.length > 0}{@render selectAllButton(rowsOn, rows.length, () => (rowsOn ? choice.remove(rows.map((ref) => ref.id)) : pickAll(rows)))}{/if}
 		</div>
 		<div class="min-h-0 flex-1 overflow-y-auto p-2" data-picker-whole-list={view.id}>

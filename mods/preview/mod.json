@@ -1,9 +1,0 @@
-{
-  "id": "preview",
-  "name": "Preview",
-  "version": "1.0.0",
-  "by": "yard",
-  "icon": "eye",
-  "feature": "preview",
-  "description": "The agent clicks through your app and shows what it saw, as a project tab and a chat card. Port previews and publishing stay with App hosting."
-}

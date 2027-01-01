@@ -1,4 +1,4 @@
-import { type ParsedDocId, parseDocId } from "@yard/shared/canvas";
+import { type AnyDocRef, parseAnyDocId } from "@yard/shared/doc";
 import { BinaryKind, encodeBinaryFrame, type GitAuthor, LinkCloseCode } from "@yard/shared/protocol";
 import * as decoding from "lib0/decoding";
 import * as encoding from "lib0/encoding";
@@ -39,7 +39,8 @@ interface Member {
 
 interface Room {
 	docId: string;
-	ref: ParsedDocId;
+	/** What the runner is asked about: a canvas, or a live doc or canvas (`live`, with the sheet its doc is kept in). */
+	ref: AnyDocRef;
 	runnerId: string;
 	doc: Y.Doc;
 	awareness: Awareness;
@@ -75,19 +76,20 @@ export class DocRooms {
 
 	constructor(private readonly links: LinkRegistry) {}
 
-	private async open(docId: string, runnerId: string): Promise<Room> {
+	private async open(docId: string, runnerId: string, given?: AnyDocRef): Promise<Room> {
 		const existing = this.rooms.get(docId);
 		if (existing) return existing;
 		let opening = this.opening.get(docId);
 		if (!opening) {
-			opening = this.create(docId, runnerId).finally(() => this.opening.delete(docId));
+			opening = this.create(docId, runnerId, given).finally(() => this.opening.delete(docId));
 			this.opening.set(docId, opening);
 		}
 		return opening;
 	}
 
-	private async create(docId: string, runnerId: string): Promise<Room> {
-		const ref = parseDocId(docId);
+	private async create(docId: string, runnerId: string, given?: AnyDocRef): Promise<Room> {
+		// A live doc's ref may say more than its id (the sheet the doc is kept in); a canvas's id says it all.
+		const ref = given ?? parseAnyDocId(docId);
 		if (!ref) throw new Error("invalid document id");
 		const loaded = await this.links.call(runnerId, "doc.load", ref);
 		const doc = new Y.Doc();
@@ -178,6 +180,11 @@ export class DocRooms {
 		return result;
 	}
 
+	/** The ref an open document was loaded with (a live doc's says which sheet keeps it); undefined when it is not open. */
+	refOf(docId: string): AnyDocRef | undefined {
+		return this.rooms.get(docId)?.ref;
+	}
+
 	/** Reads a document as the API currently has it. */
 	async read<T>(docId: string, runnerId: string, read: (doc: Y.Doc) => T): Promise<T> {
 		const room = await this.open(docId, runnerId);
@@ -236,8 +243,8 @@ export class DocRooms {
 	}
 
 	/** Adds a peer to a document and starts syncing it. */
-	async join(peer: DocPeer, docId: string, runnerId: string, access: { canEdit: boolean; author: GitAuthor; userId?: string }): Promise<void> {
-		const room = await this.open(docId, runnerId);
+	async join(peer: DocPeer, docId: string, runnerId: string, access: { canEdit: boolean; author: GitAuthor; userId?: string }, ref?: AnyDocRef): Promise<void> {
+		const room = await this.open(docId, runnerId, ref);
 		if (room.evictTimer) clearTimeout(room.evictTimer);
 		room.evictTimer = null;
 		room.members.set(peer, { ...access, clients: new Set() });

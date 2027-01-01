@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-menu"
+description = "The window sets the app menu bar, reads and sets \"Open Yard in a window\", and opens the web app (browser or the \"Yard\" window, http(s) only)."
+commands.allow = ["set_menu", "get_prefs", "set_web_window", "open_web"]

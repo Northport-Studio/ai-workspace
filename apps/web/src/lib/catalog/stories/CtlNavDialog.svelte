@@ -22,7 +22,7 @@
 	];
 </script>
 
-<div class="flex max-w-[520px] flex-col overflow-hidden rounded-panel border border-line-strong bg-surface">
+<div class="flex max-w-[520px] flex-col overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel)">
 	{#if kind === "DialogHeader"}
 		<DialogHeader {title} description={description || undefined} />
 	{:else if kind === "DialogFooter"}
@@ -40,10 +40,10 @@
 		<DialogBody>
 			<TextField label="Name" size="sm" value={name} />
 			<Select label="Computer" full value={runner} options={RUNNERS} onchange={(v) => (runner = v)} />
-			<div class="flex items-center gap-[12px] rounded-panel bg-bg px-[12px] py-[10px]">
+			<div class="flex items-center gap-[12px] rounded-(--r-3) bg-bg px-[12px] py-[10px]">
 				<div class="flex flex-1 flex-col gap-[2px]">
-					<span class="text-small">Delete project worktrees when done</span>
-					<span class="text-small text-fg-muted">Branches stay on the remote; files stay in storage for the org retention period</span>
+					<span class="text-(length:--text-sm)/(--lh)">Delete project worktrees when done</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Branches stay on the remote; files stay in storage for the org retention period</span>
 				</div>
 				<Toggle checked={on} label="Delete project worktrees when done" onchange={(v) => (on = v)} />
 			</div>

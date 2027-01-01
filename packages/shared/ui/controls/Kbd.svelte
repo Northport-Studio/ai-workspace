@@ -3,10 +3,24 @@
 
 	interface Props {
 		/** The key: V, H, Esc, ⌘A. */
-		children: Snippet;
+		children?: Snippet;
+		/** A chord drawn as one key cap each: `["⌘", "K"]`. */
+		keys?: string[];
 	}
 
-	let { children }: Props = $props();
+	let { children, keys }: Props = $props();
 </script>
 
-<kbd class="font-mono text-small leading-none text-fg-muted">{@render children()}</kbd>
+<!-- Pane's key cap (.p-kbd): mono, a raised cap with a bottom edge. -->
+{#if keys}
+	<span class="y-kbd-chord">{#each keys as key, i (i)}<kbd class="p-kbd">{key}</kbd>{/each}</span>
+{:else}
+	<kbd class="p-kbd">{@render children?.()}</kbd>
+{/if}
+
+<style>
+	.y-kbd-chord {
+		display: inline-flex;
+		gap: 2px;
+	}
+</style>

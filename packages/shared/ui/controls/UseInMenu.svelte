@@ -29,7 +29,7 @@
 
 <span bind:this={anchor} class="inline-flex flex-none font-sans" data-use-in>
 	<Button {variant} size="xs" disabled={busy} label={name ? `Use ${name} in a project` : "Use in a project"} title="Use in a project" haspopup="menu" expanded={open} onclick={() => (open = !open)}>
-		<Icon name={busy ? "loader" : "folder"} size={14} class="flex-none text-fg-muted" />{#if !compact}Use in…{/if}
+		<Icon name={busy ? "loader" : "folder"} size={14} class="flex-none text-(--text-2)" />{#if !compact}Use in…{/if}
 	</Button>
 </span>
 {#if open && anchor}

@@ -72,19 +72,19 @@
 </script>
 
 {#snippet itemBody()}
-	<span class="grid size-8 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted" aria-hidden="true"><Icon name={KIND_ICON[kind]} size={16} /></span>
+	<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)" aria-hidden="true"><Icon name={KIND_ICON[kind]} size={16} /></span>
 	<span class="flex min-w-0 flex-1 flex-col gap-0.5 overflow-hidden">
 		<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-			<span class="min-w-0 truncate font-mono text-small font-semibold text-fg">{name}</span>
+			<span class="min-w-0 truncate font-mono text-(length:--text-sm)/(--lh) font-semibold text-fg">{name}</span>
 			{#each KINDS[kind] as tag (tag)}<Tag>{tag}</Tag>{/each}
 			{#if owner}<Tag>{owner}</Tag>{/if}
 			{#if vault}<span data-runner-vault={vault}><Tag>{vaultLabel ?? VAULT[vault]}</Tag></span>{/if}
 		</span>
-		<span class="truncate text-small text-fg-muted">{!online && lastSeen ? `Seen ${lastSeen} · ` : ""}{spec}{note ? ` · ${note}` : ""}</span>
-		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}
-		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
-		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
-		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
+		<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2) [overflow-wrap:anywhere]">{!online && lastSeen ? `Seen ${lastSeen} · ` : ""}{spec}{note ? ` · ${note}` : ""}</span>
+		{#if notice}<span class="text-(length:--text-sm)/(--lh) text-warn-text" data-runner-notice>{notice}</span>{/if}
+		{#if vaultProblem}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-vault-problem><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
+		{#if warning}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
+		{#if problem}<span role="alert" class="mt-1 rounded-(--r-2) border border-danger bg-danger-bg px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</span>
 	{#if !hideState}<span class="flex-none" data-runner-state><Status variant="plain" label={online ? "Online" : "Offline"} tone={online ? "ok" : "neutral"} /></span>{/if}
 {/snippet}
@@ -92,38 +92,38 @@
 {#if variant === "item"}
 	<div class="flex min-h-[56px] items-center gap-3 px-3 py-2" data-runner={name} data-online={online} data-runner-item>
 		{#if href}
-			<a {href} class="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-3 rounded-control py-2 pl-3 text-fg no-underline hover:bg-surface-hover">{@render itemBody()}<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></a>
+			<a {href} class="-my-2 -ml-3 flex min-w-0 flex-1 items-center gap-3 rounded-(--r-2) py-2 pl-3 text-fg no-underline hover:bg-(--hover)">{@render itemBody()}<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" /></a>
 		{:else}
 			{@render itemBody()}
 		{/if}
 		{@render trailing?.()}
 	</div>
 {:else}
-<div class="flex flex-wrap items-center gap-4 rounded-panel border border-line bg-surface px-4 py-3.5" data-runner={name} data-online={online}>
+<div class="flex flex-wrap items-center gap-4 p-card px-4 py-3.5" data-runner={name} data-online={online}>
 	<div class="flex min-w-[200px] flex-1 flex-col gap-1">
 		<div class="flex flex-wrap items-center gap-2">
-			<span class="min-w-0 truncate text-body font-semibold text-fg">{name}</span>
+			<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg">{name}</span>
 			{#each KINDS[kind] as tag (tag)}<Tag>{tag}</Tag>{/each}
 			{#if owner}<Tag>{owner}</Tag>{/if}
 			{#if edge}<Tag>Public edge</Tag>{:else if hosting !== undefined}<span data-runner-hosting={hosting}><Tag>{hosting ? `Hosting · ${hosting}` : "Hosting"}</Tag></span>{/if}
 			{#if hostingOnly && !edge}<Tag>Hosting only</Tag>{/if}
 			{#if vault}<span data-runner-vault={vault}><Tag>{vaultLabel ?? VAULT[vault]}</Tag></span>{/if}
 		</div>
-		<span class="text-small text-fg-muted">{spec}</span>
-		{#if notice}<span class="text-small text-warn-text" data-runner-notice>{notice}</span>{/if}
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{spec}</span>
+		{#if notice}<span class="text-(length:--text-sm)/(--lh) text-warn-text" data-runner-notice>{notice}</span>{/if}
 		{#if compose}
-			<span class="text-small text-warn-text" data-runner-compose-notice>
+			<span class="text-(length:--text-sm)/(--lh) text-warn-text" data-runner-compose-notice>
 				{compose.text}{#if compose.href}. <a class="text-accent-text underline-offset-2 hover:underline" href={compose.href} target="_blank" rel="noreferrer">Get the new file</a>{/if}
 			</span>
 		{/if}
-		{#if vaultProblem}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-vault-problem><Icon name="alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
-		{#if warning}<span class="flex items-start gap-1.5 text-small text-warn-text" data-runner-warning><Icon name="alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
-		{#if problem}<span role="alert" class="mt-1 rounded-control border border-danger bg-danger-bg px-2.5 py-1.5 text-small text-danger-text" data-runner-problem>{problem}</span>{/if}
+		{#if vaultProblem}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-vault-problem><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{vaultProblem}</span>{/if}
+		{#if warning}<span class="flex items-start gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text" data-runner-warning><Icon name="circle-alert" size={16} class="mt-0.5 flex-none" />{warning}</span>{/if}
+		{#if problem}<span role="alert" class="mt-1 rounded-(--r-2) border border-danger bg-danger-bg px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-danger-text" data-runner-problem>{problem}</span>{/if}
 	</div>
-	{#if (!hostingOnly && !edge) || workspaces > 0}<span class="text-small text-fg-muted">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>{/if}
+	{#if (!hostingOnly && !edge) || workspaces > 0}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{workspaces} {workspaces === 1 ? "workspace" : "workspaces"}</span>{/if}
 	<span class="flex flex-col items-end gap-0.5" data-runner-state>
 		<Status variant="plain" label={online ? "Online" : "Offline"} tone={online ? "ok" : "danger"} />
-		{#if !online && lastSeen}<span class="whitespace-nowrap text-small text-fg-muted" data-runner-seen>Seen {lastSeen}</span>{/if}
+		{#if !online && lastSeen}<span class="whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-seen>Seen {lastSeen}</span>{/if}
 	</span>
 	{@render trailing?.()}
 </div>

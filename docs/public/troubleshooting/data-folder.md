@@ -4,7 +4,7 @@ slug: troubleshooting/data-folder
 description: The folder chosen for workspaces cannot be written, or the container engine cannot see it.
 section: Reference
 order: 45
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/config.ts

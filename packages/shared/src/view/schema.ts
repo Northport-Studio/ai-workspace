@@ -10,9 +10,38 @@ import { z } from "zod";
 import { CanvasShape } from "./canvas.ts";
 import { checkSvg, SvgError } from "./svg.ts";
 
-/** Where a view can be shown. */
-export const VIEW_SLOTS = ["sidebar.section", "pane.tab", "project.tab", "project.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "everything.view", "nav.hover"] as const;
+/**
+ * Where a view can be shown. The shell's own slots (F47): `rail.app` (an app on the rail), `statusbar.item`,
+ * `topbar.action`, `panel.tab` (a tab of the right panel) and `files.view` (a view in Files). An item's slots are
+ * `item.tab` (a tab of the item page, under More) and `item.overview.card`. `research.example` is a viewer for a
+ * research example (the stage of the example viewer), for the kinds and file extensions its view's `for` lists.
+ * The older names stay accepted (`SLOT_ALIASES`) and mean the same slot.
+ *
+ * A phone has no `nav.phone` slot: a mod's app reaches the phone's More sheet by its `mod.json` nav entry saying
+ * `phone: true`, not by a view (plan O34).
+ */
+export const VIEW_SLOTS = ["sidebar.section", "rail.app", "panel.tab", "statusbar.item", "topbar.action", "files.view", "item.tab", "item.overview.card", "home.card", "doc.block", "chat.card", "canvas.block", "entity.hover", "settings.section", "nav.hover", "research.example", "pane.tab", "everything.view", "project.tab", "project.overview.card"] as const;
 export type ViewSlot = (typeof VIEW_SLOTS)[number];
+
+/** Old slot name → the name it has now. A view that still says the old one is shown in the new slot. */
+export const SLOT_ALIASES = { "pane.tab": "panel.tab", "everything.view": "files.view", "project.tab": "item.tab", "project.overview.card": "item.overview.card" } as const satisfies Partial<Record<ViewSlot, ViewSlot>>;
+export type DeprecatedSlot = keyof typeof SLOT_ALIASES;
+
+/** The slot a name means now (`pane.tab` → `panel.tab`, `project.tab` → `item.tab`). */
+export function resolveSlot(slot: ViewSlot): ViewSlot {
+	return (SLOT_ALIASES as Partial<Record<ViewSlot, ViewSlot>>)[slot] ?? slot;
+}
+
+/** Whether a view that lists `slots` fits `slot`, either name of a renamed slot counting as the same. */
+export function fitsSlot(slots: readonly ViewSlot[], slot: ViewSlot): boolean {
+	const want = resolveSlot(slot);
+	return slots.some((s) => resolveSlot(s) === want);
+}
+
+/** The old names among `slots`, for a deprecation note. */
+export function deprecatedSlots(slots: readonly ViewSlot[]): DeprecatedSlot[] {
+	return slots.filter((s): s is DeprecatedSlot => s in SLOT_ALIASES);
+}
 
 /** Every element, by group, as `/design-system` shows them. */
 export const VIEW_ELEMENT_GROUPS = {
@@ -192,6 +221,11 @@ export const View = z.object({
 	slot: z.union([z.enum(VIEW_SLOTS), z.array(z.enum(VIEW_SLOTS)).min(1)]),
 	/** Other mods' actions this view's buttons call. */
 	needs: z.array(z.string().max(200)).max(50).optional(),
+	/**
+	 * What a viewer draws (the `research.example` slot): example kinds (`pointcloud`) and file extensions (`.las`).
+	 * The example viewer picks the view for an example whose kind, or entry file, it lists.
+	 */
+	for: z.array(z.string().trim().min(1).max(40).regex(/^(\*?\.[\w-]+|[a-z][\w-]*)$/, "a kind (`pointcloud`) or an extension (`.las`)")).max(40).optional(),
 	data: z.record(z.string().regex(/^[a-zA-Z_][\w]*$/), ViewDataSource).optional(),
 	body: z.array(z.unknown()).max(200),
 });
@@ -203,6 +237,8 @@ export interface ViewDef {
 	title: string;
 	slots: ViewSlot[];
 	needs: string[];
+	/** What it draws, in the `research.example` slot (kinds and `.ext`s); empty or left out elsewhere. */
+	for?: string[];
 	data: Record<string, ViewDataSource>;
 	body: ViewNode[];
 }
@@ -292,6 +328,7 @@ export function normalizeView(input: unknown): ViewDef {
 		title: view.title,
 		slots: Array.isArray(view.slot) ? view.slot : [view.slot],
 		needs: view.needs ?? [],
+		for: view.for ?? [],
 		data: view.data ?? {},
 		body: view.body.map((node, i) => normalizeNode(node, `body.${i}`, budget, 0)),
 	};

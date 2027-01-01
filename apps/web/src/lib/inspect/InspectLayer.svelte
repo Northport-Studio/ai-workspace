@@ -1,13 +1,15 @@
 <script lang="ts">
 	/*
-	 * Inspect mode drawn over the page (⌥I): an outline round every part a mod fills, a label on it with the slot's
-	 * kind and the mod (`home widget · Running`), the popover of the label clicked, and the pill at the bottom with
-	 * Done. The page under it keeps working. The project's tab row opens its own popover (ProjectWork). State:
-	 * `inspect.svelte.ts`, made once and given by the workspace layout.
+	 * Inspect mode drawn over the page (⌥I): an outline round every part a mod fills (every element with `data-slot`),
+	 * a label on it with the slot's kind and the mod (`home widget · Running`), the slot's Popover from the label
+	 * clicked, and the pill at the bottom with Done. The page under it keeps working. The project's tab row opens its
+	 * own popover (ProjectWork). State: `inspect.svelte.ts`, made once and given by the layout that mounts it.
+	 *
+	 * Its keys: the command registry's `inspect` (⌥I) and `inspect.leave` (Escape, which passes on while Inspect is off).
 	 */
 	import { Kbd, Popover } from "@yard/shared/ui";
 	import { goto } from "$app/navigation";
-	import { formatKeys, KEYS, type Hotkey } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 	import type { Inspect } from "./inspect.svelte.ts";
 	import { slotLabel } from "./slots.ts";
 	import SlotPopover from "./SlotPopover.svelte";
@@ -17,20 +19,18 @@
 		inspect: Inspect;
 		/** The views registered now: a part's own title for its popover. */
 		views: readonly { mod: string; view: { title: string; slots: readonly string[] } }[];
-		/** Adds Inspect's keys to the app's hotkeys (`hotkeys.register`); returns what takes them away. */
-		register: (rows: Hotkey[]) => () => void;
+		/** The command registry: Inspect provides its `inspect` and `inspect.leave` commands there. */
+		registry: { provide(id: string, run: () => void | boolean): () => void };
 	}
-	let { inspect, views, register }: Props = $props();
+	let { inspect, views, registry }: Props = $props();
 
 	/** The label buttons, by region: where a popover opens. */
 	const anchors: Record<string, HTMLButtonElement | null> = $state({}); // ui-state: the label elements the popovers anchor to
 
-	$effect(() =>
-		register([
-			{ keys: KEYS.inspect, label: "Inspect: which mod fills each part", group: "General", whileTyping: true, run: () => inspect.toggle() },
-			{ keys: "Escape", label: "Leave Inspect", group: "General", hidden: true, whileTyping: true, when: () => inspect.on, run: () => inspect.back() },
-		]),
-	);
+	$effect(() => {
+		const offs = [registry.provide("inspect", () => inspect.toggle()), registry.provide("inspect.leave", () => (inspect.on ? inspect.back() : false))];
+		return () => offs.forEach((off) => off());
+	});
 	$effect(() => {
 		if (inspect.on) return inspect.watch();
 	});
@@ -40,35 +40,23 @@
 </script>
 
 {#if inspect.on}
-	<div class="pointer-events-none fixed inset-0 z-[55]" data-inspect>
+	<div class="layer" data-inspect>
 		{#each inspect.regions as region (region.id)}
 			{@const on = inspect.picked === region.id}
-			{@const inside = region.rect.top < 12}
-			<div
-				class={["absolute rounded-panel border-info", on ? "border-[3px] bg-info/10" : "border-2 bg-info/5"]}
-				style="left:{region.rect.left}px;top:{region.rect.top}px;width:{region.rect.width}px;height:{region.rect.height}px"
-				data-inspect-region={region.kind}
-				data-inspect-mod={region.mod}
-			>
-				<button
-					type="button"
-					bind:this={anchors[region.id]}
-					class={["pointer-events-auto absolute right-2.5 max-w-[calc(100%-20px)] cursor-pointer truncate whitespace-nowrap rounded-control border-0 bg-info px-[7px] py-px text-small font-semibold leading-4 text-bg", inside ? "top-1" : "-top-[11px]"]}
-					aria-expanded={on}
-					onclick={() => inspect.pick(region.id)}
-				>
-					{slotLabel(region.kind)} <span class="font-normal opacity-75">· {region.note ?? inspect.nameOf(region.mod)}</span>
+			<div class={["region", { on }]} style="left:{region.rect.left}px;top:{region.rect.top}px;width:{region.rect.width}px;height:{region.rect.height}px" data-inspect-region={region.kind} data-inspect-mod={region.mod}>
+				<button type="button" bind:this={anchors[region.id]} class={["tag", { inside: region.rect.top < 12 }]} aria-expanded={on} onclick={() => inspect.pick(region.id)}>
+					{slotLabel(region.kind)} <span class="by">· {region.note ?? inspect.nameOf(region.mod)}</span>
 				</button>
 			</div>
 		{/each}
 
-		<div class="pointer-events-auto fixed bottom-[18px] left-1/2 flex max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-3 rounded-full bg-gray-12 py-2 pl-4 pr-2 text-small text-gray-1 shadow-overlay" role="status" data-inspect-pill>
-			<b class="text-accent">Inspect</b>
-			<span class="max-sm:hidden"><Kbd>{formatKeys(KEYS.inspect)}</Kbd></span>
-			<span class="min-w-0 truncate">
+		<div class="pill" role="status" data-inspect-pill>
+			<b class="name">Inspect</b>
+			<span class="keys"><Kbd>{formatKeys(KEYS.inspect)}</Kbd></span>
+			<span class="say">
 				{#if project}tabs, panes, cards and actions in a project are mods too.{:else}every part of this page comes from a mod. Click one to switch, add or change it.{/if}
 			</span>
-			<button type="button" class="h-7 flex-none cursor-pointer rounded-control border border-gray-1/30 bg-transparent px-2.5 text-small font-semibold text-gray-1 hover:bg-gray-1/10" onclick={() => inspect.close()}>Done</button>
+			<button type="button" class="p-btn sm done" onclick={() => inspect.close()}>Done</button>
 		</div>
 	</div>
 
@@ -102,3 +90,88 @@
 
 <!-- Outside Inspect too: the project tabs popover turns mods through the same state. -->
 <ModSwitchAskDialog ask={inspect.ask} />
+
+<style>
+	.layer {
+		position: fixed;
+		inset: 0;
+		z-index: 55;
+		pointer-events: none;
+	}
+	.region {
+		position: absolute;
+		border: 2px solid var(--info);
+		border-radius: var(--r-3);
+		background: color-mix(in srgb, var(--info) 5%, transparent);
+	}
+	.region.on {
+		border-width: 3px;
+		background: color-mix(in srgb, var(--info) 10%, transparent);
+	}
+	.tag {
+		position: absolute;
+		top: -11px;
+		right: 10px;
+		max-width: calc(100% - 20px);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		padding: 1px 7px;
+		border: 0;
+		border-radius: var(--r-2);
+		background: var(--info);
+		color: var(--bg);
+		font: inherit;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		line-height: 16px;
+		cursor: pointer;
+		pointer-events: auto;
+	}
+	.tag.inside {
+		top: 4px;
+	}
+	.tag:focus-visible {
+		box-shadow: var(--focus);
+		outline: none;
+	}
+	.by {
+		font-weight: 400;
+		opacity: 0.75;
+	}
+	.pill {
+		position: fixed;
+		bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		align-items: center;
+		gap: var(--s3);
+		max-width: calc(100vw - 32px);
+		padding: var(--s2) var(--s2) var(--s2) var(--s4);
+		border-radius: 999px;
+		background: var(--toast-bg);
+		color: var(--toast-text);
+		font-size: var(--text-sm);
+		line-height: var(--lh);
+		box-shadow: var(--shadow-3);
+		pointer-events: auto;
+	}
+	.name {
+		color: var(--accent);
+	}
+	.say {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.done {
+		flex: none;
+	}
+	@media (max-width: 639px) {
+		.keys {
+			display: none;
+		}
+	}
+</style>

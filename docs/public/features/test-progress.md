@@ -5,7 +5,7 @@ description: How far a slow test run is while it goes: tests done of the total, 
 section: How-to
 group: Run a project
 order: 20
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/tests/progress.ts
   - packages/shared/src/tests/progress-text.ts
@@ -13,12 +13,14 @@ covers:
   - apps/runner/src/tests/progress.ts
   - apps/api/src/lib/test-runs.ts
   - apps/web/src/lib/container/progress.ts
-  - packages/shared/ui/app/BackgroundWorkList.svelte
+  - packages/shared/ui/runs/TestSummary.svelte
+  - apps/web/src/lib/runs/TestsView.svelte
+  - apps/web/src/lib/items/views/projects-table.ts
   - docker/box/yard.ts
 ---
 
 A slow test run (end-to-end, browser, integration) can take many minutes.
-While one goes in a project, Yard shows how far it is: tests finished out of
+While one goes on an item, Yard shows how far it is: tests finished out of
 the total, how many failed and which, what runs now, and whether it still
 moves.
 
@@ -27,8 +29,8 @@ the tool is recognised from what it prints, not from a config.
 
 ## What you see
 
-- **The project's status line** (its row in the sidebar and on the Projects
-  page, and the working bar on its page) reads `e2e: 42 of 118, 2 failed, 6
+- **The item's status line** (its row in the sidebar and in the
+  **Projects** view of [Items](items.md)) reads `e2e: 42 of 118, 2 failed, 6
   min` instead of the command and its minutes. From the first failing test on
   the line takes the failing colour. With several runs at once it names the
   oldest and says `+1 more`.
@@ -36,7 +38,7 @@ the tool is recognised from what it prints, not from a config.
   when the total is known, the counts, the test running now, and **Show
   failing tests**, which opens to their files and names while the run still
   goes. **Stop** is where it is for any background command. Runs started from
-  another chat of the project show there, not here; the project's status line
+  another chat of the item show there, not here; the item's status line
   counts them all.
 - **A run that went quiet**: after 3 minutes without any output the row says
   `No output for 4 min`. The mark goes when output comes again.
@@ -57,6 +59,8 @@ the tool is recognised from what it prints, not from a config.
   few seconds. When it stops doing so for a minute without saying how the
   command ended (it was killed itself), the run reads `Stopped` with the line
   "Yard lost track of this run", not as stopped by a signal.
+- **Runs › Tests** ([runs](runs.md)) lists the test runs of a project, or of
+  every project under **All projects**, with how each one went.
 - **Baselines and comparisons** ([test baselines](test-baselines.md)): the
   repository block names the command that runs and its counts, and
   `yard tests baseline` and `yard tests compare` print them while they wait.
@@ -143,7 +147,7 @@ what Yard reads from the output; the last line of output is still shown.
 - Yard reads what the tool prints. A reporter that prints nothing until the
   end (a JSON report, for example) shows no counts until then: use a
   reporter that prints as it goes, or the progress file.
-- A run's counts are kept for the project while it goes; the result of the
+- A run's counts are kept for the item while it goes; the result of the
   last five runs that ended stays in the chat's list until the agent replies
   (for 12 hours at most).
 - Progress of GitHub's checks on a pull request is not shown here.

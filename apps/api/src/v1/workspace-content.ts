@@ -356,7 +356,7 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(listTerminals, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
-		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).filter((t) => !t.appInstanceId).map(({ id, container, title, agent }) => ({ id, container, title, ...(agent ? { agent: { chatId: agent.chatId } } : {}) })) }, 200);
+		return c.json({ terminals: terminals.forWorkspace(scope.workspace.id).filter((t) => !t.appInstanceId).map(({ id, container, cwd, title, agent }) => ({ id, container, cwd: cwd ?? null, title, ...(agent ? { agent: { chatId: agent.chatId } } : {}) })) }, 200);
 	});
 
 	v1.openapi(createTerminal, async (c) => {
@@ -368,14 +368,16 @@ export function registerWorkspaceContentRoutes(v1: App, deps: AppDeps): void {
 		// for, the caller's own first open terminal of the workspace (or of the container) answers.
 		// An agent's terminal is its chat's, not a shell of the panel's.
 		const open = terminals.forWorkspace(scope.workspace.id).filter((t) => t.container === container && !t.appInstanceId && !t.agent);
-		const own = open.find((t) => t.userId === scope.auth.user.id);
-		if (own && !body.new) return c.json({ id: own.id, container: own.container, title: own.title }, 200);
+		// The caller's own shell answers only when it started in the same folder.
+		const cwd = body.cwd ?? null;
+		const own = open.find((t) => t.userId === scope.auth.user.id && (t.cwd ?? null) === cwd);
+		if (own && !body.new) return c.json({ id: own.id, container: own.container, cwd: own.cwd ?? null, title: own.title }, 200);
 		if (open.length >= MAX_TERMINALS) throw new RequestError(409, "too_many_terminals", "Close a terminal before opening another.");
 		// The prompt reads `alex@asset-library`: the person who opened the shell and the workspace, not the POSIX
 		// account and the container's id.
-		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63), ...(scope.auth.apiKey ? { apiKeyId: scope.auth.apiKey.id } : {}) };
+		const record: TerminalRecord = { id: newId("trm"), workspaceId: scope.workspace.id, container, ...(cwd ? { cwd } : {}), runnerId, title: terminalTitle(container ?? "workspace", open), userId: scope.auth.user.id, shared: true, user: slugify(scope.auth.user.name, 32) || "user", host: scope.workspace.slug.slice(0, 63), ...(scope.auth.apiKey ? { apiKeyId: scope.auth.apiKey.id } : {}) };
 		terminals.add(record);
-		return c.json({ id: record.id, container, title: record.title }, 200);
+		return c.json({ id: record.id, container, cwd, title: record.title }, 200);
 	});
 
 	v1.openapi(closeTerminal, async (c) => {

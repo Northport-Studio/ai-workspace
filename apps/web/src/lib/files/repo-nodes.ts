@@ -57,7 +57,7 @@ export function repoNodes(repos: readonly RepoRoot[], listing: (slug: string) =>
 	const nodes: FileTreeNode[] = [];
 	for (const repo of repos) {
 		const open = isOpen(repo.slug);
-		nodes.push({ path: repo.slug, name: repoName(repo.fullName), depth: 0, dir: true, open, icon: "repo", meta: repo.busy ?? repo.branch });
+		nodes.push({ path: repo.slug, name: repoName(repo.fullName), depth: 0, dir: true, open, icon: "book-marked", meta: repo.busy ?? repo.branch });
 		if (!open) continue;
 		const list = listing(repo.slug);
 		const note = (name: string, tone: "plain" | "error" = "plain") => nodes.push({ path: `${repo.slug}/`, name, depth: 1, dir: false, note: tone });

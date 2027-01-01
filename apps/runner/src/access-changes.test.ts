@@ -125,13 +125,15 @@ describe("losing access", () => {
 	});
 
 	test("the organization deleted: shells in its workspaces end", async () => {
-		const otherOrg = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Side project" } })).id;
+		const made = await alex.json<{ id: string; slug: string }>("/v1/orgs", { json: { name: "Side project" } });
+		const otherOrg = made.id;
 		const other = await stack.startRunner(alex, otherOrg, "side-01");
 		const otherWs = (await alex.json<{ id: string }>(`/v1/orgs/${otherOrg}/workspaces`, { json: { name: "Sketches", runnerId: other.runnerId } })).id;
 		await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${otherWs}`)).status === "ready", 10_000, "workspace");
 		const term = await alex.json<{ id: string }>(`/v1/workspaces/${otherWs}/terminals`, { json: {} });
 		const shell = await attachTerminal(term.id, browser(alex));
-		expect((await alex.request(`/v1/orgs/${otherOrg}`, { method: "DELETE" })).status).toBe(200);
+		// Deleting an org takes its slug typed back (O15).
+		expect((await alex.request(`/v1/orgs/${otherOrg}`, { method: "DELETE", json: { confirm: made.slug } })).status).toBe(200);
 		await until(() => shell.closed, 1000, "the shell's socket closed");
 		await until(() => stack.api.deps.terminals.get(term.id) === undefined, 1000, "the terminal ended");
 	}, 30_000);

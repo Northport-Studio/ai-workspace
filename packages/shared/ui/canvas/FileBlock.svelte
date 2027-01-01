@@ -36,11 +36,11 @@
 </script>
 
 <!-- In a block with a height of its own the code takes the room between the path and the source line, and scrolls. -->
-<div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-file-view={preview ? view : undefined}>
+<div class="flex h-full flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel)" data-file-view={preview ? view : undefined}>
 	<div class="flex flex-none items-center gap-2 border-b border-line px-3 py-2">
 		<Tag>File</Tag>
 		<Tag>Read-only</Tag>
-		<span class="flex min-w-0 flex-1 font-mono text-small">
+		<span class="flex min-w-0 flex-1 font-mono text-(length:--text-sm)/(--lh)">
 			<span class="truncate">{path}</span>
 			{#if range}<span class="flex-none text-accent-text">{range}</span>{/if}
 		</span>
@@ -55,9 +55,9 @@
 	{:else}
 		<!-- Focusable so the keyboard can scroll it. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Code of {path}" tabindex="0" data-scroll class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-3 py-2 font-mono text-small text-fg-muted">
+		<div role="region" aria-label="Code of {path}" tabindex="0" data-scroll class="hljs-host min-h-0 flex-1 overflow-auto overscroll-contain whitespace-pre px-3 py-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{#if html !== undefined}{@html html}{:else}{lines.join("\n")}{/if}
 		</div>
 	{/if}
-	<div class="flex-none truncate px-3 pb-2 text-small text-fg-muted">From <span class="font-mono">{repo}</span></div>
+	<div class="flex-none truncate px-3 pb-2 text-(length:--text-sm)/(--lh) text-(--text-2)">From <span class="font-mono">{repo}</span></div>
 </div>

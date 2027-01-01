@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from "svelte";
 	import { portal, type Placement } from "../anchor.ts";
+	import { PHONE_BELOW } from "../breakpoints.ts";
+	import BottomSheet from "../layout/BottomSheet.svelte";
 	import type { MenuPoint } from "./context-menu.ts";
 	import { floating } from "./floating.ts";
+	import { isTypeahead, menuMove, typeahead } from "./menu-keys.ts";
 
 	interface Props {
 		/** Element the menu hangs off; usually the button that opened it. */
@@ -10,26 +13,55 @@
 		/** A right-click's pointer: the menu opens there (`contextMenuAt`). */
 		point?: MenuPoint | null;
 		placement?: Placement;
-		/** Fixed width in pixels; omit to size to the content. */
+		/** Fixed width in pixels; omit to size to the content (Pane's 200 to 360px). */
 		width?: number;
 		label?: string;
 		/** Escape, a press outside, Tab, or an item being chosen. */
 		onclose: () => void;
 		/** Set on the panel, for tests and callers that look it up: `{ "data-selection-menu": "3" }`. */
 		data?: Record<string, string>;
+		/** Drawn in place, not floating (`.p-menu.static`): a menu inside a panel, or the design system's sheets. */
+		inline?: boolean;
+		/** Pane's wider menu (260px and up). */
+		wide?: boolean;
+		/** More classes on the `.p-menu` panel (`p-ctx` for a context menu). */
+		class?: string;
+		/** Below 640px the menu is a bottom sheet (`.p-sheet`, F46); `false` keeps it floating there too. */
+		sheet?: boolean;
 		children: Snippet;
 	}
 
-	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, data = {}, children }: Props = $props();
+	let { anchor, point, placement = "bottom-start", width, label = "Menu", onclose, data = {}, inline = false, wide = false, class: klass = "", sheet = true, children }: Props = $props();
 
+	const PHONE = `(max-width: ${PHONE_BELOW - 1}px)`;
+	// ui-state: the window is a phone's, so the menu rises from the bottom as a sheet
+	let phone = $state(typeof matchMedia === "function" && matchMedia(PHONE).matches);
+	onMount(() => {
+		if (typeof matchMedia !== "function") return;
+		const query = matchMedia(PHONE);
+		const on = () => (phone = query.matches);
+		query.addEventListener("change", on);
+		return () => query.removeEventListener("change", on);
+	});
+	const asSheet = $derived(sheet && phone && !inline);
+
+	// ui-state: the menu panel, to move focus among its items.
 	let panel = $state<HTMLDivElement>();
 	/** Where focus goes back to: taken on opening, since an item's own `onselect` may already have cleared what `anchor` reads. */
 	const origin = untrack(() => anchor);
+	/** What was typed in the last moment, for type to jump. */
+	let typed = "";
+	let typedAt = 0;
 
-	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])')] : []);
+	// A submenu's rows (MenuItem `submenu`) are its own: they are not this menu's to move among.
+	const items = () => (panel ? [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled]):not([aria-disabled="true"])')].filter((el) => el.closest('[role="menu"]') === panel) : []);
 
 	onMount(() => {
-		queueMicrotask(() => (items()[0] ?? panel)?.focus());
+		if (inline) return;
+		queueMicrotask(() => {
+			const list = items();
+			(list.find((el) => el.getAttribute("aria-checked") === "true") ?? list[0] ?? panel)?.focus();
+		});
 	});
 
 	/** Closes and hands focus back to the anchor. */
@@ -51,38 +83,61 @@
 
 	function keydown(event: KeyboardEvent) {
 		if (inControl(event.target)) return;
-		if (event.key === "Tab" && hasControls()) return;
+		if (event.key === "Tab") {
+			if (inline || hasControls()) return;
+			return onclose();
+		}
 		const list = items();
 		const at = list.indexOf(document.activeElement as HTMLElement);
-		let next = -1;
-		if (event.key === "ArrowDown") next = at + 1 >= list.length ? 0 : at + 1;
-		else if (event.key === "ArrowUp") next = at <= 0 ? list.length - 1 : at - 1;
-		else if (event.key === "Home") next = 0;
-		else if (event.key === "End") next = list.length - 1;
-		else if (event.key === "Tab") return onclose();
-		else return;
+		let next = menuMove(event.key, at, list.length);
+		if (next < 0 && isTypeahead(event)) {
+			const now = Date.now();
+			typed = now - typedAt < 700 ? typed + event.key : event.key;
+			typedAt = now;
+			next = typeahead(
+				list.map((el) => el.textContent ?? ""),
+				at,
+				typed,
+			);
+		}
+		if (next < 0) return;
 		event.preventDefault();
 		list[next]?.focus();
 	}
 
 	function click(event: MouseEvent) {
 		// MenuItem has already run `onselect`; the menu closes after any choice.
-		if ((event.target as HTMLElement).closest('[role^="menuitem"]:not([disabled])')) dismiss();
+		if ((event.target as HTMLElement).closest('[role^="menuitem"]:not([disabled])')) {
+			if (inline) onclose();
+			else dismiss();
+		}
 	}
+
+	const style = $derived(width ? `width:${width}px;min-width:0;max-width:calc(100vw - 16px)` : undefined);
 </script>
 
-<div
-	bind:this={panel}
-	use:portal
-	use:floating={{ anchor, point, placement, onoutside: outside, onescape: dismiss }}
-	role="menu"
-	aria-label={label}
-	tabindex="-1"
-	onkeydown={keydown}
-	onclick={click}
-	class="z-[60] flex animate-rise-in flex-col rounded-panel border border-line-overlay bg-surface p-1.5 text-fg shadow-overlay outline-none"
-	style={width ? `width:${width}px` : undefined}
-	{...data}
->
-	{@render children()}
-</div>
+{#if asSheet}
+	<BottomSheet bind:el={panel} {label} role="menu" autofocus={false} onclose={dismiss} onkeydown={keydown} onclick={click} class={["p-sheet-menu", klass]} {...data}>
+		{@render children()}
+	</BottomSheet>
+{:else if inline}
+	<div bind:this={panel} role="menu" aria-label={label} tabindex="-1" onkeydown={keydown} onclick={click} class={["p-menu static", wide && "wide", klass]} {style} {...data}>
+		{@render children()}
+	</div>
+{:else}
+	<div
+		bind:this={panel}
+		use:portal
+		use:floating={{ anchor, point, placement, onoutside: outside, onescape: dismiss }}
+		role="menu"
+		aria-label={label}
+		tabindex="-1"
+		onkeydown={keydown}
+		onclick={click}
+		class={["p-menu is-open", wide && "wide", klass]}
+		{style}
+		{...data}
+	>
+		{@render children()}
+	</div>
+{/if}

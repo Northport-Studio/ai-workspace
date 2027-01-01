@@ -14,21 +14,21 @@
 </script>
 
 {#if changed.length || untouched.length}
-	<section class="mt-4 flex flex-col gap-3 rounded-lg border border-line p-3 text-small" data-change-log>
-		<h2 class="m-0 text-body font-medium">Change log, round {round}</h2>
+	<section class="mt-4 flex flex-col gap-3 rounded-lg border border-line p-3 text-(length:--text-sm)/(--lh)" data-change-log>
+		<h2 class="m-0 text-(length:--text-md)/(--lh) font-medium">Change log, round {round}</h2>
 		{#if changed.length}
 			<div>
-				<h3 class="m-0 mb-1 text-small font-medium">Deliberately changed</h3>
+				<h3 class="m-0 mb-1 text-(length:--text-sm)/(--lh) font-medium">Deliberately changed</h3>
 				<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
-					{#each changed as item, i (i)}<li><span>{item.what}</span> <span class="text-fg-muted">— {item.why}</span></li>{/each}
+					{#each changed as item, i (i)}<li><span>{item.what}</span> <span class="text-(--text-2)">— {item.why}</span></li>{/each}
 				</ul>
 			</div>
 		{/if}
 		{#if untouched.length}
 			<div>
-				<h3 class="m-0 mb-1 text-small font-medium">Left untouched <span class="font-normal text-fg-muted">(stays as in the app)</span></h3>
+				<h3 class="m-0 mb-1 text-(length:--text-sm)/(--lh) font-medium">Left untouched <span class="font-normal text-(--text-2)">(stays as in the app)</span></h3>
 				<ul class="m-0 flex list-disc flex-col gap-1 pl-5">
-					{#each untouched as item, i (i)}<li><span>{item.what}</span>{#if item.note} <span class="text-fg-muted">— {item.note}</span>{/if}</li>{/each}
+					{#each untouched as item, i (i)}<li><span>{item.what}</span>{#if item.note} <span class="text-(--text-2)">— {item.note}</span>{/if}</li>{/each}
 				</ul>
 			</div>
 		{/if}

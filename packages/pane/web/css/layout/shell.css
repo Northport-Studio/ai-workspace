@@ -1,0 +1,192 @@
+/* ---------- 10 - app shell ------------------------------------------------ */
+/* <div class="p-shell [has-title] [has-agent] [no-side] [contained]"> .p-titlebar? .p-rail .p-sidebar .p-main .p-agentpanel? .p-statusbar */
+.p-shell { height: 100vh; display: grid; min-height: 0; overflow: hidden; background: var(--bg); color: var(--text);
+  grid-template-columns: 48px 232px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 24px;
+  grid-template-areas: "rail side main" "status status status"; }
+.p-shell.has-title { grid-template-rows: 34px minmax(0, 1fr) 24px; grid-template-areas: "title title title" "rail side main" "status status status"; }
+.p-shell.has-agent { grid-template-columns: 48px 232px minmax(0, 1fr) 360px; grid-template-areas: "rail side main agent" "status status status status"; }
+.p-shell.has-agent.has-title { grid-template-areas: "title title title title" "rail side main agent" "status status status status"; }
+.p-shell.no-side { grid-template-columns: 48px minmax(0, 1fr); grid-template-areas: "rail main" "status status"; }
+.p-shell.no-side.has-agent { grid-template-columns: 48px minmax(0, 1fr) 360px; grid-template-areas: "rail main agent" "status status status"; }
+.p-shell.no-side.has-title { grid-template-areas: "title title" "rail main" "status status"; }
+.p-shell.no-side.has-agent.has-title { grid-template-areas: "title title title" "rail main agent" "status status status"; }
+.p-shell.contained { height: 100%; }
+.p-titlebar { grid-area: title; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 12px; background: var(--panel);
+  border-bottom: 1px solid var(--line); font-weight: 500; white-space: nowrap; min-width: 0; }
+.p-appmark { width: 20px; height: 20px; border-radius: var(--r-2); display: grid; place-items: center; color: var(--on-accent); flex: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, var(--on-accent)), var(--accent)); box-shadow: var(--bevel), 0 0 0 1px var(--accent-press); }
+.p-appmark .p-i { width: 12px; height: 12px; stroke-width: 2.4; }
+.p-titlebar .p-winctl { display: flex; gap: 2px; margin-left: auto; }
+.p-titlebar .p-winctl .p-ib { width: 28px; height: 24px; }
+.p-rail { grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; background: var(--panel);
+  border-right: 1px solid var(--line); min-height: 0; }
+.p-rail .p-appmark { width: 28px; height: 28px; margin-bottom: 8px; border-radius: var(--r-3); }
+.p-rail .p-appmark .p-i { width: 15px; height: 15px; }
+.p-rail-btn { width: 36px; height: 36px; display: grid; place-items: center; border-radius: var(--r-2); color: var(--text-2); position: relative; flex: none; }
+.p-rail-btn .p-i { width: 18px; height: 18px; stroke-width: 1.6; }
+.p-rail-btn:hover, .p-rail-btn.is-hover { background: var(--hover); color: var(--text); }
+.p-rail-btn:active { background: var(--press); }
+.p-rail-btn:focus-visible { box-shadow: var(--focus); }
+.p-rail-btn[aria-current="page"], .p-rail-btn.is-current { background: var(--rail-on); color: var(--accent-text); box-shadow: var(--shadow-1), 0 0 0 1px var(--line); }
+[data-theme="dark"] .p-rail-btn[aria-current="page"], [data-theme="dark"] .p-rail-btn.is-current { box-shadow: none; }
+.p-rail-btn[aria-current="page"]::before, .p-rail-btn.is-current::before { content: ""; position: absolute; left: -6px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 var(--r-1) var(--r-1) 0; background: var(--accent); }
+.p-rail-btn > .p-count { position: absolute; top: 2px; right: 0; height: 14px; min-width: 14px; padding: 0 3px; font-size: 10px; box-shadow: 0 0 0 2px var(--panel); }
+.p-rail-btn > .p-status { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--panel); }
+.p-rail-sep { width: 20px; height: 1px; background: var(--line); margin: 6px 0; }
+.p-rail-foot { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.p-rail.dense { gap: 1px; padding: 6px 0; } .p-rail.dense .p-rail-btn { width: 32px; height: 32px; } .p-rail.dense .p-rail-sep { margin: 4px 0; } .p-rail.dense .p-appmark { margin-bottom: 6px; }
+.p-rail { overflow: hidden; }   /* the rail never scrolls; use .dense in short contained shells */
+.p-sidebar { grid-area: side; background: var(--panel); border-right: 1px solid var(--line); padding: 0 6px 8px; overflow: hidden;
+  display: flex; flex-direction: column; gap: 1px; min-height: 0; min-width: 0; }
+.p-side-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 4px 0 8px; margin: 0 -6px 4px; padding-left: 14px; padding-right: 8px;
+  font-weight: 600; white-space: nowrap; flex: none; min-width: 0; }
+.p-side-head .p-ws { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px; margin-left: -6px; border-radius: var(--r-2); overflow: hidden; }
+.p-side-head .p-ws:hover { background: var(--hover); }
+.p-side-head .p-ws > .p-i { color: var(--text-3); margin-left: auto; width: 14px; height: 14px; }
+/* ---- shell: Yard mark, org and project scope (hierarchy.md) ---- */
+.p-appmark:has(> img) { background: none; box-shadow: none; overflow: hidden; }
+.p-appmark > img { width: 100%; height: 100%; display: block; border-radius: inherit; }
+.p-orgmark { border-radius: var(--r-2) !important; }
+.p-pdot { width: 8px; height: 8px; border-radius: var(--r-1); flex: none; display: inline-block; background: var(--c, var(--text-3)); }
+.p-pdot.all { background: conic-gradient(var(--o-message) 0 25%, var(--o-run) 0 50%, var(--o-doc) 0 75%, var(--o-issue) 0); }
+.p-proj { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 5px; border-radius: var(--r-2); background: var(--sunken, var(--hover));
+  color: var(--text-2); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.p-proj .p-pdot { width: 7px; height: 7px; }
+.p-side-scope { flex: none; margin: -2px 0 6px; }
+.p-scope { width: 100%; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--r-2); background: var(--raised);
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line); color: var(--text); font-weight: 500; min-width: 0; white-space: nowrap; }
+.p-scope:hover, .p-scope.is-hover { background: color-mix(in srgb, var(--raised) 93%, var(--text)); }
+.p-scope:focus-visible, .p-scope.is-focus { box-shadow: var(--focus); }
+.p-scope[aria-expanded="true"], .p-scope.is-open { background: var(--press); }
+[data-theme="dark"] .p-scope { box-shadow: 0 0 0 1px var(--line); }
+.p-scope .p-pdot { width: 10px; height: 10px; }
+.p-scope-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-scope-key { color: var(--text-2); font-size: var(--text-sm); font-weight: 400; }
+.p-scope > .p-i { margin-left: auto; color: var(--text-3); width: 14px; height: 14px; flex: none; }
+.p-scope-menu { min-width: 240px; }
+.p-mi .p-pdot { width: 9px; height: 9px; }
+.p-mi:is(:hover, :focus, .is-hover, .is-active) .p-pdot { box-shadow: 0 0 0 1.5px var(--on-accent); }   /* keep the dot visible on the accent highlight */
+.p-crumb-proj { display: inline-flex; align-items: center; gap: 5px; }
+/* group header for "All projects" lists */
+.p-pgroup { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; font-weight: 600; color: var(--text); background: var(--panel);
+  border-bottom: 1px solid var(--line); white-space: nowrap; }
+.p-pgroup .p-pgroup-key { color: var(--text-3); font-weight: 400; font-size: var(--text-sm); }
+.p-pgroup .p-count { margin-left: auto; }
+/* ---- Ask button in every app's top bar + the right chat panel it opens ----
+   <button class="p-btn ghost p-ask" aria-pressed="false|true"><span class="p-avatar agent ag-claude sm">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button>
+   <aside class="p-askpanel"> head (.p-askpanel-head) - body (.p-askpanel-body: .p-msg rows, any content) - .p-composer at the foot </aside>
+   The panel sits at the right edge of the app frame (after the main column / inspector), 360 px, full height under the top bar. */
+.p-ask { gap: 6px; }
+.p-ask .p-avatar.agent.sm { width: 16px; height: 16px; font-size: 8.5px; }
+.p-ask .p-kbd { margin-left: 2px; }
+.p-ask[aria-pressed="true"] { background: var(--select-soft); color: var(--text); --_sh: inset 0 0 0 1px var(--line-strong); }
+.p-askpanel { width: 360px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-left: 1px solid var(--line); }
+.p-askpanel-head { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); flex: none; }
+.p-askpanel-who { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; margin-left: -6px; border-radius: var(--r-2); font-weight: 500; white-space: nowrap; }
+.p-askpanel-who:hover { background: var(--hover); }
+.p-askpanel-who small { color: var(--text-3); font-weight: 400; font-size: var(--text-sm); }
+.p-askpanel-head .p-ib:first-of-type { margin-left: auto; }
+.p-askpanel-ctx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); color: var(--text-3); font-size: var(--text-sm); flex: none; }
+.p-askpanel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+.p-askpanel .p-composer { margin: 0 10px 10px; flex: none; }
+/* agent accounts: several of one model (Claude - Personal Max, Claude - Team) */
+.p-acct { color: var(--text-2); font-weight: 400; }
+/* ---- Ask: end ---- */
+/* ---- shell: end ---- */
+.p-side-foot { margin-top: auto; padding-top: 6px; display: flex; flex-direction: column; gap: 1px; }
+.p-main { grid-area: main; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); position: relative; }
+.p-main-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); flex: none;
+  min-width: 0; white-space: nowrap; }
+.p-main-head .p-main-title { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.p-main-head .p-main-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.p-main-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.p-split-view { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+.p-split-view > * { min-width: 0; min-height: 0; overflow: hidden; }
+.p-split-view > :last-child { border-left: 1px solid var(--line); }
+.p-inspector { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.p-agentpanel { grid-area: agent; display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--panel); border-left: 1px solid var(--line); }
+.p-agentpanel-head { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line); flex: none; white-space: nowrap; }
+.p-agentpanel-head .p-agent-name { font-weight: 600; }
+.p-agentpanel-head .p-ib:first-of-type { margin-left: auto; }
+.p-agentpanel-body { flex: 1; min-height: 0; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+.p-agentpanel-foot { padding: 0 0 4px; flex: none; }
+.p-agentpanel-foot .p-composer { margin: 8px 12px 8px; }
+.p-msg { display: flex; gap: 8px; min-width: 0; }
+.p-msg-body { min-width: 0; flex: 1; line-height: 1.5; }
+.p-msg-body > p { margin: 0 0 6px; } .p-msg-body > p:last-child { margin: 0; }
+.p-msg-meta { display: flex; align-items: baseline; gap: 6px; margin-bottom: 1px; } .p-msg-meta b { font-weight: 500; } .p-msg-meta .p-c3 { font-size: var(--text-sm); }
+.p-msg.mine .p-msg-body > p { background: var(--raised); box-shadow: 0 0 0 1px var(--line); border-radius: var(--r-3); padding: 6px 9px; display: inline-block; }
+.p-statusbar { grid-area: status; height: 24px; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--panel); border-top: 1px solid var(--line);
+  font-size: var(--text-sm); color: var(--text-2); white-space: nowrap; min-width: 0; overflow: hidden; }
+.p-status-item { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 6px; border-radius: var(--r-2); color: var(--text-2); }
+.p-status-item .p-i { width: 13px; height: 13px; stroke-width: 2; }
+button.p-status-item:hover, a.p-status-item:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.p-status-item.ok .p-i { color: var(--success); } .p-status-item.warn .p-i { color: var(--warning); } .p-status-item.err { color: var(--danger-text); } .p-status-item.err .p-i { color: var(--danger); }
+.p-statusbar .p-right { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+
+/* split view - panes with a .p-resize handle between each pair. <div class="p-splitview" data-dir="row|col"
+   style="--a: 60%"> pane, .p-resize, pane. The host owns the sizes (grid tracks via --a); min sizes come from the panes. */
+.p-splitview { flex: 1; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(120px, var(--a, 1fr)) auto minmax(120px, 1fr); }
+.p-splitview[data-dir="col"] { grid-template-columns: none; grid-template-rows: minmax(80px, var(--a, 1fr)) auto minmax(80px, 1fr); }
+.p-splitview > :not(.p-resize) { min-width: 0; min-height: 0; overflow: hidden; }
+.p-splitview > .is-focus-pane { box-shadow: inset 0 2px 0 var(--accent); }
+
+/* list / detail - a list beside what is open in it, and an optional aside beside that (a thread, details).
+   <div class="p-ld [is-open]"> .p-ld-list, .p-ld-detail (holding .p-ld-main and, when open, .p-ld-aside) </div>
+   .is-open: something from the list is open in the detail. It sizes from its own width, not the window's, so it
+   fits wherever the shell puts it (beside a rail, a docked sidebar or a right panel column):
+   under 1000px an open aside takes the list's room; under 680px it takes the main's too (Back returns);
+   under 560px one shows at a time: the list, else what is open. Container queries take no variables, so the
+   widths are written out: 260 list + 380 main + 360 aside = 1000. The parts own their width, display and
+   borders (a component's own rule would beat this layer): --ld-list and --ld-aside set the widths.
+   .p-ld-main and .p-ld-aside are containers too (p-ld-pane), so what is in them can fold its own head. */
+.p-ld { container: p-ld / inline-size; display: flex; height: 100%; min-width: 0; min-height: 0; }
+.p-ld-list { width: var(--ld-list, 260px); flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.p-ld-detail { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.p-ld-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; container: p-ld-pane / inline-size; }
+.p-ld-aside { width: var(--ld-aside, 360px); flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line);
+  container: p-ld-pane / inline-size; }
+@container p-ld (max-width: 999px) {
+  .p-ld-list:has(~ .p-ld-detail > .p-ld-aside) { display: none; }
+}
+@container p-ld (max-width: 679px) {
+  .p-ld-main:has(~ .p-ld-aside) { display: none; }
+  .p-ld-aside { flex: 1; width: auto; border-left: 0; }
+}
+@container p-ld (max-width: 559px) {
+  .p-ld-list { flex: 1; width: auto; border-right: 0; }
+  .p-ld.is-open > .p-ld-list, .p-ld:not(.is-open) > .p-ld-detail { display: none; }
+}
+
+/* resize handle - role="separator" aria-orientation aria-valuenow tabindex="0"; 1px line, 7px hit area.
+   keys: arrows step 8px, Shift+arrows 40px, Home/End min/max, Enter resets; double click resets */
+.p-resize { position: relative; flex: none; width: 1px; background: var(--line); cursor: col-resize; outline: none; touch-action: none; }
+.p-resize::before { content: ""; position: absolute; inset: 0 -3px; }
+.p-resize:hover, .p-resize.is-hover, .p-resize.is-dragging { background: var(--accent); }
+.p-resize:focus-visible, .p-resize.is-focus { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.p-resize[aria-orientation="horizontal"], [data-dir="col"] > .p-resize { width: auto; height: 1px; cursor: row-resize; }
+[data-dir="col"] > .p-resize::before, .p-resize[aria-orientation="horizontal"]::before { inset: -3px 0; }
+body.is-resizing { cursor: col-resize; user-select: none; }
+
+/* right panel - collapsible panel at the right of the main area with its own tab row (Chat, Info, History...).
+   <aside class="p-rpanel" style="--w: 340px"> .p-tabs - .p-rpanel-body; .is-collapsed hides it to a 0 width */
+.p-rpanel { width: var(--w, 340px); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg); border-left: 1px solid var(--line); }
+.p-rpanel > .p-tabs { height: 34px; }
+.p-rpanel > .p-tabs > .p-right { margin-left: auto; display: flex; align-items: center; gap: 2px; align-self: center; }
+.p-rpanel-body { flex: 1; min-height: 0; overflow: auto; }
+.p-rpanel.is-collapsed { width: 0; border-left: 0; overflow: hidden; }
+
+/* bottom panel - .p-bpanel (patterns/platform.css) for terminal, output and problems; .is-max fills the main area,
+   .is-collapsed keeps only the tab row */
+.p-bpanel.is-max { flex: 1; height: auto; }
+.p-bpanel.is-collapsed { height: 32px; }
+.p-bpanel.is-collapsed > :not(.p-tabs) { display: none; }
+
+/* inspector - .p-inspector with sections; each .p-inspector-sec is a collapsible group of .p-kv */
+.p-inspector-sec { padding: var(--s2) var(--s3) var(--s3); border-bottom: 1px solid var(--line); }
+.p-inspector-sec > summary { display: flex; align-items: center; gap: 6px; height: 28px; font-weight: 600; cursor: default; list-style: none; border-radius: var(--r-2); outline: none; }
+.p-inspector-sec > summary::-webkit-details-marker { display: none; }
+.p-inspector-sec > summary:focus-visible { box-shadow: var(--focus); }
+.p-inspector-sec > summary > .p-i { color: var(--text-3); transition: transform var(--t) var(--ease); }
+.p-inspector-sec[open] > summary > .p-i { transform: rotate(90deg); }
+

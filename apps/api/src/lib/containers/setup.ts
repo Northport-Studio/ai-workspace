@@ -21,6 +21,7 @@ import type { TurnMode } from "../../db/schema/index.ts";
 import { getPull } from "../github/pulls.ts";
 import { buildNamePrompt, canName, isSlugBranch, namedBranch, suggestName, uniqueBranch, type NameInput } from "../naming.ts";
 import { markStartedFrom } from "../feedback-inbox.ts";
+import { decideRunsOn, runsOnFor } from "../runs-on.ts";
 import { checkParent } from "../sub-projects.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { type ContainerRow, type UserRef, assertTransition, checkedOutBranch, openCriteriaMessage, setupErrorText, storedDetail } from "./helpers.ts";
@@ -137,8 +138,14 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		const title = body.title ?? (spec?.title.slice(0, 80) || titleFromInstructions(body.instructions?.trim() || prototypeTitle || instructions));
 		// A sub-project: its parent is checked against this workspace before anything is made.
 		const parentId = body.parentId ? (await checkParent(db, ws.id, body.parentId)).id : null;
-		// Runs on: another machine the workspace added becomes the project's remote computer; its own is the default.
-		const remoteRunnerId = body.runnerId && body.runnerId !== ws.runnerId ? body.runnerId : null;
+		// Runs on: another machine the workspace added becomes the project's remote computer. Without a pick, the run
+		// rules (`lib/runs-on.ts`: the project's `[runs] default`, else the org's) choose; the home machine is no remote.
+		let runsOn = body.runnerId ?? null;
+		if (!runsOn) {
+			const decision = decideRunsOn(await runsOnFor(this.deps, ws.id));
+			if (decision.kind !== "none") runsOn = decision.machineId;
+		}
+		const remoteRunnerId = runsOn && runsOn !== ws.runnerId ? runsOn : null;
 		if (remoteRunnerId && !(await db.select({ id: workspaceRunner.runnerId }).from(workspaceRunner).where(and(eq(workspaceRunner.workspaceId, ws.id), eq(workspaceRunner.runnerId, remoteRunnerId), isNull(workspaceRunner.containerId))))[0])
 			throw new RequestError(400, "invalid_body", "No such machine in this workspace.");
 		const slug = await this.freeSlug(ws.id, title);
@@ -174,6 +181,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			throw new RequestError(409, "repo_held_direct", `${r.row.slug} is checked out directly by “${holder?.title ?? "another project"}”. Use a worktree for this project, or wait.`);
 		}
 		await chats.ensure(ws.id, row!.id, creator.id);
+		await this.followItem(row!.id);
 		// Started from a doc: the project links to it (`started_from`), with the passage it was started from.
 		if (body.docId) {
 			const key = `project:${row!.id}`;
@@ -499,6 +507,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 	async begin(row: ContainerRow, actor: UserRef): Promise<void> {
 		const [claimed] = await this.deps.db.update(container).set({ unstarted: false }).where(and(eq(container.id, row.id), eq(container.unstarted, true))).returning();
 		if (!claimed) return;
+		await this.followItem(claimed.id);
 		if (claimed.convertedAt) return this.setUpConverted(claimed, actor);
 		// Still being set up: `provision` marks its feedback once the worktrees are there.
 		if (claimed.status !== "creating") await markStartedFrom(this.deps, claimed, actor);
@@ -576,9 +585,9 @@ export abstract class ContainersSetup extends ContainersCriteria {
 	 * Work: the agent implements the spec. `open-criteria` ("Continue working" on a done project with criteria still
 	 * unticked): the turn is told which criteria are open and to work on those.
 	 */
-	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria" }): Promise<ContainerRow> {
+	async start(row: ContainerRow, actor: UserRef, body: AgentChoice & { focus?: "open-criteria"; /** What the turn is told first (a hand-over note, W4). */ text?: string }): Promise<ContainerRow> {
 		const { chats, agents } = this.deps;
-		const { focus, ...choice } = body;
+		const { focus, text, ...choice } = body;
 		// Made from an old chat: its directory is made first.
 		if (row.convertedAt) {
 			await this.begin(row, actor);
@@ -606,7 +615,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 		const next = await this.set(row.id, { status: "ready", agentState: "running", error: null, plan: [], startedBy: actor.id, unstarted: false, ...(choice.provider ? { provider: choice.provider, model: choice.model ?? null, effort: choice.effort ?? null } : {}) });
 		await this.syncBlock(next);
 		const open = focus === "open-criteria" ? (await this.criteriaNow(row)).open : [];
-		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : "", ...choice }, "implement");
+		await chats.send(chatRow, actor, { text: open.length ? openCriteriaMessage(open) : (text ?? ""), ...choice }, "implement");
 		return next;
 	}
 

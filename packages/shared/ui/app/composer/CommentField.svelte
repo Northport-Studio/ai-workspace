@@ -329,15 +329,15 @@
 	ondragleave={dragleave}
 	ondrop={drop}
 >
-	{#if label}<span class="text-small font-medium text-fg">{label}</span>{/if}
+	{#if label}<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">{label}</span>{/if}
 	{#if row && leading}{@render leading()}{/if}
 	{#if inline && attachments.length}<CommentAttachments items={attachments} onremove={onremoveattachment} onretry={onretryattachment} />{/if}
 	<div
 		data-field="box"
 		class={cx(
-			"flex min-w-0 rounded-control border bg-surface transition-colors duration-150", row && "flex-1",
-			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-focus",
-			dropping ? (inline ? "border-accent" : "border-dashed border-focus bg-accent-subtle") : inline ? "border-line-strong" : "border-gray-9",
+			"flex min-w-0 rounded-(--r-2) border bg-(--panel) transition-colors duration-150", row && "flex-1",
+			inline ? "min-h-9 items-end gap-2 px-3 py-[5px] focus-within:border-accent" : "flex-col gap-1.5 px-3 py-2 focus-within:border-accent",
+			dropping ? (inline ? "border-accent" : "border-dashed border-accent bg-accent-subtle") : inline ? "border-line-strong" : "border-(--text-3)",
 			disabled && "opacity-60",
 		)}
 	>
@@ -352,7 +352,7 @@
 				{disabled}
 				{autofocus}
 				ariaLabel={name}
-				class="block text-body max-sm:min-h-11"
+				class="block text-(length:--text-md)/(--lh) max-sm:min-h-11"
 				data={{ ...data, "data-comment-text": true, "aria-autocomplete": refs.length ? "list" : undefined, "aria-controls": items.length ? listId : undefined, "aria-activedescendant": items.length ? `${listId}-${active}` : undefined, "aria-keyshortcuts": "Meta+Enter" }}
 				onfield={(el) => {
 					field = el;
@@ -377,7 +377,7 @@
 			<span class={cx("flex flex-none items-center gap-1", !inline && "-mb-0.5 -mr-1.5 justify-end")}>
 				{#if onfiles}
 					<span class="contents" data-comment-attach bind:this={attachButton}><IconButton label="Attach a file, doc or block" size={24} {disabled} onclick={() => (menu ? (attachMenu = !attachMenu) : picker?.click())}><Icon name="paperclip" size={12} /></IconButton></span>
-					{#if refs.length}<span class="contents" data-comment-mention><IconButton label="Name a person or add a thing (@)" size={24} {disabled} onclick={() => void typeAt("@")}><Icon name="at" size={12} /></IconButton></span>{/if}
+					{#if refs.length}<span class="contents" data-comment-mention><IconButton label="Name a person or add a thing (@)" size={24} {disabled} onclick={() => void typeAt("@")}><Icon name="at-sign" size={12} /></IconButton></span>{/if}
 					{#if commands.length}<span class="contents" data-comment-commands><IconButton label="Commands (/)" size={24} {disabled} onclick={() => void typeAt("/")}><span class="text-xs">/</span></IconButton></span>{/if}
 					<input bind:this={picker} type="file" multiple class="hidden" tabindex="-1" aria-hidden="true" data-comment-picker onchange={picked} />
 					{#if attachMenu}<ComposerAttachMenu anchor={attachButton?.querySelector("button") ?? null} {sources} find={attachFind} onclose={() => (attachMenu = false)} />{/if}

@@ -4,7 +4,7 @@ import { posix } from "node:path";
 import { runInBox } from "../box/driver.ts";
 import { listBoxPorts } from "../box/port-proxy.ts";
 import { orgRoot } from "../config.ts";
-import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, removeStrayWorktree, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, switchToWorktree, syncAttachments } from "../container/lifecycle.ts";
+import { applyPlan, attachRepos, closeContainer, containerStatus, copyBlocks, createContainer, dropWorktrees, removeContainer, removeStrayWorktree, renameWorktreeBranch, reopenContainer, restoreWorktrees, scanWorktrees, syncAttachments } from "../container/lifecycle.ts";
 import { assertChildOfRoot, assertUnderRoot } from "../fs/jail.ts";
 import { safeWrite } from "../fs/safe.ts";
 import { ensureDir } from "../fs/ops.ts";
@@ -15,7 +15,7 @@ import { modsOauth } from "../mods-oauth.ts";
 import { modsScript } from "../mods-script.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "../monitors.ts";
 import { fetchPreview } from "../preview.ts";
-import { unpackArtifacts } from "../remote/run.ts";
+import { listTree, unpackArtifacts } from "../remote/run.ts";
 import { RpcError } from "../rpc.ts";
 import type { Runner } from "../runner.ts";
 import { dirnameRel } from "./file-handlers.ts";
@@ -99,7 +99,6 @@ export function registerContainerHandlers(this: Runner): void {
 		return { ok: true as const };
 	});
 	r.method("container.attachRepos", async (p) => ({ repos: await attachRepos(this.containerDeps(), this.account(p.workspaceId), p) }));
-	r.method("container.switchToWorktree", (p) => switchToWorktree(this.containerDeps(), this.account(p.workspaceId), p));
 	r.method("container.remove", async (p) => {
 		const account = this.account(p.workspaceId);
 		await this.sync.sync(account).catch(() => {});
@@ -139,6 +138,8 @@ export function registerContainerHandlers(this: Runner): void {
 				sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
 			}
 			if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
+			// A remote run's permission prompt shows what is sent: the count and size of every file, and the first ones.
+			const listing = p.list ? listTree((await this.git.run(spec, root, ["ls-tree", "-r", "-l", "-z", "--full-tree", sha], { timeoutMs: 60_000 })).stdout, p.list) : null;
 			const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
 			const chunks: Uint8Array[] = [];
 			let size = 0;
@@ -154,11 +155,11 @@ export function registerContainerHandlers(this: Runner): void {
 			if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
 			if (!url) {
 				storeSource(hostingDir(this.config.secondary ? orgRoot(this.config) : this.config.dataDir), sha, Buffer.concat(chunks));
-				return { sha, size };
+				return { sha, size, ...listing };
 			}
 			const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
 			if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
-			return { sha, size };
+			return { sha, size, ...listing };
 		} finally {
 			if (scratch) await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
 		}
@@ -230,6 +231,33 @@ export function registerContainerHandlers(this: Runner): void {
 			if (!report.ok) throw new RpcError("capture_failed", report.error ?? (res.stderr.trim().split("\n").at(-1) || "The screenshot could not be taken.").slice(0, 300));
 			this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: p.container ?? null, paths: [path] });
 			return { path, width: report.width ?? 0, height: report.height ?? 0, warnings: report.warnings ?? [] };
+		} finally {
+			release();
+		}
+	});
+
+	// W13: a video, written where pictures go (the path is the runner's own; the box only writes the file there).
+	r.method("screen.record", async (p) => {
+		const { account, root } = this.located({ workspaceId: p.workspaceId, scope: p.container ? "container" : "workspace", container: p.container });
+		if (p.mode === "url" && !/^https?:\/\//i.test(p.url ?? "")) throw new RpcError("invalid_url", "A recording needs an http(s) URL.");
+		const spec = await this.boxes.ensure(this.boxes.spec(account, p.container ?? null));
+		const dir = p.container ? SCREENSHOTS_DIR : "uploads";
+		ensureDir(root, dir, this.owner(account));
+		const path = `${dir}/recording-${new Date().toISOString().replace(/[-:]/g, "").replace(/\..*/, "").replace("T", "-")}.webm`;
+		const argv = ["bun", posix.join(this.driver.toolsDir, "yard-shot.ts"), p.mode, ...(p.mode === "url" ? [p.url!, "--viewport", `${p.width}x${p.height}`] : []), "--record", String(p.seconds), "-o", posix.join(root, path)];
+		const release = this.boxes.hold(spec.id, { kind: "screenshot", workspaceId: p.workspaceId, container: p.container ?? null });
+		try {
+			const res = await runInBox(this.driver, spec, argv, { cwd: root, timeoutMs: 90_000 + p.seconds * 1000 });
+			const line = res.stdout.trim().split("\n").at(-1) ?? "";
+			let report: { ok?: boolean; error?: string; width?: number; height?: number; warnings?: string[] } = {};
+			try {
+				report = JSON.parse(line);
+			} catch {
+				// Not JSON: the tool itself failed to run; stderr says why.
+			}
+			if (!report.ok) throw new RpcError("record_failed", report.error ?? (res.stderr.trim().split("\n").at(-1) || "The recording could not be made.").slice(0, 300));
+			this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: p.container ?? null, paths: [path] });
+			return { path, width: report.width ?? 0, height: report.height ?? 0, seconds: p.seconds, warnings: report.warnings ?? [] };
 		} finally {
 			release();
 		}

@@ -63,4 +63,6 @@ export const LIMITS = {
 	integrationConnect: { max: 20, windowMs: 60 * 60_000 },
 	/** Dictation: one request per recording. */
 	transcribe: { max: 240, windowMs: 60 * 60_000 },
+	/** Redeeming a one-time machine code (unauthenticated): per address, so codes cannot be guessed. */
+	machineCodeRedeem: { max: 10, windowMs: 10 * 60_000 },
 } as const satisfies Record<string, Limit>;

@@ -31,7 +31,7 @@
 	<div class="contents" data-page="settings-usage">
 		<SettingsHeading first title="Usage" description="What {org.name}'s workspaces use right now, from the computers that are online. Each workspace's Resources settings show more and set its limits.">
 			{#snippet aside()}
-				{#if reading}<span class="text-small" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live"}</span>{/if}
+				{#if reading}<span class="text-(length:--text-sm)/(--lh)" data-usage-measured>{usage.stale ? `Last measured ${relativeTime(reading.measuredAt)}` : "Live"}</span>{/if}
 			{/snippet}
 		</SettingsHeading>
 
@@ -61,13 +61,13 @@
 					<ContainerUsageTable {rows} label="Containers in {org.name}" stale={usage.stale} />
 				{/if}
 				{#if unsupported}
-					<p class="m-0 text-small text-fg-muted" data-usage-unsupported>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-usage-unsupported>
 						Some computers work in direct mode: their workspaces run on the machine itself, without containers around them, so only their disk is measured.
 					</p>
 				{/if}
 			{:else if usage.loading || !usage.error}
 				<div class="grid grid-cols-2 gap-[8px] sm:grid-cols-3" aria-busy="true" aria-label="Loading">
-					{#each { length: 5 }, i (i)}<div class="h-[78px] rounded-panel border border-line bg-surface" aria-hidden="true"></div>{/each}
+					{#each { length: 5 }, i (i)}<div class="h-[78px] rounded-(--r-3) border border-line bg-(--panel)" aria-hidden="true"></div>{/each}
 				</div>
 			{/if}
 		{/if}

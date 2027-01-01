@@ -38,12 +38,12 @@
 	let { role, text = "", html, time, tone = "muted", author, authorId, streaming = false, href, linkLabel, via, parts }: Props = $props();
 
 	const TONES: Record<ChatLogTone, string> = {
-		neutral: "text-fg-muted",
+		neutral: "text-(--text-2)",
 		info: "text-info-text",
 		ok: "text-ok-text",
 		warn: "text-warn-text",
 		danger: "text-danger-text",
-		muted: "text-fg-muted",
+		muted: "text-(--text-2)",
 		accent: "text-info-text",
 		green: "text-ok-text",
 		red: "text-danger-text",
@@ -53,29 +53,29 @@
 {#if role === "user"}
 	<div class="flex flex-col items-end gap-[3px]">
 		{#if author}
-			<span class="flex items-center gap-1.5 pr-0.5 text-small text-fg-muted" data-chat-author={author}>
+			<span class="flex items-center gap-1.5 pr-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-author={author}>
 				{#if authorId}<Avatar name={author} seed={authorId} size={16} />{/if}{author}
 			</span>
 		{/if}
-		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-panel bg-surface-hover px-3 py-2 text-body text-fg" data-chat-bubble>{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
+		<div class="max-w-[88%] whitespace-pre-wrap break-words rounded-(--r-3) bg-(--hover) px-3 py-2 text-(length:--text-md)/(--lh) text-fg" data-chat-bubble>{#if parts}{#each parts as part, i (i)}{#if "chip" in part}<MentionChip chip={part.chip} />{:else}{part.text}{/if}{/each}{:else}{text}{/if}</div>
 		{#if via === "terminal"}
-			<span class="flex items-center gap-1 pr-0.5 text-small text-fg-muted" data-chat-via="terminal"><Icon name="terminal" size={14} />Typed in the terminal</span>
+			<span class="flex items-center gap-1 pr-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-chat-via="terminal"><Icon name="square-terminal" size={14} />Typed in the terminal</span>
 		{/if}
 	</div>
 {:else if role === "log"}
-	<div class="flex gap-2 text-small text-fg-muted">
+	<div class="flex gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{#if time}<span class="flex-none tabular-nums">{time}</span>{/if}
-		{#if via === "terminal"}<span class="flex flex-none items-center self-start pt-[3px]" role="img" aria-label="Terminal session" data-chat-via="terminal"><Icon name="terminal" size={14} /></span>{/if}
+		{#if via === "terminal"}<span class="flex flex-none items-center self-start pt-[3px]" role="img" aria-label="Terminal session" data-chat-via="terminal"><Icon name="square-terminal" size={14} /></span>{/if}
 		<span class="min-w-0 break-words {TONES[tone]}">{text}</span>
 		{#if href}<a {href} target="_blank" rel="noopener noreferrer" class="flex-none text-accent-text underline underline-offset-2 transition-colors duration-150 hover:underline">{linkLabel ?? "Open"}</a>{/if}
 	</div>
 {:else if html !== undefined}
-	<div class="chat-md min-w-0 break-words text-body text-fg" class:streaming>
+	<div class="chat-md min-w-0 break-words text-(length:--text-md)/(--lh) text-fg" class:streaming>
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by the caller -->
 		{@html html}
 	</div>
 {:else}
-	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-body text-fg" class:streaming>{text}</div>
+	<div class="chat-text min-w-0 whitespace-pre-wrap break-words text-(length:--text-md)/(--lh) text-fg" class:streaming>{text}</div>
 {/if}
 
 <style>
@@ -195,7 +195,7 @@
 		border-bottom: 1px solid var(--line-strong);
 		background: var(--surface-hover);
 		font-family: var(--font-mono);
-		font-size: var(--text-small);
+		font-size: var(--text-sm);
 	}
 
 	.chat-md :global(.md-excerpt pre) {
@@ -298,8 +298,8 @@
 
 	.chat-md :global(.chat-gallery-label) {
 		color: var(--text-muted);
-		font-size: var(--text-small);
-		line-height: var(--text-small--line-height);
+		font-size: var(--text-sm);
+		line-height: var(--lh);
 	}
 
 	/* GFM tables: hairlines, the header row filled. A wide one scrolls inside its own box, never the chat. */

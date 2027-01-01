@@ -1,24 +1,26 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AddMembersBody, AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, DecideProposalBody, EditProposalBody, ShareSummaryBody, ConversationDto, ConversationMessageDto, ConversationMessages, CreateConversationBody, EditMessageBody, InboxDto, MarkReadBody, MessageFiles, messageUploadDir, Ok, PostMessageBody, ReactBody } from "@yard/shared/contract";
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { AgentProposalDto, ChatSummaryDto, DecideProposalBody, EditProposalBody, ConversationDto, ConversationMessageDto, ConversationMessages, CreateConversationBody, EditMessageBody, InboxDto, MarkReadBody, MessageFiles, messageUploadDir, Ok, PostMessageBody, ReactBody } from "@yard/shared/contract";
+import { and, desc, eq, gt, ilike, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { agentProposal, approvalRule, chat, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
+import { agentProposal, chatSummary, container, comment, commentThread, conversation, conversationMember, conversationMessage, conversationReaction, entityLink, searchDocument, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { conversationDtos, messageDtos, messageWritten, nextSeq, projectConversation, publishToMembers, readableConversation, registerConversationGuards, reindexVisibility, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
+import { conversationDtos, itemConversation, messageDtos, messageWritten, nextSeq, projectConversation, projectWide, readableConversation, registerConversationGuards, type ConversationRow, type MessageRow } from "../lib/conversations.ts";
 import { entityChanged } from "../lib/entities/systems.ts";
 import { visibleKeys } from "../lib/links.ts";
-import { summaryPrompt } from "../lib/chat/prompt.ts";
-import { askOnce } from "../lib/one-shot.ts";
+import { likeContains } from "../lib/search.ts";
 import { proposalsOfMessages } from "../lib/proposals.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireLive, requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
+import { itemAccess } from "./items.ts";
 
 const tags = ["conversations"];
 const WsParam = z.object({ ws: z.string() });
 const IdParam = z.object({ id: z.string() });
 const PAGE = 50;
+/** The most pins one conversation lists. */
+const PINS_MAX = 200;
 
 const list = createRoute({ method: "get", path: "/workspaces/{ws}/conversations", tags, summary: "My conversations in a workspace: direct messages, channels and the project conversations I am in, with unread counts", request: { params: WsParam }, responses: { 200: jsonRes(z.array(ConversationDto)), ...errorResponses } });
 const create = createRoute({ method: "post", path: "/workspaces/{ws}/conversations", tags, summary: "Start a direct message or a channel; a direct message with the same people is reused", request: { params: WsParam, body: jsonBody(CreateConversationBody) }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
@@ -31,13 +33,21 @@ const messages = createRoute({
 	request: { params: IdParam, query: z.object({ before: z.coerce.number().int().optional(), thread: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).optional() }) },
 	responses: { 200: jsonRes(ConversationMessages), ...errorResponses },
 });
+const pins = createRoute({ method: "get", path: "/conversations/{id}/pins", tags, summary: "Every pinned message of a conversation (its threads too), newest pin first", request: { params: IdParam }, responses: { 200: jsonRes(ConversationMessages), ...errorResponses } });
+const searchMessages = createRoute({
+	method: "get",
+	path: "/conversations/{id}/search",
+	tags,
+	summary: "Messages of one conversation whose text holds `q` (its threads too), newest first",
+	request: { params: IdParam, query: z.object({ q: z.string().trim().min(1).max(200), limit: z.coerce.number().int().min(1).max(100).optional() }) },
+	responses: { 200: jsonRes(ConversationMessages), ...errorResponses },
+});
 const post = createRoute({ method: "post", path: "/conversations/{id}/messages", tags, summary: "Post a message (Markdown with references; files under uploads/messages/<id>/)", request: { params: IdParam, body: jsonBody(PostMessageBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const getMessage = createRoute({ method: "get", path: "/conversation-messages/{id}", tags, summary: "One message (members of its conversation only), with the conversation it is in", request: { params: IdParam }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const edit = createRoute({ method: "patch", path: "/conversation-messages/{id}", tags, summary: "Edit a message (its author) or pin it (any member)", request: { params: IdParam, body: jsonBody(EditMessageBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const remove = createRoute({ method: "delete", path: "/conversation-messages/{id}", tags, summary: "Delete a message (its author): it keeps its place, not its text", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const react = createRoute({ method: "post", path: "/conversation-messages/{id}/reactions", tags, summary: "Add my reaction, or take it back", request: { params: IdParam, body: jsonBody(ReactBody) }, responses: { 200: jsonRes(ConversationMessageDto), ...errorResponses } });
 const read = createRoute({ method: "post", path: "/conversations/{id}/read", tags, summary: "Mark read up to a message", request: { params: IdParam, body: jsonBody(MarkReadBody) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const addMembers = createRoute({ method: "post", path: "/conversations/{id}/members", tags, summary: "Add people to a channel", request: { params: IdParam, body: jsonBody(AddMembersBody) }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const ofProject = createRoute({ method: "get", path: "/containers/{id}/conversation", tags, summary: "A project's shared conversation, made the first time it is asked for", request: { params: IdParam }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const ProposalParam = z.object({ id: z.string() });
 const proposalRes = { 200: jsonRes(AgentProposalDto), ...errorResponses };
@@ -46,12 +56,8 @@ const confirmProposal = createRoute({ method: "post", path: "/agent-proposals/{i
 const cancelProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/cancel", tags, summary: "Cancel a proposal (the person who asked for it); it stays as a one-line note", request: { params: ProposalParam }, responses: proposalRes });
 const decideProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/decide", tags, summary: "Approve or decline a suggested change to my project, maybe with a standing rule", request: { params: ProposalParam, body: jsonBody(DecideProposalBody) }, responses: proposalRes });
 const undoProposal = createRoute({ method: "post", path: "/agent-proposals/{id}/undo", tags, summary: "Undo an applied change to my project", request: { params: ProposalParam }, responses: proposalRes });
-const listRules = createRoute({ method: "get", path: "/containers/{id}/approval-rules", tags, summary: "My standing approval rules on a project I own", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ApprovalRuleDto)), ...errorResponses } });
-const removeRule = createRoute({ method: "delete", path: "/approval-rules/{id}", tags, summary: "Remove one of my approval rules: that person's changes ask again", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
+const ofItem = createRoute({ method: "get", path: "/items/{id}/conversation", tags, summary: "An item's people conversation (everyone who can see its project), made the first time it is asked for", request: { params: IdParam }, responses: { 200: jsonRes(ConversationDto), ...errorResponses } });
 const listSummaries = createRoute({ method: "get", path: "/containers/{id}/summaries", tags, summary: "Summaries people shared of their agent sessions on a project", request: { params: IdParam }, responses: { 200: jsonRes(z.array(ChatSummaryDto)), ...errorResponses } });
-const shareSummary = createRoute({ method: "put", path: "/chats/{id}/summary", tags, summary: "Share a summary of my agent session with the project (the session itself stays private)", request: { params: IdParam, body: jsonBody(ShareSummaryBody) }, responses: { 200: jsonRes(ChatSummaryDto), ...errorResponses } });
-const unshareSummary = createRoute({ method: "delete", path: "/chats/{id}/summary", tags, summary: "Stop sharing my session's summary", request: { params: IdParam }, responses: { 200: jsonRes(Ok), ...errorResponses } });
-const draftSummary = createRoute({ method: "post", path: "/chats/{id}/summary/draft", tags, summary: "A draft summary of my agent session, for me to edit before sharing", request: { params: IdParam }, responses: { 200: jsonRes(ShareSummaryBody), ...errorResponses } });
 const files = createRoute({ method: "get", path: "/workspaces/{ws}/message-files", tags, summary: "Files sent in the conversations I can read, newest first", request: { params: WsParam }, responses: { 200: jsonRes(MessageFiles), ...errorResponses } });
 const inbox = createRoute({
 	method: "get",
@@ -98,7 +104,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 	/** The message, as each member sees it, to each member. */
 	async function announce(conv: ConversationRow, row: MessageRow) {
 		const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, conv.id));
-		if (conv.kind === "project") {
+		if (projectWide(conv)) {
 			deps.broker.publish(`ws:${conv.workspaceId}`, "conversation.message", await messageDto(row, ""));
 			return;
 		}
@@ -112,7 +118,8 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			.select({ conversation })
 			.from(conversation)
 			.innerJoin(conversationMember, and(eq(conversationMember.conversationId, conversation.id), eq(conversationMember.userId, me)))
-			.where(and(eq(conversation.workspaceId, scope.workspace.id), isNull(conversation.archivedAt)));
+			// DMs are org-level (plan D, DM9): mine show in every workspace of the org.
+			.where(and(or(eq(conversation.workspaceId, scope.workspace.id), and(eq(conversation.kind, "dm"), eq(conversation.orgId, scope.workspace.orgId))), isNull(conversation.archivedAt)));
 		const dtos = await conversationDtos(db, rows.map((row) => row.conversation), me);
 		dtos.sort((a, b) => (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt));
 		return c.json(dtos, 200);
@@ -128,12 +135,12 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 			if (userId !== me && !(await workspaceAccess(db, userId, scope.workspace.id))) throw new RequestError(400, "not_a_member", "Everyone in a conversation must be in the workspace.");
 		}
 		if (body.kind === "dm") {
-			// The same people again: the conversation they already have.
+			// The same people again: the conversation they already have, in any workspace of the org (DMs are org-level).
 			const mine = await db
 				.select({ id: conversation.id })
 				.from(conversation)
 				.innerJoin(conversationMember, eq(conversationMember.conversationId, conversation.id))
-				.where(and(eq(conversation.workspaceId, scope.workspace.id), eq(conversation.kind, "dm"), eq(conversationMember.userId, me)));
+				.where(and(eq(conversation.orgId, scope.workspace.orgId), eq(conversation.kind, "dm"), isNull(conversation.archivedAt), eq(conversationMember.userId, me)));
 			for (const { id } of mine) {
 				const members = await db.select({ userId: conversationMember.userId }).from(conversationMember).where(eq(conversationMember.conversationId, id));
 				const set = new Set(members.map((m) => m.userId));
@@ -143,7 +150,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 				}
 			}
 		}
-		const [row] = await db.insert(conversation).values({ workspaceId: scope.workspace.id, kind: body.kind, name: body.kind === "channel" ? body.name!.replace(/^#/, "") : null, createdBy: me }).returning();
+		const [row] = await db.insert(conversation).values({ orgId: scope.workspace.orgId, workspaceId: scope.workspace.id, kind: body.kind, name: body.kind === "channel" ? body.name!.replace(/^#/, "") : null, createdBy: me }).returning();
 		await db.insert(conversationMember).values(people.map((userId) => ({ conversationId: row!.id, userId })));
 		for (const userId of people) deps.broker.publish(`user:${userId}`, "conversation.changed", await dto(row!, userId));
 		await entityChanged(deps, { workspaceId: row!.workspaceId, id: `conversation:${row!.id}`, event: "entity.created" });
@@ -165,6 +172,31 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		const rows = await db.select().from(conversationMessage).where(and(...where)).orderBy(desc(conversationMessage.seq)).limit(limit + 1);
 		const page = rows.slice(0, limit).reverse();
 		return c.json({ messages: await messageDtos(db, page, scope.auth.user.id), more: rows.length > limit }, 200);
+	});
+
+	// The pins of the whole conversation, not only the page the browser has: a pin from last year still shows.
+	v1.openapi(pins, async (c) => {
+		const { conv, scope } = await open(c, c.req.valid("param").id);
+		const rows = await db
+			.select()
+			.from(conversationMessage)
+			.where(and(eq(conversationMessage.conversationId, conv.id), isNotNull(conversationMessage.pinnedAt), isNull(conversationMessage.deletedAt)))
+			.orderBy(desc(conversationMessage.pinnedAt))
+			.limit(PINS_MAX + 1);
+		return c.json({ messages: await messageDtos(db, rows.slice(0, PINS_MAX), scope.auth.user.id), more: rows.length > PINS_MAX }, 200);
+	});
+
+	// Search in one channel: its messages and thread replies, deleted ones never.
+	v1.openapi(searchMessages, async (c) => {
+		const { conv, scope } = await open(c, c.req.valid("param").id);
+		const { q, limit = 30 } = c.req.valid("query");
+		const rows = await db
+			.select()
+			.from(conversationMessage)
+			.where(and(eq(conversationMessage.conversationId, conv.id), isNull(conversationMessage.deletedAt), ilike(conversationMessage.body, likeContains(q))))
+			.orderBy(desc(conversationMessage.seq))
+			.limit(limit + 1);
+		return c.json({ messages: await messageDtos(db, rows.slice(0, limit), scope.auth.user.id), more: rows.length > limit }, 200);
 	});
 
 	v1.openapi(post, async (c) => {
@@ -197,7 +229,7 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		await messageWritten(db, conv, row, await nameFor(conv, me));
 		await announce(conv, row);
 		// `@claude`: the writer's own agent answers here (it never holds up the post).
-		void deps.conversationAgents.onMessage(conv, row, scope.auth.user);
+		void deps.conversationAgents.onMessage(conv, row, scope.auth.user, body.agentAccountId);
 		return c.json(await messageDto(row, me), 200);
 	});
 
@@ -257,24 +289,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
-	v1.openapi(addMembers, async (c) => {
-		const { conv, scope } = await open(c, c.req.valid("param").id);
-		if (conv.kind !== "channel") throw new RequestError(409, "not_a_channel", "People are added to channels; start a new direct message instead.");
-		const people = [...new Set(c.req.valid("json").members)];
-		for (const userId of people) {
-			if (!(await workspaceAccess(db, userId, conv.workspaceId))) throw new RequestError(400, "not_a_member", "Everyone in a conversation must be in the workspace.");
-		}
-		await db
-			.insert(conversationMember)
-			.values(people.map((userId) => ({ conversationId: conv.id, userId })))
-			.onConflictDoNothing();
-		await reindexVisibility(db, conv);
-		// Its entity is narrowed to its members: the new ones find it in search now.
-		await entityChanged(deps, { workspaceId: conv.workspaceId, id: `conversation:${conv.id}`, event: "component.set" });
-		await publishToMembers(deps, conv, "conversation.changed", () => ({ conversationId: conv.id }));
-		return c.json(await dto(conv, scope.auth.user.id), 200);
-	});
-
 	v1.openapi(ofProject, async (c) => {
 		const row = await deps.containers.byId(c.req.valid("param").id);
 		if (!row) throw notFound("container_not_found");
@@ -284,6 +298,12 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		});
 		const conv = await projectConversation(db, { workspaceId: row.workspaceId, containerId: row.id, userId: scope.auth.user.id, onCreated: (made) => entityChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
 		return c.json(await dto(conv, scope.auth.user.id), 200);
+	});
+
+	v1.openapi(ofItem, async (c) => {
+		const { row, auth } = await itemAccess(c, db, c.req.valid("param").id, "view");
+		const conv = await itemConversation(db, { orgId: row.orgId, projectId: row.projectId, itemId: row.id, userId: auth.user.id, onCreated: (made) => entityChanged(deps, { workspaceId: made.workspaceId, id: `conversation:${made.id}`, event: "entity.created" }) });
+		return c.json(await dto(conv, auth.user.id), 200);
 	});
 
 	/** A proposal, through its card's conversation: someone not in it gets a 404. */
@@ -353,30 +373,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		return { row, scope };
 	}
 
-	v1.openapi(listRules, async (c) => {
-		const { row, scope } = await openProject(c, c.req.valid("param").id);
-		const me = scope.auth.user.id;
-		const rules = await db
-			.select({ id: approvalRule.id, containerId: approvalRule.containerId, forUserId: approvalRule.forUserId, name: user.name, scope: approvalRule.scope, threadRootId: approvalRule.threadRootId, createdAt: approvalRule.createdAt })
-			.from(approvalRule)
-			.innerJoin(user, eq(user.id, approvalRule.forUserId))
-			.where(and(eq(approvalRule.containerId, row.id), eq(approvalRule.ownerId, me), isNull(approvalRule.revokedAt)))
-			.orderBy(desc(approvalRule.createdAt));
-		return c.json(rules.map((r) => ({ id: r.id, containerId: r.containerId, forUser: { id: r.forUserId, name: r.name, image: null }, scope: r.scope, threadRootId: r.threadRootId, createdAt: r.createdAt.toISOString() })), 200);
-	});
-
-	v1.openapi(removeRule, async (c) => {
-		const [rule] = await db.select().from(approvalRule).where(eq(approvalRule.id, c.req.valid("param").id));
-		if (!rule) throw notFound("rule_not_found");
-		const { scope } = await openProject(c, rule.containerId).catch((err) => {
-			if (err instanceof RequestError && err.status === 404) throw notFound("rule_not_found");
-			throw err;
-		});
-		if (rule.ownerId !== scope.auth.user.id) throw notFound("rule_not_found");
-		await db.update(approvalRule).set({ revokedAt: new Date() }).where(eq(approvalRule.id, rule.id));
-		return c.json({ ok: true as const }, 200);
-	});
-
 	v1.openapi(listSummaries, async (c) => {
 		const { row, scope } = await openProject(c, c.req.valid("param").id);
 		const rows = await db
@@ -389,44 +385,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 	});
 
 	const summaryDto = (r: { chatId: string; containerId: string; userId: string; name: string; summary: string; sharedAt: Date }, me: string) => ({ chatId: r.chatId, containerId: r.containerId, user: { id: r.userId, name: r.name, image: null }, summary: r.summary, sharedAt: r.sharedAt.toISOString(), mine: r.userId === me });
-
-	/** My own chat of a project: sessions stay private, so anyone else's is a 404. */
-	async function openOwnChat(c: Context<AppEnv>, id: string) {
-		const [row] = await db.select().from(chat).where(eq(chat.id, id));
-		if (!row) throw notFound("chat_not_found");
-		const scope = await requireWorkspace(c, row.workspaceId).catch((err) => {
-			if (err instanceof RequestError && err.status === 404) throw notFound("chat_not_found");
-			throw err;
-		});
-		if (row.userId !== scope.auth.user.id) throw notFound("chat_not_found");
-		if (!row.containerId) throw new RequestError(409, "not_a_project_chat", "Only a project's chat can share a summary with the project.");
-		return { row, containerId: row.containerId, scope };
-	}
-
-	v1.openapi(shareSummary, async (c) => {
-		const { row, containerId, scope } = await openOwnChat(c, c.req.valid("param").id);
-		const { summary } = c.req.valid("json");
-		const [saved] = await db
-			.insert(chatSummary)
-			.values({ chatId: row.id, containerId, userId: scope.auth.user.id, summary, sharedAt: new Date() })
-			.onConflictDoUpdate({ target: chatSummary.chatId, set: { summary, sharedAt: new Date() } })
-			.returning();
-		return c.json(summaryDto({ ...saved!, name: scope.auth.user.name }, scope.auth.user.id), 200);
-	});
-
-	v1.openapi(unshareSummary, async (c) => {
-		const { row } = await openOwnChat(c, c.req.valid("param").id);
-		await db.delete(chatSummary).where(eq(chatSummary.chatId, row.id));
-		return c.json({ ok: true as const }, 200);
-	});
-
-	v1.openapi(draftSummary, async (c) => {
-		const { row, scope } = await openOwnChat(c, c.req.valid("param").id);
-		const runnerId = requireLive(scope, (id) => deps.links.isOnline(id));
-		await deps.limiter.hit(`summary:${scope.auth.user.id}`, { max: 10, windowMs: 60_000 });
-		const answer = await askOnce(deps, { runnerId, workspaceId: row.workspaceId, userId: scope.auth.user.id, prompt: summaryPrompt(await deps.chats.transcript(row)), timeoutMs: 180_000 });
-		return c.json({ summary: answer.text.trim().slice(0, 20_000) }, 200);
-	});
 
 	v1.openapi(files, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws);
@@ -540,6 +498,6 @@ export function registerConversationRoutes(v1: App, deps: AppDeps): void {
 		const dtos = await conversationDtos(db, rows, me);
 		const members = await db.select({ id: conversationMember.conversationId }).from(conversationMember).where(and(eq(conversationMember.userId, me), inArray(conversationMember.conversationId, ids)));
 		const memberOf = new Set(members.map((m) => m.id));
-		return new Map(dtos.filter((d) => d.kind === "project" || memberOf.has(d.id)).map((d) => [d.id, d]));
+		return new Map(dtos.filter((d) => projectWide(d) || memberOf.has(d.id)).map((d) => [d.id, d]));
 	}
 }

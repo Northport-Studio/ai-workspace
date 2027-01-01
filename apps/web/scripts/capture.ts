@@ -22,8 +22,10 @@
  * the targets that need a signed-in session.
  *
  * `--audit` also runs axe on every shot (WCAG 2.2 A and AA) and checks the design rules a page can show (one
- * accent-filled button, primaries 44px tall, no arrows or capitals in labels), and fails on any finding; each target
- * is captured in both themes, so both are audited. Every run fails on text below 14px.
+ * accent-filled button, primaries 44px tall on a phone, no arrows or capitals in labels), and fails on any finding;
+ * each target is captured in both themes, so both are audited. Every run fails on text below Pane's minimum (the
+ * smallest step of its type scale, `--text-xs`: 11px, 12px at the comfortable scale). A page taller than Chromium can
+ * draw at once is shot down to `MAX_SHOT_PX`.
  *
  * A target with `pane` is captured as a split pane of that size shows it, instead of at the two viewports: its steps
  * run in the desktop window, then the page they reached is drawn alone, as a pane's frame draws it, in a window the
@@ -36,7 +38,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import { seedStudio, type Seeded } from "./seed.ts";
+import { seedAdmin, seedStudio, type Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
@@ -54,8 +56,11 @@ const outDir = opt("out") ?? join(root, "test-results", "screenshots", runId);
 const only = opt("target");
 const wanted = only ? new Set(only.split(",")) : null;
 const viewportFilter = opt("viewport");
-/** `--narrow`: the desktop shots are taken at 768 × 1024 instead, a narrow window (the sidebar and chat lie over the page). */
-const narrow = args.includes("--narrow");
+/**
+ * `--narrow [width]`: the desktop shots are taken at 768 × 1024 instead (or at that width), a narrow window or a
+ * tablet (the sidebar folds into the rail, the chat lies over the page). A target's own `narrow` does it for that one.
+ */
+const narrow = args.includes("--narrow") ? Number(opt("narrow")) || 768 : 0;
 /** `light` or `dark`; both without it. */
 const themeFilter = opt("theme");
 const audit = args.includes("--audit");
@@ -87,7 +92,76 @@ if (withStack) {
 	seeded = stack.seeded;
 	// The Studio's shots need its content; the browser tests' stack goes without it.
 	await seedStudio(seeded, baseUrl!);
+	// The admin sections need an instance admin; the claim screen needs there to be none.
+	if (targets.some((t) => t.path.startsWith("/admin") && t.id !== "admin-claim")) await seedAdmin(seeded, baseUrl!);
 }
+/** The seeded project's key, for `:project` in a target's path (`/:org/:project/items`): the new shell's scope. */
+const projectKey = seeded?.workspace
+	? await fetch(`${stack!.apiUrl}/v1/projects/${seeded.workspace.id}/home`, { headers: { cookie: seeded.cookies.alex, origin: new URL(baseUrl!).origin } })
+			.then((r) => r.json() as Promise<{ project?: { key?: string | null } }>)
+			.then((home) => home.project?.key ?? "")
+			.catch(() => "")
+	: "";
+
+/** Reads the stack's API as a seeded person (Alex unless `as`). */
+const call = async <T>(path: string, init: { json?: unknown; as?: "alex" | "hannah" } = {}): Promise<T> => {
+	const res = await fetch(`${stack!.apiUrl}${path}`, {
+		method: init.json === undefined ? "GET" : "POST",
+		headers: { cookie: seeded!.cookies[init.as ?? "alex"], origin: new URL(baseUrl!).origin, ...(init.json === undefined ? {} : { "content-type": "application/json" }) },
+		body: init.json === undefined ? undefined : JSON.stringify(init.json),
+	});
+	if (!res.ok) throw new Error(`${path} → ${res.status} ${await res.text()}`);
+	return (await res.json()) as T;
+};
+const wants = (token: string) => targets.some((t) => t.path.includes(token));
+
+/** The seeded container's item (`KEY-n`), for `:item` in a target's path: the item page and the split detail. */
+const itemKey =
+	seeded?.workspace && wants(":item")
+		? await call<{ items: { key: string; title: string }[] }>(`/v1/projects/${seeded.workspace.id}/items`)
+				.then(({ items }) => (items.find((i) => i.title.startsWith("Bulk select")) ?? items[0])?.key ?? "")
+				.catch(() => "")
+		: "";
+
+/**
+ * A project channel with a thread, for `:conversation` and `:thread` (the seed has no chat): Hannah asks, Alex
+ * answers in the thread. Made once per run, as the API makes any channel.
+ */
+const chat =
+	seeded?.workspace && wants(":conversation")
+		? await (async () => {
+				const hannah = await call<{ user: { id: string } }>("/v1/auth/me", { as: "hannah" }).then((me) => [me.user.id]).catch(() => []);
+				const conversation = await call<{ id: string }>(`/v1/workspaces/${seeded!.workspace!.id}/conversations`, { json: { kind: "channel", name: "design-review", members: hannah } }).catch(() => call<{ id: string }>(`/v1/workspaces/${seeded!.workspace!.id}/conversations`, { json: { kind: "channel", name: "design-review", members: [] } }));
+				// Hannah may not be in the channel: then Alex says it.
+				const post = (body: string, as: "alex" | "hannah", threadRootId?: string) => {
+					const json = { body, attachments: [], alsoInChannel: false, ...(threadRootId ? { threadRootId } : {}) };
+					return call<{ id: string }>(`/v1/conversations/${conversation.id}/messages`, { as, json }).catch(() => call<{ id: string }>(`/v1/conversations/${conversation.id}/messages`, { json }));
+				};
+				await post("Morning! The asset grid ships behind a flag today.", "alex");
+				const root = await post("Can someone look at the bulk bar before it goes out? The Undo toast lies over the last row on small screens.", "hannah");
+				await post("Looking now. Moving the toast above the bar fixes it; I'll push it to the item.", "alex", root.id);
+				await post("Thanks. Ping me when it's on the preview and I'll check it on my phone.", "hannah", root.id);
+				await post("On the preview now.", "alex", root.id);
+				await post("Reminder: design review is at 3.", "alex");
+				return { conversation: conversation.id, thread: root.id };
+			})().catch((err: unknown) => {
+				console.error(`chat seed failed: ${String(err)}`);
+				return null;
+			})
+		: null;
+
+/** A target's path with the seeded names put in. */
+const pathOf = (path: string): string =>
+	path
+		.replace(":org", seeded?.org.slug ?? "")
+		.replace(":project", projectKey)
+		.replace(":workspace", seeded?.workspace?.slug ?? "")
+		.replace(":container", seeded?.container?.slug ?? "")
+		.replace(":item", itemKey)
+		.replace(":conversation", chat?.conversation ?? "")
+		.replace(":thread", chat?.thread ?? "")
+		.replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "")
+		.replace(":runner", seeded?.runners.online.id ?? "");
 
 // A page for link blocks to preview, for the targets that put its address (`{fixture}`) on a canvas.
 const fixture = withStack && targets.some((t) => t.steps?.some((step) => step.fill?.[1].includes("{fixture}"))) ? servePreviewFixture() : undefined;
@@ -108,7 +182,7 @@ interface Shot {
 	overflowPx: number;
 	/** Design rules a screenshot can check: more than one accent-filled button, a primary under 44px, arrows or capitals in labels. */
 	designIssues: string[];
-	/** Visible text set below 14px (the board's zoomed layer aside, which follows the zoom). */
+	/** Visible text set below Pane's minimum, `--text-xs` (the board's zoomed layer aside, which follows the zoom). */
 	smallText: string[];
 	/** Bars marked `data-no-clip` whose content is wider than they are, and by how much. */
 	clipped: string[];
@@ -118,9 +192,13 @@ interface Shot {
 	violations: { id: string; impact: string | null; help: string; targets: string[] }[];
 }
 const shots: Shot[] = [];
+/** The manifest so far, written after every shot (`done` once the run ends), so a run stopped half way still leaves one. */
+const writeManifest = (done: boolean) => writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, done, shots }, null, 2)}\n`);
 
 /** The name a split pane's frame has (`SPLIT_FRAME` in `lib/workspace/layout.svelte.ts`): the page draws only itself and its chat. */
 const SPLIT_FRAME = "yard-split";
+/** The tallest full-page shot: Chromium cannot draw a texture past 16384px, and a taller page (the API reference) fails. */
+const MAX_SHOT_PX = 16_000;
 
 for (const target of targets) {
 	const viewports = target.pane ? [{ id: "pane", width: target.pane[0], height: target.pane[1] }] : VIEWPORTS;
@@ -128,7 +206,8 @@ for (const target of targets) {
 	for (const theme of THEMES) {
 		if ((viewportFilter && viewport.id !== viewportFilter) || (target.only && !target.pane && target.only !== viewport.id) || (target.theme && target.theme !== theme) || (themeFilter && theme !== themeFilter)) continue;
 		// A pane's steps are taken in the desktop window, where the sidebar and the tabs are.
-		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrow && viewport.id === "desktop" ? { width: 768, height: 1024 } : { width: viewport.width, height: viewport.height };
+		const narrowTo = target.narrow ?? narrow;
+		const size = target.pane ? { width: VIEWPORTS[0].width, height: VIEWPORTS[0].height } : narrowTo && viewport.id === "desktop" ? { width: narrowTo, height: 1024 } : { width: viewport.width, height: viewport.height };
 		const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, colorScheme: theme, hasTouch: !!target.touch });
 		if (seeded && target.as) {
 			const [name, value] = seeded.cookies[target.as].split("=");
@@ -154,15 +233,28 @@ for (const target of targets) {
 			consoleErrors.push(failedPath ? `${msg.text()}: ${failedPath}` : msg.text());
 		});
 		page.on("pageerror", (err) => consoleErrors.push(String(err)));
-		const path = target.path.replace(":org", seeded?.org.slug ?? "").replace(":workspace", seeded?.workspace?.slug ?? "").replace(":container", seeded?.container?.slug ?? "").replace(":inviteToken", seeded?.inviteUrl.split("/invite/")[1] ?? "").replace(":runner", seeded?.runners.online.id ?? "");
+		const path = pathOf(target.path);
+		// A page that needs no stack (the public site) is ready once it has loaded and its `waitFor` shows: its status
+		// line and session check may keep the network busy, so "network idle" may never come.
+		// Live pages keep polling and streaming. The target's own selector proves it is ready.
+		const settled = target.needsStack ? "domcontentloaded" : "load";
+		// The site's status line reads Yard's own status page only in a build that names one (VITE_PUBLIC_STATUS_SLUG),
+		// which a seeded stack has none of: answered here for such a build, so the browser logs no 404 (without an answer
+		// the site shows a plain "Status" link). Registered before the target's mocks, so a target's own answer wins.
+		await page.route(
+			(url) => /^\/v1\/status\/[^/]+\/summary\.json$/.test(url.pathname),
+			(route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ status: "operational" }), headers: { "access-control-allow-origin": "*" } }),
+		);
 		// Stand-in API answers (see `mocks` in targets.ts), with the CORS headers a credentialed cross-origin call needs.
+		// `{projectId}` in an answer is the seeded project's id, so what the page looks up by it is found.
 		for (const mock of target.mocks ?? []) {
 			const pattern = new RegExp(mock.path);
+			const body = JSON.stringify(mock.body).replaceAll("{projectId}", seeded?.workspace?.id ?? "").replaceAll("{orgId}", seeded?.org.id ?? "");
 			await page.route(
 				(url) => pattern.test(url.pathname) && (mock.query === undefined || (mock.query === "" ? url.search === "" : url.search.includes(mock.query))),
 				(route) =>
 					route.request().method() === (mock.method ?? "GET")
-						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body: JSON.stringify(mock.body), headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
+						? route.fulfill({ status: mock.status ?? 200, contentType: "application/json", body, headers: { "access-control-allow-origin": new URL(baseUrl!).origin, "access-control-allow-credentials": "true" } })
 						: route.fallback(),
 			);
 		}
@@ -170,7 +262,7 @@ for (const target of targets) {
 		// What `{viewport}` in a step stands for: unique per shot, so the light and the dark run do not collide.
 		const shot = `${viewport.id}-${theme}`;
 		try {
-			await page.goto(baseUrl + path, { waitUntil: "networkidle" });
+			await page.goto(baseUrl + path, { waitUntil: settled });
 			type Step = NonNullable<typeof target.steps>[number];
 			// `unless`: its steps only when nothing matches its selector when it is reached (an earlier shot made it already).
 			const run = async (list: readonly Step[]): Promise<void> => {
@@ -199,7 +291,7 @@ for (const target of targets) {
 						sessionStorage.setItem(mark, "1");
 						localStorage.setItem(key, value);
 					}, [key, value, mark] as const);
-					await page.reload({ waitUntil: "networkidle" });
+					await page.reload({ waitUntil: settled });
 				}
 				if (step.click) await page.click(step.click.replace("{viewport}", shot));
 				if (step.clickIfPresent && (await page.locator(step.clickIfPresent).count()) > 0) await page.click(step.clickIfPresent);
@@ -249,6 +341,14 @@ for (const target of targets) {
 					}, [items, kinds] as const);
 				}
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
+				// Text pasted where the focus is in the element (an editor reads pasted Markdown).
+				if (step.paste)
+					await page.locator(step.paste[0]).first().evaluate((node, text) => {
+						(node as HTMLElement).focus();
+						const data = new DataTransfer();
+						data.setData("text/plain", text);
+						node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+					}, step.paste[1]);
 				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 			};
@@ -257,7 +357,7 @@ for (const target of targets) {
 			if (target.pane) {
 				await page.evaluate((name) => (window.name = name), SPLIT_FRAME);
 				await page.setViewportSize({ width: viewport.width, height: viewport.height });
-				await page.reload({ waitUntil: "networkidle" });
+				await page.reload({ waitUntil: settled });
 				await run(target.paneSteps ?? []);
 			}
 			await page.waitForSelector(target.waitFor, { timeout: target.marketing ? 120_000 : 15_000 });
@@ -265,6 +365,7 @@ for (const target of targets) {
 			const file = `${target.id}.${viewport.id}.${theme}.png`;
 			await page.screenshot({ path: join(outDir, file) }).catch(() => {});
 			shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors: [`not reached: ${String(err).split("\n")[0]}`, ...consoleErrors], overflowPx: 0, clipped: [], smallTargets: [], smallText: [], designIssues: [], violations: [] });
+			writeManifest(false);
 			await context.close();
 			continue;
 		}
@@ -298,21 +399,23 @@ for (const target of targets) {
 						return [...new Set(found)].slice(0, 16);
 					})
 				: [];
-		// No text below 14px: the smallest step of the type scale. The board's layer is scaled by its zoom, so it is left out.
+		// No text below Pane's minimum: the smallest step of its type scale. The board's layer is scaled by its zoom, so it is left out,
+		// and so are the marks Pane sizes itself in its component CSS (avatar initials, count badges, key hints), which are not text runs.
 		const smallText = await page.evaluate(() => {
 			const found: string[] = [];
+			const min = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--text-xs")) || 11;
 			const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 			for (let node = walker.nextNode(); node && found.length < 8; node = walker.nextNode()) {
 				const text = node.textContent?.trim();
 				const el = node.parentElement;
-				if (!text || !el || el.closest("[data-canvas-layer], svg, [aria-hidden='true'], .xterm, .monaco-editor, [inert]")) continue;
+				if (!text || !el || el.closest("[data-canvas-layer], svg, [aria-hidden='true'], .xterm, .monaco-editor, [inert], .p-avatar, .p-count, .p-kbd")) continue;
 				const size = parseFloat(getComputedStyle(el).fontSize);
 				const rect = el.getBoundingClientRect();
-				if (size < 13.95 && rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden") found.push(`${size}px "${text.slice(0, 40)}" in <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}">`);
+				if (size < min - 0.05 && rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== "hidden") found.push(`${size}px "${text.slice(0, 40)}" in <${el.tagName.toLowerCase()} class="${el.className.toString().slice(0, 60)}">`);
 			}
 			return found;
 		});
-		const designIssues = await page.evaluate(() => {
+		const designIssues = await page.evaluate((phone) => {
 			const issues: string[] = [];
 			const visible = (el: Element) => {
 				const r = el.getBoundingClientRect();
@@ -325,7 +428,8 @@ for (const target of targets) {
 			const accent = getComputedStyle(probe).color;
 			probe.remove();
 			// The current place in navigation is a lichen fill too (`aria-current`, a selected tab): it is where you are, not an action.
-			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true']"));
+			// So is a menu's highlighted or checked item (the scope menu's current project): the menu's place, not a primary.
+			const controls = [...document.querySelectorAll("button, a, [role='button'], summary")].filter((el) => visible(el) && !el.matches("[aria-current], [aria-selected='true'], [role^='menuitem'], [role='option']"));
 			// With a modal dialog open, the view is the topmost dialog: what is behind it does not count towards its one accent.
 			const zOf = (el: Element) => {
 				let z = 0;
@@ -345,8 +449,9 @@ for (const target of targets) {
 			const filled = controls.filter((el) => (!top || top.contains(el)) && getComputedStyle(el).backgroundColor === accent && (el.textContent ?? "").trim().length > 1 && onTop(el));
 			// The design-system catalog shows every variant side by side: it is a gallery, not one view of the product.
 			if (filled.length > 1 && !location.pathname.startsWith("/design-system")) issues.push(`${filled.length} accent-filled buttons: ${filled.map((el) => `"${el.textContent?.trim().slice(0, 30)}"`).join(", ")}`);
-			for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
-			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
+			// A primary is a touch target on a phone (`--row-touch`); on a desktop it is a row's height, as Pane draws it.
+			if (phone) for (const el of filled) if (el.getBoundingClientRect().height < 43.5) issues.push(`primary "${el.textContent?.trim().slice(0, 30)}" is ${Math.round(el.getBoundingClientRect().height)}px tall`);
+			const ACRONYM = /^(API|CLI|PR|PRS|URL|SSH|GPU|CPU|ID|S3|R2|GCS|AI|UI|OK|HTTP|HTTPS|JSON|HTML|UTC|CSV|PDF|SVG|PNG|TLS|DNS|IP|AWS|GB|MB|KB|RAM|OS|SDK|MCP|OAUTH|TOTP|QR|CI|YAML|VS|HEAD|README|SPEC|MD)$/;
 			for (const el of controls.concat([...document.querySelectorAll("label, th, h1, h2, h3, h4, legend, [role='tab'], [role='menuitem']")].filter(visible))) {
 				if (el.closest("pre, code, .font-mono, [data-canvas-layer] .paper-doc, .prose, kbd")) continue;
 				const text = (el as HTMLElement).innerText?.trim() ?? "";
@@ -356,7 +461,7 @@ for (const target of targets) {
 				if (getComputedStyle(el).textTransform === "uppercase") issues.push(`text-transform uppercase on "${text.slice(0, 40)}"`);
 			}
 			return [...new Set(issues)].slice(0, 12);
-		});
+		}, viewport.id === "mobile");
 		const violations: Shot["violations"] = [];
 		if (audit) {
 			const result = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -375,6 +480,15 @@ for (const target of targets) {
 						return b.width > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
 					});
 				};
+				// Low contrast says by how much and in which colours, so the fix can be found without a second run.
+				if (v.id === "color-contrast")
+					nodes = v.nodes.map((n) => {
+						const data = (n.any[0]?.data ?? {}) as { contrastRatio?: number; fgColor?: string; bgColor?: string };
+						return `${n.target.join(" ")} (${data.contrastRatio}:1, ${data.fgColor} on ${data.bgColor})`;
+					});
+				// The structural rules say what is wrong with the element (the child that is not allowed, the control inside).
+				else if (v.id === "aria-required-children" || v.id === "nested-interactive" || v.id === "aria-required-parent")
+					nodes = v.nodes.map((n) => `${n.target.join(" ")} (${(n.failureSummary ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" ")})`);
 				if (v.id === "target-size") nodes = (await Promise.all(nodes.map(async (sel) => ((await page.evaluate(exempt, sel).catch(() => false)) ? null : sel)))).filter((sel): sel is string => !!sel);
 				if (nodes.length) violations.push({ id: v.id, impact: v.impact ?? null, help: v.help, targets: nodes.slice(0, 5) });
 			}
@@ -384,10 +498,11 @@ for (const target of targets) {
 		// full-page shot leaves one below the fold blank. With frames on the page, the window is as tall as the page.
 		const frames = !target.marketing && (await page.locator("[data-view-frame]").count()) > 0;
 		if (frames) {
-			await page.setViewportSize({ width: size.width, height: Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight)) });
+			await page.setViewportSize({ width: size.width, height: Math.min(MAX_SHOT_PX, Math.max(size.height, await page.evaluate(() => document.documentElement.scrollHeight))) });
 			await page.waitForTimeout(300);
 		}
-		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing });
+		const tall = !target.marketing && (await page.evaluate(() => document.documentElement.scrollHeight)) > MAX_SHOT_PX;
+		await page.screenshot({ path: join(outDir, file), fullPage: !target.marketing, ...(tall ? { clip: { x: 0, y: 0, width: size.width, height: MAX_SHOT_PX } } : {}) });
 		if (frames) await page.setViewportSize(size);
 		// Marketing shots go where the site serves them from; the page itself drops the mouse first.
 		if (target.marketing) {
@@ -403,6 +518,7 @@ for (const target of targets) {
 			}
 		}
 		shots.push({ target: target.id, viewport: viewport.id, theme, file, consoleErrors, overflowPx, clipped, smallTargets, smallText, designIssues, violations });
+		writeManifest(false);
 		await context.close();
 	}
 	}
@@ -413,13 +529,13 @@ server?.stop(true);
 await stack?.stop();
 await fixture?.stop();
 
-writeFileSync(join(outDir, "manifest.json"), `${JSON.stringify({ runId, baseUrl, shots }, null, 2)}\n`);
+writeManifest(true);
 mkdirSync(join(root, "test-results", "screenshots"), { recursive: true });
 writeFileSync(join(root, "test-results", "screenshots", "latest.json"), `${JSON.stringify({ runId, dir: outDir }, null, 2)}\n`);
 
 const failed = shots.filter((s) => s.consoleErrors.length > 0 || s.overflowPx > 1 || s.clipped.length > 0 || s.smallTargets.length > 0 || s.violations.length > 0 || s.smallText.length > 0 || (audit && s.designIssues.length > 0));
 for (const s of shots) {
-	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.clipped.length ? `${s.clipped.length} clipped bar(s)` : "", s.smallTargets.length ? `${s.smallTargets.length} tap target(s) under 44px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below 14px" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
+	const flags = [s.consoleErrors.length ? `${s.consoleErrors.length} console error(s)` : "", s.overflowPx > 1 ? `overflows by ${s.overflowPx}px` : "", s.clipped.length ? `${s.clipped.length} clipped bar(s)` : "", s.smallTargets.length ? `${s.smallTargets.length} tap target(s) under 44px` : "", s.violations.length ? `${s.violations.length} accessibility violation(s)` : "", s.smallText.length ? "text below Pane's minimum" : "", audit && s.designIssues.length ? `${s.designIssues.length} design rule(s)` : ""].filter(Boolean);
 	console.log(`${flags.length ? "✗" : "✓"} ${s.file}${flags.length ? `: ${flags.join(", ")}` : ""}`);
 	for (const e of s.consoleErrors.slice(0, 3)) console.log(`    ${e}`);
 	for (const t of s.smallText) console.log(`    ${t}`);

@@ -6,7 +6,7 @@ import type { ModSummary, PendingMod } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { ModSwitchAsk } from "../switch-ask.svelte.ts";
-import { BUILT_IN_SHOWN, filterMods, kindChips, onOffCounts, splitSections, type ModLevel, type ModScope } from "./mods-list.ts";
+import { filterMods, kindChips, onOffCounts, splitSections, type ModLevel, type ModScope } from "./mods-list.ts";
 
 export class ModsListState {
 	mods = $state.raw<ModSummary[]>([]);
@@ -18,8 +18,7 @@ export class ModsListState {
 	scope = $state<ModScope>("all");
 	kind = $state("all");
 	offOnly = $state(false);
-	/** "+ N more built in" opened. */
-	allBuiltIn = $state(false);
+
 	/** The question a switch asks before leaving a mod without one it needs. */
 	readonly ask = new ModSwitchAsk();
 
@@ -42,9 +41,7 @@ export class ModsListState {
 		return filterMods(this.mods, { scope: this.scope, kind: this.kind, offOnly: this.offOnly });
 	}
 	get sections() {
-		const { builtIn, added } = splitSections(this.shown);
-		const cut = !this.allBuiltIn && builtIn.length > BUILT_IN_SHOWN + 1;
-		return { builtIn: cut ? builtIn.slice(0, BUILT_IN_SHOWN) : builtIn, hidden: cut ? builtIn.slice(BUILT_IN_SHOWN) : [], added };
+		return splitSections(this.shown);
 	}
 
 	find(id: string | null): ModSummary | null {

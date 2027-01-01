@@ -43,7 +43,7 @@
 				referrerpolicy="no-referrer"
 				loading="lazy"
 				inert={!interactive}
-				class="h-full w-full flex-1 border-0 bg-surface"
+				class="h-full w-full flex-1 border-0 bg-(--panel)"
 				style:pointer-events={interactive ? "auto" : "none"}
 			></iframe>
 		{/key}
@@ -53,10 +53,10 @@
 		{/if}
 	{:else}
 		<div class="flex flex-1 flex-col items-center justify-center gap-2.5 p-4 text-center" data-web-notice>
-			<Icon name="lock" size={20} class="text-fg-muted" />
-			<span class="max-w-[320px] text-small text-fg-muted">{notice ?? "There is no page to show."}</span>
+			<Icon name="lock" size={20} class="text-(--text-2)" />
+			<span class="max-w-[320px] text-(length:--text-sm)/(--lh) text-(--text-2)">{notice ?? "There is no page to show."}</span>
 			{#if onopen}
-				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover" onclick={() => onopen()}>Open<Icon name="external" size={16} class="text-fg-muted" /></button>
+				<button type="button" class="inline-flex h-8 items-center gap-1.5 rounded-(--r-2) border border-line-strong bg-(--panel) px-3 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)" onclick={() => onopen()}>Open<Icon name="external-link" size={16} class="text-(--text-2)" /></button>
 			{/if}
 		</div>
 	{/if}

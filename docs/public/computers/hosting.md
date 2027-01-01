@@ -1,40 +1,48 @@
 ---
 title: Hosting
 slug: computers/hosting
-description: Turn on hosting on one of your computers so it runs your team's apps at their own addresses, and pick it for a workspace.
+description: Turn on hosting on one of your machines so it runs your team's apps at their own addresses, and pick where each app runs.
 section: How-to
 group: Connect and configure
 order: 3
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
-  - apps/web/src/lib/runners/RunnerHostingSettings.svelte
+  - apps/web/src/lib/apps/AppsList.svelte
+  - apps/web/src/lib/apps/deploy.svelte.ts
+  - apps/web/src/lib/apps/DeployPanel.svelte
+  - apps/web/src/lib/apps/MoveDialog.svelte
   - apps/runner/src/cli/hosting.ts
+  - apps/web/src/lib/settings/sections/machines/HostingDialog.svelte
 ---
 
-Hosting lets one of your computers run your team's apps, each at its own web address. Hosting is a setting of a computer, not of a workspace. Yard's own computers never run your apps: they run on a computer of yours.
+Hosting lets one of your machines run your team's apps, each at its own web address. Hosting is a setting of a machine, not of a project. Yard's own machines never run your apps: they run on a machine of yours.
 
-What an app is and how to set one up is in [Apps](../features/apps.md).
+What an app is and how to set one up is in [Apps](../features/apps.md). The machines themselves are in [Machines](machines.md).
 
 ## Turn it on
 
-You need to manage the computer: an organization admin for the organization's computers, or the owner of a personal one.
+Open **Settings → Machines**, pick the machine and choose **Set up hosting…** (**Hosting settings…** once it is on). The dialog has:
 
-1. Open **Computers** in the workspace sidebar, and press **Settings** on the computer.
-2. Open the **Hosting** tab and switch on **Turn hosting on**. The computer needs Docker.
-3. Give it an address for the apps: a domain of your own, which you **Verify** with a DNS record, or a free subdomain on yrd.sh, which needs no domain.
-4. Press **Save hosting**.
+- **Serve apps**: turns hosting on or off.
+- **Domain**: the machine's own domain; each app gets a name under it. Its DNS records are listed with **Check DNS**.
+- **TLS**: how the certificate is made.
+- **Most apps at once**: empty for no limit.
+- **Free subdomain**: a name under Yard's edge domain, and **How the edge reaches it**: a tunnel (no open port) or a proxy to its address.
+- **Takes workspaces**: off for a machine that only hosts apps.
 
-**Add a domain** gives the computer more domains. Switching off **Use for workspaces** makes a computer that only hosts apps and gets no workspaces.
+**Save** applies it. You need to manage the machine: an admin for the organization's machines, the owner for a personal one.
 
-The domain records, TLS choices, the limit on apps and the live state are in [Apps](../features/apps.md#turn-on-hosting).
+The machine needs Docker. The domain records, TLS choices, the limit on apps and the live state are in [Apps](../features/apps.md#turn-on-hosting).
 
-## Pick it for a workspace
+## Pick where an app runs
 
-On the workspace's **Apps** page, **Hosted on** shows which computer runs its apps, and lets you pick another. Without a choice, the apps run on the workspace's own computer if it hosts, or else on another of the organization's computers that hosts.
+When you press **Deploy demo** on the **Apps** page, **Runs on** in the panel that opens lists the organization's machines. Only a machine that is online with hosting on can be picked; the others show "offline" or "hosting off". A machine that sleeps, such as a laptop, says "stops when the machine sleeps".
 
-When no computer hosts, the page says: "No computer hosts this workspace's apps yet. Turn on Hosting on one of your computers and give it a domain."
+With no machine at all, the panel says: "No runner yet. Connect one and turn its hosting on in Settings."
 
-A personal computer runs apps only for workspaces on it, or made by its owner.
+To put a running app on another machine, select it and press **Move…**. When no other machine hosts apps, the dialog says so: "Turn on hosting on another runner in Settings first."
+
+A personal machine runs apps only for projects on it, or made by its owner.
 
 ## On the machine
 
@@ -47,4 +55,4 @@ yard runner hosting set --acme-email ops@example.com
 yard runner service restart
 ```
 
-`yard runner hosting doctor` checks DNS, Docker, the ports and the tunnel, and says what is wrong. All commands and flags are in [the CLI reference](../reference/cli.md#hosting). Behind Coolify or another proxy, see [Connect a computer](../install/runner.md#hosting).
+`yard runner hosting doctor` checks DNS, Docker, the ports and the tunnel, and says what is wrong. All commands and flags are in [the CLI reference](../reference/cli.md#hosting). Behind Coolify or another proxy, see [Connect a machine](../install/runner.md#hosting).

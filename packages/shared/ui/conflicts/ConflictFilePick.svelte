@@ -43,21 +43,21 @@
 <div class="flex flex-col gap-3.5" data-conflict-file={kind}>
 	<div class={cx("grid gap-3", cards.length === 3 ? "grid-cols-1 min-[700px]:grid-cols-3" : "grid-cols-1 min-[700px]:grid-cols-2")}>
 		{#each cards as card (card.key)}
-			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-panel border", "border-line")} data-conflict-version={card.key}>
-				<figcaption class="flex items-center gap-2 border-b border-line bg-surface px-3 py-2">
+			<figure class={cx("m-0 flex min-w-0 flex-col overflow-hidden rounded-(--r-3) border", "border-line")} data-conflict-version={card.key}>
+				<figcaption class="flex items-center gap-2 border-b border-line bg-(--panel) px-3 py-2">
 					<Tag>{card.tag}</Tag>
-					<span class="min-w-0 flex-1 truncate text-small text-fg">{card.version.label}</span>
-					{#if card.version.size}<span class="flex-none text-small tabular-nums text-fg-muted">{card.version.size}</span>{/if}
+					<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg">{card.version.label}</span>
+					{#if card.version.size}<span class="flex-none text-(length:--text-sm)/(--lh) tabular-nums text-(--text-2)">{card.version.size}</span>{/if}
 				</figcaption>
 				{#if kind === "image"}
-					<div class="grid min-h-[160px] flex-1 place-items-center bg-bg-subtle p-2.5">
-						<img src={card.version.url} alt="{card.version.label}: {name}" class={cx("max-h-[320px] max-w-full rounded-control object-contain")} />
+					<div class="grid min-h-[160px] flex-1 place-items-center bg-(--panel) p-2.5">
+						<img src={card.version.url} alt="{card.version.label}: {name}" class={cx("max-h-[320px] max-w-full rounded-(--r-2) object-contain")} />
 					</div>
 				{:else}
-					<a href={card.version.url} download={name} class="flex min-h-11 items-center gap-2.5 px-3 py-3 text-body text-fg no-underline hover:bg-surface-hover">
+					<a href={card.version.url} download={name} class="flex min-h-11 items-center gap-2.5 px-3 py-3 text-(length:--text-md)/(--lh) text-fg no-underline hover:bg-(--hover)">
 						<Icon name="file" size={16} />
 						<span class="min-w-0 flex-1 truncate">{name}</span>
-						<span class="flex items-center gap-1 text-small text-accent-text"><Icon name="download" size={16} />Download</span>
+						<span class="flex items-center gap-1 text-(length:--text-sm)/(--lh) text-accent-text"><Icon name="download" size={16} />Download</span>
 					</a>
 				{/if}
 			</figure>
@@ -68,7 +68,7 @@
 			<Button size="md" variant="secondary" disabled={busy} onclick={() => onpick("theirs")}>Keep theirs</Button>
 			<Button size="md" variant="secondary" disabled={busy} onclick={() => onpick("ours")}>Keep yours</Button>
 			<Button size="md" variant="ghost" disabled={busy} onclick={() => onpick("both")}>Keep both</Button>
-			<span class="text-small text-fg-muted">Keep both puts their version beside yours, under a second name.</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Keep both puts their version beside yours, under a second name.</span>
 		</div>
 	{/if}
 </div>

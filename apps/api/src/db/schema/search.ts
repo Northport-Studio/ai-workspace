@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { customType, index, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 

@@ -42,6 +42,8 @@ const tail = (text: string, n: number) => (text.length > n ? `…${text.slice(-(
 
 export class RemoteSessionCards {
 	private readonly following = new Map<string, Promise<Following | null>>();
+	/** The time limit of each running turn (the one its permission prompt showed). */
+	private readonly limits = new Map<string, ReturnType<typeof setTimeout>>();
 
 	constructor(private readonly deps: AppDeps) {}
 
@@ -76,6 +78,7 @@ export class RemoteSessionCards {
 		const card = f.card;
 		switch (event.type) {
 			case "started":
+				this.limit(row);
 				// A new turn of the session: what the last one said makes room.
 				Object.assign(card, { state: "running", text: "", steps: [], output: [], summary: null });
 				f.stepIds = [];
@@ -122,6 +125,26 @@ export class RemoteSessionCards {
 		return this.flush(row.id, f, false);
 	}
 
+	/** A turn running past the session's time limit is stopped, as the permission prompt said it would be. */
+	private limit(row: ChatRow): void {
+		const minutes = row.remoteSession?.timeoutMinutes;
+		this.unlimit(row.id);
+		if (!minutes) return;
+		const timer = setTimeout(() => {
+			this.limits.delete(row.id);
+			console.log(JSON.stringify({ tag: "remote_session_time_limit", chatId: row.id, minutes }));
+			void this.deps.chats.halt(row).catch((err) => console.error(JSON.stringify({ tag: "remote_session_halt_failed", chatId: row.id, error: String(err) })));
+		}, minutes * 60_000);
+		timer.unref?.();
+		this.limits.set(row.id, timer);
+	}
+
+	private unlimit(chatId: string): void {
+		const timer = this.limits.get(chatId);
+		if (timer) clearTimeout(timer);
+		this.limits.delete(chatId);
+	}
+
 	/** The folder goes with the chat: later turns reuse it, and the card shows it after a reload. */
 	private async keepFolder(chatId: string, folder: string): Promise<void> {
 		const fresh = await this.deps.chats.byId(chatId);
@@ -164,6 +187,7 @@ export class RemoteSessionCards {
 
 	/** The turn ended: the card says how, with a summary of the reply, and stops following until the next turn. */
 	private async onEnd(end: TurnEnd): Promise<void> {
+		if (!end.continues) this.unlimit(end.chat.id);
 		const f = await this.follow(end.chat);
 		this.following.delete(end.chat.id);
 		if (!f) return;

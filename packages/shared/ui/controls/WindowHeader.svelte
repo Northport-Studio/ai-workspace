@@ -54,15 +54,15 @@
 	class={cx("flex flex-none items-center gap-2 border-b border-line max-sm:flex-wrap", size === "lg" ? "min-h-14 py-1.5" : "min-h-12 py-1.5")}
 	style="padding-left:calc(16px + {insetLeft ?? '0px'});padding-right:calc(8px + {insetRight ?? '0px'})"
 >
-	{#if icon}<Icon name={icon} size={18} class="flex-none text-fg-muted" />{/if}
+	{#if icon}<Icon name={icon} size={18} class="flex-none text-(--text-2)" />{/if}
 	{#if tag}<Tag>{tag}</Tag>{/if}
 	<div class="flex min-w-0 flex-1 flex-col">
-		<h2 {id} class={cx("m-0 truncate text-body font-semibold text-fg", monoTitle && "font-mono")} title={title} {...titleData}>{title}</h2>
-		{#if typeof subtitle === "string"}<span class="truncate font-mono text-small text-fg-muted" title={subtitle} {...subtitleData}>{subtitle}</span>
-		{:else if subtitle}<div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-small text-fg-muted" {...subtitleData}>{@render subtitle()}</div>{/if}
+		<h2 {id} class={cx("m-0 truncate text-(length:--text-md)/(--lh) font-semibold text-fg", monoTitle && "font-mono")} title={title} {...titleData}>{title}</h2>
+		{#if typeof subtitle === "string"}<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={subtitle} {...subtitleData}>{subtitle}</span>
+		{:else if subtitle}<div class="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)" {...subtitleData}>{@render subtitle()}</div>{/if}
 	</div>
 	{#if tools}{@render tools()}{/if}
 	{#if onclose}
-		<span class="flex flex-none" data-window-close><IconButton label="Close (Esc)" size={size === "lg" ? 44 : undefined} onclick={onclose}><Icon name="close" size={size === "lg" ? 20 : 16} /></IconButton></span>
+		<span class="flex flex-none" data-window-close><IconButton label="Close (Esc)" size={size === "lg" ? 44 : undefined} onclick={onclose}><Icon name="x" size={size === "lg" ? 20 : 16} /></IconButton></span>
 	{/if}
 </header>

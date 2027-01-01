@@ -4,7 +4,7 @@ slug: install/behind-proxy
 description: Run Yard hosting on a machine where another proxy already holds ports 80 and 443, check it with the hosting doctor, and find the setup page for your proxy.
 section: Install
 order: 4
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - apps/runner/src/hosting/index.ts
   - apps/runner/src/hosting/docker.ts
@@ -36,6 +36,16 @@ This page holds the concepts. The steps for your proxy are on its own page:
 | Caddy | [Behind Caddy](behind-caddy.md) |
 | Traefik, not from Coolify | [Behind Traefik](behind-traefik.md) |
 | By hand or systemd, no container | [Behind a proxy, by hand](behind-manual.md) |
+
+## Where the Hosting settings are {#settings}
+
+The **Hosting** settings of a machine (listen address, **TLS**, domains,
+**Test route** and the **Hosting doctor**) are not on the new **Settings**,
+**Machines** page yet. On the machine itself, `yard runner hosting status`
+shows what it last reported, `yard runner hosting doctor` checks it, and
+`yard runner hosting set` changes the parts that stay on the machine
+(`--listen`, `--cert`/`--key`, `--acme-email`, `--dns-token-file`); restart
+Yard to apply them.
 
 ## Ask the hosting doctor {#doctor-first}
 
@@ -134,7 +144,7 @@ suggest `0.0.0.0`.
 ## Put the config into the other proxy {#snippet}
 
 With **TLS: Behind another proxy**, the Hosting settings show a ready config
-for each verified domain (Traefik, nginx, Caddy tabs, nothing secret in it).
+for each verified domain (**Coolify / Traefik**, **nginx** and **Caddy** tabs, nothing secret in it).
 It sends `*.apps.example.com` and `apps.example.com` to the computer's listen
 address at the lowest priority and passes the Host header on.
 
@@ -256,12 +266,10 @@ word:
   `com`, `dev`… and gets the same id;
 - every other name keeps its label.
 
-The workspace and project name fields warn when a name looks like a domain.
-
 Chrome's *Did you mean …?* warning appears because app hostnames are
-`<app>-<workspace>.<domain>`. A workspace named like a domain, such as
+`<app>-<project>.<domain>`. A project named like a domain, such as
 `useyard.app`, gives `api-useyard-app`, which reads like it. To avoid it,
-rename the workspace slug or the app so it carries no domain-like ending.
+rename the project's slug or the app so it carries no domain-like ending.
 
 An app that already runs under a lookalike address **keeps it**: changing it
 would silently break the old link. The Apps page marks such an app and offers

@@ -60,13 +60,17 @@ describe("yard mod and yard feature", () => {
 
 		const features = await yard(["feature", "list", "--workspace", "growth", "--json"]);
 		expect(features.code).toBe(0);
-		const rows = JSON.parse(features.out) as { feature: string; on: boolean }[];
-		expect(rows.length).toBeGreaterThan(0);
-		const f = rows.find((r) => r.on) ?? rows[0]!;
-		expect((await yard(["feature", "off", f.feature, "--workspace", "growth"])).code).toBe(0);
-		const offRows = JSON.parse((await yard(["feature", "list", "--workspace", "growth", "--json"])).out) as { feature: string; on: boolean }[];
-		expect(offRows.find((r) => r.feature === f.feature)?.on).toBe(false);
-		expect((await yard(["feature", "on", f.feature, "--workspace", "growth"])).code).toBe(0);
+		const rows = JSON.parse(features.out) as { feature: string; on: boolean; project: boolean | null }[];
+		expect(rows.map((r) => r.feature)).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
+		// The always-on parts have no switch; a folded mod is no feature at all.
+		expect((await yard(["feature", "off", "composer", "--workspace", "growth"])).err).toContain("always on");
+		expect((await yard(["feature", "off", "plan", "--workspace", "growth"])).err).toContain("which feature?");
+		expect((await yard(["feature", "off", "calendar", "--workspace", "growth"])).code).toBe(0);
+		const offRows = JSON.parse((await yard(["feature", "list", "--workspace", "growth", "--json"])).out) as { feature: string; on: boolean; project: boolean | null }[];
+		expect(offRows.find((r) => r.feature === "calendar")).toMatchObject({ on: false, project: false });
+		expect((await yard(["feature", "inherit", "calendar", "--workspace", "growth"])).code).toBe(0);
+		const back = JSON.parse((await yard(["feature", "list", "--workspace", "growth", "--json"])).out) as { feature: string; on: boolean; project: boolean | null }[];
+		expect(back.find((r) => r.feature === "calendar")).toMatchObject({ on: true, project: null });
 
 		const lost = await yard(["mod", "list"]);
 		expect(lost.code).toBe(1);

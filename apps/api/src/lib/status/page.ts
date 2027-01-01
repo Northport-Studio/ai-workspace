@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import type { PublicIncident, PublicIncidentDetail, PublicMaintenance, PublicStatusHistory, PublicStatusPage } from "@yard/shared/contract";
 import {
 	affectedLabel,
@@ -16,7 +17,7 @@ import {
 	type Tone,
 	type View,
 } from "@yard/shared/status";
-import { ICONS } from "@yard/shared/ui/icons.ts";
+import { INLINE_ICONS } from "@yard/shared/ui/icons.ts";
 import { escapeHtml as esc } from "@yard/shared";
 
 /**
@@ -26,11 +27,10 @@ import { escapeHtml as esc } from "@yard/shared";
  * the shared view model (`@yard/shared/status`) that the web app's Svelte pages use too.
  */
 
-/** tokens.css without its font imports and Tailwind's `@theme` block: the variables for both themes. */
+/** tokens.css without its imports and Tailwind's `@theme` and `@utility` blocks: Yard's variables for both themes. */
 export function tokenVariables(raw: string): string {
 	let css = raw.replace(/^@import[^\n]*\n/gm, "");
-	const start = css.indexOf("@theme");
-	if (start !== -1) {
+	for (let start = css.search(/@(theme|utility)\b/); start !== -1; start = css.search(/@(theme|utility)\b/)) {
 		let depth = 0;
 		let i = css.indexOf("{", start);
 		for (; i < css.length; i++) {
@@ -42,13 +42,24 @@ export function tokenVariables(raw: string): string {
 	return css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\n\s*\n+/g, "\n");
 }
 
+/**
+ * The variables a page the API serves draws with: Pane's tokens (light, dark and the system theme), which
+ * tokens.css pulls in by `@import` and `tokenVariables` drops, then Yard's aliases onto them. Throws when a file is
+ * missing; the caller logs it and serves the page unstyled.
+ */
+export function pageTokens(): string {
+	const yard = Bun.resolveSync("@yard/shared/ui/tokens.css", import.meta.dir);
+	const pane = (name: string) => readFileSync(Bun.resolveSync(`@yard/pane/${name}`, dirname(yard)), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+	return `${pane("tokens.css")}\n${pane("tokens-auto.css")}\n${tokenVariables(readFileSync(yard, "utf8"))}`;
+}
+
 
 const PAGE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font-family:"Atkinson Hyperlegible Next",system-ui,-apple-system,"Segoe UI",sans-serif;font-size:1rem;line-height:1.5rem}
 a{color:var(--accent-text);text-underline-offset:2px}
-a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:none;box-shadow:var(--focus)}
 .wrap{max-width:760px;margin:0 auto;padding:40px 16px 64px}
 .top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 16px;margin-bottom:24px}
 .top>div{min-width:0;flex:1 1 280px;display:flex;flex-direction:column;gap:4px}
@@ -126,7 +137,7 @@ function stylesheet(): { css: string; hash: string } {
 	if (styles) return styles;
 	let tokens = "";
 	try {
-		tokens = tokenVariables(readFileSync(Bun.resolveSync("@yard/shared/ui/tokens.css", import.meta.dir), "utf8"));
+		tokens = pageTokens();
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "status_tokens_unreadable", error: String(err) }));
 	}
@@ -140,7 +151,7 @@ export function pageCsp(): string {
 	return `default-src 'none'; style-src 'sha256-${stylesheet().hash}'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
 }
 
-const icon = (name: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name as keyof typeof ICONS] ?? ""}</svg>`;
+const icon = (name: string, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${INLINE_ICONS[name as keyof typeof INLINE_ICONS] ?? ""}</svg>`;
 /** A status word with its icon and tone: a filled chip, or `plain` on the row's background. */
 const chip = (v: View, plain = false) => `<span class="chip${plain ? " plain" : ""} tone-${v.tone}">${icon(TONE_ICON[v.tone], 14)}${esc(v.label)}</span>`;
 const paragraphs = (text: string) => `<div class="body">${text

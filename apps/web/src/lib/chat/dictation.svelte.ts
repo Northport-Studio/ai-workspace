@@ -7,6 +7,7 @@
  */
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { auth } from "#lib/state/auth.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
 interface RecognitionResult {
@@ -36,6 +37,8 @@ const canRecord = () => typeof window !== "undefined" && typeof MediaRecorder !=
 const STATUS_MS = 60_000;
 const statuses = new Map<string, { at: number; available: Promise<boolean> }>();
 function serverAvailable(org: string | null): Promise<boolean> {
+	// Only a signed-in person can use the API's transcription; an anonymous page (the design system) asks nothing.
+	if (auth.status !== "authed") return Promise.resolve(false);
 	const key = org ?? "";
 	const known = statuses.get(key);
 	if (known && Date.now() - known.at < STATUS_MS) return known.available;

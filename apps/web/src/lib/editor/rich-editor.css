@@ -29,7 +29,7 @@
 	left: -2px;
 	bottom: 100%;
 	padding: 0 4px;
-	border-radius: var(--radius-control) 4px 4px 0;
+	border-radius: var(--radius-control) var(--radius-control) var(--radius-control) 0;
 	background: var(--caret, var(--accent-text));
 	color: var(--bg);
 	font: 600 0.875rem/1.25rem var(--font-sans);
@@ -41,7 +41,7 @@
 .paper-doc > :first-child .collab-caret-label {
 	bottom: auto;
 	top: 100%;
-	border-radius: 0 4px 4px 4px;
+	border-radius: 0 var(--radius-control) var(--radius-control) var(--radius-control);
 }
 
 /* A link that leaves Yard says so. Drawn in the link's own colour. */
@@ -70,9 +70,90 @@
 	box-shadow: 0 0 0 3px var(--accent-subtle);
 }
 
+/* A callout: a tinted surface in its tone, no side edge (Pane's .p-doc-callout is a flex row; here it holds blocks). */
+.paper-doc .doc-callout {
+	display: block;
+	margin: 0.75em 0;
+	border-radius: var(--r-3);
+	background: var(--info-soft);
+	padding: 10px 14px;
+}
+.paper-doc .doc-callout.tip {
+	background: var(--success-soft);
+}
+.paper-doc .doc-callout.important {
+	background: var(--accent-soft);
+}
+.paper-doc .doc-callout.warning {
+	background: var(--warning-soft);
+}
+.paper-doc .doc-callout.caution {
+	background: var(--danger-soft);
+}
+.paper-doc .doc-callout > :first-child {
+	margin-top: 0;
+}
+.paper-doc .doc-callout > :last-child {
+	margin-bottom: 0;
+}
+
+/* A doc's to-dos (`.p-doc`): Pane's checkbox (`.p-box`, 14px), centred on the first line of its text, each row as
+   tall and as far apart as the other lists' items. The label around the box gives it a 24px hit area. */
+.p-doc .paper-doc ul[data-type="taskList"] {
+	padding-left: 0;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li {
+	gap: 8px;
+	margin: 2px 0;
+	line-height: inherit;
+	align-items: flex-start;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > label {
+	display: inline-grid;
+	place-items: center;
+	margin: calc((1lh - 24px) / 2) -5px 0;
+	width: 24px;
+	height: 24px;
+	cursor: pointer;
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > div > :is(p, ul, ol) {
+	margin: 0;
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"] {
+	width: 14px;
+	height: 14px;
+	border: 0;
+	border-radius: var(--r-2);
+	background: var(--raised);
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+	transition:
+		background var(--t-fast),
+		box-shadow var(--t-fast);
+}
+.p-doc .paper-doc ul[data-type="taskList"] > li > label:hover input[type="checkbox"]:not(:checked) {
+	box-shadow: inset 0 0 0 1px var(--text-3);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1px var(--line-strong), var(--focus);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked {
+	background: var(--accent);
+	box-shadow: inset 0 0 0 1px var(--accent-press);
+}
+.p-doc .paper-doc ul[data-type="taskList"] input[type="checkbox"]:checked::after {
+	width: 8px;
+	height: 4px;
+	margin-top: 0;
+	border: 1.75px solid var(--white);
+	border-top: 0;
+	border-right: 0;
+	transform: translateY(-1px) rotate(-45deg);
+}
+
 /* A passage a conversation discusses: its block has an accent bar on the left, and its pill after the text. */
 .paper-doc .discussed-block {
-	border-left: 3px solid var(--accent);
+	border-left: 2px solid var(--warning);
 	padding-left: 12px;
 }
 .paper-doc .discussed-pill {
@@ -95,7 +176,7 @@
 /* The block being written in has the focus ring, with room between it and the text. */
 .paper-doc .block-editing {
 	border-radius: var(--radius-control);
-	outline: 2px solid var(--focus);
+	outline: var(--focus-ring);
 	outline-offset: 4px;
 }
 
@@ -110,9 +191,76 @@
 	outline-offset: 2px;
 }
 
+/* Math (`math-views.ts`): KaTeX's drawing in the text's colour; selected while editing, its TeX and a live preview. */
+.ProseMirror .doc-math-inline {
+	padding: 0 1px;
+	border-radius: var(--r-1);
+}
+.ProseMirror .doc-math-block {
+	margin: 8px 0;
+	padding: 6px 8px;
+	border-radius: var(--r-2);
+	text-align: center;
+	overflow-x: auto;
+}
+.ProseMirror .doc-math-block .katex-display {
+	margin: 0;
+}
+.ProseMirror .doc-math [data-empty]::before {
+	content: attr(data-empty);
+	color: var(--text-3);
+	font-size: var(--text-sm);
+}
+.ProseMirror .doc-math-error {
+	color: var(--danger-text);
+}
+.ProseMirror .doc-math-editing.doc-math-block {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	text-align: left;
+	background: var(--sunken);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.ProseMirror .doc-math-editing.doc-math-inline {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	padding: 1px 4px;
+	background: var(--sunken);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.ProseMirror .doc-math-source {
+	min-width: 8ch;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: var(--r-1);
+	background: var(--raised);
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+	color: var(--text);
+	font: var(--text-sm) / 1.5 var(--font-mono);
+	resize: none;
+	field-sizing: content;
+}
+.ProseMirror .doc-math-source:focus {
+	outline: none;
+	box-shadow:
+		inset 0 0 0 1px var(--line-strong),
+		var(--focus);
+}
+.ProseMirror .doc-math-block .doc-math-preview {
+	text-align: center;
+	overflow-x: auto;
+}
+.paper-doc .doc-math-editing.ProseMirror-selectednode {
+	outline: none;
+}
+
 /* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
 .paper-doc > .doc-embed {
 	margin: 8px 0;
+	/* Its width is the page's: a long title is cut short, not widening the doc (a phone's column sizes to its content). */
+	contain: inline-size;
 }
 /* A schema stands among the blocks of any editor, not only a doc's. */
 .ProseMirror > .schema-embed {
@@ -196,12 +344,12 @@
 .ProseMirror-focused.paper-doc .doc-cards.ProseMirror-selectednode,
 .ProseMirror-focused.paper-doc .doc-embed.ProseMirror-selectednode > *,
 .ProseMirror-focused.paper-doc .doc-card.ProseMirror-selectednode > * {
-	outline: 2px solid var(--color-focus);
+	outline: 2px solid var(--accent);
 	outline-offset: 2px;
 }
 /* A pick written in place of the agent's question: a bar at its left, and where it came from under it. */
 .paper-doc > p.doc-answered {
-	border-left: 3px solid var(--color-accent-text);
+	border-left: 2px solid var(--accent);
 	padding-left: 14px;
 }
 .paper-doc .doc-answered-note {
@@ -219,4 +367,47 @@
 
 .collab-selection {
 	background: color-mix(in srgb, var(--caret, var(--accent)) 28%, transparent);
+}
+
+/*
+ * A doc on its own page (plan A28): the editor inside Pane's `.p-doc` column takes Pane's prose (work.css) instead of
+ * the paper look notes keep: body text, larger headings on the type scale, the gap between blocks from their own margins.
+ */
+.p-doc .paper-doc {
+	gap: 0;
+	font-size: var(--text-md);
+	line-height: 1.6;
+}
+.p-doc .paper-doc h1 {
+	margin: 22px 0 6px;
+	font-size: var(--text-2xl);
+	font-weight: 600;
+	line-height: 1.25;
+}
+.p-doc .paper-doc h2 {
+	margin: 22px 0 6px;
+	font-size: var(--text-xl);
+	font-weight: 600;
+	line-height: 1.3;
+}
+.p-doc .paper-doc h3 {
+	margin: 16px 0 4px;
+	font-size: var(--text-lg);
+	font-weight: 600;
+}
+.p-doc .paper-doc p,
+.p-doc .paper-doc ul,
+.p-doc .paper-doc ol {
+	margin: 0 0 10px;
+}
+.p-doc .paper-doc > :first-child {
+	margin-top: 0;
+}
+/* On a doc page the page is the editor: the caret shows where focus is, without a box round the whole page. */
+.p-doc .paper-doc:focus,
+.p-doc .paper-doc:focus-visible,
+.p-doc .paper-doc .ProseMirror:focus,
+.p-doc .paper-doc .ProseMirror:focus-visible {
+	outline: none;
+	box-shadow: none;
 }

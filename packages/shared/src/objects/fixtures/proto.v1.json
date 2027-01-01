@@ -1,0 +1,14 @@
+{
+  "title": "Library redesign",
+  "rounds": [
+    { "round": 1, "screens": [{ "id": "library", "name": "Library", "page": "round-1/library.html", "image": "round-1/shots/library.png" }] },
+    {
+      "round": 2,
+      "screens": [
+        { "id": "library", "name": "Library", "page": "round-2/library.html", "image": "round-2/shots/library.png", "phone": "round-2/shots/library-phone.png" },
+        { "id": "today", "name": "Today", "image": "round-2/shots/today.png", "capture": true }
+      ]
+    }
+  ],
+  "sources": { "files": ["repos/atlas/src/routes/library/+page.svelte"] }
+}

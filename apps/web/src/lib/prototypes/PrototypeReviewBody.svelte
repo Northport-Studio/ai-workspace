@@ -21,11 +21,11 @@
 	 * the comments a sheet.
 	 */
 	import { EmptyState, Icon, Menu, MenuItem, PrototypeChangeLog, PrototypeHeader, PrototypeProgress, PrototypeProjectStrip, PrototypeScreenCard, PrototypeScreenView, ProjectContextBar, ScreenComments, Spinner } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { PrototypePageState } from "./prototype-page.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		proto: PrototypePageState;
 		phone: boolean;
 		actions: ReviewActions;
@@ -48,6 +48,9 @@
 
 	/** "Link to a project": a menu of the open projects it is not in, hung from the strip's button. */
 	let linking = $state<HTMLElement | null>(null); // ui-state: the link menu is open, hanging from this element
+	/** "Insert into a doc" with no doc known to put it in: the project's docs, hung from the head. */
+	let head = $state<HTMLElement | null>(null); // ui-state: the head element the doc picker hangs from
+	const picker = $derived(proto.docInsert?.picking ? proto.docInsert : null);
 
 	let gridWidth = $state(0); // ui-state: measured width
 	/** Where a card's comments open: beside it, or to its left when it is in the last column. */
@@ -94,9 +97,9 @@
 <svelte:window onkeydown={(event) => event.key === "Escape" && (proto.commentsOf || proto.pin || proto.newPin) && proto.closePopovers()} />
 
 {#if proto.loading}
-	<div class="grid h-full place-items-center p-6 text-small text-fg-muted"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
+	<div class="grid h-full place-items-center p-6 text-(length:--text-sm)/(--lh) text-(--text-2)"><span class="flex items-center gap-2"><Spinner size={14} />Opening the prototype…</span></div>
 {:else if !block}
-	<div class="grid h-full place-items-center p-6"><EmptyState size="page" data={{ "data-prototype-missing": "" }}>{proto.onPage ? "This prototype is not on the library any more." : "This prototype is not here any more."}</EmptyState></div>
+	<div class="grid h-full place-items-center p-6"><EmptyState size="page" data={{ "data-prototype-missing": "" }}>This prototype is not here any more.</EmptyState></div>
 {:else}
 	<div class={["flex flex-col gap-4", phone ? "px-3 pt-3" : "px-6 pt-5"]} style="padding-bottom:{padBottom + 40}px">
 		{#if screen}
@@ -142,10 +145,10 @@
 			{#if embedded}
 				<!-- The tab's head says it. -->
 			{:else if phone}
-				<div class="-mx-3 -mt-3 border-b border-line"><PrototypeHeader {...header} short={proto.short} phone /></div>
+				<div class="-mx-3 -mt-3 border-b border-line" bind:this={head}><PrototypeHeader {...header} short={proto.short} phone /></div>
 			{:else}
 				<PrototypeProjectStrip projects={proto.projects} canEdit={proto.canEdit} onopen={(slug) => proto.openUsed(`project:${slug}`)} onlink={(anchor) => (linking = anchor)} onstart={actions.oncompose} />
-				<PrototypeHeader {...header} onused={(id) => proto.openUsed(id)} onspec={actions.onspec} />
+				<div bind:this={head}><PrototypeHeader {...header} onused={(id) => proto.openUsed(id)} onspec={actions.onspec} /></div>
 			{/if}
 			{#if !embedded}
 				<!-- The Context row, as on a doc, edge to edge under the head: what its rounds were made from. -->
@@ -183,11 +186,22 @@
 	<Menu anchor={linking} placement="bottom-end" width={280} label="Link to a project" onclose={() => (linking = null)}>
 		{#each proto.linkable as project (project.id)}
 			<MenuItem onselect={() => ((linking = null), void proto.linkTo(project))}>
-				{#snippet leading()}<Icon name="layers" size={14} class="text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="layers" size={14} class="text-(--text-2)" />{/snippet}
 				<span class="min-w-0 flex-1 truncate" data-link-project={project.id}>{project.title}</span>
 			</MenuItem>
 		{:else}
-			<span class="px-2.5 py-1.5 text-small text-fg-muted">No open project to link it to</span>
+			<span class="px-2.5 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">No open project to link it to</span>
+		{/each}
+	</Menu>
+{/if}
+
+{#if picker && head}
+	<Menu anchor={head} placement="bottom-end" width={280} label="Insert into a doc" onclose={() => picker.cancel()}>
+		{#each picker.docs as doc (doc.id)}
+			<MenuItem onselect={() => void picker.into(doc)}>
+				{#snippet leading()}<Icon name="file-text" size={14} class="text-(--text-2)" />{/snippet}
+				<span class="min-w-0 flex-1 truncate" data-insert-doc={doc.id}>{doc.title}</span>
+			</MenuItem>
 		{/each}
 	</Menu>
 {/if}

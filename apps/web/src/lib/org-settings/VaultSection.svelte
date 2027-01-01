@@ -6,6 +6,8 @@
 	import { Banner, Button, ConfirmDialog, RunnerVaultApproval, SettingsHeading, SettingRow, SettingsPanel, Status, Tag } from "@yard/shared/ui";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
 	import type { VaultHolder } from "#lib/state/vault.svelte.ts";
+	import LoginsCard from "#lib/vault/LoginsCard.svelte";
+	import SecretsCard from "#lib/vault/SecretsCard.svelte";
 	import { VaultSectionView } from "./vault-section.svelte.ts";
 
 	interface Props {
@@ -15,7 +17,7 @@
 	let { orgState }: Props = $props();
 
 	const view = new VaultSectionView(() => orgState);
-	const { vault, setUp, approve, confirmRotate, confirmReset, confirmRevoke } = view;
+	const { vault, names, setUp, approve, confirmRotate, confirmReset, confirmRevoke } = view;
 
 	const SCOPE: Record<VaultHolder["scope"], string> = { org: "Organization", personal: "Personal", official: "Official" };
 
@@ -51,9 +53,9 @@
 	{:else if vault.data?.vault}
 		<SettingsPanel>
 			<div class="flex min-w-0 flex-col gap-[4px]">
-				<span class="text-small text-fg-muted">Fingerprint</span>
-				<span class="font-mono text-body text-fg" data-vault-fingerprint={vault.data.vault.fingerprint}>{vault.data.vault.fingerprint}</span>
-				<span class="text-small text-fg-muted">A computer that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Fingerprint</span>
+				<span class="font-mono text-(length:--text-md)/(--lh) text-fg" data-vault-fingerprint={vault.data.vault.fingerprint}>{vault.data.vault.fingerprint}</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">A computer that holds the vault logs the same fingerprint when it loads it (<span class="font-mono">vault_loaded</span>).</span>
 			</div>
 			{#if vault.data.canManage && vault.data.reachable}
 				<div><Button variant="secondary" size="sm" loading={vault.busy === "rotate"} onclick={() => (view.rotating = true)}>Rotate vault</Button></div>
@@ -94,6 +96,13 @@
 		{/if}
 	{/if}
 	{#if vault.error && !vault.busy}<Banner tone="red">{vault.error}</Banner>{/if}
+
+	<!-- A65: what flows name, sealed to this vault: named secrets and the login vault. -->
+	{#if names.error}<Banner tone="red">{names.error}</Banner>{/if}
+	<SecretsCard secrets={names.secrets} loading={!names.loaded} canManage={!!vault.data?.canManage} form={names.secret} formError={names.secretError} busy={names.busy} onopen={(s) => names.openSecret(s)} onedit={(patch) => names.editSecret(patch)} onsave={() => void names.saveSecret()} onclose={() => names.closeSecret()} onvisibility={(id, v) => void names.setVisibility(id, v)} />
+	{#if !names.loginsHidden}
+		<LoginsCard logins={names.logins} loading={!names.loaded} form={names.login} formError={names.loginError} busy={names.busy} onopen={() => names.openLogin()} onedit={(patch) => names.editLogin(patch)} onadd={() => void names.addLogin()} onclose={() => names.closeLogin()} onremove={(id) => void names.removeLogin(id)} relogin={names.relogin} reloginError={names.reloginError} onrelogin={(id) => names.openRelogin(id)} oneditrelogin={(patch) => names.editRelogin(patch)} onsaverelogin={() => void names.saveRelogin()} oncloserelogin={() => names.closeRelogin()} />
+	{/if}
 </div>
 
 {#if view.rotating}

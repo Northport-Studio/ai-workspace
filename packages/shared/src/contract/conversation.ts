@@ -1,11 +1,22 @@
 import { z } from "zod";
+import { ResearchLayer } from "./research.ts";
+import { RunStatus } from "./runs.ts";
 
 /**
  * Messages between people (Inbox): direct messages, channels and a project's shared chat. Kept apart from agent
  * chats. Only members read a conversation; a project's conversation is open to everyone in the workspace.
  */
-export const ConversationKind = z.enum(["dm", "channel", "project"]).meta({ id: "ConversationKind" });
+/** `item`: an item's people conversation; `inbox`: an inbox thread's internal chat (plan W, W34). */
+export const ConversationKind = z.enum(["dm", "channel", "project", "item", "inbox"]).meta({ id: "ConversationKind" });
 export type ConversationKind = z.infer<typeof ConversationKind>;
+
+/** Who reads it beyond its members: anyone in the project, every org member, or also the project's client guests. */
+export const ConversationVisibility = z.enum(["members", "project", "org", "client_shared"]).meta({ id: "ConversationVisibility" });
+export type ConversationVisibility = z.infer<typeof ConversationVisibility>;
+
+/** An agent in a conversation: a named agent on an account. */
+export const ConversationAgent = z.object({ agentAccountId: z.string(), agentId: z.string().nullable(), name: z.string(), provider: z.string() }).meta({ id: "ConversationAgent" });
+export type ConversationAgent = z.infer<typeof ConversationAgent>;
 
 export const ConversationPerson = z.object({ id: z.string(), name: z.string(), image: z.string().nullable() }).meta({ id: "ConversationPerson" });
 export type ConversationPerson = z.infer<typeof ConversationPerson>;
@@ -26,6 +37,14 @@ export const ConversationDto = z
 		muted: z.boolean(),
 		lastMessageAt: z.string().nullable(),
 		createdAt: z.string(),
+		/** Org scope (W34); absent from older answers. */
+		orgId: z.string().optional(),
+		visibility: ConversationVisibility.optional(),
+		description: z.string().nullable().optional(),
+		/** The objects a channel is linked to (`project:<id>`, `item:<id>`…): its head's chips. */
+		linkedRefs: z.array(z.string()).optional(),
+		itemId: z.string().nullable().optional(),
+		agents: z.array(ConversationAgent).optional(),
 	})
 	.meta({ id: "Conversation" });
 export type ConversationDto = z.infer<typeof ConversationDto>;
@@ -41,7 +60,45 @@ export const CreateConversationBody = z
 	.meta({ id: "CreateConversationBody" });
 export type CreateConversationBody = z.infer<typeof CreateConversationBody>;
 
+/** Org-scoped conversations (plan W, W34): `GET /orgs/{org}/conversations`. */
+export const OrgConversationQuery = z
+	.object({ kind: ConversationKind.optional(), project: z.string().optional(), archived: z.enum(["true", "false"]).optional() })
+	.meta({ id: "OrgConversationQuery" });
+
+/** A DM or channel started at the org level; `projectId` files it (default: the first project the caller can open). */
+export const CreateOrgConversationBody = CreateConversationBody.extend({
+	projectId: z.string().optional(),
+	visibility: ConversationVisibility.default("members"),
+	description: z.string().trim().max(500).optional(),
+	linkedRefs: z.array(z.string().max(200)).max(50).optional(),
+}).meta({ id: "CreateOrgConversationBody" });
+export type CreateOrgConversationBody = z.infer<typeof CreateOrgConversationBody>;
+
+export const ConversationPatch = z
+	.object({ name: z.string().trim().min(1).max(80).optional(), description: z.string().trim().max(500).nullable().optional(), visibility: ConversationVisibility.optional(), archived: z.boolean().optional(), linkedRefs: z.array(z.string().max(200)).max(50).optional() })
+	.meta({ id: "ConversationPatch" });
+export type ConversationPatch = z.infer<typeof ConversationPatch>;
+
+/** My own settings in a conversation (Notifications in the channel menu): muted mutes its unread counts and alerts. */
+export const ConversationMePatch = z.object({ muted: z.boolean() }).meta({ id: "ConversationMePatch" });
+export type ConversationMePatch = z.infer<typeof ConversationMePatch>;
+
+export const AddConversationAgentBody = z.object({ agentAccountId: z.string() }).meta({ id: "AddConversationAgentBody" });
+export const ConversationAgentList = z.object({ agents: z.array(ConversationAgent) }).meta({ id: "ConversationAgentList" });
+
 export const ConversationReactionDto = z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }).meta({ id: "ConversationReaction" });
+
+/** A research doc a run read or cited (`research show` / `research cite` in its box, the `research_use` rows). */
+export const ConversationRunResearch = z
+	.object({ id: z.string(), title: z.string(), layer: ResearchLayer, version: z.number().int(), docId: z.string(), homeProjectId: z.string() })
+	.meta({ id: "ConversationRunResearch" });
+export type ConversationRunResearch = z.infer<typeof ConversationRunResearch>;
+
+/** The run an agent's message reports, from the run index; `research` holds only docs the viewer may open. */
+export const ConversationMessageRun = z
+	.object({ id: z.string(), number: z.number().int(), title: z.string(), status: RunStatus, research: z.array(ConversationRunResearch) })
+	.meta({ id: "ConversationMessageRun" });
+export type ConversationMessageRun = z.infer<typeof ConversationMessageRun>;
 
 export const ConversationMessageDto = z
 	.object({
@@ -64,6 +121,8 @@ export const ConversationMessageDto = z
 		agent: z.object({ label: z.string(), provider: z.string(), read: z.array(z.string()) }).nullable(),
 		/** The proposal card this message carries, when an agent posted one. */
 		proposal: z.lazy(() => AgentProposalDto).nullable(),
+		/** An agent's message: the run it reports (its turn, or the task run it started) and the research that run used. */
+		run: z.lazy(() => ConversationMessageRun).nullable().optional(),
 		pinnedAt: z.string().nullable(),
 		editedAt: z.string().nullable(),
 		deletedAt: z.string().nullable(),
@@ -81,6 +140,8 @@ export const PostMessageBody = z
 		attachments: z.array(z.string().max(1000)).max(20).default([]),
 		threadRootId: z.string().optional(),
 		alsoInChannel: z.boolean().default(false),
+		/** The composer's model picker: the writer's agent account an `@agent` in this message goes to (else their active one). */
+		agentAccountId: z.string().optional(),
 	})
 	.refine((body) => body.body.trim() !== "" || body.attachments.length > 0, "A message needs text or a file.")
 	.meta({ id: "PostMessageBody" });
@@ -89,7 +150,6 @@ export type PostMessageBody = z.infer<typeof PostMessageBody>;
 export const EditMessageBody = z.object({ body: z.string().min(1).max(40_000).optional(), pinned: z.boolean().optional() }).meta({ id: "EditMessageBody" });
 export const ReactBody = z.object({ emoji: z.string().min(1).max(32) }).meta({ id: "ReactBody" });
 export const MarkReadBody = z.object({ seq: z.number().int().min(0) }).meta({ id: "MarkReadBody" });
-export const AddMembersBody = z.object({ members: z.array(z.string()).min(1).max(200) }).meta({ id: "AddMembersBody" });
 
 /** Where uploads of a conversation go: they are `upload` entities, listed in Files under Messages. */
 export const messageUploadDir = (conversationId: string): string => `uploads/messages/${conversationId}/`;
@@ -209,13 +269,6 @@ export type ApproveChoice = z.infer<typeof ApproveChoice>;
 export const DecideProposalBody = z.object({ decision: z.enum(["approve", "decline"]), choice: ApproveChoice.default("once") }).meta({ id: "DecideProposalBody" });
 export type DecideProposalBody = z.infer<typeof DecideProposalBody>;
 
-export const ApprovalRuleDto = z
-	.object({ id: z.string(), containerId: z.string(), forUser: ConversationPerson, scope: z.enum(["thread", "project", "once_per_thread"]), threadRootId: z.string().nullable(), createdAt: z.string() })
-	.meta({ id: "ApprovalRule" });
-export type ApprovalRuleDto = z.infer<typeof ApprovalRuleDto>;
-
 /** A person's shared summary of their agent session on a project: other people's agents read it as context. */
 export const ChatSummaryDto = z.object({ chatId: z.string(), containerId: z.string(), user: ConversationPerson, summary: z.string(), sharedAt: z.string(), mine: z.boolean() }).meta({ id: "SharedChatSummary" });
 export type ChatSummaryDto = z.infer<typeof ChatSummaryDto>;
-export const ShareSummaryBody = z.object({ summary: z.string().trim().min(1).max(20_000) }).meta({ id: "ShareSummaryBody" });
-export type ShareSummaryBody = z.infer<typeof ShareSummaryBody>;

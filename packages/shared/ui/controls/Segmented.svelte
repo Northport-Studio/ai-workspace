@@ -18,9 +18,9 @@
 </script>
 
 <script lang="ts">
-	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
-	import { focusTab, rovingIndex } from "./roving.ts";
+	import { rovingNext } from "../inputs/keys.ts";
+	import { focusTab } from "./roving.ts";
 
 	interface Props {
 		items: SegmentedItem[];
@@ -42,23 +42,27 @@
 
 	let { items, value, onchange, variant = "inset", size = "md", role = "tabs", compact = false, disabled = false, label, class: klass = "", ...rest }: Props = $props();
 
+	// Arrows wrap and step over disabled choices; the one moved to is chosen at once (a segmented control has no "focused but not picked").
 	function keydown(event: KeyboardEvent, index: number) {
-		const next = rovingIndex(event, index, items.length);
+		const next = rovingNext(
+			event.key,
+			index,
+			items.length,
+			items.map((item) => disabled || !!item.disabled),
+		);
 		if (next < 0) return;
 		event.preventDefault();
 		event.stopPropagation();
 		focusTab(event.currentTarget as HTMLElement, next);
 		if (items[next]!.value !== value) onchange(items[next]!.value);
 	}
-
-	const HEIGHT = { sm: "min-h-6 px-2", md: "h-8 px-3", lg: "h-8 px-2.5 max-sm:h-10" };
 </script>
 
 <div
 	{...rest}
 	role={role === "radio" ? "radiogroup" : "tablist"}
 	aria-label={label}
-	class={cx("inline-flex max-w-full flex-none gap-0.5 rounded-panel p-0.5", size === "lg" && "overflow-x-auto", variant === "inset" ? "bg-bg-subtle" : "border border-line bg-surface", klass)}
+	class={["p-seg", size === "sm" && "sm", size === "lg" && "lg", compact && "icons", variant === "raised" && "raised", klass]}
 >
 	{#each items as item, i (item.value)}
 		{@const active = item.value === value}
@@ -74,18 +78,53 @@
 			disabled={disabled || item.disabled}
 			onclick={() => !active && onchange(item.value)}
 			onkeydown={(e) => keydown(e, i)}
-			class={cx(
-				"flex flex-none items-center gap-2 whitespace-nowrap rounded-control text-small transition-colors",
-				compact ? "size-8 justify-center max-sm:size-11" : HEIGHT[size],
-				active ? "bg-surface-active font-medium text-fg" : "text-fg-muted hovered:bg-surface-hover hovered:text-fg pressed:bg-surface-active pressed:text-fg",
-				(disabled || item.disabled) && "cursor-not-allowed opacity-50",
-			)}
+			class={[active && "on"]}
 		>
-			{#if item.icon}<Icon name={item.icon} size={compact ? 20 : 16} class="flex-none max-sm:size-5 sm:size-4" />{/if}
+			{#if item.icon}<Icon name={item.icon} size={size === "sm" ? "sm" : "md"} class={size === "sm" ? "p-i sm" : "p-i"} />{/if}
 			{#if !compact}
 				{item.label}
-				{#if item.hint}<span class="font-mono text-small text-fg-muted">{item.hint}</span>{/if}
+				{#if item.hint}<span class="hint">{item.hint}</span>{/if}
 			{/if}
 		</button>
 	{/each}
 </div>
+
+<style>
+	.p-seg {
+		max-width: 100%;
+	}
+	.p-seg > button:focus-visible {
+		outline: none;
+	}
+	/* Floats on the canvas: the raised surface with a line, not the sunken toolbar well. */
+	.p-seg.raised {
+		background: var(--raised);
+		box-shadow:
+			inset 0 0 0 1px var(--line),
+			var(--shadow-1);
+	}
+	/* The composer's: scrolls when its choices outgrow the row, 28px buttons. */
+	.p-seg.lg {
+		overflow-x: auto;
+	}
+	.p-seg.lg > button {
+		height: 28px;
+	}
+	.p-seg.icons > button {
+		width: 28px;
+	}
+	.p-seg.sm.icons > button {
+		width: 20px;
+	}
+	.hint {
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
+		color: var(--text-3);
+	}
+	@media (max-width: 639px) {
+		.p-seg.icons > button {
+			width: 44px;
+			height: 44px;
+		}
+	}
+</style>

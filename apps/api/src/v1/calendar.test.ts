@@ -36,13 +36,13 @@ describe("calendar", () => {
 		expect((await mia.get(`/v1/calendar-entries/${entry.id}`)).status).toBe(404);
 		expect((await mia.patch(`/v1/calendar-entries/${entry.id}`, { title: "Mine now" })).status).toBe(404);
 		// Search: the owner finds it, nobody else does.
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=Dentist`))).results.map((r) => r.ref)).toEqual([`calendar-entry:${entry.id}`]);
-		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=Dentist`))).results).toEqual([]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=Dentist`))).results.map((r) => r.ref)).toEqual([`calendar-entry:${entry.id}`]);
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=Dentist`))).results).toEqual([]);
 
 		const shared = await json<CalendarEntryDto>(alex.patch(`/v1/calendar-entries/${entry.id}`, { title: "Team offsite", visibility: "workspace" }));
 		expect(shared.visibility).toBe("workspace");
 		expect((await calendar(mia)).entries.map((e) => [e.title, e.mine])).toEqual([["Team offsite", false]]);
-		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/search?q=offsite`))).results).toHaveLength(1);
+		expect((await json<SearchResults>(mia.get(`/v1/workspaces/${wsId}/entities/search?q=offsite`))).results).toHaveLength(1);
 		// Shared is not editable by others; "Mine" leaves it out, "Workspace" keeps it.
 		expect((await mia.patch(`/v1/calendar-entries/${entry.id}`, { title: "Mine now" })).status).toBe(403);
 		expect((await calendar(mia, "&scope=mine")).entries).toEqual([]);

@@ -62,20 +62,20 @@
 		if (ready && !busy) onsubmit();
 	}}
 >
-	{#if heading}<h2 class="m-0 text-body font-semibold text-fg">{heading}</h2>{/if}
+	{#if heading}<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg">{heading}</h2>{/if}
 
 	{#if loading}
-		<p class="m-0 text-small text-fg-muted" role="status">Reading the databases.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" role="status">Reading the databases.</p>
 	{:else if sources.length === 0}
 		<div class="flex flex-col gap-2" data-stat-form-empty>
-			<span class="text-small font-medium text-fg">Database</span>
-			<p class="m-0 text-small text-fg-muted">No database is connected yet. A stat asks a PostgreSQL database of yours, read-only; its address and password are sealed.</p>
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Database</span>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No database is connected yet. A stat asks a PostgreSQL database of yours, read-only; its address and password are sealed.</p>
 			{#if onconnect}<div><Button variant="secondary" size="sm" onclick={() => onconnect()}>Connect a database</Button></div>{/if}
 		</div>
 	{:else if fixedSource}
 		<div class="flex flex-col gap-1.5">
-			<span class="text-small font-medium text-fg">Database</span>
-			<span class="font-mono text-small text-fg" data-stat-form-source>{current?.name ?? "A database that is gone"}, read-only</span>
+			<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Database</span>
+			<span class="font-mono text-(length:--text-sm)/(--lh) text-fg" data-stat-form-source>{current?.name ?? "A database that is gone"}, read-only</span>
 		</div>
 	{:else}
 		<div data-stat-form-source>
@@ -94,14 +94,14 @@
 	</div>
 
 	<div class="flex min-w-0 flex-col gap-1.5">
-		<span class="text-small font-medium text-fg">Show as</span>
+		<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Show as</span>
 		<div class="min-w-0 overflow-x-auto" data-stat-form-show><Segmented items={STAT_SHOW_AS} value={showAs} label="Show as" onchange={(value) => onshowas(value as StatShowAs)} /></div>
 	</div>
 
-	{#if error}<p class="m-0 break-words text-small text-danger-text" role="alert">{error}</p>{/if}
+	{#if error}<p class="m-0 break-words text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</p>{/if}
 
 	<div class="flex min-w-0 items-center gap-3">
-		<span class="min-w-0 flex-1 text-small text-fg-muted">You approve the query before it runs.</span>
+		<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">You approve the query before it runs.</span>
 		<Button variant="primary" type="submit" loading={busy} disabled={!ready}>{submitLabel}</Button>
 	</div>
 </form>

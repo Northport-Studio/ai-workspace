@@ -1,7 +1,7 @@
 import type { ConflictActor } from "@yard/shared/protocol";
 import { boolean, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { ts } from "./_columns.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Two writers changed one file of a workspace and their changes could not be
@@ -23,7 +23,7 @@ export const fileConflict = pgTable(
 		/** A note's title, when the file is one. */
 		title: text("title"),
 		kind: text("kind", { enum: ["text", "image", "binary"] }).notNull(),
-		source: text("source", { enum: ["save", "sync-back", "transfer", "canvas"] }).notNull(),
+		source: text("source", { enum: ["save", "sync-back", "transfer", "canvas", "sync"] }).notNull(),
 		blockId: text("block_id"),
 		ours: jsonb("ours").$type<ConflictActor>().notNull(),
 		theirs: jsonb("theirs").$type<ConflictActor>().notNull(),

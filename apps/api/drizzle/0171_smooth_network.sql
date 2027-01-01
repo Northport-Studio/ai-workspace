@@ -1,0 +1,1 @@
+ALTER TABLE "mod_install" ADD COLUMN "folded_into" text;

@@ -71,7 +71,7 @@ export class FileSearch {
 		}
 		this.searching = true;
 		try {
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/fs/grep", { params: { path: this.#params.path, query: { ...this.#params.query, q: query } } }));
+			const found = await unwrap(api.GET("/v1/projects/{ws}/fs/grep", { params: { path: this.#params.path, query: { ...this.#params.query, q: query } } }));
 			if (request !== this.#request) return;
 			// The search sees the whole directory; the tree leaves out what Yard keeps for itself (and the workspace's
 			// clones). Hits follow the tree, unless the tree is cut short and cannot tell.
@@ -111,7 +111,7 @@ export class FileSearch {
 		return new ImportResolver(
 			() => this.listed().files,
 			async (path) => {
-				const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path } } })).catch(() => null);
+				const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path } } })).catch(() => null);
 				return file && !file.binary ? file.content : null;
 			},
 		);

@@ -10,6 +10,7 @@ import type { Reference } from "@yard/shared/doc";
 import type { ChatMessagePart, MentionChipGroup } from "@yard/shared/ui";
 import { showText } from "@yard/shared/ui/app/composer/tokens.ts";
 import { mentionChipOf, personChip, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
+import { objectReferenceChip, objectReferenceHref, type ObjectChipPlace } from "./object-references.ts";
 
 export interface MessageMentionOptions {
 	people?: readonly MentionPerson[];
@@ -21,6 +22,8 @@ export interface MessageMentionOptions {
 	skip?: readonly string[];
 	/** The chip of a `[[kind:target]](label)` reference in the text; null leaves it as its label. */
 	reference?: (ref: Reference) => MentionChipProps | null;
+	/** Where the conversation is (org and project): a doc, a research or an object reference opens there. */
+	place?: ObjectChipPlace;
 }
 
 /** Plain text with its references cut out as chips (or their labels, when there is no chip for one). */
@@ -79,8 +82,17 @@ export function referenceChipOf(ref: Reference, options: MessageMentionOptions &
 			return make(entity, options.missing?.(entity) ? { missing: true } : {});
 		}
 		case "doc":
-		case "prototype":
-			return make({ kind: ref.kind, id: ref.target, label });
+		case "prototype": {
+			const href = ref.kind === "doc" && options.place ? objectReferenceHref("doc", ref.target, options.place) : null;
+			return make({ kind: ref.kind, id: ref.target, label }, href ? { href } : {});
+		}
+		// A research, and a registry object (`[[object:obj_…]]`), as the `#` pick or a doc wrote them.
+		case "research":
+		case "run":
+		case "app":
+			return options.place ? objectReferenceChip(ref, options.place) : null;
+		case "object":
+			return /^obj_[A-Za-z0-9_-]{1,124}$/.test(ref.target) ? { key: `object:${ref.target}`, kind: "object", kindLabel: "Object", icon: "box", label } : null;
 		case "file":
 		case "image": {
 			const href = options.fileHref?.(ref.target) ?? null;
@@ -92,4 +104,15 @@ export function referenceChipOf(ref: Reference, options: MessageMentionOptions &
 		default:
 			return null;
 	}
+}
+
+/**
+ * The two chip options an agent reply renders with (`referenceChip`, `objectChip`), the same in an item's
+ * conversation and in Chat: without a place, object references stay as their labels.
+ */
+export function replyChips(place: ObjectChipPlace | null, fileHref?: (path: string) => string | null) {
+	return {
+		referenceChip: (ref: Reference) => referenceChipOf(ref, { fileHref, place: place ?? undefined }),
+		objectChip: (ref: { kind: string; target: string; title?: string }) => (place ? objectReferenceChip(ref, { ...place, fileHref }) : null),
+	};
 }

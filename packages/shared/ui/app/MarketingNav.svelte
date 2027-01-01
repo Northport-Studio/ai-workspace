@@ -30,7 +30,7 @@
 
 	const uid = $props.id();
 	const startText = $derived(signedIn ? "Open the app" : startLabel);
-	const action = "flex items-center justify-center rounded-control border border-line-strong bg-surface px-4 text-body font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover";
+	const action = "flex items-center justify-center rounded-(--r-2) border border-line-strong bg-(--panel) px-4 text-(length:--text-md)/(--lh) font-medium text-fg no-underline transition-colors duration-150 hover:bg-(--hover)";
 </script>
 
 <!-- The public pages' bar, on stone: the mark, a few links, Sign in and "Join early access" (outlined: the page's own call to
@@ -40,7 +40,7 @@
 		<Logo href={homeHref} label="Yard home" />
 		<div class="hidden min-w-0 gap-1 sm:flex">
 			{#each links as link (link.href + link.label)}
-				<a href={link.href} class="flex h-10 items-center rounded-control px-3 text-body font-medium text-fg no-underline transition-colors duration-150 hover:bg-surface-hover">{link.label}</a>
+				<a href={link.href} class="flex h-10 items-center rounded-(--r-2) px-3 text-(length:--text-md)/(--lh) font-medium text-fg no-underline transition-colors duration-150 hover:bg-(--hover)">{link.label}</a>
 			{/each}
 		</div>
 		<div class="flex-1"></div>
@@ -50,7 +50,7 @@
 		<a href={startHref} class="{action} h-10 max-sm:hidden">{startText}</a>
 		<button
 			type="button"
-			class="inline-flex h-11 items-center gap-2 rounded-control border border-line-strong px-3 text-body font-medium text-fg sm:hidden {menuOpen ? 'bg-surface-active' : 'bg-surface hover:bg-surface-hover'}"
+			class="inline-flex h-11 items-center gap-2 rounded-(--r-2) border border-line-strong px-3 text-(length:--text-md)/(--lh) font-medium text-fg sm:hidden {menuOpen ? 'bg-(--press)' : 'bg-(--panel) hover:bg-(--hover)'}"
 			aria-expanded={menuOpen}
 			aria-controls={menuOpen ? `${uid}-menu` : undefined}
 			data-site-menu
@@ -63,7 +63,7 @@
 	<div id="{uid}-menu" class="flex flex-col gap-4 border-t border-line px-4 pb-6 pt-2 sm:hidden" data-site-menu-panel>
 		<nav aria-label="Site" class="flex flex-col">
 			{#each links as link (link.href + link.label)}
-				<a href={link.href} class="flex min-h-11 items-center rounded-control px-3 text-reading text-fg no-underline hover:bg-surface-hover" onclick={() => onmenu(false)}>{link.label}</a>
+				<a href={link.href} class="flex min-h-11 items-center rounded-(--r-2) px-3 text-reading text-fg no-underline hover:bg-(--hover)" onclick={() => onmenu(false)}>{link.label}</a>
 			{/each}
 		</nav>
 		<div class="flex flex-col gap-2">

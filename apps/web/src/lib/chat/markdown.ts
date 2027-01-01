@@ -15,11 +15,12 @@
 import type { StateCore, StateInline } from "markdown-it";
 import { createMarkdown } from "@yard/shared/markdown";
 import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
-import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
+import { constraintTags, DECISION_STATE_LABEL, mathPlugin, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 import type { Reference } from "@yard/shared/doc";
-import { ICONS } from "@yard/shared/ui/icons.ts";
+import { readObjectReference, type ObjectReference } from "./object-references.ts";
+import { iconSvg } from "@yard/shared/ui/icons.ts";
 import { escapeHtml } from "@yard/shared";
 import { highlightLines, languageFor } from "#lib/code/highlight.ts";
 import { downloadUrl } from "#lib/files/download.ts";
@@ -43,19 +44,19 @@ const md = createMarkdown({ linkify: true, images: false });
 
 /** The state tags of a Decisions block (`DecisionsBlock.svelte`), so a table of decisions reads the same here. */
 const STATE_CLASS: Record<DecisionState, string> = {
-	you: "border-line bg-surface text-fg",
+	you: "border-line bg-(--panel) text-fg",
 	recommended: "border-ok-text bg-transparent text-ok-text",
 	assumed: "border-transparent bg-info-bg text-info-text",
 	open: "border-warn bg-warn-bg font-semibold text-warn-text",
-	limit: "border-line bg-surface-active font-semibold text-fg",
+	limit: "border-line bg-(--press) font-semibold text-fg",
 };
 
 /** A `decisions` fence that reads (`decisions.ts`), as a read-only table; open rows are tinted, as in a doc. */
 function decisionsHtml(rows: DecisionRow[]): string {
 	const body = rows
 		.map((row) => {
-			const tag = `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${STATE_CLASS[row.state]}" data-decision-state="${row.state}">${DECISION_STATE_LABEL[row.state]}</span>`;
-			return `<tr class="align-top${row.state === "open" ? " bg-warn-bg" : ""}" data-decision-row="${row.state}"><td class="text-fg-muted">${escapeHtml(row.key)}</td><td>${escapeHtml(row.value)}</td><td>${tag}</td><td class="text-fg-muted">${escapeHtml(row.why)}</td></tr>`;
+			const tag = `<span class="inline-flex items-center whitespace-nowrap rounded-(--r-2) border px-1.5 text-(length:--text-sm)/(--lh) ${STATE_CLASS[row.state]}" data-decision-state="${row.state}">${DECISION_STATE_LABEL[row.state]}</span>`;
+			return `<tr class="align-top${row.state === "open" ? " bg-warn-bg" : ""}" data-decision-row="${row.state}"><td class="text-(--text-2)">${escapeHtml(row.key)}</td><td>${escapeHtml(row.value)}</td><td>${tag}</td><td class="text-(--text-2)">${escapeHtml(row.why)}</td></tr>`;
 		})
 		.join("");
 	return `<div class="md-table" role="region" aria-label="Decisions" tabindex="0" data-decisions-block><table><thead><tr><th>Key</th><th>Value</th><th>State</th><th>Why</th></tr></thead><tbody>${body}</tbody></table></div>\n`;
@@ -63,9 +64,9 @@ function decisionsHtml(rows: DecisionRow[]): string {
 
 /** The constraint tags of a Schema block (`SchemaBlock.svelte`). */
 const TAG_CLASS: Record<ConstraintKind, string> = {
-	key: "border-line bg-surface-active font-semibold text-fg",
+	key: "border-line bg-(--press) font-semibold text-fg",
 	ref: "border-transparent bg-info-bg text-info-text",
-	plain: "border-line bg-surface text-fg-muted",
+	plain: "border-line bg-(--panel) text-(--text-2)",
 };
 
 /**
@@ -77,19 +78,19 @@ const TAG_CLASS: Record<ConstraintKind, string> = {
 function schemaHtml(tables: SchemaTable[]): string {
 	return tables
 		.map((table) => {
-			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-fg-muted">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
+			const head = `<p class="font-mono font-bold" data-schema-table>${escapeHtml(table.name)}${table.note ? ` <span class="font-sans font-normal text-(--text-2)">· ${escapeHtml(table.note)}</span>` : ""}</p>`;
 			const folds = tableFolds(tables, table);
 			const rows = table.fields
 				.map((field, f) => {
 					const tags = constraintTags(field.constraints)
-						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-control border px-1.5 text-small ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
+						.map((tag) => `<span class="inline-flex items-center whitespace-nowrap rounded-(--r-2) border px-1.5 text-(length:--text-sm)/(--lh) ${TAG_CLASS[tag.kind]}" data-schema-tag="${tag.kind}">${escapeHtml(tag.text)}</span>`)
 						.join(" ");
 					const more = folds && f >= SCHEMA_FOLDED_ROWS ? ` hidden group-has-checked/schema:table-row" data-schema-more` : `"`;
-					return `<tr class="align-top${more}><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-fg-muted">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-fg-muted">${escapeHtml(field.note)}</td></tr>`;
+					return `<tr class="align-top${more}><td class="font-mono">${escapeHtml(field.name)}</td><td class="font-mono text-(--text-2)">${escapeHtml(field.type)}</td><td>${tags}</td><td class="text-(--text-2)">${escapeHtml(field.note)}</td></tr>`;
 				})
 				.join("");
 			const toggle = folds
-				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-control text-small font-semibold text-fg hover:underline has-focus-visible:ring-1 has-focus-visible:ring-focus" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-fg-muted">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
+				? `<label class="inline-flex cursor-pointer items-center gap-1.5 rounded-(--r-2) text-(length:--text-sm)/(--lh) font-semibold text-fg hover:underline has-focus-visible:focus-ring" data-schema-toggle><input type="checkbox" class="sr-only"><span class="group-has-checked/schema:hidden">Show all ${table.fields.length} fields <span class="font-normal text-(--text-2)">+${table.fields.length - SCHEMA_FOLDED_ROWS} more</span></span><span class="hidden group-has-checked/schema:inline">Show fewer</span></label>`
 				: "";
 			const body = table.fields.length ? `<div class="md-table" role="region" aria-label="${escapeHtml(table.name || "Table")}" tabindex="0"><table><thead><tr><th>Field</th><th>Type</th><th>Constraints</th><th>Note</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
 			return folds ? `<div class="group/schema" data-schema-fold>${head}${body}${toggle}</div>` : head + body;
@@ -159,10 +160,21 @@ export interface RenderOptions {
 	 */
 	referenceChip?: (ref: Reference) => MentionChipProps | null;
 	/**
+	 * The chip for an object a `#` pick named (`[[item:SHED-41]](…)`, `[[run:…]]`, `[[app:…]]`, `[[automation:…]]`,
+	 * `[[example:…]]`: `object-references.ts`), or null to draw it as its label. Without it they read as their label.
+	 */
+	objectChip?: (ref: ObjectReference) => MentionChipProps | null;
+	/**
 	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
 	 */
 	moreImages?: string[];
+	/**
+	 * Draws TeX, given it and whether it is a block: `$…$` and `$$…$$` are then read as math (`@yard/shared/doc`'s
+	 * `math.ts`), as in a doc. Without it they stay text. The caller loads KaTeX (`@yard/shared/math`); pictures stay
+	 * as written.
+	 */
+	math?: (latex: string, display: boolean) => string;
 }
 
 /** What the renderer passes its rules: the options, and the files the text already shows as pictures. */
@@ -211,7 +223,7 @@ const savable = (path: string) => {
 function downloadButton(path: string, url: string): string {
 	const name = fileNameOf(withoutLine(path));
 	const label = escapeHtml(`Download ${name}`);
-	return `<a href="${escapeHtml(downloadUrl(url))}" download="${escapeHtml(name)}" class="file-download" data-file-download aria-label="${label}" title="${label}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICONS.download}</svg></a>`;
+	return `<a href="${escapeHtml(downloadUrl(url))}" download="${escapeHtml(name)}" class="file-download" data-file-download aria-label="${label}" title="${label}">${iconSvg("download", 16, 2.25)}</a>`;
 }
 
 /** Where the file a link or a name points at is saved from, when it gets a Download button. */
@@ -425,6 +437,18 @@ function references(state: StateInline, silent: boolean): boolean {
 			return true;
 		}
 	}
+	// An object a `#` pick named (an item, a run, an app, an example): its chip, else its label.
+	// Also a doc kind the caller drew no chip for (a run, an app, a doc by its registry id).
+	const object = readObjectReference(source);
+	if (object) {
+		const chip = (state.env as RenderOptions | undefined)?.objectChip?.(object.ref) ?? null;
+		if (!silent) {
+			if (chip) state.push("mention_chip", "", 0).meta = chip;
+			else state.push("text", "", 0).content = object.ref.title || object.ref.target;
+		}
+		state.pos += object.length;
+		return true;
+	}
 	const resolved = (state.env as RenderOptions | undefined)?.referencePill?.(source) ?? null;
 	const found = resolved ?? (() => {
 		const read = readReference(source);
@@ -449,11 +473,21 @@ withImages.core.ruler.push("github_links", githubLinks);
 withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
+/** The same rules reading math: only used when the caller draws it (`math`), such as a note printed as a PDF. */
+const withMath = createMarkdown({ linkify: true, images: false });
+withMath.renderer.rules = md.renderer.rules;
+withMath.core.ruler.push("github_links", githubLinks);
+withMath.inline.ruler.before("link", "yard_reference", references);
+mathPlugin(withMath);
+md.renderer.rules.math_inline = (tokens, idx, _options, env) => `<span class="math math-inline">${(env as RenderOptions).math!(tokens[idx]!.content, false)}</span>`;
+md.renderer.rules.math_block = (tokens, idx, _options, env) => `<div class="math math-block">${(env as RenderOptions).math!(tokens[idx]!.content, true)}</div>\n`;
+
 /** The reply without the fences the chat draws as a form or as cards. */
 const prose = (text: string) => stripChatSteps(stripChatActions(stripChatQuestions(text)));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {
+	if (options.math) return withMath.render(prose(text), options);
 	if (!options.workspaceUrl) return md.render(prose(text), options);
 	const env: Env = { ...options, shown: new Set() };
 	const html = withImages.render(prose(text), env);

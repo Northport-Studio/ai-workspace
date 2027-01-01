@@ -323,6 +323,14 @@ describe("agent adapters", () => {
 			expect(end.output).toContain("`yard edit`");
 		});
 
+		test("a command the box killed for memory ends as a failed tool with the hook's line (real CLI output)", () => {
+			const events = parseFixture("claude", "claude-oom");
+			const end = events.find((e) => e.type === "tool" && e.phase === "end") as { ok: boolean; output?: string };
+			expect(end.ok).toBe(false);
+			expect(end.output).toContain("Exit code 137");
+			expect(end.output).toContain("was killed: the box hit its 4 GB memory limit (peak 4.0 GB)");
+		});
+
 		test("the first-run settings are merged into what the account's config dir has, and written once", () => {
 			const dir = tempDir("first-run-");
 			const run = (argv: string[]) => {

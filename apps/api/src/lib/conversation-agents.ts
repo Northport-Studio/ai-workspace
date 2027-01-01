@@ -14,10 +14,12 @@ import { AGENT_READ_DEFAULT, AGENT_READ_MAX, agentHandlesIn, type AgentRead, rea
 import { ChangeProposal, ProjectProposal, type ApproveChoice } from "@yard/shared/contract";
 import { entityKey, referencesOfMarkdown } from "@yard/shared/entity";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or } from "drizzle-orm";
-import { agentAccount, agentProposal, approvalRule, chatMessage, chatSummary, container, conversation, conversationMessage, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { agentAccount, agentProposal, approvalRule, chatMessage, chatSummary, container, conversation, conversationAgentMember, conversationMessage, repo, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { ChatRow, TurnEnd } from "./chat/engine.ts";
 import { conversationDtos, insertMessage, readableConversation, type ConversationRow, type MessageRow } from "./conversations.ts";
+import { makesTask, messageToTask } from "./conversations/agent-task.ts";
+import { describedItems } from "./items/description.ts";
 import type { ProposalRow } from "./proposals.ts";
 
 type UserRow = { id: string; name: string; email: string };
@@ -55,7 +57,7 @@ export function transcriptLine(row: Pick<MessageRow, "seq" | "body" | "deletedAt
 }
 
 /** The text the asker's agent is sent for one `@agent` in a conversation. */
-export function askText(input: { asker: string; where: string; conversationId: string; message: string; transcript: string[]; thread: boolean; proposal: { id: string; kind: string; payload: unknown } | null; summaries: { who: string; summary: string }[]; owner: string | null; ownsProject: boolean | null }): string {
+export function askText(input: { asker: string; where: string; conversationId: string; message: string; transcript: string[]; thread: boolean; proposal: { id: string; kind: string; payload: unknown } | null; summaries: { who: string; summary: string }[]; owner: string | null; ownsProject: boolean | null; items?: { key: string; title: string; description: string | null }[] }): string {
 	const parts = [
 		`${input.asker} asked you (@-mentioned you) in ${input.where} (conversation \`${input.conversationId}\`):`,
 		"",
@@ -69,6 +71,13 @@ export function askText(input: { asker: string; where: string; conversationId: s
 		...(input.transcript.length ? input.transcript : ["(none)"]),
 		"</conversation>",
 	];
+	if (input.items?.length)
+		parts.push(
+			"",
+			`The items ${input.asker} is looking at, with their descriptions (\`yard item show <KEY>\` reads one again, \`yard item describe <KEY>\` changes it when asked to):`,
+			"",
+			...input.items.flatMap((i) => [`<item key="${i.key}" title="${i.title.replace(/"/g, "'")}">`, i.description ?? "(no description yet)", "</item>"]),
+		);
 	if (input.summaries.length) parts.push("", "Summaries other people shared of their own agent sessions on this project (their raw sessions are private):", "", ...input.summaries.flatMap((s) => [`<summary by="${s.who}">`, s.summary.trim(), "</summary>"]));
 	if (input.proposal) parts.push("", `This thread is about your proposal \`${input.proposal.id}\` (${input.proposal.kind}). Its fields now:`, "", "```json", JSON.stringify(input.proposal.payload, null, 2), "```", "", `Changes asked here ("call the branch history-page, add Mia") go into it: \`yard proposal update ${input.proposal.id} --file <json>\` with all its fields. The card shows what changed.`);
 	parts.push(
@@ -95,11 +104,24 @@ export class ConversationAgents {
 		this.deps.chats.turnEnded.push((end) => this.onTurnEnd(end));
 	}
 
-	/** A message was posted: each agent it `@`s (the writer's own, signed in) is asked. Never throws: a failed ask is posted. */
-	async onMessage(conv: ConversationRow, row: MessageRow, writer: UserRow): Promise<void> {
-		const providers = agentHandlesIn(row.body);
-		for (const provider of providers) {
-			await this.ask(conv, row, writer, provider).catch(async (err) => {
+	/**
+	 * A message was posted: each agent it `@`s (the writer's own, signed in) is asked, and in a direct message every
+	 * agent of the writer's that is in it answers, `@`ed or not (an agent DM is a conversation with it). Never throws: a
+	 * failed ask is posted.
+	 */
+	async onMessage(conv: ConversationRow, row: MessageRow, writer: UserRow, chosenAccountId?: string): Promise<void> {
+		// The composer's model picker: an `@agent` of that account's provider goes to that account (the writer's own only).
+		const [chosen] = chosenAccountId
+			? await this.deps.db
+					.select({ id: agentAccount.id, provider: agentAccount.provider })
+					.from(agentAccount)
+					.where(and(eq(agentAccount.id, chosenAccountId), eq(agentAccount.userId, writer.id)))
+					.catch(() => [])
+			: [];
+		const asks: { provider: string; accountId?: string }[] = agentHandlesIn(row.body).map((provider) => ({ provider, accountId: chosen?.provider === provider ? chosen.id : undefined }));
+		for (const member of await this.dmAgentsOf(conv, writer.id).catch(() => [])) if (!asks.some((a) => a.provider === member.provider)) asks.push(member);
+		for (const { provider, accountId } of asks) {
+			await this.ask(conv, row, writer, provider, accountId).catch(async (err) => {
 				const reason = err instanceof RequestError ? err.message : "Something went wrong.";
 				if (!(err instanceof RequestError)) console.error(JSON.stringify({ tag: "conversation_agent_failed", conversationId: conv.id, provider, error: String(err) }));
 				await this.answer(conv, { threadRootId: row.threadRootId, askerId: writer.id, provider, read: [] }, `Could not ask your agent: ${reason}`, null);
@@ -107,18 +129,34 @@ export class ConversationAgents {
 		}
 	}
 
-	private async ask(conv: ConversationRow, row: MessageRow, writer: UserRow, provider: string): Promise<void> {
+	/** The writer's own agents that are members of a direct message (none elsewhere): they answer every message there. */
+	private async dmAgentsOf(conv: ConversationRow, writerId: string): Promise<{ provider: string; accountId: string }[]> {
+		if (conv.kind !== "dm") return [];
+		return this.deps.db
+			.select({ provider: agentAccount.provider, accountId: agentAccount.id })
+			.from(conversationAgentMember)
+			.innerJoin(agentAccount, eq(agentAccount.id, conversationAgentMember.agentAccountId))
+			.where(and(eq(conversationAgentMember.conversationId, conv.id), eq(agentAccount.userId, writerId)))
+			.orderBy(asc(conversationAgentMember.createdAt));
+	}
+
+	private async ask(conv: ConversationRow, row: MessageRow, writer: UserRow, provider: string, accountId?: string): Promise<void> {
 		const { db, chats } = this.deps;
-		// Only the writer's own agent, signed in: `@claude` never reaches someone else's.
+		// Only the writer's own agent, signed in: `@claude` never reaches someone else's. A DM's member agent is that account.
 		const [account] = await db
 			.select({ id: agentAccount.id })
 			.from(agentAccount)
-			.where(and(eq(agentAccount.userId, writer.id), eq(agentAccount.provider, provider as typeof agentAccount.$inferSelect.provider), eq(agentAccount.status, "active")))
+			.where(and(eq(agentAccount.userId, writer.id), eq(agentAccount.provider, provider as typeof agentAccount.$inferSelect.provider), eq(agentAccount.status, "active"), accountId ? eq(agentAccount.id, accountId) : undefined))
 			.orderBy(desc(agentAccount.isActive))
 			.limit(1);
 		if (!account) throw new RequestError(409, "agent_required", `You have no ${provider} account signed in. Add one in Settings → Agents.`);
 		// It reads only what the asker may read (criterion 47).
 		await readableConversation(db, writer.id, conv.id);
+		// A channel message (not a thread reply) becomes a task the agent works on (W35).
+		if (makesTask(conv, row)) {
+			await messageToTask(this.deps, conv, row, writer, { provider, accountId: account.id });
+			return;
+		}
 		const window = await this.windowOf(conv, row);
 		const names = await this.namesOf(window.map((m) => m.userId));
 		const refs = [...new Set([row, ...window].flatMap((m) => referencesOfMarkdown(m.body).map((ref) => ref.label ?? entityKey(ref))))].slice(0, 20);
@@ -139,6 +177,8 @@ export class ConversationAgents {
 			summaries,
 			owner: ownerName,
 			ownsProject: ctr ? ctr.createdBy === writer.id : null,
+			// What the Ask panel is looking at (its linked refs): an item comes with its description.
+			items: await describedItems(db, conv.orgId, writer.id, conv.linkedRefs ?? []),
 		});
 		const item = await chats.send(chat, writer, { text, provider: provider as never, accountId: account.id }, "chat");
 		this.asks.set(item.id, {

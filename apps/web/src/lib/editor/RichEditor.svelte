@@ -6,20 +6,22 @@
 	import { untrack } from "svelte";
 	import { Editor } from "@tiptap/core";
 	import Collaboration from "@tiptap/extension-collaboration";
-	import { yUndoPluginKey } from "@tiptap/y-tiptap";
-	import { NodeSelection, TextSelection } from "@tiptap/pm/state";
+	import { NodeSelection } from "@tiptap/pm/state";
 	import type * as Y from "yjs";
-	import { deleteBlock, docExtensions, duplicateBlock, editTable, keepUnlinked, referenceNode, referenceOf, stepBlock, toggleLinkCard, toggleReferenceCard, turnInto, type TextKind } from "@yard/shared/doc";
+	import { deleteBlock, docExtensions, duplicateBlock, editTable, keepUnlinked, referenceOf, stepBlock, toggleLinkCard, toggleReferenceCard, turnInto, type TextKind } from "@yard/shared/doc";
 	import type { DocProvider } from "@yard/shared/realtime";
 	import { cx, Icon, portal } from "@yard/shared/ui";
 	import { attachmentViews, linkClicks, openAttachment, type EditorFiles } from "./attachments.svelte.ts";
 	import { schemaViews } from "./schema-views.svelte.ts";
+	import { mathViews } from "./math-views.ts";
 	import { viewBlockViews } from "./view-blocks.svelte.ts";
 	import { BlockDnd } from "./block-dnd.svelte.ts";
 	import { CriteriaNotes, setCriteriaNotes, type NoteCriterion } from "./criteria-notes.ts";
-	import { cardPlace, quoteOf, type SelectionActions } from "./selection-actions.ts";
+	import { quoteOf, type SelectionActions } from "./selection-actions.ts";
+	import { appendBlock, collapseEmbeds as collapseEmbedsIn, insertCardUnder, removeReferences as removeReferencesIn, scrollToPos as scrollToPosIn, setMarkdown as setMarkdownIn, writeAtEnd } from "./rich-editor-commands.ts";
 	import { ProposedEdits, setProposedEdits, type ProposedEdit } from "./proposed-edits.ts";
 	import { DiscussedPassages, setDiscussedPassages, type DiscussedPassage } from "./discussed-passages.ts";
+	import BlockMargin from "./BlockMargin.svelte";
 	import BlockMenu from "./BlockMenu.svelte";
 	import { githubLinkViews } from "./github-links.svelte.ts";
 	import { blockIdChips } from "./block-ids.ts";
@@ -27,13 +29,15 @@
 	import { referenceViews } from "./references.svelte.ts";
 	import type { EditorReferences } from "./reference-shown.ts";
 	import { pageViews, placedKeys, type EditorPage } from "./page-views.svelte.ts";
-	import { APPEND, BlockMark, blockKeys, caretPlaceholder, collabCarets, EditingBlock, linkHref, notePlaceholders, propsExtension, readOnlyGuard, TableKeys, type AppendKind, type NotePlaceholders } from "./rich-editor-extensions.ts";
-	import { BlockHandles, TICK, type EditorHost } from "./block-handles.svelte.ts";
+	import { BlockMark, blockKeys, caretPlaceholder, collabCarets, EditingBlock, linkHref, notePlaceholders, propsExtension, readOnlyGuard, TableKeys, type AppendKind, type NotePlaceholders } from "./rich-editor-extensions.ts";
+	import { BlockHandles, type EditorHost } from "./block-handles.svelte.ts";
 	import { EditorMenus } from "./editor-menus.svelte.ts";
 	import SlashMenu from "./SlashMenu.svelte";
 	import MentionList from "./MentionList.svelte";
 	import ReferencePickerMenu from "./ReferencePickerMenu.svelte";
 	import SelectionBubble from "./SelectionBubble.svelte";
+	import type { Node as PmNode } from "@tiptap/pm/model";
+	import { docEditorState, runDocCommand, type DocCommandId, type DocEditorState } from "./doc-commands.ts";
 	import "./rich-editor.css";
 
 	interface Props {
@@ -84,19 +88,21 @@
 		proposedEdits?: readonly ProposedEdit[];
 		/** A spec's open acceptance criteria: each unticked one shows its `Open:` reason, or its base-branch block, beside it (`criteria-notes.ts`). */
 		criteria?: readonly NoteCriterion[] | null;
-		/** Comment, Task and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
+		/** Comment, Create issue and Start a project in the selection menu (a doc). A thing made is put as a card under the selection. */
 		selectionActions?: SelectionActions | null;
 		/** Passages a conversation quoted: marked, with a pill that opens it there (`discussed-passages.ts`). */
 		discussed?: readonly DiscussedPassage[] | null;
 		/** A block was changed through its handle while `editable` was off: the host should start editing here. */
 		onactivate?: () => void;
+		/** After every change of the text or the selection: what a toolbar, an outline or a word count shows. */
+		onstate?: (state: DocEditorState & { doc: PmNode }) => void;
 		/** Files are being dragged over this editor, which will take them. */
 		onfilesover?: () => void;
 		onfocus?: () => void;
 		onblur?: () => void;
 	}
 
-	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onfilesover, onfocus, onblur }: Props = $props();
+	let { fragment, provider, user, editable, compact = false, placeholder, placeholders = null, autofocus = false, label = "Text", writable, blocks = true, plus = false, files = null, references = null, page = null, dnd = null, proposedEdits, criteria = null, selectionActions = null, discussed = null, onactivate, onstate, onfilesover, onfocus, onblur }: Props = $props();
 
 	const canWrite = $derived(writable ?? editable);
 	const showBlocks = $derived(blocks && canWrite);
@@ -117,7 +123,7 @@
 	let empty = $state(true); // ui-state: the editor shows its placeholder
 	/** Where the bubble menu goes (viewport px), while text is selected. */
 	let bubble = $state.raw<{ left: number; top: number } | null>(null); // ui-state: where the selection bubble shows
-	let marks = $state.raw({ bold: false, italic: false, code: false, link: false }); // ui-state: the marks of the selection, for the bubble's buttons
+	let marks = $state.raw({ bold: false, italic: false, strike: false, code: false, link: false }); // ui-state: the marks of the selection, for the bubble's buttons
 	let linkOpen = $state(false); // ui-state: the link field is open
 	/** A selection action is making its thing: its buttons wait. */
 	let selectionBusy = $state(false); // ui-state: a selection action is under way
@@ -181,10 +187,10 @@
 	const menus = new EditorMenus(host, handles);
 
 	/**
-	 * A selection action: Comment is handed the quote; Task and Start a project make their thing, and its card goes on its
+	 * A selection action: Comment is handed the quote; Create issue and Start a project make their thing, and its card goes on its
 	 * own line under the block the selection ended in, in one transaction, so one Undo takes the card away but not the thing.
 	 */
-	async function selectionAction(kind: "comment" | "quote" | "task" | "project"): Promise<void> {
+	async function selectionAction(kind: "comment" | "quote" | "ask" | "task" | "project"): Promise<void> {
 		const instance = editor;
 		const actions = selectionActions;
 		if (!instance || !actions || selectionBusy) return;
@@ -192,9 +198,9 @@
 		const quote = quoteOf(instance.state.doc.textBetween(from, to, "\n", " "));
 		if (!quote) return;
 		if (kind === "comment") return actions.comment?.(quote);
-		if (kind === "quote") {
+		if (kind === "quote" || kind === "ask") {
 			bubble = null;
-			return actions.quote?.(quote);
+			return actions[kind]?.(quote);
 		}
 		const make = actions[kind];
 		if (!make) return;
@@ -207,15 +213,7 @@
 			selectionBusy = false;
 		}
 		if (!ref || instance.isDestroyed || !instance.isEditable) return;
-		const card = referenceNode(instance.schema, ref);
-		if (!card) return;
-		// Under the block the selection ended in (`cardPlace` keeps it inside a doc that shrank while a dialog was open).
-		const at = cardPlace(instance.state.doc, to);
-		// Its own Undo step: typing just before must not be merged into it, so one Undo takes only the card away.
-		yUndoPluginKey.getState(instance.state)?.undoManager?.stopCapturing();
-		const tr = instance.state.tr.insert(at, card);
-		instance.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(at + card.nodeSize, tr.doc.content.size)))).scrollIntoView());
-		instance.view.focus();
+		insertCardUnder(instance, ref, to);
 	}
 	let linkValue = $state(""); // ui-state: the link field's draft
 
@@ -232,12 +230,13 @@
 		handles.measureTicks(instance);
 		menus.slash = menus.slashAt(instance);
 		menus.at = menus.atAt(instance);
+		onstate?.({ ...docEditorState(instance), doc: instance.state.doc });
 		if (!instance.isEditable) {
 			bubble = null;
 			linkOpen = false;
 			return;
 		}
-		marks = { bold: instance.isActive("bold"), italic: instance.isActive("italic"), code: instance.isActive("code"), link: instance.isActive("link") };
+		marks = { bold: instance.isActive("bold"), italic: instance.isActive("italic"), strike: instance.isActive("strike"), code: instance.isActive("code"), link: instance.isActive("link") };
 		if (linkOpen) return;
 		const { from, to, empty: collapsed } = instance.state.selection;
 		// Bold, italic, code and link are for text: a selected card or picture (a reference, an image) has none to format,
@@ -272,6 +271,16 @@
 						// Before the editor's own keys: while the menu is open, Enter chooses and the arrows move in it.
 						propsExtension("slashKeys", { handleKeyDown: (_view, event) => menus.slashKey(event) }, 1000),
 						propsExtension("filePaste", { handlePaste: handles.paste }),
+						// ⌘K on selected text opens the link field over it (or takes the link away).
+						propsExtension("linkKey", {
+							handleKeyDown: (view, event) => {
+								if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return false;
+								if (view.state.selection.empty || !view.editable) return false;
+								event.preventDefault();
+								later(linkPressed);
+								return true;
+							},
+						}),
 						/**
 						 * Files dropped from the computer are uploaded by the drop handler on the wrapper (`filesDropped`): the editor must
 						 * not also type the `file://` addresses the drag carries. A drag that brings only such addresses has no bytes to upload.
@@ -290,6 +299,7 @@
 						TableKeys,
 						attachmentViews(() => files, compact),
 						schemaViews(),
+						mathViews(),
 						viewBlockViews(),
 						linkClicks(() => files),
 						githubLinkViews(() => files),
@@ -429,13 +439,7 @@
 	export function collapseEmbeds(collapse: boolean): void {
 		const instance = editor;
 		if (!instance || !canWrite) return;
-		const tr = instance.state.tr;
-		instance.state.doc.forEach((node, offset) => {
-			if (node.type.name === "reference" && node.attrs.kind === "block" && !!node.attrs.collapsed !== collapse && instance.view.nodeDOM(offset) instanceof HTMLElement && (instance.view.nodeDOM(offset) as HTMLElement).querySelector('[data-doc-embed="prototype"]')) {
-				tr.setNodeMarkup(offset, undefined, { ...node.attrs, collapsed: collapse });
-			}
-		});
-		if (tr.steps.length) instance.view.dispatch(tr);
+		collapseEmbedsIn(instance, collapse);
 	}
 
 	/**
@@ -446,17 +450,7 @@
 	export function removeReferences(refs: readonly { kind: string; target: string }[]): number {
 		const instance = editor;
 		if (!instance || !canWrite || !refs.length) return 0;
-		const hits: { from: number; to: number }[] = [];
-		instance.state.doc.descendants((node, pos) => {
-			if (node.type.name !== "reference" && node.type.name !== "mention") return true;
-			if (refs.some((ref) => ref.kind === node.attrs.kind && ref.target === node.attrs.target)) hits.push({ from: pos, to: pos + node.nodeSize });
-			return false;
-		});
-		if (!hits.length) return 0;
-		const tr = instance.state.tr;
-		for (const hit of hits.reverse()) tr.delete(hit.from, hit.to);
-		instance.view.dispatch(tr);
-		return hits.length;
+		return removeReferencesIn(instance, refs);
 	}
 
 	/** Puts the caret in the text: at a point on screen (client px) when given, else at the end. */
@@ -472,19 +466,7 @@
 	export function append(kind: AppendKind): void {
 		const instance = editor;
 		if (!instance || !instance.isEditable) return;
-		const doc = instance.state.doc;
-		const last = doc.lastChild;
-		const end = doc.content.size;
-		const blank = last?.type.name === "paragraph" && last.content.size === 0;
-		if (blank && kind === "text") {
-			instance.commands.focus("end");
-			return;
-		}
-		instance
-			.chain()
-			.insertContentAt(blank && last ? { from: end - last.nodeSize, to: end } : end, APPEND[kind])
-			.focus("end")
-			.run();
+		appendBlock(instance, kind);
 	}
 
 	/**
@@ -496,12 +478,7 @@
 		if (!instance) return;
 		if (editable && !instance.isEditable) instance.setEditable(true, false);
 		if (!instance.isEditable) return;
-		const last = instance.state.doc.lastChild;
-		if (last?.isTextblock && last.content.size === 0) {
-			instance.commands.focus("end");
-			return;
-		}
-		instance.chain().insertContentAt(instance.state.doc.content.size, { type: "paragraph" }).focus("end").scrollIntoView().run();
+		writeAtEnd(instance);
 	}
 
 	/** "Add reference" in a doc's header: a new line at the end with "/" typed in it, so the menu of what to add opens there. */
@@ -530,12 +507,39 @@
 	/** A drop that landed below the page (the empty space under the content): appended at the end. */
 	export const dropAtEnd = handles.dropAtEnd;
 
-	function toggle(mark: "bold" | "italic" | "code") {
-		const chain = editor?.chain().focus();
-		if (!chain) return;
-		if (mark === "bold") chain.toggleBold().run();
-		else if (mark === "italic") chain.toggleItalic().run();
-		else chain.toggleCode().run();
+	function toggle(mark: "bold" | "italic" | "strike" | "code") {
+		if (editor) runDocCommand(editor, mark);
+	}
+
+	/**
+	 * A toolbar's command (`doc-commands.ts`). Link without an address opens the link field over the selection, or
+	 * takes the link away. Returns whether anything changed.
+	 */
+	export function command(id: DocCommandId, arg?: string): boolean {
+		const instance = editor;
+		if (!instance) return false;
+		if (editable && !instance.isEditable) instance.setEditable(true, false);
+		if (id === "link" && arg === undefined) {
+			if (instance.state.selection.empty && !marks.link) return false;
+			instance.commands.focus();
+			later(linkPressed);
+			return true;
+		}
+		return runDocCommand(instance, id, arg);
+	}
+
+	/** Scrolls a place of the text into view and puts the caret there (an outline's heading). */
+	export function scrollToPos(pos: number): void {
+		const instance = editor;
+		if (instance) scrollToPosIn(instance, pos);
+	}
+
+	/** Puts markdown in place of an empty doc (a template): one change, so one undo takes it away. */
+	export function setMarkdown(markdown: string): boolean {
+		const instance = editor;
+		if (!instance || !instance.isEditable) return false;
+		setMarkdownIn(instance, markdown);
+		return true;
 	}
 
 	function linkPressed() {
@@ -597,81 +601,10 @@
 >
 	<div bind:this={mount} class={compact ? "paper-doc compact min-h-[1.55em] break-words outline-none" : "paper-doc min-h-[1.65em] break-words outline-none"}></div>
 	{#if placeholder && empty && !placeholders}
-		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-fg-muted", compact ? "text-small" : "text-body")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
+		<span class={cx("rich-placeholder pointer-events-none absolute top-0 text-(--text-2)", compact ? "text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)")} style="left:{showBlocks ? gutter : 0}px">{placeholder}</span>
 	{/if}
 
-	{#if showBlocks && handles.handle}
-		{@const handle = handles.handle}
-		{#if plus}
-			<button
-				type="button"
-				tabindex="-1"
-				data-nodrag="1"
-				data-block-add
-				aria-label="Add a block below"
-				title="Add a block below"
-				class="absolute z-[2] grid cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-hover hover:text-fg-muted"
-				style="left:{handle.left - gripSize.w - 2}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
-				onpointerdown={(event) => event.preventDefault()}
-				onclick={handles.addBelow}
-			>
-				<Icon name="plus" size={gripSize.icon} />
-			</button>
-		{/if}
-		<!-- Pointer events, not the browser's drag and drop: that does not exist on touch screens. -->
-		<button
-			bind:this={grip}
-			type="button"
-			tabindex="-1"
-			data-nodrag="1"
-			data-block-handle
-			aria-label="Drag to move this block, click for its options"
-			aria-haspopup="menu"
-			aria-expanded={handles.menuOpen}
-			title="Drag to move, click for options"
-			class={cx(
-				"absolute z-[2] grid touch-none place-items-center rounded-control border-none p-0 hover:bg-surface-hover hover:text-fg-muted",
-				handles.ghost ? "cursor-grabbing" : "cursor-grab",
-				// A finger needs more to land on than a pointer does; the extra reaches away from the text.
-				handles.touch && "before:absolute before:-inset-y-[8px] before:-left-[12px] before:right-0 before:content-['']",
-				handles.menuOpen || handles.ghost ? "bg-surface-hover text-fg-muted" : "bg-transparent text-fg-muted",
-			)}
-			style="left:{handle.left}px;top:{handle.top}px;width:{gripSize.w}px;height:{gripSize.h}px"
-			onpointerdown={handles.gripDown}
-			onpointermove={handles.gripMove}
-			onpointerup={handles.gripUp}
-			onpointercancel={handles.release}
-			onclick={handles.gripClick}
-		>
-			<Icon name="grip" size={gripSize.icon} />
-		</button>
-	{/if}
-
-	{#if page}
-		{#each handles.tickRows as row (row.pos)}
-			{@const on = page.ticked(row.info, row.section)}
-			<button
-				type="button"
-				role="checkbox"
-				aria-checked={on}
-				aria-label={row.info.heading ? `Tick the section ${row.info.heading}` : row.info.blockIds ? "Tick what is placed here" : "Tick this section"}
-				tabindex="-1"
-				data-nodrag="1"
-				data-page-tick={row.index}
-				data-ticked={on ? "" : undefined}
-				class={cx(
-					"absolute z-[2] grid size-[18px] place-items-center rounded-control border p-0 transition-opacity duration-100",
-					on ? "border-accent bg-accent text-accent-contrast" : "border-line-strong bg-bg hover:border-fg-muted",
-					on || handles.touch || handles.handle?.pos === row.pos ? "opacity-100" : "opacity-0 hover:opacity-100 focus-visible:opacity-100",
-				)}
-				style="left:{gutter - TICK + 1}px;top:{row.top}px"
-				onpointerdown={(event) => event.preventDefault()}
-				onclick={() => page.tick(row.info, row.section)}
-			>
-				{#if on}<Icon name="check" size={12} />{/if}
-			</button>
-		{/each}
-	{/if}
+	<BlockMargin {handles} {showBlocks} {plus} {page} {gutter} {gripSize} bind:grip />
 
 	{#if handles.cardLine}
 		{@const cardLine = handles.cardLine}
@@ -685,7 +618,7 @@
 	{#if handles.uploads.length}
 		<div class="mt-[6px] flex flex-col gap-[4px]" data-note-uploads>
 			{#each handles.uploads as upload (upload.id)}
-				<div class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small text-fg-muted" role="status">
+				<div class="flex items-center gap-[8px] rounded-(--r-2) bg-(--hover) px-[8px] py-[5px] text-(length:--text-sm)/(--lh) text-(--text-2)" role="status">
 					<span class="min-w-0 flex-1 truncate">Uploading {upload.name}</span>
 					<span class="h-[3px] w-[48px] flex-none overflow-hidden rounded-full bg-line-strong"><span class="block h-full rounded-full bg-accent-text" style="width:{Math.round(upload.progress * 100)}%"></span></span>
 				</div>
@@ -751,10 +684,10 @@
 	<div
 		use:portal
 		data-block-ghost="carried"
-		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
+		class="pointer-events-none fixed z-[70] flex max-w-[260px] items-center gap-[6px] rounded-(--r-3) border border-line-strong bg-(--panel) px-[10px] py-[6px] text-(length:--text-sm)/(--lh) text-fg shadow-overlay"
 		style="left:{drags.carried.x + 12}px;top:{drags.carried.y + 10}px"
 	>
-		<Icon name={drags.carried.icon} size={16} class="flex-none text-fg-muted" />
+		<Icon name={drags.carried.icon} size={16} class="flex-none text-(--text-2)" />
 		<span class="min-w-0 truncate">{drags.carried.text}</span>
 	</div>
 {/if}
@@ -763,7 +696,7 @@
 	<div
 		use:portal
 		data-block-ghost
-		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-panel border border-line-strong bg-surface px-[10px] py-[6px] text-small text-fg shadow-overlay"
+		class="pointer-events-none fixed z-[70] max-w-[240px] truncate rounded-(--r-3) border border-line-strong bg-(--panel) px-[10px] py-[6px] text-(length:--text-sm)/(--lh) text-fg shadow-overlay"
 		style="left:{handles.ghost.x + 12}px;top:{handles.ghost.y + 10}px"
 	>
 		{handles.ghost.label}

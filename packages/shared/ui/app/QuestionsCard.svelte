@@ -143,34 +143,34 @@
 </script>
 
 {#if answered}
-	<div class="flex flex-col gap-[8px] rounded-panel border border-line bg-surface p-[12px]">
-		<span class="flex items-center gap-2 text-body font-semibold text-fg"><Icon name="check-circle" size={16} class="flex-none text-ok-text" />Input sent to the agent</span>
+	<div class="flex flex-col gap-[8px] p-card p-[12px]">
+		<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-semibold text-fg"><Icon name="circle-check" size={16} class="flex-none text-ok-text" />Input sent to the agent</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[1px]">
-				<span class="text-small text-fg-muted">{q.question}</span>
-				<span class="break-words text-body text-fg">{text(q.id) || "None"}</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{q.question}</span>
+				<span class="break-words text-(length:--text-md)/(--lh) text-fg">{text(q.id) || "None"}</span>
 			</div>
 		{/each}
 		{#if note.trim()}
 			<div class="flex flex-col gap-[1px]" data-questions-note>
-				<span class="text-small text-fg-muted">Anything else</span>
-				<span class="whitespace-pre-wrap break-words text-body text-fg">{note.trim()}</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Anything else</span>
+				<span class="whitespace-pre-wrap break-words text-(length:--text-md)/(--lh) text-fg">{note.trim()}</span>
 			</div>
 		{/if}
 	</div>
 {:else}
 	<!-- A question waiting is yellow, like every "needs input"; its choices keep their own surfaces. -->
-	<div class="flex flex-col gap-3 rounded-panel border border-warn bg-warn-bg p-3" data-questions-pending>
-		<span class="flex items-center gap-2 text-body font-bold text-fg">
-			<Icon name="question" size={16} class="flex-none" />The agent needs input
+	<div class="flex flex-col gap-3 rounded-(--r-3) border border-warn bg-warn-bg p-3" data-questions-pending>
+		<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-bold text-fg">
+			<Icon name="message-circle-question" size={16} class="flex-none" />The agent needs input
 		</span>
 		{#each questions as q (q.id)}
 			<div class="flex flex-col gap-[6px]">
-				{#if q.progress || q.area}<span class="text-small text-fg-muted" data-question-progress>{q.progress ?? q.area}</span>{/if}
-				<span id="{uid}-{q.id}" class={cx("text-body text-fg", q.recommended && "font-semibold")}>{q.question}</span>
+				{#if q.progress || q.area}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-question-progress>{q.progress ?? q.area}</span>{/if}
+				<span id="{uid}-{q.id}" class={cx("text-(length:--text-md)/(--lh) text-fg", q.recommended && "font-semibold")}>{q.question}</span>
 				{#if q.links?.length}
-					<span class="flex flex-wrap gap-x-3 gap-y-1 text-small" data-question-links>
-						<span class="text-fg-muted">Read:</span>
+					<span class="flex flex-wrap gap-x-3 gap-y-1 text-(length:--text-sm)/(--lh)" data-question-links>
+						<span class="text-(--text-2)">Read:</span>
 						{#each q.links as link (link.url)}
 							<a href={link.url} target="_blank" rel="noreferrer noopener" class="text-accent-text underline underline-offset-2">{link.label}</a>
 						{/each}
@@ -189,17 +189,17 @@
 						{#each q.options ?? [] as option, i (option)}
 							{@const on = multi ? picked(q.id).includes(option) : answers[q.id] === option}
 							{@const media = mediaOf(q, option)}
-							<div class={cx("relative flex flex-col overflow-hidden rounded-control border transition-colors duration-150", on ? "border-accent-text" : "border-line hover:border-line-strong")} data-question-option={option}>
+							<div class={cx("relative flex flex-col overflow-hidden rounded-(--r-2) border transition-colors duration-150", on ? "border-accent-text" : "border-line hover:border-line-strong")} data-question-option={option}>
 								<div class="relative aspect-[16/10] overflow-hidden border-b border-line bg-bg">
 									{#if media}
 										{@render pictureOf(media, option, `${q.id}\n${option}`)}
 									{:else}
-										<span class="grid h-full place-items-center text-fg-muted"><Icon name="image" size={20} /></span>
+										<span class="grid h-full place-items-center text-(--text-2)"><Icon name="image" size={20} /></span>
 									{/if}
 								</div>
-								<div class="flex min-h-8 items-center gap-2 px-2 py-1.5 text-body text-fg">
+								<div class="flex min-h-8 items-center gap-2 px-2 py-1.5 text-(length:--text-md)/(--lh) text-fg">
 									{#if multi}
-										<span class={cx("box-border grid h-[14px] w-[14px] flex-none place-items-center rounded-control border-[1.5px]", on ? "border-accent-text bg-accent-text text-bg" : "border-gray-9 bg-surface")}>
+										<span class={cx("box-border grid h-[14px] w-[14px] flex-none place-items-center rounded-(--r-2) border-[1.5px]", on ? "border-accent-text bg-accent-text text-bg" : "border-(--text-3) bg-(--panel)")}>
 											{#if on}<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>{/if}
 										</span>
 									{:else}
@@ -218,11 +218,11 @@
 									tabindex={multi || on || (!text(q.id) && i === 0) ? 0 : -1}
 									disabled={busy}
 									onclick={() => (multi ? toggle(q.id, option) : onanswer(q.id, option))}
-									class="absolute inset-0 cursor-pointer rounded-control border-none bg-transparent p-0 hover:bg-surface-hover/30 disabled:cursor-default"
+									class="absolute inset-0 cursor-pointer rounded-(--r-2) border-none bg-transparent p-0 hover:bg-(--hover)/30 disabled:cursor-default"
 								></button>
 								{#if media}
-									<span class="absolute right-1 top-1 rounded-control bg-surface/90" data-question-enlarge>
-										<IconButton label="Enlarge" size={28} onclick={() => (enlarged = { question: q, media })}><Icon name="expand" size={14} /></IconButton>
+									<span class="absolute right-1 top-1 rounded-(--r-2) bg-(--panel)/90" data-question-enlarge>
+										<IconButton label="Enlarge" size={28} onclick={() => (enlarged = { question: q, media })}><Icon name="maximize-2" size={14} /></IconButton>
 									</span>
 								{/if}
 							</div>
@@ -238,7 +238,7 @@
 				{:else if q.type === "multi"}
 					<div role="group" aria-labelledby="{uid}-{q.id}" class="flex flex-col gap-[2px]">
 						{#each q.options ?? [] as option (option)}
-							<label class="flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-1.5 py-1 text-body text-fg transition-colors duration-150 hover:bg-surface-hover">
+							<label class="flex min-h-8 cursor-pointer items-center gap-2 rounded-(--r-2) px-1.5 py-1 text-(length:--text-md)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover)">
 								<Checkbox checked={picked(q.id).includes(option)} size={14} label={option} disabled={busy} onchange={() => toggle(q.id, option)} />
 								<span class="min-w-0 flex-1">{option}</span>
 							</label>
@@ -269,7 +269,7 @@
 	<div
 		role="group"
 		aria-label="Attach to this question"
-		class={cx("mt-1.5 flex min-h-8 flex-wrap items-center gap-1.5 rounded-control border border-dashed px-1", dropOn === id ? "border-focus bg-accent-subtle" : "border-transparent")}
+		class={cx("mt-1.5 flex min-h-8 flex-wrap items-center gap-1.5 rounded-(--r-2) border border-dashed px-1", dropOn === id ? "border-accent bg-accent-subtle" : "border-transparent")}
 		data-question-attach={id}
 		ondragover={(event) => {
 			event.preventDefault();
@@ -279,14 +279,14 @@
 		ondragleave={() => (dropOn = null)}
 		ondrop={(event) => dropAttach(event, id)}
 	>
-		<label class="inline-grid size-8 flex-none cursor-pointer place-items-center rounded-control text-fg-muted hover:bg-surface-hover hover:text-fg" title="Attach a file, or drag anything here">
+		<label class="inline-grid size-8 flex-none cursor-pointer place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--hover) hover:text-fg" title="Attach a file, or drag anything here">
 			<Icon name="paperclip" size={16} /><span class="sr-only">Attach to this question</span>
 			<input type="file" multiple class="hidden" data-question-picker={id} onchange={(event) => pickFiles(event, id)} />
 		</label>
 		{#each attached?.[id] ?? [] as item (item.id)}
-			<span class="inline-flex h-7 max-w-full items-center gap-1 rounded-control border border-line bg-bg pl-2 pr-0.5 text-small text-fg" data-question-attached={item.label}>
+			<span class="inline-flex h-7 max-w-full items-center gap-1 rounded-(--r-2) border border-line bg-bg pl-2 pr-0.5 text-(length:--text-sm)/(--lh) text-fg" data-question-attached={item.label}>
 				<span class="min-w-0 truncate">{item.label}</span>
-				<button type="button" aria-label="Remove {item.label}" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" onclick={() => onremoveattached?.(id, item.id)}><Icon name="close" size={12} /></button>
+				<button type="button" aria-label="Remove {item.label}" class="grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" onclick={() => onremoveattached?.(id, item.id)}><Icon name="x" size={12} /></button>
 			</span>
 		{/each}
 	</div>
@@ -307,7 +307,7 @@
 	{:else if shown.status === "loading"}
 		<span class="grid h-full place-items-center"><Spinner size={16} /></span>
 	{:else}
-		<span class="grid h-full place-items-center p-2 text-center text-small text-fg-muted" title={media.path}>{shown.reason || "No preview"}</span>
+		<span class="grid h-full place-items-center p-2 text-center text-(length:--text-sm)/(--lh) text-(--text-2)" title={media.path}>{shown.reason || "No preview"}</span>
 	{/if}
 {/snippet}
 
@@ -333,7 +333,7 @@
 	<Modal width={960} label={media.option} onclose={() => (enlarged = null)} data-question-preview={media.kind}>
 		<DialogHeader title={media.option} description={media.path} />
 		<div class="px-5 pb-3">
-			<div class="overflow-hidden rounded-control border border-line bg-bg">{@render pictureOf(media, media.option, null)}</div>
+			<div class="overflow-hidden rounded-(--r-2) border border-line bg-bg">{@render pictureOf(media, media.option, null)}</div>
 		</div>
 		<DialogFooter>
 			<Button variant="ghost" onclick={() => (enlarged = null)}>Close</Button>

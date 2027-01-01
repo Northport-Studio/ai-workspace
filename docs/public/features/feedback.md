@@ -5,25 +5,26 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-12-06
+updated: 2027-01-01
 covers:
   - apps/web/src/lib/feedback/**
-  - mods/feedback/lib/**
   - packages/shared/ui/app/FeedbackDialog.svelte
   - apps/api/src/v1/feedback.ts
   - packages/shared/src/feedback.ts
   - apps/api/src/lib/feedback.ts
+  - apps/web/src/lib/commands/defaults.ts
+  - apps/web/src/lib/settings/sections/org-general/OrgGeneralSection.svelte
+  - apps/api/src/lib/feedback-to-yard.ts
+  - apps/web/src/routes/(app)/admin/feedback/+page.svelte
 ---
 
-The Feedback button sends a note straight to the Yard team. Use it for an idea, something that went wrong, or anything else.
+The Feedback button sends a note to the people who run your Yard: on useyard.app that is the Yard team. Use it for an idea, something that went wrong, or anything else.
 
 ## Where to find it
 
-In a workspace, choose **Send feedback** in the bottom bar. It opens the **Send feedback** dialog.
-On a phone it is in the bar's **…** menu.
-
-The same button is in the top bar of the organization's pages and in the
-corner of **Account settings**, on a desktop and on a phone.
+Press `⌘K` and run **Send feedback**, from any page of your organization.
+In Yard Desktop it is also in the **Help** menu. It opens the **Send
+feedback** dialog.
 
 ## Send feedback
 
@@ -47,9 +48,9 @@ Along with the kind, title and details, Yard sends:
 
 - who you are (your name and email address);
 - the page you were on, without anything after a `?` in its address;
-- the organization and workspace you were in, kept only if you belong to
+- the organization and project you were in, kept only if you belong to
   them;
-- the details of that workspace's computer (see below);
+- the details of that project's machine (see below);
 - the app's version and the size of your window.
 
 Nothing from your docs, canvases, files or chats is attached. If something on the
@@ -70,20 +71,20 @@ from what you said.
 When the agent's box lacks something it needs, such as a system package
 or a GPU, the card is titled **Tell the Yard team what is missing**
 instead. It is sent as a problem, marked as an environment gap, and Yard
-adds the details of the workspace's computer itself: what kind of computer it
+adds the details of the project's machine itself: what kind of machine it
 is (Yard's, your organization's or your own), its version, whether it runs
 boxes in Docker, its operating system, and whether it has a GPU and the
-workspace uses it. These details come from Yard, never from what the page
-sends, and only for a workspace you belong to. That is what the Yard team
+project uses it. These details come from Yard, never from what the page
+sends, and only for a project you belong to. That is what the Yard team
 needs to add the missing piece, without anyone logging into the machine.
 
 ## Agents sending it themselves
 
 An organization can let its agents send environment reports on their own:
-**Let agents send feedback about the environment to Yard**, under
-**Settings**, **General** (organization admins; off by default). With it on, an agent that
+**Agents send feedback**, under **Settings**, **General**, **Sharing**
+(organization admins; off by default). With it on, an agent that
 runs into something its box lacks, or that has had to work around the same
-limit more than once in a project, sends the report itself with `yard
+limit more than once on an item, sends the report itself with `yard
 feedback` instead of offering a card, and says so in one line in its reply.
 
 Such a report is stored as sent by the person whose agent turn it was,
@@ -93,5 +94,22 @@ refused and the agent offers the card as before.
 
 ## What happens next
 
-Feedback you send goes to the Yard team, with who sent it and from which
-page. They read everything and use it to decide what to fix and build next.
+Feedback you send goes to the admins of the Yard server you use, with who
+sent it and from which page. On useyard.app, the admins are the Yard team.
+They read everything and use it to decide what to fix and build next.
+**Settings**, **General**, **Sharing**, **Where feedback goes** says which it
+is for your server.
+
+## On your own server {#self-hosted}
+
+On a Yard you run yourself, feedback stays on your server and shows up in
+**Admin**, **Feedback**. To pass it on to the Yard team as well, an instance
+admin turns on **Also send feedback to the Yard team** there (off by
+default). Each new entry is then also posted to the Yard team's feedback
+form: its kind, title, details, the page it came from and, for an
+environment gap, the computer's details. Who sent it is never included: no
+name, no email.
+
+It goes to the official form unless you give another **Submit address**: the
+https address of a Yard feedback form, ending in `/v1/feedback-forms/<name>`.
+No key is needed, and nothing else leaves your server.

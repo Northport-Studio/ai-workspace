@@ -143,7 +143,7 @@
 		<div bind:this={backdrop} aria-hidden="true" class={cx(klass, "pointer-events-none absolute left-0 top-0 box-border overflow-hidden whitespace-pre-wrap break-words text-fg")} data-token-backdrop>
 			{#each parts as part, i (i)}{#if part.token}<span
 						data-token={text.tokens.indexOf(part.token)}
-						class="rounded-sm bg-accent-subtle text-accent-text shadow-[0_0_0_2px_var(--color-accent-subtle)]">{part.text}</span
+						class="rounded-sm bg-accent-subtle text-accent-text shadow-[0_0_0_2px_var(--accent-soft)]">{part.text}</span
 					>{:else}{part.text}{/if}{/each}{" "}
 		</div>
 	{/if}
@@ -191,15 +191,15 @@
 		<div
 			id={cardId}
 			role="tooltip"
-			class="pointer-events-none absolute z-20 flex max-w-80 -translate-y-full items-center gap-2 rounded-panel border border-line-strong bg-surface px-2.5 py-1.5 text-small shadow-overlay"
+			class="pointer-events-none absolute z-20 flex max-w-80 -translate-y-full items-center gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh) shadow-overlay"
 			style:left="{card.x}px"
 			style:top="{card.y - 6}px"
 			data-token-card
 		>
-			<Icon name={REFERENCE_ICON[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-fg-muted" />
+			<Icon name={(REFERENCE_ICON as Partial<Record<string, (typeof REFERENCE_ICON)[keyof typeof REFERENCE_ICON]>>)[card.token.ref.kind] ?? "link"} size={16} class="shrink-0 text-(--text-2)" />
 			<span class="min-w-0">
 				<span class="block truncate font-medium text-fg">{card.token.ref.title || card.token.ref.target}</span>
-				<span class="block truncate text-fg-muted">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>
+				<span class="block truncate text-(--text-2)">{kindName(card.token.ref.kind)} · <code class="font-mono">{card.token.ref.target}</code></span>
 			</span>
 		</div>
 	{/if}

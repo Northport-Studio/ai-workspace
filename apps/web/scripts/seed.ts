@@ -8,7 +8,7 @@ export interface Seeded {
 	password: string;
 	/** `yard_session=…` for each seeded person, keyed by first name. */
 	cookies: Record<"alex" | "hannah" | "sam", string>;
-	org: { id: string; slug: string };
+	org: { id: string; slug: string; name: string };
 	inviteUrl: string;
 	/** Tokens for the two seeded org runners; connect a runner with one to bring it online. */
 	runners: { online: { id: string; token: string }; offline: { id: string; token: string } };
@@ -51,7 +51,7 @@ export async function seed(apiUrl: string, origin: string): Promise<Seeded> {
 	};
 
 	const alex = await signUp("alex@northport.dev", "Alex Kim");
-	const org = (await (await call(apiUrl, origin, "/v1/orgs", { json: { name: "Northport" }, cookie: alex })).json()) as { id: string; slug: string };
+	const org = (await (await call(apiUrl, origin, "/v1/orgs", { json: { name: "Northport" }, cookie: alex })).json()) as { id: string; slug: string; name: string };
 	await call(apiUrl, origin, "/v1/orgs", { json: { name: "Halcyon Labs" }, cookie: alex });
 
 	const join = async (email: string, name: string, role: "admin" | "member") => {
@@ -121,9 +121,9 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 	// The repository from the design, mounted and on the canvas with one highlighted file pulled out.
 	const atlas = seeded.repos?.atlas;
 	if (atlas) {
-		await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { json: { repoId: atlas.id }, cookie: cookies.alex });
+		await call(apiUrl, origin, `/v1/projects/${created.id}/repos`, { json: { repoId: atlas.id }, cookie: cookies.alex });
 		for (let i = 0; i < 400; i++) {
-			const { repos } = (await (await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { cookie: cookies.alex })).json()) as { repos: { status: string; error: string | null }[] };
+			const { repos } = (await (await call(apiUrl, origin, `/v1/projects/${created.id}/repos`, { cookie: cookies.alex })).json()) as { repos: { status: string; error: string | null }[] };
 			if (repos[0]?.status === "ready") break;
 			if (repos[0]?.status === "error") throw new Error(`clone failed: ${repos[0].error}`);
 			await new Promise((r) => setTimeout(r, 50));
@@ -267,6 +267,28 @@ export async function seedAgents(seeded: Seeded, origin: string): Promise<void> 
 	// A project no longer puts its chat log on the canvas by itself. The demo canvas shows one, as the design does: someone pressed "Add chat log to canvas".
 	await call(apiUrl, origin, `/v1/containers/${created.id}/chat-log-block`, { json: {}, cookie: cookies.alex });
 	seeded.container = created;
+}
+
+/**
+ * Makes Alex the instance admin, the way a person does on a fresh instance: ask for a code, read it from the API's
+ * console (the API runs in this process), claim with it. Only for the admin shots: the claim screen needs no admin.
+ */
+export async function seedAdmin(seeded: Seeded, origin: string): Promise<void> {
+	const { apiUrl, cookies } = seeded;
+	let code: string | undefined;
+	const log = console.log;
+	console.log = (...parts: unknown[]) => {
+		const match = typeof parts[0] === "string" ? /^admin claim code for .+?: (\d{4}-\d{4})/.exec(parts[0]) : null;
+		if (match) code = match[1];
+		else log(...parts);
+	};
+	try {
+		await call(apiUrl, origin, "/v1/admin/claim/request", { method: "POST", cookie: cookies.alex });
+	} finally {
+		console.log = log;
+	}
+	if (!code) throw new Error("admin claim: no code on the console");
+	await call(apiUrl, origin, "/v1/admin/claim", { json: { code }, cookie: cookies.alex });
 }
 
 /**

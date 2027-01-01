@@ -29,7 +29,7 @@ describe("early access", () => {
 		// Their own account works; nothing else does.
 		expect((await sam.patch("/v1/auth/me", { name: "Sam" })).status).toBe(200);
 		expect((await sam.get("/v1/auth/passkeys")).status).toBe(200);
-		for (const res of [await sam.post("/v1/orgs", { name: "Elsewhere" }), await sam.get("/v1/orgs/northport"), await sam.get("/v1/me/api-keys"), await sam.get("/v1/me/runners"), await sam.post("/v1/cli/login/ABCD-EFGH/approve")]) {
+		for (const res of [await sam.post("/v1/orgs", { name: "Elsewhere" }), await sam.get("/v1/orgs/northport"), await sam.get("/v1/me/api-keys"), await sam.get("/v1/me/runners")]) {
 			expect(res.status).toBe(403);
 			expect(await codeOf(res)).toBe("pending_approval");
 		}
@@ -91,7 +91,12 @@ describe("early access", () => {
 		expect(await body(await alex.get("/v1/admin/system"))).toMatchObject({ signupRequiresApproval: false });
 
 		expect((await alex.put("/v1/admin/settings/signup", { requiresApproval: true })).status).toBe(200);
-		expect(await body(await alex.get("/v1/admin/system"))).toMatchObject({ signupRequiresApproval: true });
+		const system = await body(await alex.get("/v1/admin/system"));
+		expect(system).toMatchObject({ signupRequiresApproval: true });
+		// The stored setting is listed with its value, and the owner under admins.
+		expect(system.settings).toContainEqual(expect.objectContaining({ key: "signup.requiresApproval", value: "true" }));
+		expect(system.admins.people.map((p: { email: string; isOwner: boolean }) => [p.email, p.isOwner])).toEqual([["alex@northport.dev", true]]);
+		expect(system.admins.claimMethod).toMatch(/^(code|button)$/);
 		const sam = await t.signUp("sam@elsewhere.dev");
 		expect(await codeOf(await sam.post("/v1/orgs", { name: "Elsewhere" }))).toBe("pending_approval");
 

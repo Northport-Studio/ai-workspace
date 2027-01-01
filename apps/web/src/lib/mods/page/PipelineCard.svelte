@@ -4,9 +4,10 @@
 	 * numbered steps, each with what it does and its kind (Script, HTTP, Event, AI, Cache, You); only an AI step spends
 	 * tokens.
 	 */
-	import { Tag } from "@yard/shared/ui";
+	import { Badge } from "@yard/shared/ui";
 	import Pane from "./Pane.svelte";
 	import { stepBadge, type Pipeline } from "./mod-page.ts";
+	import "./mod-page.css";
 
 	interface Props {
 		pipeline: Pipeline;
@@ -16,24 +17,55 @@
 </script>
 
 <Pane title={pipeline.label} note={`${pipeline.kind === "system" ? "system" : "action"} · ${ai ? "AI step spends tokens" : "0 tokens a run"}`} data-pipeline={pipeline.key}>
-	{#snippet badge()}{#if pipeline.write}<Tag>Asks first</Tag>{/if}{/snippet}
-	{#if pipeline.description}<p class="m-0 text-small text-fg-muted">{pipeline.description}</p>{/if}
-	<div class="flex flex-wrap gap-1.5 text-small">
-		{#each pipeline.triggers as t (t)}<span class="rounded-control bg-bg-subtle px-2 py-0.5 text-fg-muted">{t}</span>{/each}
+	{#snippet badge()}{#if pipeline.write}<Badge tone="warning">Asks first</Badge>{/if}{/snippet}
+	{#if pipeline.description}<p class="mod-p dim">{pipeline.description}</p>{/if}
+	<div class="triggers">
+		{#each pipeline.triggers as t (t)}<span class="mod-chip">{t}</span>{/each}
 	</div>
 	{#if pipeline.unreadable}
-		<p class="m-0 text-small text-fg-muted">The steps in <code>{pipeline.file || "its steps file"}</code> could not be read here. See them on the mod.json tab.</p>
+		<p class="mod-p dim">The steps in <code>{pipeline.file || "its steps file"}</code> could not be read here. See them on the mod.json tab.</p>
 	{:else}
-		<ol class="m-0 flex list-none flex-col p-0">
+		<ol class="mod-lines">
 			{#each pipeline.steps as step, i (i)}
-				<li class="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 border-t border-line py-2 first:border-t-0 sm:grid-cols-[1.5rem_10rem_minmax(0,1fr)_auto]" data-step-type={step.type}>
-					<span class="flex size-6 items-center justify-center rounded-full bg-bg-subtle text-small text-fg-muted">{i + 1}</span>
-					<span class="truncate text-small font-semibold">{step.name}</span>
-					<code class="col-start-2 min-w-0 truncate text-small text-fg-muted sm:col-start-3" title={step.detail}>{step.detail}</code>
-					<span class={["col-start-3 row-start-1 rounded-control px-2 py-0.5 text-small sm:col-start-4", step.type === "ai" ? "bg-accent-subtle text-accent-text" : "bg-bg-subtle text-fg-muted"]}>{stepBadge(step.type)}</span>
+				<li class="step" data-step-type={step.type}>
+					<span class="step-n">{i + 1}</span>
+					<b class="p-ell step-name">{step.name}</b>
+					<code class="p-ell step-detail" title={step.detail}>{step.detail}</code>
+					<Badge tone={step.type === "ai" ? "accent" : "neutral"}>{stepBadge(step.type)}</Badge>
 				</li>
 			{/each}
 		</ol>
 	{/if}
-	<p class="m-0 text-small text-fg-muted">Steps run as scripts, from <code>{pipeline.file}</code>. If a service refuses, the run shows Failed with its own message; nothing retries silently.</p>
+	<p class="mod-p dim">Steps run as scripts, from <code>{pipeline.file}</code>. If a service refuses, the run shows Failed with its own message; nothing retries silently.</p>
 </Pane>
+
+<style>
+	.triggers {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s1);
+	}
+	.step {
+		flex-wrap: nowrap;
+	}
+	.step-n {
+		display: inline-flex;
+		flex: none;
+		align-items: center;
+		justify-content: center;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--panel);
+		color: var(--text-2);
+	}
+	.step-name {
+		flex: none;
+		width: 10rem;
+	}
+	.step-detail {
+		flex: 1;
+		min-width: 0;
+		color: var(--text-2);
+	}
+</style>

@@ -1,12 +1,11 @@
 <script lang="ts">
 	/*
 	 * The attach picker of a Linked panel, open while `linked.picking`: the place's own things (`own`) first, then
-	 * everything under Resources as the sidebar lists it, the same list `@` offers.
+	 * the resources `@` offers.
 	 */
 	import { AttachPicker, type AttachItem } from "@yard/shared/ui";
 	import { resourceMentions } from "#lib/chat/mentionables.ts";
-	import { useSidebar } from "#lib/workspace/sidebar.svelte.ts";
-	import { attachItems, kindItems, resourceItems } from "./attach-items.ts";
+	import { attachItems, resourceItems } from "./attach-items.ts";
 	import type { LinkedState } from "./links.svelte.ts";
 
 	interface Props {
@@ -18,13 +17,7 @@
 
 	let { linked, target, own = [] }: Props = $props();
 
-	const sidebar = useSidebar();
-	const items = $derived.by(() => {
-		if (!linked.picking) return [];
-		const side = sidebar();
-		const projects = kindItems("project", "Projects", side?.projects ?? []);
-		return attachItems(own, [...resourceItems(resourceMentions(side ? { kinds: side.kinds, folders: side.folders } : null)), ...projects], linked.key);
-	});
+	const items = $derived(linked.picking ? attachItems(own, resourceItems(resourceMentions(null)), linked.key) : []);
 </script>
 
 {#if linked.picking}

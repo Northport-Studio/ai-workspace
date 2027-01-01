@@ -4,7 +4,7 @@ import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
-import { isValidRepoSlug, USER_HOME_DIR } from "../fs/layout.ts";
+import { isValidRepoSlug, userHomeDir } from "../fs/layout.ts";
 import type { Owner } from "../fs/ops.ts";
 import { type Opened, openChildDir, openDirUnder, safeList, safeReadText } from "../fs/safe.ts";
 import { log } from "../log.ts";
@@ -80,7 +80,7 @@ export interface DepsCacheDeps {
 	driver: BoxDriver;
 }
 
-const cacheDir = (account: Pick<WorkspaceAccount, "home">, repo: string) => join(account.home, USER_HOME_DIR, DEPS_CACHE_DIR, repo);
+const cacheDir = (account: Pick<WorkspaceAccount, "home">, repo: string) => join(account.home, userHomeDir(account.home), DEPS_CACHE_DIR, repo);
 
 /** Moves a worktree's dependencies aside before the worktree goes. Never fails the drop. */
 export async function parkNodeModules(deps: DepsCacheDeps, spec: BoxSpec, account: Pick<WorkspaceAccount, "home">, repo: string, worktree: string): Promise<void> {

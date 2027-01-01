@@ -1,0 +1,100 @@
+/* Northport Studio's brand layer, on top of Pane (pane/web/pane.css). Everything is scoped to .np-site and uses Pane's
+   tokens, so the page follows light and dark with the rest of Pane. Pane's p-site patterns are laid out for a desktop;
+   the rules at the end stack them for a phone. */
+
+.np-site {
+	--np-gap: 64px;
+}
+
+/* Hero */
+.np-site .np-hero { padding-bottom: var(--ss-2); }
+.np-site .np-hero-title { margin-top: 28px; max-width: 1120px; }
+.np-site .np-hero-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--np-gap); margin-top: 48px; align-items: end; }
+.np-site .np-hero-foot .p-site-lede { max-width: 520px; }
+.np-site .np-stats { display: flex; gap: 40px; justify-content: flex-end; margin: 0; }
+.np-site .np-stats dt { font-weight: 400; }
+.np-site .np-stats dd { margin: 0; font-size: 13px; color: var(--text-3); }
+
+/* Work */
+.np-site .np-work { padding-top: var(--ss-1); }
+.np-site .np-workhead { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+.np-site .np-workhead > .p-c3 { font-size: 14px; }
+.np-site .np-scene-plum { background: #2b1d2a; }
+.np-site .p-site-workcard[hidden] { display: none; }
+.np-site .np-more { margin-top: 32px; }
+
+/* Headings: the studio sets its section titles light */
+.np-site .np-h1 { font-weight: 400; }
+
+/* How we work: the shared project */
+.np-site .np-visual { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+
+/* Contact */
+.np-site .np-contact-text { display: flex; flex-direction: column; gap: 18px; }
+.np-site .np-contact-lines { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; font-size: 14px; }
+.np-site .np-contact-lines .p-hstack { gap: 10px; }
+.np-site .np-contact-lines a { color: var(--text); }
+.np-site .np-founder { gap: 10px; margin-top: 12px; font-size: 13px; color: var(--text-2); }
+.np-site .np-founder b { color: var(--text); font-weight: 500; }
+.np-site .np-form-actions { justify-content: space-between; }
+.np-site .np-form-actions > .p-c3 { font-size: 12px; }
+.np-site .np-link { color: var(--accent-text); font: inherit; padding: 0; background: none; border: 0; cursor: pointer; }
+.np-site .np-link:hover { text-decoration: underline; }
+.np-site .p-dropzone.is-over { color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.np-site .p-dropzone { cursor: pointer; }
+
+/* Footer: one line, no rule above */
+.np-site .np-foot { margin-top: 0; padding-top: 0; box-shadow: none; flex-wrap: wrap; }
+
+/* Shown on a phone only */
+.np-site .np-narrow { display: none; }
+
+/* A narrower window: the hero and the services table lose their widest columns */
+@media (max-width: 1100px) {
+	.np-site .p-site-links { display: none; }
+	.np-site .p-site-display.xl { font-size: 64px; }
+	.np-site .p-site-service { grid-template-columns: 48px 1fr 1.2fr 120px 24px; }
+}
+
+/* A phone */
+@media (max-width: 760px) {
+	.np-site { --np-gap: 28px; }
+	.np-site .p-site-wrap { padding: 0 20px; }
+	.np-site .p-site-nav > .p-site-wrap { gap: 8px; }
+	.np-site .p-site-brand-sub, .np-site .np-wide { display: none; }
+	.np-site .np-narrow { display: inline; }
+	/* Still a thumb's size (44px): the bar's one primary. */
+	.np-site .p-site-nav-end .p-btn.lg { height: var(--row-touch); padding: 0 12px; }
+
+	.np-site .p-site-section { padding-top: 56px; padding-bottom: 56px; }
+	.np-site .p-site-display.xl { font-size: 40px; letter-spacing: -.035em; }
+	.np-site .np-hero-title { margin-top: 18px; }
+	.np-site .np-hero-foot { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
+	.np-site .np-stats { justify-content: flex-start; gap: 28px; flex-wrap: wrap; }
+
+	.np-site .np-workhead { flex-wrap: wrap; row-gap: 12px; }
+	.np-site .np-workhead .p-seg { margin-left: 0; }
+	.np-site .p-site-work { grid-template-columns: minmax(0, 1fr); }
+	.np-site .p-site-workcard { grid-column: auto; }
+	.np-site .p-site-workcard.tall .p-scene { aspect-ratio: 16 / 10; height: auto; }
+
+	.np-site .p-site-sechead, .np-site .p-site-feature, .np-site .p-site-contact { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+	.np-site .p-site-service { grid-template-columns: 32px minmax(0, 1fr) 20px; gap: 6px 12px; align-items: start; padding-top: 18px; padding-bottom: 18px; }
+	.np-site .p-site-service .desc { grid-column: 2; grid-row: 2; }
+	.np-site .p-site-service .meta { grid-column: 2; grid-row: 3; text-align: left; }
+
+	.np-site .p-site-service > .p-i { grid-column: 3; grid-row: 1; }
+
+	.np-site .p-site-visual { padding: 12px; }
+	.np-site .p-site-projhead { flex-wrap: wrap; }
+	.np-site .p-site-raised-list .p-row.tall { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; }
+	.np-site .p-site-raised-list .p-row-main { min-width: 0; flex: 1 1 160px; }
+
+	.np-site .p-site-contact { padding: 24px 20px; }
+	.np-site .p-site-contact .p-form-row { grid-template-columns: minmax(0, 1fr); }
+	.np-site .np-form-actions { flex-wrap: wrap; gap: 12px; }
+	.np-site .np-form-actions .p-btn { flex: 1 1 auto; justify-content: center; }
+
+	.np-site .np-foot { gap: 10px 16px; }
+	.np-site .np-foot > .p-ml-auto { margin-left: 0; flex-basis: 100%; }
+}

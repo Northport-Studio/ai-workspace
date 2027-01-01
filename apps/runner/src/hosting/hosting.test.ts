@@ -200,7 +200,7 @@ describe("hosting with Docker", () => {
 	afterAll(() => hosting.stop());
 
 	test("it offers apps; the proxy is started on the listen address, with no Docker socket", async () => {
-		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20, release: true });
+		expect(await hosting.capabilities()).toEqual({ docker: true, maxApps: 20, release: true, volumes: true, proxyLog: true });
 		expect(api.events.some((e) => e.name === "hosting.state" && e.payload.proxy === "up")).toBe(true);
 		const run = docker.calls.find(isProxyRun)!;
 		expect(run).toContain("127.0.0.1:0:8000");
@@ -428,7 +428,7 @@ describe("hosting without Docker", () => {
 		let down = true;
 		docker.handler = (args) => (args[0] === "version" && down ? { code: 1, stdout: "", stderr: "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" } : null);
 		const { hosting, call, api } = open(docker);
-		expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true });
+		expect(await hosting.capabilities()).toEqual({ docker: false, maxApps: 0, release: true, volumes: false, proxyLog: true });
 		const state = await call("hosting.configure", settings());
 		expect(state.result).toMatchObject({ enabled: true, docker: false, proxy: "off" });
 		expect(state.result.lastError).toContain("Docker");

@@ -13,7 +13,7 @@
 	{...drag}
 	data-drag-handle
 	aria-hidden="true"
-	class={cx("absolute left-0.5 top-1/2 z-[1] inline-grid -translate-y-1/2 place-items-center text-fg-muted opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-hover/sent:opacity-100 group-hover/reply:opacity-100 group-focus-within:opacity-100", drag ? "cursor-grab active:cursor-grabbing" : "pointer-events-none", klass)}
+	class={cx("absolute left-0.5 top-1/2 z-[1] inline-grid -translate-y-1/2 place-items-center text-(--text-2) opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-hover/sent:opacity-100 group-hover/reply:opacity-100 group-focus-within:opacity-100", drag ? "cursor-grab active:cursor-grabbing" : "pointer-events-none", klass)}
 >
-	<Icon name="grip" size={14} />
+	<Icon name="grip-vertical" size={14} />
 </span>

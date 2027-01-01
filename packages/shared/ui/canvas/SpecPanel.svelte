@@ -64,24 +64,24 @@
 	tabindex="-1"
 	data-spec-panel={variant}
 	data-nodrag="1"
-	class={cx("paper flex min-h-0 min-w-0 flex-col bg-surface text-fg", variant === "side" ? "h-full border-l border-line shadow-overlay" : "h-full w-full", klass)}
+	class={cx("paper flex min-h-0 min-w-0 flex-col bg-(--panel) text-fg", variant === "side" ? "h-full border-l border-line shadow-overlay" : "h-full w-full", klass)}
 	bind:this={panel}
 	onkeydown={(event) => variant === "full" && panel && trapTab(event, panel)}
 >
 	<header class={cx("flex flex-none items-center gap-2 border-b border-line px-4", variant === "full" ? "min-h-14" : "min-h-12")}>
-		<Icon name="file-text" size={16} class="flex-none text-fg-muted" />
+		<Icon name="file-text" size={16} class="flex-none text-(--text-2)" />
 		<Tag>Spec</Tag>
 		{#if project}<Status label={project.label} tone={project.tone} />{:else}<Status label="Draft" tone="neutral" />{/if}
-		<span class="min-w-0 flex-1 truncate text-small text-fg-muted" data-spec-where>{where ?? ""}</span>
+		<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-where>{where ?? ""}</span>
 		<button
 			type="button"
-			class={cx("grid flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg", variant === "full" ? "size-11" : "size-8")}
+			class={cx("grid flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg", variant === "full" ? "size-11" : "size-8")}
 			aria-label="Close the spec"
 			title="Close (Esc)"
 			data-spec-close
 			onclick={() => onclose()}
 		>
-			<Icon name="close" size={16} />
+			<Icon name="x" size={16} />
 		</button>
 	</header>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -92,27 +92,27 @@
 					{#each [46, 92, 78, 60] as width (width)}<Skeleton tone="paper" width="{width}%" />{/each}
 				</div>
 			{:else if error}
-				<p class="m-0 text-body text-fg-muted" data-spec-error>{error}</p>
+				<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)" data-spec-error>{error}</p>
 			{:else}
 				{@render children()}
 			{/if}
 			{#if links}
 				<section class="flex flex-col gap-2" aria-label="Linked blocks" data-spec-links={links.length}>
-					<h3 class="m-0 text-body font-semibold text-fg">Linked blocks</h3>
+					<h3 class="m-0 text-(length:--text-md)/(--lh) font-semibold text-fg">Linked blocks</h3>
 					{#if links.length === 0 && !onpick}
-						<p class="m-0 text-small text-fg-muted">No blocks are linked to this spec.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No blocks are linked to this spec.</p>
 					{:else if links.length === 0}
-						<p class="m-0 text-small text-fg-muted">Link the notes, files and repositories this spec is about. They become the project's context.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Link the notes, files and repositories this spec is about. They become the project's context.</p>
 					{/if}
 					<div class="flex flex-wrap items-center gap-1.5">
 						{#each links as link (link.id)}
-							<span class="inline-flex h-7 max-w-full items-center rounded-control border border-line bg-surface text-small text-fg" data-spec-link={link.id}>
-								<button type="button" class={cx("h-full min-w-0 truncate rounded-control border-none bg-transparent px-2 text-left text-fg hover:bg-surface-hover", onunlink && "pr-1")} title="Show on the board" onclick={() => onlink?.(link.id)}>
-									{#if link.kind}<span class="mr-1 text-fg-muted">{link.kind}:</span>{/if}<span class={cx(link.mono && "font-mono")}>{link.title}</span>
+							<span class="inline-flex h-7 max-w-full items-center rounded-(--r-2) border border-line bg-(--panel) text-(length:--text-sm)/(--lh) text-fg" data-spec-link={link.id}>
+								<button type="button" class={cx("h-full min-w-0 truncate rounded-(--r-2) border-none bg-transparent px-2 text-left text-fg hover:bg-(--hover)", onunlink && "pr-1")} title="Show on the board" onclick={() => onlink?.(link.id)}>
+									{#if link.kind}<span class="mr-1 text-(--text-2)">{link.kind}:</span>{/if}<span class={cx(link.mono && "font-mono")}>{link.title}</span>
 								</button>
 								{#if onunlink}
-									<button type="button" class="grid h-full w-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label="Unlink {link.title}" title="Unlink" data-spec-unlink={link.id} onclick={() => onunlink(link.id)}>
-										<Icon name="close" size={14} />
+									<button type="button" class="grid h-full w-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label="Unlink {link.title}" title="Unlink" data-spec-unlink={link.id} onclick={() => onunlink(link.id)}>
+										<Icon name="x" size={14} />
 									</button>
 								{/if}
 							</span>
@@ -120,12 +120,12 @@
 						{#if onpick}
 							<button
 								type="button"
-								class={cx("inline-flex h-7 items-center gap-1.5 rounded-control border border-line px-2 text-small text-fg transition-colors duration-150 hover:bg-surface-hover", picking ? "bg-surface-active" : "bg-surface")}
+								class={cx("inline-flex h-7 items-center gap-1.5 rounded-(--r-2) border border-line px-2 text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover)", picking ? "bg-(--press)" : "bg-(--panel)")}
 								aria-pressed={picking}
 								data-spec-link-add
 								onclick={() => onpick()}
 							>
-								<Icon name={picking ? "close" : "plus"} size={14} class="text-fg-muted" />{picking ? "Press a block on the board, or cancel" : "Link a block"}
+								<Icon name={picking ? "close" : "plus"} size={14} class="text-(--text-2)" />{picking ? "Press a block on the board, or cancel" : "Link a block"}
 							</button>
 						{/if}
 					</div>
@@ -135,6 +135,6 @@
 		</div>
 	</div>
 	{#if footer}
-		<footer class="flex-none border-t border-line bg-bg-subtle px-4 py-3" data-spec-panel-footer>{@render footer()}</footer>
+		<footer class="flex-none border-t border-line bg-(--panel) px-4 py-3" data-spec-panel-footer>{@render footer()}</footer>
 	{/if}
 </div>

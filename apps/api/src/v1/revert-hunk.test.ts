@@ -60,3 +60,47 @@ describe("revert one hunk", () => {
 		expect(((await res.json()) as { code: string }).code).toBe("hunk_stale");
 	});
 });
+
+describe("revert from a project's history", () => {
+	const history = (commit = "abc1234") => `/v1/projects/${wsId}/history/${commit}/revert`;
+	const twoHunks = "diff --git a/src/a.ts b/src/a.ts\nindex 1..2 100644\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n";
+
+	test("one hunk is taken out of the project home and committed by the caller", async () => {
+		asked.length = 0;
+		answer = () => ({ ok: true, sha: "def5678" });
+		const res = await alex.post(history(), { mode: "hunk", path: "src/a.ts", hunk: body.hunk });
+		expect(res.status).toBe(200);
+		expect(asked.map((a) => a.method)).toEqual(["git.revertHunk", "git.commit"]);
+		expect(asked[0]!.params).toEqual({ root: { workspaceId: wsId, scope: "workspace" }, path: "src/a.ts", hunk: body.hunk });
+		expect((asked[1]!.params as { message: string }).message).toBe("Revert a change in src/a.ts from abc1234");
+	});
+
+	test("one file: each of its hunks, from the bottom up, and those the file no longer has are counted as skipped", async () => {
+		asked.length = 0;
+		answer = () => {
+			const last = asked.at(-1)!;
+			if (last.method === "git.diff") return { diff: twoHunks, truncated: false };
+			if (last.method === "git.revertHunk" && (last.params as { hunk: string }).hunk.startsWith("@@ -1 ")) throw Object.assign(new Error("stale"), { code: "hunk_stale" });
+			return { ok: true, sha: "def5678" };
+		};
+		const res = await alex.post(history(), { mode: "file", path: "src/a.ts" });
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ ok: true, sha: "def5678", skipped: 1 });
+		expect(asked.filter((a) => a.method === "git.revertHunk").map((a) => (a.params as { hunk: string }).hunk)).toEqual(["@@ -9 +9 @@\n-c\n+d\n", "@@ -1 +1 @@\n-a\n+b\n"]);
+		expect(asked.at(-1)!.method).toBe("git.commit");
+	});
+
+	test("a hunk the file no longer has is refused as stale, and nothing is committed", async () => {
+		asked.length = 0;
+		answer = refusal("hunk_stale", "src/a.ts no longer has this change as shown.");
+		const res = await alex.post(history(), { mode: "hunk", path: "src/a.ts", hunk: body.hunk });
+		expect(res.status).toBe(409);
+		expect(((await res.json()) as { code: string }).code).toBe("hunk_stale");
+		expect(asked.some((a) => a.method === "git.commit")).toBe(false);
+	});
+
+	test("a file or hunk revert names its file", async () => {
+		expect((await alex.post(history(), { mode: "file" })).status).toBe(400);
+		expect((await alex.post(history(), { mode: "hunk", path: "src/a.ts" })).status).toBe(400);
+	});
+});

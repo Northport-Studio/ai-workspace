@@ -4,7 +4,7 @@ import type { OrgStorage, StorageKind } from "@yard/shared/contract";
 import type { Db } from "../db/client.ts";
 import { orgStorage, storageBucket, storageMigration, workspace } from "../db/schema/index.ts";
 import type { Env } from "../env.ts";
-import { presign, type BucketConfig, type PresignInput } from "./s3-presign.ts";
+import { copySource, presign, type BucketConfig, type PresignInput } from "./s3-presign.ts";
 import type { SecretStore } from "./secretbox.ts";
 import { customerSecretForRunner, hasCustomerSecret, putCustomerSecret, deleteCustomerSecret, type SealedForRunner, type SealedStore, type SecretInput } from "./vault.ts";
 
@@ -266,10 +266,23 @@ export class Storage {
 	}
 
 	/** `sign` for many keys at once (a runner's sync): one round trip to the runner that signs. */
-	async signMany(where: StorageScope, items: { method: "GET" | "PUT"; key: string }[], expiresIn = 900): Promise<string[] | null> {
+	async signMany(where: StorageScope, items: { method: "GET" | "PUT" | "DELETE"; key: string }[], expiresIn = 900): Promise<string[] | null> {
+		const signed = await this.signRequests(where, items, expiresIn);
+		return signed ? signed.map((s) => s.url) : null;
+	}
+
+	/**
+	 * `signMany` that also signs server-side copies (sync manifest v2 follows a moved file to its new key inside the
+	 * bucket): an item with `copyFrom` is a PUT of `key` that must carry the returned `headers` (`x-amz-copy-source`
+	 * naming `copyFrom` in the same bucket), so its bytes never leave the bucket.
+	 */
+	async signRequests(where: StorageScope, items: { method: "GET" | "PUT" | "DELETE"; key: string; copyFrom?: string }[], expiresIn = 900): Promise<{ url: string; headers?: Record<string, string> }[] | null> {
 		const lifetime = Math.min(...(await Promise.all(items.map((i) => this.migrationGate(where, i.method, expiresIn)))), expiresIn);
 		const bucket = await this.resolve(where);
-		return bucket ? this.presignMany(bucket, items.map((i) => ({ method: i.method, key: i.key, expiresIn: lifetime }))) : null;
+		if (!bucket) return null;
+		const requests = items.map((i) => ({ method: i.method, key: i.key, expiresIn: lifetime, ...(i.copyFrom !== undefined ? { headers: { "x-amz-copy-source": copySource(bucket, i.copyFrom) } } : {}) }));
+		const urls = await this.presignMany(bucket, requests);
+		return urls.map((url, n) => (requests[n]!.headers ? { url, headers: requests[n]!.headers } : { url }));
 	}
 
 	/**

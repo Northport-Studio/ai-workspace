@@ -2,7 +2,7 @@
  * Syntax highlighting for read-only code: the repository explorer, code
  * blocks on the canvas and diffs. highlight.js and its grammars are loaded on
  * first use, one grammar at a time, so none of it is in the initial bundle.
- * Token colours are in `highlight.css`.
+ * Token colours come from `@yard/pane/themes/hljs.css`, which `@yard/shared/ui/base.css` loads.
  */
 import type { HLJSApi, LanguageFn } from "highlight.js";
 import { escapeHtml } from "@yard/shared";

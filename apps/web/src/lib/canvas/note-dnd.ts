@@ -240,7 +240,7 @@ function create(canvas: CanvasState): BlockDnd {
 			// Into a note only on purpose: a block merely moved across a note would otherwise vanish into it.
 			const name = noteTitle(target.zone.fragment);
 			const quoted = name ? `“${clip(name)}”` : "the note";
-			if (point) dnd.carried = { ...point, zone: target.zone, icon: "note", text: into ? `Put into ${quoted}` : `Hold ${ALT} to put it into ${quoted}` };
+			if (point) dnd.carried = { ...point, zone: target.zone, icon: "sticky-note", text: into ? `Put into ${quoted}` : `Hold ${ALT} to put it into ${quoted}` };
 			if (!into) {
 				dnd.clear();
 				return false;

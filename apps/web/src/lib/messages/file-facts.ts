@@ -2,7 +2,8 @@
  * What a message's file is, as its card says it: the kind of badge, its size, and a PDF's pages or a table's rows
  * (`PDF · 12 pages · 6.4 MB`, `CSV · 1,204 rows · 84 KB`). Read from the file's bytes, in the browser.
  */
-import { extensionOf, formatBytes } from "@yard/shared/ui/app/composer/attachment-kind.ts";
+import { formatBytes, plural } from "@yard/shared";
+import { extensionOf } from "@yard/shared/ui/app/composer/attachment-kind.ts";
 
 /** What a file shows in place of a picture: a PDF badge, a table, or its extension. */
 export type FileBadge = "pdf" | "table" | "other";
@@ -48,8 +49,6 @@ export async function factsOf(name: string, blob: Blob): Promise<FileFacts> {
 	}
 	return facts;
 }
-
-const plural = (n: number, one: string) => `${n.toLocaleString("en-US")} ${one}${n === 1 ? "" : "s"}`;
 
 /** A sent file's line: `PDF · 12 pages · 6.4 MB`. */
 export function fileNote(name: string, facts: FileFacts): string {

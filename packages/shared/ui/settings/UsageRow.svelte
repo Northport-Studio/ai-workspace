@@ -34,9 +34,9 @@
 </script>
 
 <!-- One container's live numbers: who it is, whether it runs, then CPU and memory against what it may use. -->
-<div class="flex min-w-0 flex-col gap-2 rounded-panel bg-bg px-3 py-2.5" data-usage-row={name} data-running={running}>
+<div class="flex min-w-0 flex-col gap-2 rounded-(--r-3) bg-bg px-3 py-2.5" data-usage-row={name} data-running={running}>
 	<div class="flex min-w-0 items-center gap-2">
-		<span class={cx("min-w-0 flex-1 truncate text-body", stale ? "text-fg-muted" : "text-fg")} title={name}>{name}</span>
+		<span class={cx("min-w-0 flex-1 truncate text-(length:--text-md)/(--lh)", stale ? "text-(--text-2)" : "text-fg")} title={name}>{name}</span>
 		{#if kind}<Tag>{kind.charAt(0).toUpperCase() + kind.slice(1)}</Tag>{/if}
 		<Status variant="plain" tone={running && !stale ? "ok" : "neutral"} label={running ? "Running" : "Stopped"} />
 	</div>
@@ -47,7 +47,7 @@
 		</div>
 	{/if}
 	{#if (running && (network || processes !== null || peak)) || kills > 0}
-		<div class="flex flex-wrap gap-x-3.5 gap-y-0.5 text-small text-fg-muted">
+		<div class="flex flex-wrap gap-x-3.5 gap-y-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{#if running && peak}<span data-usage-peak>peak {peak}</span>{/if}
 			{#if running && network}<span data-usage-network>{network}</span>{/if}
 			{#if running && processes !== null}<span>{processes} {processes === 1 ? "process" : "processes"}</span>{/if}

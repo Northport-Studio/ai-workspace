@@ -2,9 +2,52 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
-import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "@yard/shared/desktop";
+import type { RemoteRunChoice } from "@yard/shared";
+import { DESKTOP_MENU } from "@yard/shared/commands";
+import { type ActivityEntry, type CheckResult, type DesktopState, type RunMode, type ServerChoice, type ServerKind, type UpdateCheck, updateFeed } from "@yard/shared/desktop";
+import { menuAction, menuContext, webBase } from "./menu.ts";
 
-export type Page = "computer" | "workspaces" | "settings" | "control" | "activity" | "logs";
+export type Page = "computer" | "run" | "workspaces" | "settings" | "control" | "activity" | "logs";
+
+/**
+ * A run on this computer the window started: a project run locally (`yard run`) or a playtest, with the address it
+ * serves on once it is up. The backend lists them as `runs` in `/api/state`; an older backend has none.
+ */
+export interface LocalRun {
+	id: string;
+	/** The workspace (project) it runs. */
+	workspace: string;
+	kind: "run" | "playtest";
+	state: "starting" | "running" | "stopped" | "failed";
+	/** Where it serves, once it does (opened in the browser). */
+	url: string | null;
+	startedAt: string;
+	/** Why it stopped or failed, in a line. */
+	note?: string | null;
+}
+
+export function localRuns(s: DesktopState | null): LocalRun[] {
+	return (s as (DesktopState & { runs?: LocalRun[] }) | null)?.runs ?? [];
+}
+
+/** The projects on this computer, last used first: the tray's Run locally ▸ and Playtest ▸ menus (at most 8). */
+export function recentProjects(s: DesktopState | null): { id: string; name: string }[] {
+	if (!s?.runner) return [];
+	const used = new Map<string, string>();
+	for (const r of [...localRuns(s)].sort((a, b) => b.startedAt.localeCompare(a.startedAt))) if (!used.has(r.workspace)) used.set(r.workspace, r.startedAt);
+	const ids = s.runner.workspaces.map((w) => w.id);
+	ids.sort((a, b) => (used.get(b) ?? "").localeCompare(used.get(a) ?? ""));
+	return ids.slice(0, 8).map((id) => ({ id, name: s.workspaceNames?.[id] ?? id }));
+}
+
+/**
+ * What a tray or app-menu item asks the window to do (the shell sends it as a `yard-tray` event); `menu` carries an id
+ * of the menu bar (`menuAction` in menu.ts says what it does).
+ */
+export type TrayAction = { kind: "page"; page: Page } | { kind: "pause" } | { kind: "resume" } | { kind: "run" | "playtest"; workspace: string } | { kind: "menu"; id: string };
+
+type Invoke = (cmd: string, args: unknown) => Promise<unknown>;
+const invoke = (): Invoke | undefined => (globalThis as { __TAURI__?: { core?: { invoke?: Invoke } } }).__TAURI__?.core?.invoke;
 
 /** What the tray shows (the Tauri shell's `set_tray`). */
 export type TrayState = "online" | "working" | "needs-you" | "paused" | "offline";
@@ -138,9 +181,13 @@ export class Desktop {
 		addEventListener("error", (e) => this.noteWindow(`Error: ${e.message}${e.filename ? ` (${e.filename.split("/").pop()}:${e.lineno})` : ""}`));
 		addEventListener("unhandledrejection", (e) => this.noteWindow(`Error: ${e.reason instanceof Error ? e.reason.message : String(e.reason)}`));
 		void this.loadTrace();
+		void this.menuSetup();
 		// The trace, so the "Starting" screen (and the Logs page) shows what happens.
 		const tracer = setInterval(() => void this.loadTrace(), 1500);
 		void this.refresh().then(() => (this.state?.account && !this.state.checks ? this.check() : undefined));
+		// The tray's menu (src-tauri/src/main.rs) sends what it was asked for.
+		const onTray = (e: Event) => this.onTray((e as CustomEvent<TrayAction>).detail);
+		addEventListener("yard-tray", onTray);
 		this.timer = setInterval(() => void this.refresh(), 2000);
 		// A problem is checked again every 30 seconds, so a fixed one clears by itself.
 		const recheck = setInterval(() => (this.state?.problem && !this.state.task?.running ? void this.check() : undefined), 30_000);
@@ -148,16 +195,128 @@ export class Desktop {
 			if (this.timer) clearInterval(this.timer);
 			clearInterval(recheck);
 			clearInterval(tracer);
+			removeEventListener("yard-tray", onTray);
 		};
+	}
+
+	onTray(action: TrayAction): void {
+		if (action.kind === "page") this.page = action.page;
+		else if (action.kind === "pause") void this.pause();
+		else if (action.kind === "resume") void this.resume();
+		else if (action.kind === "menu") this.onMenu(action.id);
+		else void this.runLocal(action.workspace, action.kind);
+	}
+
+	/** "Open Yard in a window" (Settings): web addresses open in the shell's "Yard" window instead of the browser. Off by default (Q2). */
+	webWindow = $state(false);
+
+	/** Sends the menu bar to the shell and reads the window preference; outside the shell, nothing. */
+	private async menuSetup(): Promise<void> {
+		const call = invoke();
+		if (!call) return;
+		await call("set_menu", { groups: DESKTOP_MENU }).catch((err) => this.noteWindow(`Menu bar not set: ${err}`));
+		const prefs = (await call("get_prefs", {}).catch(() => null)) as { webWindow?: boolean } | null;
+		this.webWindow = !!prefs?.webWindow;
+	}
+
+	setWebWindow = async (on: boolean) => {
+		this.webWindow = on;
+		await invoke()?.("set_web_window", { on }).catch(() => {});
+	};
+
+	/** A menu bar item (src-tauri/src/main.rs forwards its id). */
+	onMenu(id: string): void {
+		const action = menuAction(id, menuContext(this.state));
+		if (!action) return;
+		switch (action.kind) {
+			case "page":
+				this.page = action.page;
+				return;
+			case "run-last":
+				this.runLast();
+				return;
+			case "updates":
+				this.page = "settings";
+				void this.updateNow();
+				return;
+			case "quit":
+				void invoke()?.("quit", {}).catch(() => {});
+				return;
+			case "show":
+				return;
+			case "web":
+				this.openWeb(action.url, action.window ?? this.webWindow);
+				return;
+			case "command":
+				// Only the "Yard" window runs web commands; in the browser the web app opens and the person goes on there.
+				if (this.webWindow) void invoke()?.("open_web", { url: action.fallback, window: true, command: action.id, machine: this.machine }).catch(() => {});
+				else this.openWeb(action.fallback, false);
+		}
+	}
+
+	/** A web address: in the "Yard" window when asked for, else the browser. */
+	openWeb(url: string, inWindow: boolean): void {
+		const call = invoke();
+		if (call) void call("open_web", { url, window: inWindow, command: null, machine: this.machine }).catch(() => window.open(url, "_blank"));
+		else window.open(url, "_blank");
+	}
+
+	/** This computer's runner, for the "Yard" window's "Keep on this Mac" and Reveal; null before it has one. */
+	get machine(): string | null {
+		return this.state?.runner?.runnerId ?? null;
+	}
+
+	/** The project last run from here: ⌘R runs it again. */
+	lastProject = $state<string | null>(null);
+	runs = $derived(localRuns(this.state));
+
+	/** Runs a project on this computer (or playtests it), then shows the Run page. */
+	runLocal = async (workspace: string, kind: "run" | "playtest" = "run") => {
+		this.lastProject = workspace;
+		this.page = "run";
+		await this.act("/api/runs/start", { workspace, kind });
+	};
+	stopRun = (id: string) => this.act("/api/runs/stop", { id });
+	/** ⌘R: the last project again, else the first on this computer. */
+	runLast = () => {
+		const id = this.lastProject ?? recentProjects(this.state)[0]?.id;
+		if (id) void this.runLocal(id);
+	};
+	openRun(url: string): void {
+		window.open(url, "_blank");
 	}
 
 	/** Tells the Tauri shell what the tray shows; nothing outside the shell. */
 	private tray(): void {
 		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
-		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state) }).catch(() => {});
-		// The shell updates itself only while automatic updates are on, like the runner.
+		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state), paused: !!this.state?.runner?.control.paused, recent: recentProjects(this.state) }).catch(() => {});
+		// The shell updates itself only while automatic updates are on, like the runner, and from the server in use.
 		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
+		if (this.state) {
+			const feed = updateFeed(this.state.server, this.state.updates.auto);
+			if (feed !== this.feedSent) void tauri?.core?.invoke?.("set_update_feed", { url: feed }).then(() => (this.feedSent = feed), () => {});
+		}
+		if (tauri && !this.lastCheck && !this.checkingUpdates) void tauri.core?.invoke?.("last_update_check", {}).then((c) => c && (this.lastCheck = c as UpdateCheck), () => {});
 	}
+
+	/** The update manifest the shell was last told to follow. */
+	private feedSent: string | null = null;
+	/** Settings › About: the last look for a newer build of the app (automatic or "Check for updates"). */
+	lastCheck = $state<UpdateCheck | null>(null);
+	checkingUpdates = $state(false);
+	/** Outside the shell (a browser on the backend's address) there is no updater to ask. */
+	readonly canCheckUpdates = !!invoke();
+	/** "Check for updates": the shell asks the feed and installs nothing (Update now, or the next automatic update, does). */
+	checkUpdates = async () => {
+		const call = invoke();
+		if (!call) return;
+		this.checkingUpdates = true;
+		try {
+			this.lastCheck = ((await call("check_updates", {}).catch(() => null)) as UpdateCheck | null) ?? this.lastCheck;
+		} finally {
+			this.checkingUpdates = false;
+		}
+	};
 
 	/** Tells the shell to install its own newer build now ("Update now"); outside the shell, nothing. */
 	private shellUpdateNow(): void {
@@ -205,6 +364,8 @@ export class Desktop {
 	finishSetup = (mode: RunMode) => this.act("/api/setup", { mode });
 	adopt = (dataDir: string) => this.act("/api/adopt", { dataDir });
 	answer = (approvalId: string, approve: boolean) => this.act("/api/control/answer", { approvalId, approve });
+	/** A remote run's prompt: run once, always for the project, always on this computer, or deny. */
+	answerRemote = (approvalId: string, choice: RemoteRunChoice) => this.act("/api/control/answer", { approvalId, approve: choice !== "deny", choice });
 	setLevel = (level: string) => this.act("/api/control/level", { level });
 	pause = () => this.act("/api/control/pause");
 	resume = () => this.act("/api/control/resume");
@@ -251,7 +412,6 @@ export class Desktop {
 
 	/** The web app of the server in use (what its API says), else the hosted Yard's. */
 	openYard(path = ""): void {
-		const web = this.state?.server?.webUrl ?? (this.state?.account?.apiUrl ?? "https://api.useyard.app").replace(/\/\/api\./, "//");
-		window.open(`${web}${path}`, "_blank");
+		this.openWeb(`${webBase(this.state)}${path}`, this.webWindow);
 	}
 }

@@ -3,7 +3,7 @@ import { errorText } from "#lib/format/nav.ts";
 import { platformSpec, runnerChoice } from "#lib/format/runners.ts";
 import { WorkspaceRunnersState } from "#lib/runners/workspace-runners.svelte.ts";
 import { RunnersState, runnerSpec, type Runner } from "#lib/state/runners.svelte.ts";
-import type { WorkspaceDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext, ProjectDto } from "#lib/project/project-context.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";
 
 
@@ -20,10 +20,10 @@ export class RunnerSettings {
 	moving = $state(false);
 	error = $state<string | null>(null);
 
-	constructor(private readonly session: WorkspaceSession) {
-		this.runners = new RunnersState(() => session.workspace?.orgId);
+	constructor(private readonly session: ProjectContext) {
+		this.runners = new RunnersState(() => session.project?.orgId);
 		void this.runners.load();
-		this.allowed = new WorkspaceRunnersState(() => session.workspace?.id);
+		this.allowed = new WorkspaceRunnersState(() => session.project?.id);
 		void this.allowed.load();
 	}
 
@@ -40,8 +40,8 @@ export class RunnerSettings {
 		}
 	}
 
-	get #workspace(): WorkspaceDto {
-		return this.session.workspace!;
+	get #workspace(): ProjectDto {
+		return this.session.project!;
 	}
 
 	/** The workspace's runner as the organization lists it (version, machine); null until the list is read, or for someone who may not read it. */
@@ -131,7 +131,7 @@ export class RunnerSettings {
 	}
 
 	/** Moves the workspace to the picked runner. Resolves to the workspace, or null with `error` set. */
-	async move(): Promise<WorkspaceDto | null> {
+	async move(): Promise<ProjectDto | null> {
 		if (!this.moveTo) return null;
 		this.moving = true;
 		this.error = null;

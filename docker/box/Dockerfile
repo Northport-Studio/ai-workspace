@@ -10,13 +10,15 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LC_ALL=C.UTF-8
 
 # git lfs install --system: Git LFS's filters for every clone in the box, so repositories that use LFS get their
-# files, not pointer files.
+# files, not pointer files. libvips-tools (vips, vipsthumbnail, vipsheader): Photos' thumbnails and edits
+# (apps/runner/src/photos); ffmpeg: a run's display recording.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg git git-lfs openssh-client \
       bash less nano jq ripgrep unzip zip xz-utils procps psmisc \
       python3 python3-pip python3-venv build-essential pkg-config \
       postgresql postgresql-client redis-server \
       chromium xvfb xauth x11-utils imagemagick mesa-utils \
+      libvips-tools ffmpeg \
       fonts-liberation fonts-noto-core fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/* \
     && git lfs install --system --skip-repo
@@ -87,11 +89,16 @@ RUN (HOME=/opt/grok GROK_VERSION=${GROK_VERSION} bash -c 'curl -fsSL https://x.a
       && chmod -R a+rX /opt/grok) \
     || echo "warning: the Grok CLI was not installed"
 
-# Playwright drives the system Chromium for screenshots.
+# Playwright drives the system Chromium for screenshots. Its recordings
+# (`yard-shot --record`) need Playwright's own small ffmpeg build, kept where
+# every user of the box can read it.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright \
     NODE_PATH=/usr/lib/node_modules
-RUN npm install -g playwright-core
+RUN npm install -g playwright-core \
+    && (PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 playwright-core install ffmpeg && chmod -R a+rX /opt/ms-playwright) \
+    || echo "warning: Playwright's ffmpeg was not installed: yard-shot --record will not work"
 
 # Runner helpers: PTY relay, the git credential helper, and the display and
 # screenshot tools agents and people use from a terminal, yard-canvas,

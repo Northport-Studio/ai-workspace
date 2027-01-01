@@ -4,6 +4,8 @@
  * passed in. Status is always a word with its tone, never a colour alone (docs/design/README.md).
  */
 
+import { formatDuration as formatMs } from "../format.ts";
+
 export type ComponentState = "operational" | "degraded" | "down" | "maintenance" | "unknown";
 /** A day on the uptime bar: a component state, or no runs that day (runs are kept per the workspace's retention). */
 export type DayState = Exclude<ComponentState, "unknown"> | "nodata";
@@ -18,10 +20,10 @@ export interface View {
 }
 
 /** The icon (from `packages/shared/ui/icons.ts`) that goes with a tone, next to its word. */
-export const TONE_ICON: Record<Tone, "check-circle" | "alert" | "x-circle" | "clock" | "circle"> = {
-	ok: "check-circle",
-	warn: "alert",
-	danger: "x-circle",
+export const TONE_ICON: Record<Tone, "circle-check" | "circle-alert" | "circle-x" | "clock" | "circle"> = {
+	ok: "circle-check",
+	warn: "circle-alert",
+	danger: "circle-x",
 	info: "clock",
 	neutral: "circle",
 };
@@ -142,14 +144,7 @@ export function formatDay(day: string): string {
 export function formatDuration(startIso: string, endIso: string | null): string {
 	if (!endIso) return "Ongoing";
 	const ms = new Date(endIso).getTime() - new Date(startIso).getTime();
-	if (!Number.isFinite(ms) || ms < 0) return "Ongoing";
-	const minutes = Math.round(ms / 60_000);
-	if (minutes < 1) return "Under a minute";
-	if (minutes < 60) return `${minutes} min`;
-	const hours = Math.floor(minutes / 60);
-	if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
-	const days = Math.floor(hours / 24);
-	return hours % 24 ? `${days} d ${hours % 24} h` : `${days} d`;
+	return formatMs(ms, { units: "spaced", empty: "Ongoing" });
 }
 
 /** The components an incident or maintenance names, or "All components" when it names none. */

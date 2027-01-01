@@ -7,18 +7,26 @@ import { YARD_AUTHOR } from "../git/ops.ts";
 import { log } from "../log.ts";
 import type { Runner, RunnerOptions } from "../runner.ts";
 import { stateFile } from "../state.ts";
-import { SyncEngine } from "../sync/engine.ts";
+import { signedCopy, signedRemove } from "../sync/bucket.ts";
+import { SyncEngine, type SyncDeps } from "../sync/engine.ts";
+import { PeerSync } from "../sync/peer/index.ts";
 
 /** Bucket sync of every workspace: its files, and a bundle of its history repo when that moved on. */
 export function createSyncEngine(this: Runner, stateDir: string): SyncEngine {
 	const bundled = stateFile(stateDir, "bundles", { heads: {} as Record<string, string> });
+	const sign: SyncDeps["sign"] = (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items });
 	return new SyncEngine({
 		stateDir,
 		held: (workspaceId) => !!this.recovery.get().held[workspaceId],
 		homeMissing: (workspaceId) => {
 			if (this.homeExpected(workspaceId)) this.api.emit("workspace.homeMissing", { workspaceId });
 		},
-		sign: (workspaceId, items) => this.api.call("storage.sign", { workspaceId, items }),
+		sign,
+		// `this.peer` is made after the bucket sync; a change heard before then has no peer side yet.
+		scheduled: (account) => this.peer?.notify(account),
+		// Manifest v2 moves: a moved file is copied inside the bucket and its old key deleted, never uploaded again.
+		copy: signedCopy(sign),
+		remove: signedRemove(sign),
 		bundle: async (account) => {
 			const spec = await this.boxes.ensure(this.boxes.spec(account, null));
 			const head = await this.gitOps.head(spec, account.home);
@@ -115,5 +123,19 @@ export function createConflictStore(this: Runner): ConflictStore {
 			return this.docs.save(ref, message, author);
 		},
 		changed: (account, container, paths) => this.changed(account, container ? { workspaceId: account.workspaceId, scope: "container", container } : { workspaceId: account.workspaceId, scope: "workspace" }, paths),
+	});
+}
+
+/** Sync v2 of every project with this org's other Primary machines: the files the bucket sync backs up, by version vectors. */
+export function createPeerSync(this: Runner, stateDir: string): PeerSync {
+	return new PeerSync({
+		stateDir,
+		trackedDirs: (account) => this.sync.trackedDirs(account),
+		owner: (account) => this.owner(account),
+		chown: (abs, account) => this.accounts.chownTree(abs, account),
+		conflicts: this.conflicts,
+		changed: (account, paths) => this.changed(account, { workspaceId: account.workspaceId, scope: "workspace" }, paths),
+		emitChanged: (workspaceId) => this.api.emit("sync.changed", { workspaceId, at: new Date().toISOString() }),
+		emitConflict: (workspaceId, path, conflictPath, from) => this.api.emit("sync.conflict", { workspaceId, path, conflictPath, from }),
 	});
 }

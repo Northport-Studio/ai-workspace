@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Menus</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<link rel="stylesheet" href="../../web/pane-specimen.css">
+<style>
+.pk-sheet { height: auto; }
+.pk-body { grid-template-columns: 800px 1fr; grid-template-rows: 500px 160px 250px 446px; overflow: visible; }
+.mrow { display: flex; gap: 24px; align-items: flex-start; }
+.mrow .col { display: flex; flex-direction: column; gap: 6px; }
+.mrow .p-menu.static { width: 300px; max-width: none; }
+.dochead { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px; border-radius: 4px 4px 0 0; background: var(--panel); box-shadow: 0 0 0 1px var(--line); white-space: nowrap; }
+.dochead .p-crumbs { font-size: var(--text-sm); }
+.dochead .p-grow { flex: 1; }
+.docmenu { display: flex; justify-content: flex-end; padding-right: 4px; margin-top: 4px; }
+.docmenu .p-menu.static { width: 380px; max-width: none; }
+.dochead .p-crumbs { min-width: 0; overflow: hidden; }
+.docmenu .p-mi .p-mono { font-size: 11.5px; }
+.win { border-radius: 5px; background: var(--bg); box-shadow: var(--shadow-2), 0 0 0 1px var(--line); overflow: hidden; flex: 1; display: flex; flex-direction: column; }
+.win-bar { height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+.win-bar .lights { display: flex; gap: 6px; margin-right: 6px; } .win-bar .lights i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-strong); }
+.win-bar .p-appmark-txt { font-weight: 600; padding: 0 6px 0 2px; }
+.win-body { flex: 1; display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+.win-side { background: var(--panel); padding: 8px 6px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 1px; }
+.specs { display: flex; gap: 14px; align-items: flex-start; }
+.specs .p-menu { min-width: 0; width: 200px; }
+.specs .col { display: flex; flex-direction: column; gap: 6px; }
+.files { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); background: var(--raised); width: 340px; }
+</style></head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Pane - Menus</span>
+    <span class="pk-q">Menu bar, cascading submenus, context menu, command palette - hover across the bar, use arrow keys, type to jump.</span>
+    <nav><a href="foundations.html">Foundations</a><a href="components-actions.html">Actions</a><a href="components-menus.html" aria-current="page">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-collections.html">Collections</a><a href="components-feedback.html">Feedback</a><a href="components-objects.html">Objects</a><a href="components-dark.html">Dark</a><a href="index.html">All examples</a></nav><button class="p-ib" data-theme-toggle data-tip="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+  </header>
+  <main class="pk-body">
+    <!-- 1 - window with menu bar + cascade -->
+    <section class="pk-cell alt" style="grid-row:1/3">
+      <div class="pk-label"><b>Menu bar + cascade</b> two levels deep - the open path stays tinted - checks and radios toggle in place - danger sits last, behind a separator</div>
+      <div class="win">
+        <div class="win-bar">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <nav class="p-menubar" role="menubar">
+            <button class="p-mbtn" data-menu="m-yard"><b class="p-appmark-txt" style="padding:0">Yard</b></button>
+            <button class="p-mbtn" data-menu="m-file">File</button>
+            <button class="p-mbtn" data-menu="m-edit">Edit</button>
+            <button class="p-mbtn" data-menu="m-view">View</button>
+            <button class="p-mbtn" data-menu="m-issue">Item</button>
+            <button class="p-mbtn" data-menu="m-agent">Agent</button>
+            <button class="p-mbtn" data-menu="m-window">Window</button>
+            <button class="p-mbtn" data-menu="m-help">Help</button>
+          </nav>
+          <span class="p-grow"></span>
+          <span class="p-c3" style="font-size:12px">Northport Studio - Harbor CMS</span>
+        </div>
+        <div class="win-body">
+          <div class="win-side">
+            <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-nav-label">Inbox</span><span class="p-nav-count">4</span></a>
+            <a class="p-nav-item" href="#" aria-current="page"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-nav-label">Items</span><span class="p-nav-count">31</span></a>
+            <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-nav-label">Docs</span></a>
+            <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-nav-label">Prototypes</span></a>
+            <a class="p-nav-item" href="#"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-nav-label">Runs</span></a>
+          </div>
+          <div class="p-list" data-selectable tabindex="0">
+            <div class="p-list-head"><span class="p-grow">Harbor CMS - Cycle 42</span><span>31 items</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><span class="p-c3 p-mono">HAR-208</span><span class="p-row-title">Image crops lost on re-upload</span><span class="p-row-meta">Dec 21</span></div>
+            <div class="p-row is-selected"><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-c3 p-mono">HAR-214</span><span class="p-row-title">Runs stall when the remote box sleeps</span><span class="p-row-meta">Dec 27</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-219</span><span class="p-row-title">Content model editor loses focus on save</span><span class="p-row-meta">Dec 27</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-221</span><span class="p-row-title">Slug field accepts spaces</span><span class="p-row-meta">Dec 28</span></div>
+            <div class="p-row"><svg class="p-i p-t-success" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span class="p-c3 p-mono">HAR-199</span><span class="p-row-title">Locale switcher in preview</span><span class="p-row-meta">Dec 18</span></div>
+            <div class="p-row"><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-c3 p-mono">HAR-224</span><span class="p-row-title">Webhook retries flood the log</span><span class="p-row-meta">Dec 28</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-226</span><span class="p-row-title">Draft badge missing on cards</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><span class="p-c3 p-mono">HAR-227</span><span class="p-row-title">Bulk publish ignores schedule</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-229</span><span class="p-row-title">Rich text paste keeps Word styles</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i p-t-success" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><span class="p-c3 p-mono">HAR-201</span><span class="p-row-title">Asset picker remembers folder</span><span class="p-row-meta">Dec 16</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-231</span><span class="p-row-title">Schema diff for migrations</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg><span class="p-c3 p-mono">HAR-232</span><span class="p-row-title">Preview link expires too soon</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-233</span><span class="p-row-title">Roles page shows deleted users</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg><span class="p-c3 p-mono">HAR-234</span><span class="p-row-title">Search index misses archived entries</span><span class="p-row-meta">Dec 29</span></div>
+            <div class="p-row"><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-c3 p-mono">HAR-235</span><span class="p-row-title">Agent summary cuts off long docs</span><span class="p-row-meta">Dec 29</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 - context menu -->
+    <section class="pk-cell">
+      <div class="pk-label"><b>Context menu</b> right-click any row - opens at the pointer - flips at screen edges</div>
+      <div class="files p-list is-focus" data-selectable tabindex="0" data-contextmenu="m-ctx">
+        <div class="p-list-head"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg><span class="p-grow">Fjord Bikes / assets</span><span>9 files</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">bike-trail-hero.jpg</span><span class="p-row-meta">2.4 MB</span></div>
+        <div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">hero-landing@2x.png</span><span class="p-row-meta">1.8 MB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">checkout.spec.ts</span><span class="p-row-meta">6 KB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file"/></svg><span class="p-row-title">fjord-logo.svg</span><span class="p-row-meta">8 KB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">gravel-series-08.jpg</span><span class="p-row-meta">3.1 MB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">tokens.json</span><span class="p-row-meta">4 KB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-video"/></svg><span class="p-row-title">product-loop.mp4</span><span class="p-row-meta">14 MB</span></div>
+        <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">sizing-guide.pdf</span><span class="p-row-meta">880 KB</span></div>
+      </div>
+    </section>
+
+    <!-- 3 - command palette -->
+    <section class="pk-cell alt" style="grid-row:2/4">
+      <div class="pk-label"><b>Command palette</b> filtered as you type - grouped - <span class="p-kbd">Cmd+K</span> opens it as a dialog<span class="p-grow"></span><button class="p-btn sm" data-dialog="d-palette">Open palette</button></div>
+      <div class="p-palette" style="box-shadow:var(--shadow-2),var(--pop-ring)">
+        <label class="p-palette-input"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input value="run" aria-label="Search commands and objects"><span class="p-kbd">esc</span></label>
+        <div class="p-palette-list" role="listbox">
+          <div class="p-mhead">Commands</div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests<span class="p-shortcut">Cmd+R</span></div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rotate-ccw"/></svg>Run failed tests only<span class="p-shortcut">Shift+Cmd+R</span></div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg>Run in web preview</div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype<span class="p-shortcut">Cmd+B</span></div>
+          <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item<span class="p-shortcut">C</span></div>
+          <div class="p-mhead">Objects</div>
+          <div class="p-mi" role="option"><span style="color:var(--o-issue);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg></span>HAR-214 Runs stall when the remote box sleeps<span class="p-mi-type">Item</span></div>
+          <div class="p-mi" role="option"><span style="color:var(--o-run);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-activity"/></svg></span>Run 1182 - checkout.spec.ts<span class="p-mi-type">Run</span></div>
+          <div class="p-mi" role="option"><span style="color:var(--o-doc);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg></span>Runbook - deploying Harbor CMS<span class="p-mi-type">Doc</span></div>
+          <div class="p-mi" role="option"><span style="color:var(--o-file);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg></span>hero-landing@2x.png<span class="p-mi-type">File</span></div>
+        </div>
+        <div class="p-palette-foot"><span><span class="p-kbd">Up</span><span class="p-kbd">Down</span>move</span><span><span class="p-kbd">Enter</span>open</span><span><span class="p-kbd">Cmd+Enter</span>open in new tab</span><span class="p-grow"></span><span>Searching Northport Studio</span></div>
+      </div>
+    </section>
+
+    <!-- 4 - item states -->
+    <section class="pk-cell" style="grid-column:1;grid-row:3">
+      <div class="pk-label"><b>Menu item anatomy and states</b> 26px rows - icon 16 - label - shortcut or meta right-aligned - hover and keyboard focus look the same</div>
+      <div class="specs">
+        <div class="col"><span class="pk-state">Default - hover - disabled</span>
+          <div class="p-menu static">
+            <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate<span class="p-shortcut">Cmd+D</span></div>
+            <div class="p-mi is-hover" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Copy link<span class="p-shortcut">Shift+Cmd+C</span></div>
+            <div class="p-mi" role="menuitem" aria-disabled="true"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-merge"/></svg>Merge into...<span class="p-mi-meta">no target</span></div>
+            <div class="p-mi" role="menuitem" aria-expanded="true"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-tag"/></svg>Labels<span class="p-mi-meta">3</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+          </div></div>
+        <div class="col"><span class="pk-state">Danger - danger hover</span>
+          <div class="p-menu static">
+            <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-archive"/></svg>Archive</div>
+            <div class="p-msep"></div>
+            <div class="p-mi danger" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete item...<span class="p-shortcut">Cmd+Backspace</span></div>
+            <div class="p-mi danger is-hover" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete 3 items...</div>
+          </div></div>
+        <div class="col"><span class="pk-state">Checkbox - radio group</span>
+          <div class="p-menu static">
+            <div class="p-mhead">Group by</div>
+            <div class="p-mi" role="menuitemradio" aria-checked="true" data-group="g" data-keep-open><span class="p-mcheck"></span>Status</div>
+            <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="g" data-keep-open><span class="p-mcheck"></span>Assignee</div>
+            <div class="p-msep"></div>
+            <div class="p-mi" role="menuitemcheckbox" aria-checked="true" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Show sub-items</div>
+          </div></div>
+        <div class="col"><span class="pk-state">With filter - people</span>
+          <div class="p-menu static">
+            <div class="p-search sm p-menu-search"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Assign to..." aria-label="Filter people"></div>
+            <div class="p-mi" role="menuitemradio" aria-checked="true" data-keep-open><span class="p-mcheck"></span><span class="p-avatar sm p-hue2">AL</span>Ada Lind</div>
+            <div class="p-mi" role="menuitemradio" aria-checked="false" data-keep-open><span class="p-mcheck"></span><span class="p-avatar sm p-hue4">IR</span>Ines Ruiz</div>
+            <div class="p-mi" role="menuitemradio" aria-checked="false" data-keep-open><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude</div>
+            <div class="p-mi" role="menuitemradio" aria-checked="false" data-keep-open><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex</div>
+          </div></div>
+      </div>
+    </section>
+
+    <!-- 5 - model + account picker -->
+    <section class="pk-cell alt" style="grid-column:1;grid-row:4">
+      <div class="pk-label"><b>Model picker</b> several accounts per model - account dimmed, owner on the right - the same menu behind every Start work and Ask</div>
+      <div class="mrow">
+        <div class="col"><span class="pk-state">Start work, caret open</span>
+          <div class="p-split sm p-startwork"><button class="p-btn sm primary"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Start with Claude<span class="p-acct">- Team Max</span></button><button class="p-btn sm primary caret" aria-expanded="true" aria-label="Pick model and account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <div class="p-menu p-model-menu static" role="menu"><div class="p-mhead">Run with - model and account</div><div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><span class="p-mi-meta">Ada</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Personal Pro</span><span class="p-mi-meta">Ines</span></div><div class="p-mi is-hover" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok<span class="p-acct">- Personal</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-cursor sm" title="Cursor">Cu</span>Cursor<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-msep"></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Project default: Claude<span class="p-acct">- Team Max</span></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Connect an account...</div></div>
+        </div>
+        <div class="col"><span class="pk-state">Composer and panel triggers</span>
+          <div class="pk-row" style="gap:8px"><button class="p-model" data-menu="m-model"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button><button class="p-model is-hover" data-menu="m-model"><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+          <div class="pk-note" style="max-width:380px">The first account of a model is the org default; a project can pick another in its settings. Runs name model and account: "Claude - Team Max - gpu-box".</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 - doc settings -->
+    <section class="pk-cell" style="grid-column:2;grid-row:4">
+      <div class="pk-label"><b>Doc settings</b> the ... at the end of a doc head - Start work sits beside it, secondary</div>
+      <div class="dochead">
+        <nav class="p-crumbs" aria-label="Location"><a href="index.html" class="p-crumb-proj"><span class="p-pdot p-hue5" aria-hidden="true"></span>Shed</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><a href="#">Docs</a><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg><span>Recorder spec</span></nav><span class="p-grow"></span>
+        <div class="p-split sm p-startwork"><button class="p-btn sm" data-tip="Turn this doc into a plan and items"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Start work</button><button class="p-btn sm caret" data-menu="m-model" aria-label="Pick model and account"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div>
+        <button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button>
+        <button class="p-ib" aria-expanded="true" aria-pressed="true" aria-label="Doc settings" data-tip="Doc settings"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button>
+      </div>
+      <div class="docmenu">
+        <div class="p-menu static" role="menu">
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pencil"/></svg>Rename<span class="p-shortcut">F2</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-input"/></svg>Move...</div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-share-2"/></svg>Share...</div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-history"/></svg>Version history</div>
+          <div class="p-msep"></div>
+          <div class="p-mi is-hover" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg>Show in Files<span class="p-mi-meta p-mono">.yard/docs/recorder-spec.ydoc</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg>View raw<span class="p-shortcut">Alt+R</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bot"/></svg>Default agent<span class="p-mi-meta">Claude - Team Max</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+          <div class="p-msep"></div>
+          <div class="p-mhead">Export as</div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg>Markdown<span class="p-mi-meta">.md</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file"/></svg>PDF<span class="p-mi-meta">.pdf</span></div>
+          <div class="p-mi" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file"/></svg>Word<span class="p-mi-meta">.docx</span></div>
+          <div class="p-msep"></div>
+          <div class="p-mi danger" role="menuitem"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete doc...<span class="p-shortcut">Cmd+Backspace</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- ============ menus ============ -->
+<div class="p-menu" id="m-yard" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-info"/></svg>About Yard</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg>Settings...<span class="p-shortcut">Cmd+,</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Machines...</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-log-out"/></svg>Quit Yard<span class="p-shortcut">Cmd+Q</span></div>
+</div>
+<div class="p-menu" id="m-file" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item<span class="p-shortcut">Cmd+N</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-plus"/></svg>New doc<span class="p-shortcut">Alt+Cmd+N</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-plus"/></svg>New project...</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-upload"/></svg>Import files...</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-download"/></svg>Export...</div>
+</div>
+<div class="p-menu" id="m-edit" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-undo-2"/></svg>Undo<span class="p-shortcut">Cmd+Z</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-redo-2"/></svg>Redo<span class="p-shortcut">Shift+Cmd+Z</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-scissors"/></svg>Cut<span class="p-shortcut">Cmd+X</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Copy<span class="p-shortcut">Cmd+C</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-clipboard"/></svg>Paste<span class="p-shortcut">Cmd+V</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg>Find...<span class="p-shortcut">Cmd+F</span></div>
+</div>
+<div class="p-menu" id="m-view" role="menu">
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Sidebar<span class="p-shortcut">Cmd+\</span></div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Agent panel<span class="p-shortcut">Cmd+J</span></div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Status bar</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" data-group="d" tabindex="-1"><span class="p-mcheck"></span>Compact rows</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="d" tabindex="-1"><span class="p-mcheck"></span>Comfortable rows</div>
+</div>
+<div class="p-menu" id="m-issue" role="menu" data-open>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up-right"/></svg>Open<span class="p-shortcut">Enter</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-external-link"/></svg>Open in new tab<span class="p-shortcut">Cmd+Enter</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-assign"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-round"/></svg>Assign to<span class="p-mi-meta">Ada</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-status"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Status<span class="p-mi-meta">In progress</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-move"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg>Move to project<svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-labels"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-tag"/></svg>Labels<span class="p-mi-meta">2</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Copied link to HAR-214" data-toast-kind="success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Copy link<span class="p-shortcut">Shift+Cmd+C</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Copied HAR-214" data-toast-kind="success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hash"/></svg>Copy ID<span class="p-shortcut">Cmd+.</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate<span class="p-shortcut">Cmd+D</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Subscribed</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Show in my items</div>
+  <div class="p-msep"></div>
+  <div class="p-mi danger" role="menuitem" tabindex="-1" data-toast="Deleted <b>HAR-214</b>" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored HAR-214"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete item...<span class="p-shortcut">Cmd+Backspace</span></div>
+</div>
+<div class="p-menu" id="m-assign" role="menu">
+  <div class="p-search sm p-menu-search"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Assign to..." aria-label="Filter people"></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue2">AL</span>Ada Lind</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue4">IR</span>Ines Ruiz</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar sm p-hue3">MB</span>Mo Berg</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user"/></svg>No assignee</div>
+</div>
+<div class="p-menu" id="m-status" role="menu">
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dashed"/></svg>Backlog</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg>Todo</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>In progress</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i p-t-success" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg>Done</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ban"/></svg>Cancelled</div>
+</div>
+<div class="p-menu" id="m-move" role="menu" data-open>
+  <div class="p-mhead">Northport Studio</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><span class="p-pdot p-hue6" aria-hidden="true"></span>Yard<span class="p-mi-meta">YARD</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><span class="p-pdot p-hue5" aria-hidden="true"></span>Shed<span class="p-mi-meta">SHED</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><span class="p-pdot p-hue1" aria-hidden="true"></span>Ferry<span class="p-mi-meta">FERRY</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-harbor"><span class="p-pdot p-hue4" aria-hidden="true"></span>Harbor CMS<span class="p-mi-meta">current</span><svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><span class="p-pdot p-hue3" aria-hidden="true"></span>Fjord Bikes<span class="p-mi-meta">FJB</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-plus"/></svg>New project...</div>
+</div>
+<div class="p-menu" id="m-harbor" role="menu" data-open>
+  <div class="p-mhead">Cycle</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="cy" tabindex="-1" data-keep-open><span class="p-mcheck"></span>Backlog</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" data-group="cy" tabindex="-1" data-keep-open><span class="p-mcheck"></span>Cycle 42<span class="p-mi-meta">current</span></div>
+  <div class="p-mi is-hover" role="menuitemradio" aria-checked="false" data-group="cy" tabindex="-1" data-keep-open><span class="p-mcheck"></span>Cycle 43<span class="p-mi-meta">Jan 5</span></div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Keep labels</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span>Notify assignee</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Moved HAR-214 to Harbor CMS - Cycle 43" data-toast-kind="success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-corner-down-right"/></svg>Move here</div>
+</div>
+<div class="p-menu" id="m-labels" role="menu">
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span><span class="p-dot-c" style="--c:#cf3426"></span>Bug</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="true" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span><span class="p-dot-c" style="--c:#2c74d6"></span>Remote runs</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span><span class="p-dot-c" style="--c:#23824f"></span>Performance</div>
+  <div class="p-mi" role="menuitemcheckbox" aria-checked="false" tabindex="-1" data-keep-open><span class="p-mcheck"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg></span><span class="p-dot-c" style="--c:#b97900"></span>Needs design</div>
+</div>
+<div class="p-menu" id="m-agent" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>Ask about this item<span class="p-shortcut">Cmd+J</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-wand-sparkles"/></svg>Draft a fix</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg>Write a failing test</div>
+  <div class="p-msep"></div>
+  <div class="p-mhead">Run with</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><span class="p-mi-meta">default</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok<span class="p-acct">- Personal</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-menu="m-model"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg>All accounts...</div>
+  <div class="p-msep"></div>
+  <div class="p-mhead">Where</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" data-loc="local" data-label="Local - Studio Mac" data-icon="laptop" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-laptop"/></svg>Run on Local - Studio Mac</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-loc="remote" data-label="Remote - gpu-box" data-icon="server" tabindex="-1"><span class="p-mcheck"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Run on Remote - gpu-box</div>
+</div>
+<div class="p-menu p-model-menu" id="m-model" role="menu"><div class="p-mhead">Run with - model and account</div><div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><span class="p-mi-meta">Ada</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Personal Pro</span><span class="p-mi-meta">Ines</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok<span class="p-acct">- Personal</span><span class="p-mi-meta">Org</span></div><div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-cursor sm" title="Cursor">Cu</span>Cursor<span class="p-acct">- Team</span><span class="p-mi-meta">Org</span></div><div class="p-msep"></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings-2"/></svg>Project default: Claude<span class="p-acct">- Team Max</span></div><div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>Connect an account...</div></div>
+<div class="p-menu" id="m-window" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-minimize-2"/></svg>Minimise<span class="p-shortcut">Cmd+M</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-maximize-2"/></svg>Zoom</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" tabindex="-1"><span class="p-mcheck"></span>Harbor CMS - Items</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" tabindex="-1"><span class="p-mcheck"></span>Shed - Docs</div>
+</div>
+<div class="p-menu" id="m-help" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-keyboard"/></svg>Keyboard shortcuts<span class="p-shortcut">Cmd+/</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-book-open"/></svg>Yard guide</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-circle"/></svg>Send feedback...</div>
+</div>
+
+<div class="p-menu" id="m-ctx" role="menu" data-open data-at="236,64">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up-right"/></svg>Open<span class="p-shortcut">Enter</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-submenu="m-openwith"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-external-link"/></svg>Open with<svg class="p-i p-sub-caret" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></div>
+  <div class="p-msep"></div>
+  <div class="p-mi is-hover" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pencil"/></svg>Rename<span class="p-shortcut">F2</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-copy"/></svg>Duplicate<span class="p-shortcut">Cmd+D</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1" data-toast="Copied link to hero-landing@2x.png" data-toast-kind="success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg>Copy link</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-share-2"/></svg>Share...</div>
+  <div class="p-msep"></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg>Attach to item...</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-sparkles"/></svg>Ask Claude about this file</div>
+  <div class="p-msep"></div>
+  <div class="p-mi danger" role="menuitem" tabindex="-1" data-toast="Moved <b>hero-landing@2x.png</b> to trash" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored hero-landing@2x.png"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Move to trash<span class="p-shortcut">Cmd+Backspace</span></div>
+</div>
+<div class="p-menu" id="m-openwith" role="menu">
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-image"/></svg>Yard image viewer<span class="p-mi-meta">default</span></div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-pen-tool"/></svg>Figma</div>
+  <div class="p-mi" role="menuitem" tabindex="-1"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-monitor"/></svg>Preview</div>
+</div>
+
+<!-- palette as dialog (Cmd+K) -->
+<div class="p-scrim" id="d-palette" data-palette-dialog>
+  <div class="p-palette" role="dialog" aria-label="Command palette">
+    <label class="p-palette-input"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-search"/></svg><input placeholder="Search commands, items, docs, files..." aria-label="Search"></label>
+    <div class="p-palette-list" role="listbox">
+      <div class="p-mhead">Recent</div>
+      <div class="p-mi" role="option"><span style="color:var(--o-issue);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg></span>HAR-214 Runs stall when the remote box sleeps<span class="p-mi-type">Item</span></div>
+      <div class="p-mi" role="option"><span style="color:var(--o-prototype);display:flex"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg></span>Checkout flow v3<span class="p-mi-type">Prototype</span></div>
+      <div class="p-mhead">Commands</div>
+      <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests<span class="p-shortcut">Cmd+R</span></div>
+      <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Build prototype<span class="p-shortcut">Cmd+B</span></div>
+      <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-plus"/></svg>New item<span class="p-shortcut">C</span></div>
+      <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Switch run location...</div>
+      <div class="p-mi" role="option"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg>Switch theme</div>
+    </div>
+    <div class="p-palette-foot"><span><span class="p-kbd">Up</span><span class="p-kbd">Down</span>move</span><span><span class="p-kbd">Enter</span>open</span><span><span class="p-kbd">esc</span>close</span></div>
+  </div>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

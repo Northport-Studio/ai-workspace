@@ -8,21 +8,67 @@
  * An agent given the old path a moment earlier may still write there; what it writes is taken into the doc (see
  * `pollDocs`), found by the prefix, or by the paths the index lists as `formerFiles` for names from before the prefix.
  */
-import { DocMeta, docFilePrefix, docSlugs, type DocMeta as DocMetaT } from "@yard/shared/canvas";
+import { DocMeta, docFilePrefix, docFileSlug, docSlugs, type DocMeta as DocMetaT } from "@yard/shared/canvas";
 import { z } from "zod";
+import { bundleMetaPath, docBundlePath, isValidBundleName, type LayoutVersion } from "../fs/layout.ts";
 
 export const DOCS_DIR = "docs";
 export const DOCS_INDEX = ".yard/docs.json";
+/** Layout v2: each doc is a bundle `.yard/docs/<slug>.ydoc/` with its page in `index.md`. */
+export const DOC_BUNDLES_DIR = ".yard/docs";
+export const DOC_PAGE = "index.md";
 /** How many paths a doc had before its renames are still watched. */
 export const FORMER_FILES = 5;
 
-/** One line of `.yard/docs.json`. */
-const DocFile = z.string().regex(/^docs\/[a-z0-9-]{1,80}\.md$/);
+/** One line of `.yard/docs.json`: a v1 file `docs/<prefix>-<slug>.md`, or a v2 bundle's `index.md`. */
+const V2_DOC_FILE = /^\.yard\/docs\/([A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ydoc)\/index\.md$/;
+const DocFile = z.string().refine((path) => /^docs\/[a-z0-9-]{1,80}\.md$/.test(path) || bundleOfDocFile(path) !== null, "not a doc file");
 export const DocIndexEntry = DocMeta.extend({ file: DocFile, formerFiles: z.array(DocFile).max(FORMER_FILES).optional() });
 export type DocIndexEntry = z.infer<typeof DocIndexEntry>;
 
-/** The file each doc is written to. */
-export function docFiles(docs: readonly DocMetaT[]): Map<string, string> {
+/** The bundle path (`.yard/docs/<slug>.ydoc`) a v2 doc file is in, or null for any other path. */
+export function bundleOfDocFile(path: string): string | null {
+	const match = V2_DOC_FILE.exec(path);
+	return match && isValidBundleName(match[1]!) ? `${DOC_BUNDLES_DIR}/${match[1]}` : null;
+}
+
+/** A doc bundle's `.meta/meta.json`: who the bundle is, for a reader that finds the folder without the index. */
+export const docMetaFile = (file: string): string | null => {
+	const bundle = bundleOfDocFile(file);
+	return bundle ? bundleMetaPath(bundle, "meta.json") : null;
+};
+
+export const docMetaText = (meta: DocMetaT): string =>
+	`${JSON.stringify({ schema: "yard/doc@1", id: meta.id, title: meta.title || "Untitled", ...(meta.archived ? { archived: true } : {}), ...(meta.archived && meta.movedTo ? { movedTo: meta.movedTo } : {}) }, null, 2)}\n`;
+
+/**
+ * A v2 bundle name per doc: the slug of its title, `-2`, `-3` on a clash. A doc that has a bundle already keeps it, so
+ * a rename never moves its folder.
+ */
+export function docBundleNames(docs: readonly DocMetaT[], index: readonly DocIndexEntry[] = []): Map<string, string> {
+	const out = new Map<string, string>();
+	const used = new Set<string>();
+	for (const meta of docs) {
+		const bundle = bundleOfDocFile(index.find((e) => e.id === meta.id)?.file ?? "");
+		if (bundle && !used.has(bundle)) {
+			out.set(meta.id, bundle);
+			used.add(bundle);
+		}
+	}
+	for (const meta of docs) {
+		if (out.has(meta.id)) continue;
+		const base = docFileSlug(meta.title || "untitled");
+		let name = base;
+		for (let n = 2; used.has(docBundlePath(name)); n++) name = `${base}-${n}`;
+		used.add(docBundlePath(name));
+		out.set(meta.id, docBundlePath(name));
+	}
+	return out;
+}
+
+/** The file each doc is written to: `docs/<prefix>-<slug>.md` on layout v1, its bundle's `index.md` on v2. */
+export function docFiles(docs: readonly DocMetaT[], version: LayoutVersion = 1, index: readonly DocIndexEntry[] = []): Map<string, string> {
+	if (version === 2) return new Map([...docBundleNames(docs, index)].map(([id, bundle]) => [id, `${bundle}/${DOC_PAGE}`]));
 	return new Map([...docSlugs(docs)].map(([id, slug]) => [id, `${DOCS_DIR}/${slug}.md`]));
 }
 

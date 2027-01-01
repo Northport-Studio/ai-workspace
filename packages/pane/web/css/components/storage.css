@@ -1,0 +1,50 @@
+/* ---- storage: bundles, model picker, raw / hidden toggles, machines ---- */
+/* bundle = a Yard object stored as a folder with a typed suffix (.yard/docs/recorder-spec.ydoc). One object in Files, opens its custom view.
+   name:  <span class="p-bundle" data-type="doc|proto|item|flow">{i:file-text}<span class="p-bundle-name">recorder-spec</span><span class="p-ext">.ydoc</span></span>
+   chip:  <a class="p-chip" data-type="doc">{i:file-text}<span class="p-chip-title">recorder-spec</span><span class="p-ext">.ydoc</span></a>
+   icon:  <span class="p-bicon [lg]" data-type="doc">{i:file-text}</span>   - the suffix is always --text-3, never coloured */
+.p-ext { color: var(--text-3); font-weight: 400; flex: none; }
+.p-chip .p-ext { margin-left: -4px; }
+.p-chip[data-type="proto"] { --_t: var(--o-prototype); } .p-chip[data-type="item"] { --_t: var(--o-issue); } .p-chip[data-type="flow"] { --_t: var(--o-message); }
+.p-bundle { --_t: var(--text-2); display: inline-flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.p-bundle > .p-i { color: var(--_t); flex: none; }
+.p-bundle-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-bundle .p-bundle-name + .p-ext { margin-left: -6px; }
+.p-bicon { --_t: var(--text-2); width: 24px; height: 24px; border-radius: var(--r-2); display: inline-grid; place-items: center; flex: none;
+  background: color-mix(in srgb, var(--_t) 13%, transparent); color: var(--_t); }
+.p-bicon .p-i { width: 15px; height: 15px; color: inherit; }
+.p-bicon.lg { width: 36px; height: 36px; border-radius: var(--r-3); } .p-bicon.lg .p-i { width: 20px; height: 20px; }
+:is(.p-bundle, .p-bicon)[data-type="doc"] { --_t: var(--o-doc); } :is(.p-bundle, .p-bicon)[data-type="proto"] { --_t: var(--o-prototype); }
+:is(.p-bundle, .p-bicon)[data-type="item"] { --_t: var(--o-issue); } :is(.p-bundle, .p-bicon)[data-type="flow"] { --_t: var(--o-message); }
+:is(.p-bundle, .p-bicon)[data-type="repo"] { --_t: var(--text-2); } :is(.p-bundle, .p-bicon)[data-type="media"] { --_t: var(--o-file); }
+/* hidden meta: .yard/ folders and their files, shown only with the Hidden files toggle (Shift+Cmd+.) - .p-row.is-meta */
+.p-row.is-meta { color: var(--text-3); } .p-row.is-meta > .p-i { opacity: .75; color: var(--text-3); }
+/* model picker in a composer bar or toolbar: <button class="p-model" data-menu="m-model"><span class="p-avatar agent ag-claude sm">Cl</span>Claude<svg class="p-i">...chevron-down</svg></button> */
+.p-model { display: inline-flex; align-items: center; gap: 5px; height: var(--row-sm); padding: 0 4px 0 3px; border-radius: var(--r-2); color: var(--text);
+  font-size: var(--text-sm); white-space: nowrap; flex: none; }
+.p-model > .p-avatar { width: 16px; height: 16px; font-size: 8px; border-radius: var(--r-2); }
+.p-model > .p-i { width: 12px; height: 12px; color: var(--text-3); }
+.p-model:hover, .p-model.is-hover, .p-model[aria-expanded="true"] { background: var(--hover); }
+.p-model:focus-visible { box-shadow: var(--focus); }
+.p-composer-bar .p-model { margin-left: auto; } .p-composer-bar .p-model + .p-btn { margin-left: 4px; }
+/* a narrow composer (a tablet, beside a thread): the account gives way first, then the name, so Send stays inside */
+.p-composer-bar .p-model { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.p-model > .p-acct { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* machine row with sync role - .p-syncrow > icon, .p-syncrow-name, .p-badge.primary or .p-c3 "On demand", .p-syncrow-meta (+ .p-progress) */
+.p-badge.primary { background: var(--accent-soft); color: var(--accent-text); }
+.p-syncrow { display: flex; align-items: center; gap: 8px; min-height: 28px; min-width: 0; white-space: nowrap; }
+.p-syncrow > .p-i { color: var(--text-2); flex: none; }
+.p-syncrow-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-syncrow-meta { margin-left: auto; color: var(--text-3); font-size: var(--text-sm); display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.p-syncrow-meta .p-progress { width: 56px; }
+.p-syncrow.is-off, .p-syncrow.is-off > .p-i { color: var(--text-3); } .p-syncrow.is-off .p-syncrow-name { font-weight: 400; }
+/* ---- accounts in menus and buttons, Start work split ----
+   model menu row: <div class="p-mi" role="menuitemradio">...<span class="p-avatar agent ag-claude sm">Cl</span>Claude<span class="p-acct">- Personal Max</span><span class="p-mi-meta">Owner</span></div>
+   Start work:     <div class="p-split sm p-startwork"><button class="p-btn sm">[play icon]Start with Claude<span class="p-acct">- Personal Max</span></button><button class="p-btn sm caret" data-menu="m-model">[chevron-down icon]</button></div>
+   Moving a card by hand never starts an agent; Start work is always this explicit button. */
+.p-mi > .p-acct { margin-left: -4px; }
+.p-menu.p-model-menu { min-width: 300px; }
+.p-btn > .p-acct { font-weight: 400; }
+.p-btn.primary > .p-acct { color: inherit; }
+/* ---- storage: end ---- */
+

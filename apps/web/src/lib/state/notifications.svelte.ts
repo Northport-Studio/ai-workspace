@@ -29,6 +29,11 @@ export class NotificationsState {
 	loading = $state(false);
 	loaded = $state(false);
 	error = $state<string | null>(null);
+	/**
+	 * Opens a notification's page (the shell sets it, plan F44): with it, an arriving notification's toast has a
+	 * "View" button, and a failure or a monitor's alert is shown as an error toast.
+	 */
+	opener: ((href: string) => void) | null = null;
 
 	#users = 0;
 	#off: (() => void) | null = null;
@@ -106,7 +111,16 @@ export class NotificationsState {
 		this.unread += 1;
 		// About the page the person is looking at: they see it there, so no toast and nothing left unread.
 		if (this.#readHere()) return;
-		toasts.show(notification.title);
+		const open = this.opener;
+		if (!open) return void toasts.show(notification.title);
+		const urgent = notification.kind === "error" || notification.kind === "monitor";
+		toasts.show(notification.title, urgent ? "error" : "default", {
+			label: "View",
+			run: () => {
+				void this.markRead(notification.id);
+				open(notification.href);
+			},
+		});
 	}
 
 	/**

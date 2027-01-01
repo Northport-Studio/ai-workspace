@@ -25,8 +25,8 @@
 	});
 	const arrow = $derived(fresh || Math.abs(diff) < 1e-12 ? "" : diff > 0 ? "▲" : "▼");
 	const tone = $derived(fresh ? "info" : !arrow || good === "neither" ? "neutral" : (diff > 0) === (good === "up") ? "ok" : "danger");
-	const TONES = { ok: "bg-ok-bg text-ok-text", danger: "bg-danger-bg text-danger-text", info: "bg-info-bg text-info-text", neutral: "bg-bg-subtle text-fg-muted" };
+	const TONES = { ok: "bg-ok-bg text-ok-text", danger: "bg-danger-bg text-danger-text", info: "bg-info-bg text-info-text", neutral: "bg-bg-subtle text-(--text-2)" };
 	const said = $derived(fresh ? "new this period" : arrow ? `${diff > 0 ? "up" : "down"} ${text} on the period before` : "no change on the period before");
 </script>
 
-<span class="inline-flex flex-none items-center gap-0.5 whitespace-nowrap rounded-control px-1.5 text-small font-medium tabular-nums {TONES[tone]}" data-delta={tone} aria-label={said} title={said}>{arrow ? `${arrow} ` : ""}{text}</span>
+<span class="inline-flex flex-none items-center gap-0.5 whitespace-nowrap rounded-(--r-2) px-1.5 text-(length:--text-sm)/(--lh) font-medium tabular-nums {TONES[tone]}" data-delta={tone} aria-label={said} title={said}>{arrow ? `${arrow} ` : ""}{text}</span>

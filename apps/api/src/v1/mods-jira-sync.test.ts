@@ -1,7 +1,8 @@
 /**
  * The Jira mod's sync (`mods/jira`, `jira.poll` every 5 min and **Sync Jira now**): pages through Jira Cloud's
  * `GET /rest/api/3/search/jql` from a cursor kept per workspace, and saves issues through the same `jira.upsert` the
- * webhook uses, so both paths keep one `jira.issue` per key and an older update never overwrites a newer one.
+ * webhook uses, so both paths keep one item per key (W24; before, a `jira.issue` record) and an older update never
+ * overwrites a newer one. The items are read here in the record shape the mod's steps see (`externalFrom`).
  *
  * The workspace's computer is faked: `mods.http` answers `/myself`, and `mods.script` runs `mods/jira/scripts/sync.ts`
  * in this process with `fetch` stubbed. The responses are `__fixtures__/jira/`, shaped as Atlassian documents them
@@ -10,7 +11,10 @@
 import { createHmac } from "node:crypto";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import type { ModRunResult, ModWebhookCreated, StoredEntityList } from "@yard/shared/contract";
+import type { ModRunResult, ModWebhookCreated } from "@yard/shared/contract";
+import { eq } from "drizzle-orm";
+import { item } from "../db/schema/index.ts";
+import { externalFrom } from "../lib/items/external.ts";
 import { fillSecrets } from "@yard/shared/mod";
 import { sync, type SyncInput } from "../../../../mods/jira/scripts/sync.ts";
 import { findMod, getKv } from "../lib/mods/catalog.ts";
@@ -37,8 +41,8 @@ describe("the Jira mod's sync", () => {
 
 	const json = okJson;
 	const page = (name: string) => async () => new Response(await fixture(name), { status: 200, headers: { "content-type": "application/json" } });
-	type Issue = StoredEntityList["entities"][number];
-	const issues = async () => (await json<StoredEntityList>(alex.get(`${base}/entities?kind=jira.issue&limit=50`))).entities;
+	type Issue = { id: string; components: Record<string, { data: unknown } | undefined> };
+	const issues = async () => (await t.deps.db.select().from(item).where(eq(item.projectId, wsId))).map((row) => externalFrom(row) as Issue);
 	const byKey = async () => new Map((await issues()).map((e) => [(e.components.Link?.data as { externalId: string }).externalId, e]));
 	const title = (e: Issue | undefined) => (e?.components.Title?.data as { text: string } | undefined)?.text;
 	const status = (e: Issue | undefined) => e?.components.Status?.data as { state: string; label: string } | undefined;
@@ -135,7 +139,7 @@ describe("the Jira mod's sync", () => {
 		expect(keyed.size).toBe(3);
 		expect(title(keyed.get("SHOP-12"))).toBe("SHOP-12 Checkout breaks on Safari 17");
 		expect(status(keyed.get("SHOP-12"))).toMatchObject({ state: "done", label: "Done" });
-		expect(run.steps.find((s) => s.type === "create")?.note).toBe("jira.issue × 2: 0 made, 1 set, 1 not newer");
+		expect(run.steps.find((s) => s.type === "create")?.note).toBe("item × 2: 0 made, 1 set, 1 not newer");
 	});
 
 	test("a webhook and the sync keep one issue, and an older update never overwrites a newer one", async () => {

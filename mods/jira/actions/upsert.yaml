@@ -1,13 +1,14 @@
-# The one mapping from a Jira issue (as Jira's webhook and its search give it) to a jira.issue. The webhook
-# (systems/inbound.yaml) and the sync (actions/sync.yaml) both call this. `match: Link` keeps one per key, and
-# `updated` skips an issue whose kept copy is already as new (an older update never overwrites a newer one).
+# The one mapping from a Jira issue (as Jira's webhook and its search give it) to an item of the project (W24; before,
+# a jira.issue record: those stay readable where they were). The webhook (systems/inbound.yaml) and the sync
+# (actions/sync.yaml) both call this. `match: Link` keeps one item per key, and `updated` skips an issue whose kept
+# copy is already as new (an older update never overwrites a newer one). An issue Jira calls done closes its item.
 steps:
   # The setup's status mapping (Jira status → Yard status), kept by the org's admin; a status not in it keeps Jira's name.
   - { type: kv, id: statuses, op: get, scope: org, key: statuses }
   - type: create
     id: saved
     each: $issues
-    kind: jira.issue
+    kind: item
     match: Link
     updated: "{{ $item.fields.updated }}"
     components:

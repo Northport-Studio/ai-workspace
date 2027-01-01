@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { cx, portal } from "@yard/shared/ui";
+	/* The "/" menu (Pane's `.p-menu`, plan A28): Blocks, then Text, each row its glyph, name and what it makes. */
+	import { portal } from "@yard/shared/ui";
 	import type { SlashMenuOpen, SlashOption } from "./editor-menus.svelte.ts";
 
 	interface Props {
@@ -33,30 +34,92 @@
 	data-nodrag="1"
 	data-slash-menu
 	bind:this={panel}
-	class="fixed z-[60] flex max-h-[min(392px,calc(100dvh-24px))] {page ? 'w-[300px]' : 'w-[208px]'} flex-col overflow-y-auto rounded-panel border border-line-strong bg-surface p-[5px] text-fg shadow-overlay"
+	class={["p-menu is-open slash", page && "wide"]}
 	style="left:{Math.max(8, Math.min(slash.left, window.innerWidth - 216))}px;{slash.top + 400 > window.innerHeight && slash.top > 420 ? `bottom:${window.innerHeight - slash.top + 28}px` : `top:${slash.top + 6}px`}"
 	onmousedown={(event) => event.preventDefault()}
 >
 	{#each options as option, i (option.id)}
-		{#if page && i === 0 && option.section}<span class="px-[7px] pb-[2px] pt-[4px] text-small font-semibold text-fg-muted" role="presentation" data-slash-section="blocks">Blocks</span>{/if}
-		{#if page && i > 0 && !option.section && options[i - 1]?.section}<span class="px-[7px] pb-[2px] pt-[8px] text-small font-semibold text-fg-muted" role="presentation" data-slash-section="text">Text</span>{/if}
-		<button
-			type="button"
+		{#if page && i === 0 && option.section}<div class="p-mhead" role="presentation" data-slash-section="blocks">Blocks</div>{/if}
+		{#if page && i > 0 && !option.section && options[i - 1]?.section}<div class="p-msep" role="presentation"></div><div class="p-mhead" role="presentation" data-slash-section="text">Text</div>{/if}
+		<!-- svelte-ignore a11y_click_events_have_key_events (the editor reads the keys: arrows, Enter, Escape) -->
+		<div
 			role="option"
 			aria-selected={i === index}
 			tabindex="-1"
-			class={cx("flex items-center gap-[9px] rounded-control border-none p-[7px] text-left text-small text-fg hover:bg-surface-hover", i === index ? "bg-surface-active" : "bg-transparent")}
+			class={["p-mi", option.description && "tall", i === index && "is-active"]}
 			data-slash-option={option.id}
 			onclick={() => onchoose(option)}
 		>
-			<span class={cx("grid h-[20px] flex-none place-items-center rounded-control", option.badge ? "min-w-[24px] bg-accent-subtle px-[3px] text-accent-text" : "w-[24px] bg-surface-active text-fg-muted", /^[\w.<>/:]+$/.test(option.glyph) ? "font-mono text-small" : "text-small leading-none")} aria-hidden="true">{option.glyph}</span>
+			<span class={["glyph", option.badge && "badge", /^[\w.<>/:]+$/.test(option.glyph) && "mono"]} aria-hidden="true">{option.glyph}</span>
 			{#if option.description}
-				<span class="flex min-w-0 flex-1 flex-col"><span class="truncate font-medium">{option.label}</span><span class="text-small leading-4 text-fg-muted">{option.description}</span></span>
-				{#if option.badge}<span class="flex-none self-center text-small font-semibold text-accent-text" data-slash-badge>{option.badge}</span>{/if}
+				<span class="text"><span class="label">{option.label}</span><span class="desc">{option.description}</span></span>
+				{#if option.badge}<span class="p-mi-meta" data-slash-badge>{option.badge}</span>{/if}
 			{:else}
-				<span class="min-w-0 flex-1 truncate">{option.label}</span>
+				<span class="label">{option.label}</span>
 			{/if}
-		</button>
+		</div>
 	{/each}
-	{#if page}<span class="mt-[4px] border-t border-line px-[7px] pb-[2px] pt-[6px] text-small text-fg-muted" role="presentation" data-slash-foot>↵ insert · Esc keep it as text</span>{/if}
+	{#if page}<div class="p-msep" role="presentation"></div><div class="p-mhead" role="presentation" data-slash-foot>↵ insert · Esc keep it as text</div>{/if}
 </div>
+
+<style>
+	.slash {
+		display: flex;
+		flex-direction: column;
+		width: 208px;
+		max-height: min(392px, calc(100dvh - 24px));
+		overflow-y: auto;
+	}
+	.slash.wide {
+		width: 300px;
+		max-width: 300px;
+	}
+	.p-mi {
+		flex: none;
+		cursor: default;
+	}
+	.p-mi.tall {
+		height: auto;
+		padding-top: var(--s1);
+		padding-bottom: var(--s1);
+	}
+	.glyph {
+		display: grid;
+		flex: none;
+		place-items: center;
+		width: 22px;
+		height: 20px;
+		border-radius: var(--r-2);
+		background: var(--sunken);
+		color: var(--text-2);
+		font-size: var(--text-sm);
+		line-height: 1;
+	}
+	.glyph.mono {
+		font-family: var(--font-mono);
+	}
+	.glyph.badge {
+		width: auto;
+		min-width: 22px;
+		padding: 0 3px;
+		background: var(--accent-soft);
+		color: var(--accent-text);
+	}
+	.text {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.label {
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.desc {
+		color: var(--text-3);
+		font-size: var(--text-sm);
+		line-height: 1.3;
+	}
+</style>

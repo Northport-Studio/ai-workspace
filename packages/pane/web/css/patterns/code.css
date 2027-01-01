@@ -1,0 +1,82 @@
+/* ---------- 0.2 code: DiffView, ConflictEditor, Git UI ----------
+   .p-diff > .p-diff-file > .p-diff-head + table.p-diff-hunk (tr.p-dl.ctx/.add/.del > td.ln + td.ln + td.p-diff-gut + td.tx)
+   .p-diff.split (two number + text pairs) - .p-diff-fold (collapsed unchanged lines)
+   .p-conflict > .p-conflict-pane x3 - .p-branch (picker trigger) - .p-commit - .p-changes > .p-change - svg.p-graph */
+.p-diff { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.p-diff-file { border-radius: var(--r-3); box-shadow: 0 0 0 1px var(--line); overflow: hidden; background: var(--bg); min-width: 0; }
+.p-diff-head { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 6px 0 10px; background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); white-space: nowrap; min-width: 0; }
+.p-diff-head .p-diff-path { font: var(--text-sm)/1 var(--font-mono); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-diff-head .p-diffstat { margin-left: auto; }
+.p-diff-hunk { width: 100%; border-collapse: collapse; table-layout: fixed; font: 12px/20px var(--font-mono); color: var(--syn-var); }
+.p-diff-hunk col.ln { width: 44px; } .p-diff-hunk col.gut { width: 20px; }
+.p-dl > td { padding: 0; white-space: pre; overflow: hidden; text-overflow: clip; }
+.p-dl > td.ln { text-align: right; padding-right: 6px; color: var(--text-3); user-select: none; font-variant-numeric: tabular-nums; }
+.p-dl > td.tx { padding-left: 4px; }
+.p-dl.hh > td { background: color-mix(in srgb, var(--info) 8%, transparent); color: var(--text-3); height: 24px; }
+.p-dl.add > td { background: color-mix(in srgb, var(--gm-add) 12%, transparent); }
+.p-dl.add > td.ln { background: color-mix(in srgb, var(--gm-add) 20%, transparent); color: var(--success-text); }
+.p-dl.del > td { background: color-mix(in srgb, var(--gm-del) 11%, transparent); }
+.p-dl.del > td.ln { background: color-mix(in srgb, var(--gm-del) 18%, transparent); color: var(--danger-text); }
+.p-dl.add > td.tx::before { content: "+"; color: var(--success-text); margin-right: 4px; }
+.p-dl.del > td.tx::before { content: "-"; color: var(--danger-text); margin-right: 4px; }
+.p-dl.ctx > td.tx::before { content: " "; margin-right: 4px; }
+.p-dl.empty > td { background: var(--sunken); }
+.p-dl.add mark { background: color-mix(in srgb, var(--gm-add) 32%, transparent); color: inherit; border-radius: var(--r-1); }
+.p-dl.del mark { background: color-mix(in srgb, var(--gm-del) 30%, transparent); color: inherit; border-radius: var(--r-1); }
+.p-diff-gut { position: relative; }
+.p-diff-gut > button { display: none; position: absolute; left: 1px; top: 1px; width: 18px; height: 18px; border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); place-items: center; }
+.p-diff-gut > button .p-i { width: 12px; height: 12px; }
+.p-dl:hover .p-diff-gut > button, .p-dl.is-hover .p-diff-gut > button { display: grid; }
+.p-dl.is-commented > td.ln { box-shadow: inset 2px 0 0 var(--accent); }
+.p-diff-fold > td { height: 26px; background: var(--panel); color: var(--text-3); font: var(--text-sm)/26px var(--font-ui); text-align: center; cursor: pointer; }
+.p-diff-fold:hover > td { background: var(--hover); color: var(--text); }
+.p-diff-thread { padding: 6px 12px 8px 76px; background: var(--panel); box-shadow: inset 0 1px 0 var(--line), inset 0 -1px 0 var(--line); font-family: var(--font-ui); white-space: normal; }
+
+.p-conflict { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 1px; background: var(--line); min-height: 0; border-radius: var(--r-3); overflow: hidden; box-shadow: 0 0 0 1px var(--line); }
+.p-conflict-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
+.p-conflict-pane.result { grid-column: 1 / -1; }
+.p-conflict-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; }
+.p-conflict-head .p-c3 { font-weight: 400; }
+.p-conflict-head .p-right, .p-conflict-head > .p-btn:first-of-type { margin-left: auto; }
+.p-conflict-hunk { background: color-mix(in srgb, var(--c) 12%, transparent); box-shadow: inset 3px 0 0 var(--c); }
+.p-conflict-hunk.ours { --c: var(--accent); } .p-conflict-hunk.theirs { --c: var(--o-prototype); }
+.p-conflict-hunk.is-resolved { --c: var(--success); }
+.p-conflict-accept { display: flex; gap: 4px; padding: 2px 8px 2px 64px; font: var(--text-xs)/1 var(--font-ui); }
+.p-conflict-accept > button { height: 20px; padding: 0 6px; border-radius: var(--r-2); color: var(--accent-text); }
+.p-conflict-accept > button:hover { background: var(--hover); }
+.p-conflict-count { font-size: var(--text-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.p-branch { display: inline-flex; align-items: center; gap: 6px; height: var(--row-sm); padding: 0 6px; border-radius: var(--r-2); font: var(--text-sm)/1 var(--font-mono); color: var(--text); white-space: nowrap; }
+.p-branch:hover, .p-branch.is-hover, .p-branch[aria-expanded="true"] { background: var(--hover); }
+.p-branch .p-i { width: 14px; height: 14px; color: var(--text-2); }
+.p-branch .p-ab { font-family: var(--font-ui); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.p-commit { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; height: var(--row-lg); padding: 0 10px 0 0; min-width: 0; }
+.p-commit:hover, .p-commit.is-hover { background: var(--hover); }
+.p-commit.is-selected { background: var(--select-soft); }
+.p-commit-msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-commit-meta { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: var(--text-sm); white-space: nowrap; }
+.p-commit-sha { font: var(--text-xs)/1 var(--font-mono); color: var(--text-2); padding: 3px 4px; border-radius: var(--r-1); background: var(--sunken); }
+.p-commit-ref { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; margin-right: 4px; border-radius: var(--r-2); font-size: var(--text-xs); font-weight: 500;
+  color: var(--accent-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); vertical-align: 1px; }
+.p-commit-ref.head { color: var(--on-accent); background: var(--accent); box-shadow: none; }
+.p-commit-ref.tag { color: var(--warning-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent); }
+
+.p-changes { display: flex; flex-direction: column; min-width: 0; outline: none; }
+.p-change { display: flex; align-items: center; gap: 6px; height: var(--row); padding: 0 8px 0 22px; white-space: nowrap; min-width: 0; }
+.p-change:hover, .p-change.is-hover { background: var(--hover); }
+.p-change.is-selected { background: var(--select-soft); }
+.p-change .p-change-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-change .p-change-dir { color: var(--text-3); font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.p-change .p-row-acts { display: none; gap: 0; }
+.p-change:hover .p-row-acts, .p-change.is-hover .p-row-acts { display: inline-flex; }
+.p-change-st { width: 14px; flex: none; text-align: center; font: 600 var(--text-xs)/1 var(--font-mono); }
+.p-change-st.a { color: var(--gm-add); } .p-change-st.m { color: var(--gm-mod); } .p-change-st.d { color: var(--gm-del); }
+.p-change-st.r { color: var(--o-issue); } .p-change-st.u { color: var(--warning-text); }
+
+.p-graph { display: block; width: var(--w, 48px); height: var(--row-lg); flex: none; overflow: visible; }
+.p-graph .ln { fill: none; stroke: var(--c, var(--chart-1)); stroke-width: 2; stroke-linecap: round; }
+.p-graph .node { fill: var(--bg); stroke: var(--c, var(--chart-1)); stroke-width: 2; }
+.p-graph .node.head { fill: var(--c, var(--chart-1)); }
+.p-graph .c1 { --c: var(--chart-1); } .p-graph .c2 { --c: var(--chart-2); } .p-graph .c3 { --c: var(--chart-3); } .p-graph .c4 { --c: var(--chart-4); }
+.p-graph .c5 { --c: var(--chart-5); } .p-graph .c6 { --c: var(--chart-6); } .p-graph .c7 { --c: var(--chart-7); } .p-graph .c8 { --c: var(--chart-8); }

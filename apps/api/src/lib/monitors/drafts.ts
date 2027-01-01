@@ -143,11 +143,6 @@ export class MonitorDrafts {
 		return { sheetId: place.sheetId, docId: place.docId, name: placeName(place) };
 	}
 
-	/** "Made by this project": its unmerged monitors with their linked files and what each needs, and the document a merge would use. */
-	async outputsOf(row: ContainerRef, userId: string): Promise<ContainerOutputs> {
-		return { outputs: await this.outputs(await this.drafts(row.workspaceId, { containerId: row.id })), target: await this.target(row, userId) };
-	}
-
 	/** The repositories each monitor's linked files are in, as the blocks placed for them need them. */
 	private async placed(workspaceId: string, items: { kind: MonitorKind; id: string; name: string }[]): Promise<PlacedMonitor[]> {
 		const { db, monitors } = this.deps;

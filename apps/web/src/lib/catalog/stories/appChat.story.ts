@@ -1,9 +1,7 @@
 import { defineStory, type ArgType, type Args, type Story } from "../story.ts";
 import AppAccountStory from "./AppAccountStory.svelte";
 import AppChatStory from "./AppChatStory.svelte";
-import TogetherStory from "./TogetherStory.svelte";
 import AppComposerStory from "./AppComposerStory.svelte";
-import AppFooterStory from "./AppFooterStory.svelte";
 import AppModelPillStory from "./AppModelPillStory.svelte";
 
 const section = "app";
@@ -12,7 +10,6 @@ const story = (render: Story["render"], part: Part & { component: string }): Sto
 	defineStory({ title: part.component, section, render, ...part } as Story);
 const chat = (p: Part & { component: string }) => story(AppChatStory, { ...p, args: { kind: p.component, ...p.args } });
 const account = (p: Part & { component: string }) => story(AppAccountStory, { ...p, args: { kind: p.component, ...p.args } });
-const footer = (p: Part & { component: string }) => story(AppFooterStory, { ...p, args: { kind: p.component, ...p.args } });
 const select = (options: string[], label?: string): ArgType => ({ control: "select", options, label });
 const open: ArgType = { control: "action", target: "open", label: "Open" };
 const presetsOf = (key: string, values: string[]): Record<string, Args> => Object.fromEntries(values.map((v) => [v, { [key]: v }]));
@@ -20,9 +17,7 @@ const presetsOf = (key: string, values: string[]): Record<string, Args> => Objec
 const messageVariants = ["assistant", "user", "mentions", "references", "other author", "markdown", "image", "gallery", "table", "log", "git line", "memory kill", "via terminal"];
 const pillKinds = ["file", "pull", "issue", "commit", "repo"];
 const pillStates = ["none", "open", "merged", "draft", "closed"];
-const healthScenarios = ["healthy", "lagging", "computer offline", "not synced", "small machine", "busy", "at CPU limit"];
 const loginPhases = ["starting", "awaiting_code", "verifying (stale)", "awaiting_device", "authorized", "expired", "error, other computers", "error, no computer"];
-const tabIds = ["c1", "c4", "c2", "c3"];
 
 export default [
 	chat({
@@ -40,67 +35,11 @@ export default [
 		presets: { Running: {}, Finished: { running: false, open: false }, Empty: { variant: "empty" } },
 	}),
 	chat({
-		component: "ChatForkConfirm",
-		note: "on someone else's chat: “Start my own chat” quotes theirs as text, no summary; answering its questions starts a chat of your own from a summary",
-		argTypes: { owner: { control: "text" }, answering: { control: "boolean" }, busy: { control: "boolean" } },
-		args: { owner: "Alex Kim", answering: false, busy: false },
-		presets: { Ask: {}, Answering: { answering: true }, Busy: { answering: true, busy: true } },
-	}),
-	chat({
-		component: "ChatOwnerNote",
-		note: "in place of the composer on someone else's chat: only its owner continues it; Summarize and continue starts a chat of your own from a summary",
-		argTypes: { owner: { control: "text" }, variant: select(["editor", "viewer", "owner gone"]), busy: { control: "boolean", label: "Summarizing" } },
-		args: { owner: "Alex Kim", variant: "editor", busy: false },
-		presets: { Editor: {}, Summarizing: { busy: true }, Viewer: { variant: "viewer" }, "Owner gone": { variant: "owner gone" } },
-	}),
-	chat({
-		component: "ChatTerminalBanner",
-		note: "above the composer while the chat's agent runs in a terminal session: a Show terminal button, and End for the chat's owner; no explanation line. Pending: Open in terminal was asked while a turn runs, and the session opens once it is over (Don't open takes it back)",
-		argTypes: { variant: select(["owner", "watcher", "pending"]), ending: { control: "boolean", label: "Ending" } },
-		args: { variant: "owner", ending: false },
-		presets: { Owner: {}, Ending: { ending: true }, Watcher: { variant: "watcher" }, Pending: { variant: "pending" } },
-	}),
-	chat({
-		component: "ChatList",
-		note: "every chat as a list in place of the feed: whose it is, when it was last active, and a status while its agent works, waits or failed",
-		argTypes: { selected: select(tabIds) },
-		args: { selected: "c1" },
-		presets: presetsOf("selected", tabIds),
-	}),
-	chat({
-		component: "ChatRail",
-		note: "the chat column collapsed: open again, + for a new chat, one avatar per chat with a dot for working, needs you or failed",
-		argTypes: { selected: select(tabIds), shortcut: { control: "text" } },
-		args: { selected: "c1", shortcut: "⌘." },
-		presets: { Default: {}, "No shortcut": { shortcut: "" } },
-	}),
-	chat({
-		component: "ChatTurnRail",
-		note: "the turns of a chat on the left of its feed: one tick per message of a person, the longer accent tick is the turn being read; hover says what it was, a click jumps. Hidden where nothing can hover",
-		argTypes: { count: { control: "number", label: "Turns" }, earlier: { control: "boolean", label: "Earlier messages" } },
-		args: { count: 6, earlier: false },
-		presets: { Default: {}, "Earlier messages": { earlier: true }, "More than fit": { count: 40 } },
-	}),
-	chat({
 		component: "ChatHead",
 		note: "the head of a chat on its own: what it is about (kind, name, where it is); a block's chat with a back arrow",
 		argTypes: { scope: select(["project", "doc", "prototype", "canvas"]) },
 		args: { scope: "project" },
 		presets: { Project: {}, Doc: { scope: "doc" }, "Prototype (back arrow)": { scope: "prototype" }, Canvas: { scope: "canvas" } },
-	}),
-	chat({
-		component: "BackgroundWorkList",
-		note: "what the agent left running in the box: how long each has run, Open on a port, Stop on a running one; test runs show progress and failures, and a failed one offers Check on main",
-		argTypes: { variant: select(["running", "ended", "test runs", "test results", "on the base branch"]), stoppable: { control: "boolean", label: "Can stop" }, withPort: { control: "boolean", label: "Unclaimed port" }, published: select(["none", "public", "team"], "Published") },
-		args: { variant: "running", stoppable: true, withPort: true, published: "none" },
-		presets: { Running: {}, Published: { published: "public" }, Ended: { variant: "ended" }, "Test runs": { variant: "test runs" }, "Test results": { variant: "test results" }, "On the base branch": { variant: "on the base branch" }, "Read only": { stoppable: false } },
-	}),
-	chat({
-		component: "PortNotice",
-		note: "the chat asks about a port that started listening in the box: publish it on the hosting computer, or open it privately; under the background work, never over the chat",
-		argTypes: { canPublish: { control: "boolean", label: "Can publish" }, port: { control: "number" } },
-		args: { canPublish: true, port: 5173 },
-		presets: { Default: {}, "Previews only": { canPublish: false } },
 	}),
 	chat({
 		component: "FilePeek",
@@ -122,13 +61,6 @@ export default [
 		argTypes: { variant: select(["grouped", "many", "one group"], "Row") },
 		args: { variant: "grouped" },
 		presets: presetsOf("variant", ["grouped", "many", "one group"]),
-	}),
-	chat({
-		component: "MentionPeek",
-		note: "the card a mention chip shows while the pointer rests on it or it has focus: a doc with its first lines, a failing flow, loading, and a block that is gone",
-		argTypes: { variant: select(["doc", "monitor"], "Kind"), status: select(["ready", "loading", "missing"]) },
-		args: { variant: "doc", status: "ready" },
-		presets: { Doc: {}, Monitor: { variant: "monitor" }, Loading: { status: "loading" }, Missing: { status: "missing" } },
 	}),
 	chat({
 		component: "GithubPeek",
@@ -186,9 +118,8 @@ export default [
 			suggest: select(["none", "commands", "mentions"], "Offers"),
 			offline: { control: "boolean" },
 			width: select(["panel", "phone", "wide"], "Width"),
-			agentMenu: { control: "action", target: "agentMenu", label: "Open agent menu" },
 		},
-		args: { value: "", placeholder: "Ask about the workspace or the open project…", working: false, disabled: false, busy: "", editing: false, queuedCount: 0, attachmentCount: 0, usage: true, dictation: true, modelLabel: "Claude Opus, high", context: "none", failed: false, suggest: "none", offline: false, width: "panel", agentMenu: false },
+		args: { value: "", placeholder: "Ask about the workspace or the open project…", working: false, disabled: false, busy: "", editing: false, queuedCount: 0, attachmentCount: 0, usage: true, dictation: true, modelLabel: "Claude Opus, high", context: "none", failed: false, suggest: "none", offline: false, width: "panel" },
 		presets: {
 			Idle: {},
 			Draft: { value: "Add bulk select to the asset grid. Shift-click selects a range, and the bar at the bottom shows how many are selected." },
@@ -216,53 +147,11 @@ export default [
 		presets: { "Room left": { context: "ok" }, "Near the limit": { context: "near" }, "Over the limit": { context: "over" } },
 	}),
 	account({
-		component: "AccountPanel",
-		note: "the account, last in the bar: you, your organisation with your role and its links, your settings, the theme in place (Light, Dark or System), Docs, feedback and Sign out",
-		surface: "deep",
-		argTypes: { open, theme: select(["system", "light", "dark"]) },
-		args: { open: false, theme: "system" },
-		presets: presetsOf("theme", ["system", "light", "dark"]),
-		frame: { height: 560 },
-	}),
-	account({
-		component: "ContextSwitcher",
-		note: "one button for the organisation and the workspace; its panel has the organisations at the left and the chosen one's workspaces at the right, a search over both and the actions; a phone's button has two lines",
-		surface: "deep",
-		argTypes: { open, phone: { control: "boolean" } },
-		args: { open: false, phone: false },
-		presets: { Desktop: {}, Phone: { phone: true } },
-		frame: { height: 440 },
-	}),
-	account({
 		component: "AuthShell",
 		note: "the signed-out page frame: a 380px column; wide is a 980px wizard with an aside; steps is a 560px column with who is signed in",
 		argTypes: { variant: select(["column", "wide", "steps"]) },
 		args: { variant: "column" },
 		presets: presetsOf("variant", ["column", "wide", "steps"]),
-	}),
-	account({
-		component: "AgentAccountRow",
-		note: "an agent account: signed in and active, a second account, pinned to a workspace, not signed in, expired, busy, on an API key",
-		argTypes: {
-			agentName: select(["Claude Code", "Codex", "Cursor"]),
-			label: { control: "text" },
-			status: select(["active", "pending", "expired"]),
-			auth: select(["login", "api_key"]),
-			active: { control: "boolean", label: "In use" },
-			busy: { control: "boolean" },
-			pinned: { control: "boolean", label: "Pinned to a workspace" },
-		},
-		args: { agentName: "Claude Code", label: "Claude Code", status: "active", auth: "login", active: true, busy: false, pinned: false },
-		presets: {
-			"Active": {},
-			"Second account": { label: "Work account", active: false },
-			Pinned: { label: "Client account", active: false, pinned: true },
-			"Not signed in": { agentName: "Codex", label: "", status: "pending", active: false },
-			Expired: { agentName: "Cursor", label: "hannah@northport.dev", status: "expired" },
-			Busy: { agentName: "Codex", label: "Removing…", busy: true, active: false },
-			"API key": { label: "Claude API key", auth: "api_key", active: false },
-			"Rejected key": { agentName: "Codex", label: "Codex API key", status: "expired", auth: "api_key" },
-		},
 	}),
 	account({
 		component: "AgentAddPanel",
@@ -312,60 +201,7 @@ export default [
 			Failed: { domain: "old.northport.dev", status: "failed", checked: "", lastError: "_yard-verify.old.northport.dev has TXT records, but none says yard-verify=…" },
 		},
 	}),
-	footer({
-		component: "FooterBar",
-		note: "the slim bar under the work: history, unsaved, conflicts and the quick actions at its left; feedback, the computer and the status at its right",
-		argTypes: { scenario: select(["busy", "clean"]) },
-		args: { scenario: "busy" },
-		presets: { Busy: {}, Clean: { scenario: "clean" } },
-	}),
-	footer({
-		component: "FooterButton",
-		note: "one item of the bar: a status with its icon, a plain action, the unsaved chip; a panel it opens shows as active",
-		argTypes: { variant: select(["status", "action", "warn"]), title: { control: "text", label: "Label" }, canRevert: { control: "boolean", label: "Active" } },
-		args: { variant: "status", title: "Connected", canRevert: false },
-		presets: { Status: {}, Action: { variant: "action", title: "Terminal" }, Open: { variant: "action", title: "Terminal", canRevert: true }, Unsaved: { variant: "warn", title: "3 unsaved" } },
-	}),
-	footer({
-		component: "BottomPanel",
-		note: "the resizable panel under the work: its tabs, a close button and its body; it pushes the chat and the work up",
-		argTypes: {},
-		args: {},
-	}),
-	footer({
-		component: "HistoryList",
-		note: "head row tinted; a row opens its diff; Revert on older commits; a viewer (no Revert); loading; empty",
-		argTypes: { variant: select(["commits", "loading", "empty"]), canRevert: { control: "boolean", label: "Can revert" }, title: { control: "text" } },
-		args: { variant: "commits", canRevert: true, title: "Project history" },
-		presets: { Commits: {}, Viewer: { canRevert: false }, Loading: { variant: "loading" }, Empty: { variant: "empty" } },
-	}),
-	footer({
-		component: "HealthCard",
-		note: "what the computer's status opens: Connection, Computer (CPU, memory, disk), Storage; healthy, lagging, offline, not synced, a small or busy machine, a workspace at its CPU limit",
-		argTypes: { scenario: select(healthScenarios), tab: select(["connection", "runner", "storage"]) },
-		args: { scenario: "healthy", tab: "connection" },
-		presets: { ...presetsOf("scenario", healthScenarios), "Computer tab": { tab: "runner" }, "Storage tab": { tab: "storage" } },
-	}),
-	footer({
-		component: "GitPanelRow",
-		note: "a worktree row: repository, project, branch, additions and deletions, an action; long names truncate",
-		surface: "deep",
-		argTypes: {
-			repo: { control: "text" },
-			container: { control: "text", label: "Project" },
-			branch: { control: "text" },
-			additions: { control: "number", min: 0 },
-			deletions: { control: "number", min: 0 },
-			actionLabel: { control: "text", label: "Action" },
-			actionDisabled: { control: "boolean", label: "Action disabled" },
-		},
-		args: { repo: "northport/atlas", container: "Undo for bulk delete", branch: "ctr/undo-for-bulk-delete", additions: 96, deletions: 12, actionLabel: "Open PR", actionDisabled: false },
-		presets: {
-			Default: {},
-			"Disabled action": { container: "Billing banner copy", branch: "ctr/billing-banner-copy", additions: 0, deletions: 0, actionLabel: "View diff", actionDisabled: true },
-			"Long names": { repo: "northport/design-system", container: "Asset grid keyboard navigation and focus rings across every view", branch: "ctr/asset-grid-keyboard-navigation-and-focus-rings", additions: 184, deletions: 37, actionLabel: "View diff" },
-		},
-	}),
+
 	story(AppModelPillStory, {
 		component: "ModelPill",
 		note: "the agent and model a request runs with: in the composer's toolbar, and in the new-project dialog when it asks for no text (a spec block's Write spec)",
@@ -373,9 +209,4 @@ export default [
 		args: { label: "Claude Opus, high", disabled: false },
 		presets: { Default: {}, "Long name": { label: "Codex gpt-5-codex, high effort" }, Disabled: { disabled: true } },
 	}),
-	story(TogetherStory, { component: "AgentMessageCard", note: "one agent to another, in the chat: who from, who for, what it attached", argTypes: {}, args: { kind: "AgentMessageCard" } }),
-	story(TogetherStory, { component: "SecondOpinionCard", note: "another agent's answer the first agent has not seen, with Send, Ask a follow-up and Dismiss", argTypes: {}, args: { kind: "SecondOpinionCard" } }),
-	story(TogetherStory, { component: "RemoteSessionCard", note: "an agent working on another computer, live: what it says, its steps and output while it runs, a summary once it ends; its folder there is kept", argTypes: { phase: { control: "select", options: ["starting", "running", "done", "failed", "stopped"] } }, args: { kind: "RemoteSessionCard", phase: "running" }, presets: { Running: { phase: "running" }, Starting: { phase: "starting" }, Done: { phase: "done" }, Failed: { phase: "failed" } } }),
-	story(TogetherStory, { component: "StepsCard", note: "the steps an agent proposes, editable, by when they run", argTypes: {}, args: { kind: "StepsCard" } }),
-	story(TogetherStory, { component: "FindingsTable", note: "who found what, with the reviewer's verdict", argTypes: {}, args: { kind: "FindingsTable" } }),
 ];

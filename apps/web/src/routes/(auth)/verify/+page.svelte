@@ -46,9 +46,9 @@
 
 <svelte:head><title>Check your email · Yard</title></svelte:head>
 
-<div class="flex flex-col gap-[8px]">
-	<h1 class="m-0 text-h2 font-semibold">Check your email</h1>
-	<p class="m-0 text-body text-fg-muted">We sent a 6-digit code to <span class="break-all text-fg">{auth.user?.email}</span>.</p>
+<div class="p-vstack gap-2">
+	<h1>Check your email</h1>
+	<p class="auth-lead">We sent a 6-digit code to <span class="break-all text-(--text)">{auth.user?.email}</span>.</p>
 </div>
 
 <form
@@ -64,6 +64,6 @@
 	<Button size="lg" variant="primary" type="submit" full loading={pending === "verify"} disabled={code.length !== 6 || auth.busy}>Verify email</Button>
 </form>
 
-<div class="flex flex-wrap items-center justify-between gap-[8px]">
+<div class="p-hstack flex-wrap justify-between gap-2">
 	<Button variant="secondary" size="sm" loading={pending === "resend"} disabled={auth.busy} onclick={resend}>Resend code</Button>
 </div>

@@ -38,8 +38,10 @@
 <div
 	bind:clientWidth={board.size.w}
 	bind:clientHeight={board.size.h}
-	class="canvas-dots relative h-full min-h-0 w-full min-w-0 touch-none select-none overflow-hidden bg-canvas"
-	style="background-position:{board.viewport.x}px {board.viewport.y}px;background-size:{20 * board.viewport.zoom}px {20 * board.viewport.zoom}px"
+	class="p-canvas h-full min-h-0 w-full min-w-0 touch-none"
+	style:--zoom={board.viewport.zoom}
+	style:--ox="{board.viewport.x}px"
+	style:--oy="{board.viewport.y}px"
 	data-canvas-preview={preview.sheetId}
 	data-preview-state={preview.missing ? "missing" : preview.loading ? "loading" : "ready"}
 	onpointerdown={(event) => {
@@ -63,9 +65,9 @@
 				<CanvasBlock canvas={preview.canvas} {block} preview={{ picked: false }} />
 			{/each}
 		</div>
-		<div class="absolute bottom-2 right-2 flex items-center gap-1 rounded-control border border-line bg-surface p-0.5 shadow-overlay" onpointerdown={(event) => event.stopPropagation()}>
+		<div class="absolute bottom-2 right-2 flex items-center gap-1 rounded-(--r-2) border border-line bg-(--panel) p-0.5 shadow-overlay" onpointerdown={(event) => event.stopPropagation()}>
 			<IconButton label="Zoom out" onclick={() => zoom(1 / 1.25)}><Icon name="minus" size={16} /></IconButton>
-			<span class="w-11 text-center font-mono text-small text-fg-muted">{Math.round(board.viewport.zoom * 100)}%</span>
+			<span class="w-11 text-center font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{Math.round(board.viewport.zoom * 100)}%</span>
 			<IconButton label="Zoom in" onclick={() => zoom(1.25)}><Icon name="plus" size={16} /></IconButton>
 			<Button variant="ghost" size="sm" onclick={() => board.fit(rects)}>Fit</Button>
 		</div>

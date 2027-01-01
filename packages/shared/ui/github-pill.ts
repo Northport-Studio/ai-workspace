@@ -1,16 +1,16 @@
 import { escapeHtml as escape } from "../src/html.ts";
-import { ICONS, type IconName } from "./icons.ts";
+import { iconSvg, type InlineIconName } from "./icons.ts";
 
 /** What a GitHub link is about, as the chip shows it. */
 export type GithubPillKind = "file" | "tree" | "pull" | "issue" | "commit" | "repo";
 export type GithubPillState = "open" | "draft" | "merged" | "closed";
 
-export const GITHUB_PILL_ICONS: Record<GithubPillKind, IconName> = { file: "file", tree: "folder", pull: "pull-request", issue: "issue", commit: "commit", repo: "github" };
+/** Inline shapes: the editor draws them as a CSS mask too (`github-links.svelte.ts`). */
+export const GITHUB_PILL_ICONS: Record<GithubPillKind, InlineIconName> = { file: "file", tree: "folder", pull: "git-pull-request", issue: "circle-dot", commit: "git-commit-horizontal", repo: "github" };
 
 /** The glyph of a kind, as markup (the same drawing as `<Icon>`). */
 export function githubPillIcon(kind: GithubPillKind, size = 14): string {
-	const name = GITHUB_PILL_ICONS[kind];
-	return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(1.5 * 24) / size}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+	return iconSvg(GITHUB_PILL_ICONS[kind], size);
 }
 
 export interface GithubPillProps {

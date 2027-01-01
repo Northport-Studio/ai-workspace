@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { tick } from "svelte";
-	import { AgentMenu, Composer, type ComposerAttachment, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
-	import { AGENTS } from "./fixtures.ts";
+	import { Composer, type ComposerAttachment, type ComposerChip, type ComposerCommand } from "@yard/shared/ui";
 
 	let {
 		value = "",
@@ -20,7 +19,6 @@
 		suggest = "none",
 		offline = false,
 		width = "panel",
-		agentMenu = false,
 	}: {
 		value?: string;
 		placeholder?: string;
@@ -42,8 +40,6 @@
 		offline?: boolean;
 		/** The chat panel, a phone (390 less its gutters), or a wide page. */
 		width?: "panel" | "phone" | "wide";
-		/** The agent menu hanging from the model button (an action: overlays open from a button). */
-		agentMenu?: boolean;
 	} = $props();
 	const WIDTH = { panel: 340, phone: 358, wide: 560 } as const;
 	const USED = { none: 0, ok: 14_600, near: 172_000, over: 236_000 } as const;
@@ -103,16 +99,9 @@
 			box.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 		});
 	});
-
-	let root = $state<HTMLElement | null>(null);
-	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the agent menu is open
-	let agents = $state<string[]>(["claude"]); // ui-state: the agent picked in the menu
-	$effect(() => {
-		menuAnchor = agentMenu ? (root?.querySelector<HTMLElement>("[data-composer-model]") ?? null) : null;
-	});
 </script>
 
-<div bind:this={root} class="flex max-w-full flex-col gap-[8px] self-start rounded-panel bg-surface p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>
+<div class="flex max-w-full flex-col gap-[8px] self-start rounded-(--r-3) bg-(--panel) p-[12px]" style:width="{WIDTH[width]}px" style:padding-top={suggest === "commands" ? "180px" : suggest === "mentions" ? "110px" : undefined}>
 	<Composer
 		value={draft}
 		{placeholder}
@@ -121,7 +110,6 @@
 		busy={busy || undefined}
 		{modelLabel}
 		modelProvider="claude"
-		modelOpen={!!menuAnchor}
 		{offline}
 		{chips}
 		{budget}
@@ -135,7 +123,7 @@
 		onattach={() => {}}
 		onremoveattachment={() => {}}
 		onretryattachment={() => {}}
-		onpickmodel={(anchor) => (menuAnchor = menuAnchor ? null : anchor)}
+		onpickmodel={() => {}}
 		onfield={(box) => (field = box)}
 		onremovequeued={() => {}}
 		onclearqueued={() => {}}
@@ -162,8 +150,5 @@
 				}
 			: undefined}
 	/>
-	<span class="min-w-0 truncate text-small text-fg-muted">Sent: {sent}</span>
+	<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">Sent: {sent}</span>
 </div>
-{#if menuAnchor}
-	<AgentMenu anchor={menuAnchor} agents={AGENTS} selected={agents} model="opus" efforts={["low", "medium", "high"]} effort="high" onpick={(id) => ((agents = [id]), (menuAnchor = null))} oneffort={() => {}} onconnect={() => {}} onclose={() => (menuAnchor = null)} />
-{/if}

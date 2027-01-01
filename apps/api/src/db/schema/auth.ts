@@ -31,6 +31,10 @@ export const user = pgTable("user", {
 	emailConflicts: boolean("email_conflicts").notNull().default(false),
 	/** Monitor alerts (a flow failing, a cron job late, a runner offline): on unless turned off, an outage should reach people. */
 	emailMonitors: boolean("email_monitors").notNull().default(true),
+	/** Optional email gathered into one mail: `off` sends each as it happens. */
+	emailDigest: text("email_digest", { enum: ["off", "daily", "weekly"] }).notNull().default("off"),
+	/** When the last digest went out (`lib/digest.ts`); null: none yet, the first goes at the next sweep with something in it. */
+	emailDigestSentAt: ts("email_digest_sent_at"),
 	/** Set by an instance admin: sign-in is refused and the person's sessions are ended. */
 	disabledAt: ts("disabled_at"),
 	/**

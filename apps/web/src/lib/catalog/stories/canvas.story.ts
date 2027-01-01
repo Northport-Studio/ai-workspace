@@ -20,16 +20,13 @@ const box = (component: string, note: string, rest: { argTypes: Record<string, A
 	defineStory({ component, title: component, section, note, surface, render: CanvasBoxStory, ...rest, args: { kind: component, ...rest.args } });
 const picker = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: component, ...rest.args } });
-/** Lists drawn by `Picker`, one story each. */
-const pickerList = (list: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args> }) =>
-	defineStory({ component: "Picker", title: `Picker: ${list}`, section, note, surface, render: CanvasPickerStory, ...rest, args: { kind: list, ...rest.args } });
+
 const chrome = (component: string, note: string, rest: { argTypes: Record<string, ArgType>; args: Args; presets?: Record<string, Args>; surface?: "canvas" | "paper" | "dark" | "deep" }) =>
 	defineStory({ component, title: component, section, note, surface, render: CanvasChromeStory, ...rest, args: { kind: component, ...rest.args } });
 
 const noteKinds = ["short", "long", "rich", "empty", "rich text"];
 const fileKinds = ["markdown", "code", "text", "image", "audio", "other"];
 const repoStates = ["default", "cloning", "clone failed", "computer offline", "fetching", "checking out", "read-only", "project canvas", "counts unknown"];
-const containerStates = ["creating", "draft", "working", "needs input", "background run failing", "error", "stopped", "setup failed", "done"];
 
 export default [
 	// ── Blocks ──────────────────────────────────────────────────────────────
@@ -167,11 +164,7 @@ export default [
 		args: { title: "UI rules", content: "notes and image", dropActive: false, renaming: false, width: 300, height: 230 },
 		presets: { Default: {}, "Every kind": { title: "Everything about bulk select", content: "every kind", width: 420, height: 320 }, "Drop active": { dropActive: true }, Empty: { title: "Mobile guidelines", content: "empty" }, Renaming: { renaming: true, title: "Group" } },
 	}),
-	box("ContainerBox", "a project as a card with what the workspace linked into it: creating, draft, working, needs input, stopped, setup failed, done", {
-		argTypes: { title: text(), state: sel(...containerStates), selected: bool(), linkedBlocks: bool("Linked blocks"), worktrees: num(1, 4) },
-		args: { title: "Bulk select in the asset library", state: "draft", selected: false, linkedBlocks: true, worktrees: 1 },
-		presets: { ...by("state", containerStates), Selected: { state: "working", selected: true }, "Nothing linked": { linkedBlocks: false } },
-	}),
+
 	box("BlockFrame", "positioned wrapper: idle, selected with toolbar and grips, drop target, dimmed, local edit badge, fixed height, being dragged, with its maker's dot", {
 		argTypes: { title: text(), width: num(160, 320, 10), selected: bool(), resizable: bool(), dragging: bool(), dimmed: bool(), dropTarget: bool("Drop target"), fixedHeight: bool("Fixed height"), badge: text(), badgeTone: sel("neutral", "amber", "green"), owner: text("Made by") },
 		args: { title: "Idle block", width: 230, selected: false, resizable: false, dragging: false, dimmed: false, dropTarget: false, fixedHeight: false, badge: "", badgeTone: "neutral", owner: "" },
@@ -214,11 +207,7 @@ export default [
 	}),
 
 	// ── Pickers and lists ───────────────────────────────────────────────────
-	pickerList("branches", "a repository's branch list: searchable (try “feat”, arrow keys), short, checking one out, loading, could not be read, no match", {
-		argTypes: { state: sel("list", "with details", "checking out", "loading", "error", "no match"), size: sel("long", "short"), searchable: bool() },
-		args: { state: "list", size: "long", searchable: true },
-		presets: { List: {}, "With details": { state: "with details" }, Short: { size: "short", searchable: false }, "Checking out": { state: "checking out", size: "short" }, Loading: { state: "loading" }, Error: { state: "error" }, "No match": { state: "no match" } },
-	}),
+
 	picker("PickerNameForm", "naming something new from inside a picker's list: a repository, a folder; busy, and with a way out", {
 		argTypes: { busy: bool(), cancel: bool("Cancel button"), hint: text() },
 		args: { busy: false, cancel: true, hint: "A new private repository on GitHub, added to this board." },
@@ -229,16 +218,7 @@ export default [
 		args: { noun: "pull requests", state: "rows" },
 		presets: { "Pull requests": {}, Branches: { noun: "branches" }, Loading: { state: "loading" }, Error: { state: "error" }, Empty: { state: "empty" } },
 	}),
-	pickerList("references", "what “Reference a block…”, “Mention a repository…” and @ open: type to filter, arrows move, Enter picks; a row being linked; without its own search; nothing matching; a doc's Code from a repository opened into a repository's files, then a file's lines (the row above the search, or Backspace, goes back)", {
-		argTypes: { state: sel("list", "linking", "no search", "nothing matching", "repository files", "lines") },
-		args: { state: "list" },
-		presets: by("state", ["list", "linking", "no search", "nothing matching", "repository files", "lines"]),
-	}),
-	pickerList("repositories", "the toolbar's repository menu: search (try “docs”), on-canvas marker, adding, create open, loading, nothing connected", {
-		argTypes: { state: sel("list", "adding", "create failed", "loading", "nothing connected") },
-		args: { state: "list" },
-		presets: by("state", ["list", "adding", "create failed", "loading", "nothing connected"]),
-	}),
+	// The references and repositories lists are presets of resources' Picker story (one story per name).
 
 	// ── Canvas chrome ───────────────────────────────────────────────────────
 	chrome("CanvasOfflinePill", "top centre of a canvas while it is read-only: red while the computer is offline, yellow while only the connection lags", {
@@ -285,27 +265,12 @@ export default [
 		presets: { Hannah: {}, "Sam Ortiz": { name: "Sam Ortiz", color: "bg-avatar-3" }, Priya: { name: "Priya", color: "bg-avatar-4", darkText: false } },
 		surface,
 	}),
-	chrome("LinkedCard", "container canvas cards: note with a local edit (editable), link, file; click to select", {
-		argTypes: { cardKind: sel("n1", "l1", "f1"), edited: bool("Local edit"), selected: bool(), editable: bool() },
-		args: { cardKind: "n1", edited: true, selected: false, editable: true },
-		presets: { Note: {}, Link: { cardKind: "l1", edited: false }, File: { cardKind: "f1", edited: false, editable: false }, Selected: { selected: true } },
-		surface,
-	}),
-	chrome("LocalEditsBar", "idle and syncing", {
-		argTypes: { count: num(1, 9), busy: bool("Syncing") },
-		args: { count: 1, busy: false },
-		presets: { Idle: {}, Syncing: { count: 2, busy: true } },
-		surface,
-	}),
+
 	chrome("RepoTree", "directories toggle, stars highlight, files open and extract", {
 		argTypes: {},
 		args: {},
 	}),
-	chrome("CodeLines", "click a line number, click another to make a range; existing highlights are tinted; long lines wrap", {
-		argTypes: { wrap: bool("Wrap (highlighted source)"), highlighted: bool("Highlighted range") },
-		args: { wrap: false, highlighted: true },
-		presets: { Plain: {}, Wrapped: { wrap: true } },
-	}),
+
 	chrome("HighlightCard", "dir / file / lines, with and without a note; a label that opens its target; read-only", {
 		argTypes: { cardKind: sel("dir", "file", "lines"), label: text(), note: text(), readonly: bool(), opens: bool("Label opens target") },
 		args: { cardKind: "file", label: "users/BulkActionBar.tsx", note: "Reuse this bar", readonly: false, opens: true },
@@ -317,12 +282,7 @@ export default [
 		},
 		surface: "deep",
 	}),
-	chrome("DropGhost", "where a block dragged out of a group would land; still over its own group", {
-		argTypes: { title: text(), hint: text(), tone: sel("landing", "idle") },
-		args: { title: "Open questions", hint: "Release to put it on the canvas", tone: "landing" },
-		presets: { Landing: {}, Idle: { title: "support.northport.dev/t/4471", hint: "Drag it outside the group to take it out", tone: "idle" } },
-		surface,
-	}),
+
 	chrome("Marquee", "selection rectangle", {
 		argTypes: { width: num(40, 280, 10), height: num(20, 100, 10) },
 		args: { width: 260, height: 84 },

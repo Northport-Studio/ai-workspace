@@ -27,8 +27,8 @@
 		data-dictation={busy ? "busy" : listening ? "on" : "off"}
 		{onclick}
 		class={cx(
-			"inline-grid size-8 flex-none place-items-center rounded-control border-none transition-colors duration-150",
-			listening ? "bg-accent-subtle text-accent-text" : "bg-transparent text-fg-muted hover:bg-surface-hover hover:text-fg",
+			"inline-grid size-8 flex-none place-items-center rounded-(--r-2) border-none transition-colors duration-150",
+			listening ? "bg-accent-subtle text-accent-text" : "bg-transparent text-(--text-2) hover:bg-(--hover) hover:text-fg",
 		)}
 	>
 		{#if busy}<Spinner size={16} />{:else}<Icon name="mic" size={16} />{/if}

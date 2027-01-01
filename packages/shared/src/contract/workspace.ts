@@ -124,6 +124,8 @@ export const Workspace = z
 		deleteWorktreesWhenDone: z.boolean(),
 		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
 		checkoutMode: CheckoutMode,
+		/** "Edit only with own GitHub access" for the repositories that do not say (DM37): agents push only for people whose own GitHub account can write. */
+		editRequiresOwnAccess: z.boolean(),
 		/** Closed projects are deleted for good this many days after they were closed. Null: kept until someone deletes them. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		/** A project's finished spec is worked on at once, without anyone pressing Work. */
@@ -205,6 +207,8 @@ export const UpdateWorkspaceBody = z
 		deleteWorktreesWhenDone: z.boolean(),
 		/** "Checkout": what a new project gets for each repository. `direct`: the repository's own checkout in `repos/<repo>`, no worktree. */
 		checkoutMode: CheckoutMode,
+		/** "Edit only with own GitHub access" for the repositories that do not say (DM37). */
+		editRequiresOwnAccess: z.boolean(),
 		/** Days after closing that a closed project is deleted for good, at most 30; null keeps closed projects. */
 		closedProjectRetentionDays: ClosedProjectRetentionDays.nullable(),
 		autoApproveSpec: z.boolean(),
@@ -280,9 +284,19 @@ export const UploadTicket = z
 export const UploadResult = z.object({ path: z.string(), size: z.number() }).meta({ id: "UploadResult" });
 
 /** `agent`: a chat's agent running as its own CLI (`POST /v1/chats/{id}/terminal`), not a shell; its chat ends it. */
-export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), title: z.string(), agent: z.object({ chatId: z.string() }).optional() }).meta({ id: "Terminal" });
-/** `new` opens another terminal next to the ones already open there, instead of answering with the open one. */
-export const CreateTerminalBody = z.object({ container: z.string().optional(), new: z.boolean().optional() }).meta({ id: "CreateTerminalBody" });
+/**
+ * The folder a shell starts in, under its box's working folder (a worktree's repository: `my-repo`). Plain names only:
+ * no `..`, no absolute path. The shell changes into it inside the box; one that is not there leaves it where the box starts.
+ */
+export const TerminalCwd = z
+	.string()
+	.max(200)
+	.regex(/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/)
+	.refine((v) => v.split("/").every((part) => part !== "." && part !== ".."), "Must not contain . or .. segments");
+/** `cwd`: the folder it started in, when not the box's own (older terminals have none). */
+export const Terminal = z.object({ id: z.string(), container: z.string().nullable(), cwd: z.string().nullable().optional(), title: z.string(), agent: z.object({ chatId: z.string() }).optional() }).meta({ id: "Terminal" });
+/** `new` opens another terminal next to the ones already open there, instead of answering with the open one. `cwd`: where it starts. */
+export const CreateTerminalBody = z.object({ container: z.string().optional(), cwd: TerminalCwd.optional(), new: z.boolean().optional() }).meta({ id: "CreateTerminalBody" });
 
 const BoxUsage = z.object({
 	/** Project slug; null for the workspace's own container. */

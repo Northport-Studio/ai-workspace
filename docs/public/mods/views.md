@@ -5,8 +5,11 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2026-12-12
+updated: 2027-01-01
 covers:
+  - apps/web/src/lib/shell/mod-slots.svelte.ts
+  - apps/web/src/lib/shell/chip/hover-views.ts
+  - apps/web/src/lib/shell/chip/HoverPreview.svelte
   - apps/web/src/lib/chat/AgentReply.svelte
   - scripts/lib/stateless.ts
   - packages/shared/src/view/*.ts
@@ -23,9 +26,9 @@ covers:
 A **view** is what a mod shows: a Jira issue list in the sidebar, a payouts chart on a project, a button that starts a project from the issues you picked. You write it as a small YAML or JSON tree. Yard draws it with its own components and design tokens, in light and dark, at any width.
 
 ```yaml
-# mods/jira/views/issue-list.yaml
+# views/issue-list.yaml, in a Jira mod's folder
 title: Issues from Jira
-slot: [sidebar.section, project.tab, doc.block]
+slot: [sidebar.section, item.tab, doc.block]
 needs: [core.project.create]
 data:
   issues:
@@ -50,11 +53,61 @@ body:
 
 ## Slots
 
-A view says which slots it fits with `slot`. The slots are `sidebar.section`, `pane.tab`, `project.tab`, `project.overview.card`, `home.card`, `doc.block`, `chat.card`, `canvas.block`, `entity.hover`, `settings.section` and `everything.view`. On a phone the same slots use the phone layout.
+A view says which slots it fits with `slot`. A slot no view fills draws nothing. The slots are:
+
+| Slot | Where it shows |
+| --- | --- |
+| `rail.app` | An app on the left rail, with its own page. It comes from a row in the mod's `nav` with `where: "top"`, not from a view. |
+| `sidebar.section` | The mod's own section of the sidebar. The mod's other `nav` rows go here, under the mod's name. |
+| `topbar.action` | A button in the top bar. Pressing it opens the view in a tab of the right panel. |
+| `statusbar.item` | A short item in the status bar at the bottom. Pressing it opens the view in the right panel too. |
+| `panel.tab` | A tab of the right panel. |
+| `files.view` | A view in Files, and in a file's details under its comments. |
+| `item.tab` | A tab on every item's page, under **More**. |
+| `item.overview.card` | An overview card. Today it is drawn on a project's home page. |
+| `home.card` | A card on the org's Home. |
+| `doc.block` | A block in a doc (see [below](#doc-block)). |
+| `chat.card` | A card in a chat. |
+| `canvas.block` | A block on a canvas. |
+| `entity.hover` | The card shown while you rest on a thing's chip or link. |
+| `nav.hover` | The card shown while you rest on a mod's sidebar row. |
+| `research.example` | A viewer for research examples, for the formats or kinds it names in `for` (see [below](#research-example)). |
+| `settings.section` | A section under **Mods** in a project's Settings. |
+
+A mod's page is its view `views/page.json` with the slot `pane.tab`. It opens at the mod's address, such as `/<org>/<project>/calendar`, and is not a tab of the right panel.
+
+Four slots were renamed. A view that still says the old name fits the new slot, and the Mods page notes the old name:
+
+| Old name | Now |
+| --- | --- |
+| `pane.tab` | `panel.tab` (a view named only `pane.tab` still draws as the mod's page) |
+| `everything.view` | `files.view` |
+| `project.tab` | `item.tab` |
+| `project.overview.card` | `item.overview.card` |
+
+An old mod id that is [part of Yard now](mods.md#part-of-yard-now) adds nothing to any slot.
+
+On a phone the same slots use the phone layout. There is no phone slot: a `nav` row marked `phone: true` is listed in the **More** sheet. Turn on Inspect (⌥I) to see which part of the page each slot is and which mod fills it.
+
+### Hover cards {#hover}
+
+An `entity.hover` view is drawn under the thing's own title, which Yard shows itself. So the view should not repeat the title: show what the title does not say, such as its state, its dates or who has it. The view gets the thing as `$entity`.
+
+### In a research example {#research-example}
+
+A `research.example` view draws research examples, and any example whose `example.json` names it as `"viewer": "<mod>/<view>"`. Its `for` lists what it draws: file extensions (`.las`, `*.e57`) or example kinds (`pointcloud`).
+
+```yaml
+title: Point cloud
+slot: research.example
+for: [.las, .laz, pointcloud]
+```
+
+The view gets the example as `$entity`: `kind` (`example`), `id`, `path`, `manifest` (the `example.json`), `files` (its paths) and `file` (the file being shown, or none). A view that names the example's kind draws the whole example. One that names an extension draws only files Yard has no viewer for (or shows as plain text), unless `viewer` names it.
 
 ### In a doc {#doc-block}
 
-A view with the `doc.block` slot is listed under **Blocks** when you type `/` in a doc. Picking it puts a view block in the doc that draws the view live, with its buttons. Drag a chart, a task or a mod's thing from Everything into a doc and it is drawn there too: a chart as a chart that follows its data, anything else as a card that opens it. The doc is added to the chart's **Used in**.
+A view with the `doc.block` slot is listed under **Blocks** when you type `/` in a doc. Picking it puts a view block in the doc that draws the view live, with its buttons. Drag a chart, an item or a mod's thing from the sidebar or Files into a doc and it is drawn there too: a chart as a chart that follows its data, anything else as a card that opens it. The doc is added to the chart's **Used in**.
 
 In the doc's Markdown a view block is a fence named `view`:
 
@@ -81,7 +134,7 @@ Each name under `data` becomes a value that the body can read:
 | --- | --- |
 | `query: { kind, has, where, q, sort, limit }` | Entities of a kind. A single value in `where` is filtered on the server. A list, or a binding to a filter's picks, is filtered in the view. When nothing is picked, nothing is filtered. |
 | `entity: $entity` | One entity. |
-| `kv: name` | A value the mod keeps under that name (a `kv` step writes it), for you (`member`, the default), the project (`scope: project`) or the org, with a `default` while there is none. An input bound to it changes it for you in this view only. The view reads it again when the value changes (a `kv` step, or `PUT …/mods/{mod}/kv/{key}`): your own value only on your screens, the project's for everyone in the workspace, the org's for everyone in the org. |
+| `kv: name` | A value the mod keeps under that name (a `kv` step writes it), for you (`member`, the default), the project (`scope: project`) or the org, with a `default` while there is none. An input bound to it changes it for you in this view only. The view reads it again when the value changes (a `kv` step, or `PUT …/mods/{mod}/kv/{key}`): your own value only on your screens, the project's for everyone in the project, the org's for everyone in the org. |
 | `action: mod.name` | What an action that only reads answers. An action that writes cannot be used as data. |
 | `value: …` | A fixed value. |
 
@@ -207,7 +260,7 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
 
   ```js
   await yard.compose({
-    heading: "New ticket", submit: "Add ticket",
+    heading: "New item", submit: "Add item",
     title: { placeholder: "What needs doing?" }, body: { placeholder: "Details, files, context" },
     fields: [{ name: "flow", label: "Flow", type: "choice", value: "spec", options: [{ value: "spec", label: "Plan first" }, { value: "direct", label: "Straight to work" }] }],
   }, async ({ title, body, fields }) => {
@@ -228,24 +281,24 @@ When the elements aren't enough, such as a 3D viewer, a map or a whole board, a 
   `yard.start` and `yard.pick` open only right after a click in the frame.
 
   The task actions these go with take the task as its entity id (`task:t_1`) or its number (`T-12`): `core.task.attach` takes `{ task, items }` (up to 100 entity keys, as `yard.pick`, `yard.dropped` and `yard.attachFile` give them) and `core.task.detach` takes `{ task, ref }`; both resolve with the task's `items` as attached now, and refuse the whole call if the person can't see one of them. `core.task.set` also takes `docId` (the description doc, which can be linked to one task only), `repoIds` (the workspace's repositories) and `agent` with `model` and `runnerId`.
-- The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. See [the Tickets board](../features/tickets.md) for a whole page made this way.
+- The app's colors, radii and fonts are CSS variables in the frame (`var(--surface)`, `var(--text-muted)`, `var(--accent)`, `var(--warn-bg)`, `var(--radius-control)`, `var(--font-ui)`…), and change with the theme, so a frame that uses them looks like the rest of Yard in light and dark. A whole page can be made this way.
 - It keeps values in the mod's cache with `await yard.kv.get(key, scope)` and `await yard.kv.set(key, value, scope)`, as the person looking at it. `scope` is `member` (the default), `project` or `org`, with the same rights as `PUT …/mods/{mod}/kv/{key}`: a project value needs edit rights on the project, an org value an org admin. A value is plain JSON, up to 64 KB. Both return a promise that fails with the API's message.
 
 ## Yard's modules {#modules}
 
-`module: { src: "yard:plan" }` draws a page that ships with Yard: the `.svelte` files in `mods/plan/pages/`. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Plan's `views/page.json` is
+`module: { src: "yard:studio" }` draws a page that ships with Yard: the `.svelte` files in `mods/studio/pages/`. This is how the [By Yard mods](by-yard.md#page-view) draw their pages: Studio's `views/page.json` is
 
 ```json
-{ "id": "page", "title": "Plan", "slot": "pane.tab", "body": [{ "module": { "src": "yard:plan" } }] }
+{ "id": "page", "title": "Studio", "slot": "pane.tab", "body": [{ "module": { "src": "yard:studio" } }] }
 ```
 
-The page's code is loaded only when a view draws it, so a mod that is off loads none of it. Each file under `pages/` is a part of the module, at the address of its path: `pages/plan.svelte` is `/plan`, `pages/calendar.svelte` is `/calendar`, and a `[name]` folder or file takes any one segment, passed to the page as `params.name`. A module draws the part for the address it is open at, or its first part (the file named like the folder) anywhere else. It is also given the view's mod (`mod.id`, `mod.kv`, `mod.run`), so a copy of the mod under another name keeps its own data. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
+The page's code is loaded only when a view draws it, so a mod that is off loads none of it. Each file under `pages/` is a part of the module, at the address of its path: Studio's `pages/studio.svelte` is `/studio`, and a `[name]` folder or file takes any one segment, passed to the page as `params.name`. A module draws the part for the address it is open at, or its first part (the file named like the folder) anywhere else. It is also given the view's mod (`mod.id`, `mod.kv`, `mod.run`), so a copy of the mod under another name keeps its own data. A copy of the mod can put its own elements around the module, or leave it out and draw the page from elements alone.
 
-Only the folders that ship with Yard are modules: `src` is `yard:` and the name of a folder in Yard's `mods/` that has `pages/`, and the manifest check refuses any other. They are compiled into Yard when it is built. A mod added at runtime (from GitHub, a project, or made in Yard) can draw them, but its own code runs in a [frame](#custom-elements), never in Yard's page. So a mod you add can change your own workspace, but cannot run code in Yard's page or reach another organization's data.
+Only the folders that ship with Yard are modules: `src` is `yard:` and the name of a folder in Yard's `mods/` that has `pages/`, and the manifest check refuses any other. They are compiled into Yard when it is built. A mod added at runtime (from GitHub, a project, or made in Yard) can draw them, but its own code runs in a [frame](#custom-elements), never in Yard's page. So a mod you add can change your own project, but cannot run code in Yard's page or reach another organization's data.
 
 ## Views in a chat {#chat}
 
-The AI in a workspace [chat](../features/chat.md) can draft a view in its reply, as a fenced block named `view` that holds JSON. The chat draws it in place with the same renderer as a mod's view: stat boxes, charts, a layout, a drawing. Ask for one ("show this week's signups as stat boxes and a chart") or let it offer one when a picture reads better.
+The AI in a project's [chat](../features/chat.md) can draft a view in its reply, as a fenced block named `view` that holds JSON. The chat draws it in place with the same renderer as a mod's view: stat boxes, charts, a layout, a drawing. Ask for one ("show this week's signups as stat boxes and a chart") or let it offer one when a picture reads better.
 
 ````markdown
 ```view
@@ -257,9 +310,9 @@ The AI in a workspace [chat](../features/chat.md) can draft a view in its reply,
 
 A chat's view only shows what is written in it: its `data` entries are `value:` only, and its buttons don't run. When it can't be drawn, the reply says why in place of the view.
 
-Under a drawn view, **Save to mod** turns it into a draft: pick one of the workspace's own mods (not one by Yard or from GitHub), or name a new one. The view is added as `views/<title>.json` and listed in mod.json, for the `chat.card` and `home.card` slots unless it named its own. Like every change to a mod, the draft shows once someone approves it on the Mods page ([Change a mod, approve or reject](drafts.md)). **Review** on the message that confirms the save opens the mod.
+Under a drawn view, **Save to mod** turns it into a draft: pick one of the project's own mods (not one by Yard or from GitHub), or name a new one. The view is added as `views/<title>.json` and listed in mod.json, for the `chat.card` and `home.card` slots unless it named its own. Like every change to a mod, the draft shows once someone approves it on the Mods page ([Change a mod, approve or reject](drafts.md)). **Review** on the message that confirms the save opens the mod.
 
-The [Pulse example](examples/pulse.md) has a whole project tab built from these elements: a stat grid, an SVG chart, a canvas and a component of its own.
+The [Pulse example](examples/pulse.md) has a whole item tab built from these elements: a stat grid, an SVG chart, a canvas and a component of its own.
 
 ## Stateless components {#stateless}
 

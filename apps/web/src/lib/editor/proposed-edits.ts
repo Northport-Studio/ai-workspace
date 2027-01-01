@@ -39,7 +39,7 @@ export function findText(doc: ProseNode, text: string): { from: number; to: numb
 	return found;
 }
 
-const BUTTON = "inline-flex h-8 items-center rounded-control border px-3 text-small transition-colors disabled:opacity-50";
+const BUTTON = "inline-flex h-8 items-center rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) transition-colors disabled:opacity-50";
 
 function button(label: string, data: string, tone: "primary" | "secondary", busy: boolean, run: () => void): HTMLElement {
 	const host = document.createElement("span");
@@ -48,7 +48,7 @@ function button(label: string, data: string, tone: "primary" | "secondary", busy
 	el.type = "button";
 	el.textContent = label;
 	el.disabled = busy;
-	el.className = `${BUTTON} ${tone === "primary" ? "border-accent bg-accent font-semibold text-accent-contrast hover:bg-accent-hover" : "border-line-strong bg-surface font-medium text-fg hover:bg-surface-hover"}`;
+	el.className = `${BUTTON} ${tone === "primary" ? "border-accent bg-accent font-semibold text-accent-contrast hover:bg-accent-hover" : "border-line-strong bg-(--panel) font-medium text-fg hover:bg-(--hover)"}`;
 	el.addEventListener("mousedown", (event) => event.preventDefault());
 	el.addEventListener("click", run);
 	host.append(el);
@@ -77,12 +77,12 @@ function change(edit: ProposedEdit, around?: { before: string; after: string }):
 function card(edit: ProposedEdit, around?: { before: string; after: string }): HTMLElement {
 	const box = document.createElement("div");
 	box.contentEditable = "false";
-	box.className = "my-2 flex flex-col gap-2 rounded-panel border border-line-strong bg-surface p-3 font-sans";
+	box.className = "my-2 flex flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) p-3 font-sans";
 	box.setAttribute("role", "group");
 	box.setAttribute("aria-label", "Suggested change");
 	box.dataset.goalDocEdit = edit.id;
 	const head = document.createElement("div");
-	head.className = "flex flex-wrap items-center gap-2 text-small";
+	head.className = "flex flex-wrap items-center gap-2 text-(length:--text-sm)/(--lh)";
 	const who = document.createElement("span");
 	who.className = "min-w-0 flex-1";
 	const name = document.createElement("b");
@@ -91,7 +91,7 @@ function card(edit: ProposedEdit, around?: { before: string; after: string }): H
 	head.append(who);
 	if (edit.canDecide) head.append(button("Accept", "data-goal-doc-keep", "primary", edit.busy, edit.onkeep), button("Discard", "data-goal-doc-undo", "secondary", edit.busy, edit.onundo));
 	const why = document.createElement("span");
-	why.className = "text-small text-fg-muted";
+	why.className = "text-(length:--text-sm)/(--lh) text-(--text-2)";
 	why.textContent = edit.why ?? "Also a card on the board";
 	box.append(head, why, change(edit, around));
 	return box;

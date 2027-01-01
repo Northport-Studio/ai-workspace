@@ -1,4 +1,6 @@
 <script lang="ts">
+	/* The docs' nav tree (`.p-site-docnav`'s list): a disclosure per topic, the one with the page being read open and
+	   that page current; the lookups (Reference, Fix a problem) under a label. */
 	import { Icon } from "@yard/shared/ui";
 	import { docHref, type DocNavSection } from "./docs.ts";
 
@@ -6,7 +8,7 @@
 		nav: DocNavSection[];
 		/** The page being read, marked in the list; its topic is open. */
 		current: string;
-		/** Tells the lists apart when the sidebar is on the page twice (the narrow window's Menu). */
+		/** Tells the lists apart when the tree is on the page twice (the narrow window's Menu). */
 		idPrefix?: string;
 		/** A link was followed (the Menu closes). */
 		onnavigate?: () => void;
@@ -20,26 +22,17 @@
 
 {#snippet group(topic: DocNavSection)}
 	{@const here = topic.pages.some((page) => page.slug === current)}
-	<details open={here} class="group/topic" data-docs-topic={topic.id}>
-		<summary
-			id="{idPrefix}-{topic.id}"
-			class={["flex min-h-9 cursor-pointer list-none items-center gap-2.5 rounded-control px-3 py-1.5 text-body hover:bg-surface-hover [&::-webkit-details-marker]:hidden", topic.lookup ? "font-medium text-fg-muted" : "font-bold text-fg"]}
-		>
-			<Icon name={topic.icon} size={16} class="flex-none" />
-			<span class="min-w-0 flex-1">{topic.label}</span>
-			<Icon name="chevron-right" size={14} class="flex-none text-fg-muted transition-transform duration-150 group-open/topic:rotate-90" />
+	<details open={here} class="docs-topic" data-docs-topic={topic.id}>
+		<summary id="{idPrefix}-{topic.id}" class="p-nav-item">
+			<Icon name={topic.icon} size={16} class="p-i" />
+			<span class="p-nav-label">{topic.label}</span>
+			<Icon name="chevron-right" size={14} class="p-i docs-chevron" />
 		</summary>
-		<ul aria-labelledby="{idPrefix}-{topic.id}" class="m-0 mb-2 ml-5 flex list-none flex-col gap-0.5 border-l border-line p-0 pl-2">
+		<ul aria-labelledby="{idPrefix}-{topic.id}" class="p-nav docs-pages">
 			{#each topic.pages as page (page.slug)}
-				{@const active = page.slug === current}
 				<li>
-					<a
-						href={docHref(page.slug)}
-						aria-current={active ? "page" : undefined}
-						class="flex min-h-9 items-center rounded-control px-3 py-1.5 text-body no-underline {active ? 'bg-accent font-bold text-accent-contrast' : 'text-fg hover:bg-surface-hover'}"
-						onclick={() => onnavigate?.()}
-					>
-						{page.title}
+					<a href={docHref(page.slug)} class="p-nav-item" aria-current={page.slug === current ? "page" : undefined} onclick={() => onnavigate?.()}>
+						<span class="p-nav-label">{page.title}</span>
 					</a>
 				</li>
 			{/each}
@@ -47,9 +40,42 @@
 	</details>
 {/snippet}
 
-<!-- A group per topic, the one with the page being read open and that page a lichen fill; the lookups under a line. -->
-<nav aria-label="Docs" class="flex flex-col gap-0.5" data-docs-nav>
+<nav aria-label="Docs" class="p-nav" data-docs-nav>
 	{#each goals as topic (topic.id)}{@render group(topic)}{/each}
-	<hr class="my-3 border-0 border-t border-line" />
+	<div class="p-side-label">Look something up</div>
 	{#each lookups as topic (topic.id)}{@render group(topic)}{/each}
 </nav>
+
+<style>
+	summary {
+		cursor: pointer;
+		list-style: none;
+		font-weight: var(--w-medium);
+	}
+	summary::-webkit-details-marker {
+		display: none;
+	}
+	summary :global(.docs-chevron) {
+		color: var(--text-3);
+		transition: transform var(--t) var(--ease);
+	}
+	.docs-topic[open] > summary :global(.docs-chevron) {
+		transform: rotate(90deg);
+	}
+	.docs-pages {
+		margin: 0 0 var(--s1) var(--s4);
+		padding: 0 0 0 var(--s1);
+		list-style: none;
+		box-shadow: inset 1px 0 0 var(--line);
+	}
+	.docs-pages .p-nav-item {
+		height: auto;
+		min-height: var(--row);
+		white-space: normal;
+		padding-block: var(--s0);
+		color: var(--text-2);
+	}
+	.docs-pages .p-nav-item[aria-current="page"] {
+		color: var(--text);
+	}
+</style>

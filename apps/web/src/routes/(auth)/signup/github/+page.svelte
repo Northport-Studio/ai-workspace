@@ -2,7 +2,7 @@
 	import { onMount } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, TextField } from "@yard/shared/ui";
+	import { Alert, Button, TextField } from "@yard/shared/ui";
 	import { auth, type GithubSignupPending } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withNext } from "#lib/format/nav.ts";
 
@@ -39,11 +39,11 @@
 
 <svelte:head><title>Finish signing up · Yard</title></svelte:head>
 
-<div class="flex flex-col gap-[8px]">
-	<h1 class="m-0 text-h2 font-semibold">Finish signing up</h1>
-	<p class="m-0 text-body text-fg-muted">
+<div class="p-vstack gap-2">
+	<h1>Finish signing up</h1>
+	<p class="auth-lead">
 		{#if pending}
-			Signed in to GitHub as <span class="font-semibold text-fg">@{pending.login}</span>. Confirm your email and choose a password, so you can still sign in if you disconnect GitHub.{#if auth.earlyAccess && !next?.startsWith("/invite/")} Yard is in early access: we'll email you when your account is let in.{/if}
+			Signed in to GitHub as <span class="font-semibold text-(--text)">@{pending.login}</span>. Confirm your email and choose a password, so you can still sign in if you disconnect GitHub.{#if auth.earlyAccess && !next?.startsWith("/invite/")} Yard is in early access: we'll email you when your account is let in.{/if}
 		{:else if expired}
 			Sign in with GitHub again to start over.
 		{:else}
@@ -57,12 +57,12 @@
 		<TextField label="Name" name="name" autocomplete="name" size="lg" inset={false} value={name} oninput={(v) => (name = v)} />
 		<TextField label="Email" type="email" name="email" autocomplete="email" placeholder="you@company.com" hint="We'll send a code to confirm it" size="lg" inset={false} value={email} oninput={(v) => (email = v)} />
 		<TextField label="Password" type="password" name="password" autocomplete="new-password" hint="At least 10 characters" size="lg" inset={false} autofocus value={password} oninput={(v) => (password = v)} />
-		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
+		{#if auth.error}<Alert tone="danger" title={auth.error} />{/if}
 		<Button size="lg" variant="primary" type="submit" full loading={auth.busy}>Create account</Button>
 	</form>
-	<p class="m-0 text-center text-small text-fg-muted">By creating an account you agree to the <a href="/terms">Terms of Service</a> and the <a href="/privacy">Privacy Policy</a>.</p>
+	<p class="auth-small text-center">By creating an account you agree to the <a class="p-link" href="/terms">Terms of Service</a> and the <a class="p-link" href="/privacy">Privacy Policy</a>.</p>
 {:else if auth.error}
-	<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>
+	<Alert tone="danger" title={auth.error} />
 {/if}
 
-<p class="m-0 text-center text-small text-fg-muted">Already have an account? <a href={withNext("/signin", next)}>Sign in</a></p>
+<p class="auth-small text-center">Already have an account? <a class="p-link" href={withNext("/signin", next)}>Sign in</a></p>

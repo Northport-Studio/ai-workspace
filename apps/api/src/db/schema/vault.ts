@@ -3,7 +3,7 @@ import { index, pgTable, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
+import { runner } from "./machine.ts";
 
 /**
  * An org's vault (decision 22): the public half of its X25519 keypair. Browsers, the CLI and runners seal customer

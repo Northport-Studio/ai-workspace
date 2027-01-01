@@ -1,3 +1,5 @@
+# `$from` is the item the project works (a synced issue), or for projects from before W24 the jira.issue it was
+# started from. The issue's new status comes back with the next sync or webhook; an old record is marked here.
 steps:
   - { type: kv, id: site, op: get, scope: org, key: site }
   - type: http
@@ -5,9 +7,9 @@ steps:
     url: "https://{{ $site.host }}/rest/api/3/issue/{{ $from.components.Link.data.externalId }}/transitions"
     auth: { basic: { user: "{{ secrets.JIRA_EMAIL }}", password: "{{ secrets.JIRA_TOKEN }}" } }
     body: { transition: { id: $site.transition } }
-  - type: set
-    entity: "{{ $from.id }}"
-    components:
-      Status: { state: done, label: "Moved on ({{ $project.title }})", tone: success }
+  - type: call
+    action: jira.mark
+    if: "{{ !$from.item }}"
+    with: { entity: "{{ $from.id }}", title: "{{ $project.title }}" }
   - type: return
     value: { issue: "{{ $from.components.Link.data.externalId }}" }

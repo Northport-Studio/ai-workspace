@@ -67,6 +67,8 @@ img, video { max-width: 100%; height: auto; break-inside: avoid; }
 a:has(> img) { text-decoration: none; }
 input[type="checkbox"] { margin: 0 0.4em 0 0; }
 button, [data-chat-image-more], [data-schema-toggle] { display: none !important; }
+math { font-size: 1.1em; }
+.math-block { margin: 0 0 0.75em; text-align: center; overflow-x: auto; break-inside: avoid; }
 `;
 
 /** The page that is printed: `html` (Markdown already rendered and sanitised), under `heading` when there is one. */
@@ -119,11 +121,21 @@ export async function printMarkdown(html: string, title: string, heading?: strin
 }
 
 /**
+ * A note's Markdown as the printed page's HTML, its math (`$…$`, `$$…$$`) drawn as a doc's PDF draws it: as MathML,
+ * which the browser draws itself, so the page needs no stylesheet or font. KaTeX is loaded only when there is math.
+ */
+export async function notePrintHtml(text: string, workspaceUrl?: (path: string) => string | null): Promise<string> {
+	if (!text.includes("$")) return renderMarkdown(text, { workspaceUrl });
+	const { renderMath } = await import("@yard/shared/math");
+	return renderMarkdown(text, { workspaceUrl, math: (latex, display) => renderMath(latex, { display, output: "mathml" }).html });
+}
+
+/**
  * A doc or a note, exported: its Markdown with Yard's references (`[[block:…]](label)`) written as their labels, so
  * it reads the same outside Yard. Its title heads the PDF.
  */
 export function exportNote(markdown: string, title: string, as: "markdown" | "pdf"): void {
 	const text = referencesAsText(markdown);
 	if (as === "markdown") saveMarkdown(text, title);
-	else void printMarkdown(renderMarkdown(text), title);
+	else void notePrintHtml(text).then((html) => printMarkdown(html, title));
 }

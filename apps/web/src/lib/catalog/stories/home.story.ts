@@ -1,7 +1,7 @@
 import { defineStory, type Story } from "../story.ts";
 import HomeStory from "./HomeStory.svelte";
 
-/* Home (round 38): the start composer and its bar's pickers, the context chip, the agent menu, and Home's lists. */
+/* Home (round 38): the start composer and its bar's pickers, the context chip, and Home's lists. */
 const section = "app";
 
 const stories: Story[] = [
@@ -14,15 +14,6 @@ const stories: Story[] = [
 		argTypes: { kind: { control: "select", options: ["Composer", "ComposerPicker", "ResourceChip"], label: "Show" }, look: { control: "select", options: ["empty", "context", "dragging", "new workspace"], label: "Composer state" }, open: { control: "boolean", label: "Picker open" } },
 		args: { kind: "Composer", look: "empty", open: false },
 		presets: { Empty: {}, "With context": { look: "context" }, "A doc dragged over it": { look: "dragging" }, "New workspace": { look: "new workspace" }, Pickers: { kind: "ComposerPicker" }, "Context chips": { kind: "ResourceChip" } },
-	}),
-	defineStory({
-		component: "AgentMenu",
-		title: "AgentMenu",
-		section,
-		note: "who works on it: a row per agent with its mark and model, ticked when it works on this; Connect for one with no account; the lead agent's models and effort; with two ticked, who does what",
-		render: HomeStory,
-		argTypes: { open: { control: "action", target: "open", label: "Open" }, multiple: { control: "boolean", label: "Several agents" } },
-		args: { kind: "AgentMenu", open: false, multiple: true },
 	}),
 	defineStory({
 		component: "HomeList",

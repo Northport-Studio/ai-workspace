@@ -82,10 +82,10 @@
 					<TextField label="Secret access key" type="password" mono autocomplete="new-password" value={buckets.draft.secretAccessKey} oninput={(v) => (buckets.draft.secretAccessKey = v)} />
 					<div class="flex items-center gap-[8px]">
 						<Checkbox checked={buckets.draft.isDefault ?? false} label="Default for new workspaces" onchange={(v) => (buckets.draft.isDefault = v)} />
-						<span class="text-body text-fg">Default for new workspaces</span>
+						<span class="text-(length:--text-md)/(--lh) text-fg">Default for new workspaces</span>
 					</div>
 				</div>
-				{#if buckets.error}<p class="m-0 mt-[10px] text-small text-danger-text" role="alert">{buckets.error}</p>{/if}
+				{#if buckets.error}<p class="m-0 mt-[10px] text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{buckets.error}</p>{/if}
 			</DialogBody>
 			<DialogFooter>
 				<Button variant="ghost" size="sm" disabled={buckets.busy === "add"} onclick={() => (buckets.adding = false)}>Cancel</Button>

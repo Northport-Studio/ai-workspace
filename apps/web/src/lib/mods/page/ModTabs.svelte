@@ -1,7 +1,8 @@
 <script lang="ts">
 	/*
-	 * The mod page's tab row: Overview, Set up (when the mod asks for anything), How it runs, … mod.json, each with its
-	 * count where there is one (`1 new`, `2 of 4`, `14 failed`). The tab shown is the page's `?tab=`.
+	 * The mod page's tab row, as Pane's tabs (`.p-tabs > .p-tab`): Overview, Set up (when the mod asks for anything),
+	 * How it runs, … mod.json, each with its count where there is one (`1 new`, `2 of 4`, `14 failed`). The tab shown is
+	 * the page's `?tab=`. Drawn here rather than with TabBar so each tab keeps its id and `data-mod-tab` hook.
 	 */
 	import { TAB_LABEL, type ModTab } from "./mod-page.ts";
 
@@ -16,31 +17,36 @@
 
 	function key(event: KeyboardEvent, i: number) {
 		const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-		if (!step) return;
+		const to = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : step ? (i + step + tabs.length) % tabs.length : -1;
+		if (to < 0) return;
 		event.preventDefault();
-		const next = tabs[(i + step + tabs.length) % tabs.length]!;
+		const next = tabs[to]!;
 		onchange(next);
 		document.getElementById(`mod-tab-${next}`)?.focus();
 	}
 </script>
 
-<div class="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1" role="tablist" aria-label="Mod">
+<div class="p-tabs mod-tabs" role="tablist" aria-label="Mod">
 	{#each tabs as t, i (t)}
 		{@const count = counts[t]}
-		<button
-			type="button"
-			role="tab"
-			id={`mod-tab-${t}`}
-			aria-selected={tab === t}
-			aria-controls="mod-tab-panel"
-			tabindex={tab === t ? 0 : -1}
-			data-mod-tab={t}
-			class={["-mb-px flex flex-none items-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-small", tab === t ? "border-accent font-semibold text-fg" : "border-transparent text-fg-muted hover:text-fg"]}
-			onclick={() => onchange(t)}
-			onkeydown={(e) => key(e, i)}
-		>
+		<button type="button" class="p-tab" role="tab" id={`mod-tab-${t}`} aria-selected={tab === t} aria-controls="mod-tab-panel" tabindex={tab === t ? 0 : -1} data-mod-tab={t} onclick={() => onchange(t)} onkeydown={(e) => key(e, i)}>
 			{TAB_LABEL[t]}
-			{#if count}<span class={["font-normal", count.warn ? "text-danger-text" : "text-fg-muted"]}>{count.text}</span>{/if}
+			{#if count}<span class={["p-count", count.warn && "mod-count-warn"]}>{count.text}</span>{/if}
 		</button>
 	{/each}
 </div>
+
+<style>
+	.mod-tabs {
+		overflow-x: auto;
+		padding: 0 var(--s3);
+	}
+	.mod-tabs .p-tab {
+		flex: none;
+		white-space: nowrap;
+	}
+	.mod-count-warn {
+		background: var(--danger-soft);
+		color: var(--danger-text);
+	}
+</style>

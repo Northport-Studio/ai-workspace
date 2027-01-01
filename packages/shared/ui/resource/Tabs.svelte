@@ -163,37 +163,37 @@
 		underline: "items-stretch gap-1 overflow-x-auto border-b border-line",
 		rail: "flex-col gap-0.5",
 		chat: "items-center gap-[4px] overflow-x-auto [scrollbar-width:none]",
-		file: "overflow-x-auto border-b border-line bg-surface [scrollbar-width:thin]",
+		file: "overflow-x-auto border-b border-line bg-(--panel) [scrollbar-width:thin]",
 	};
 	const TAB: Record<TabsVariant, string> = {
 		strip: "w-[176px] border-r border-line pl-2.5 pr-1 max-sm:w-[148px]",
-		pill: "h-8 rounded-control px-2.5",
+		pill: "h-8 rounded-(--r-2) px-2.5",
 		/* A pane's tabs: rounded tops, a hover fill, the padding on the tab itself so its focus ring is a rounded box. */
-		underline: "-mb-px h-9 rounded-t-control border-b-2",
-		rail: "h-8 w-full rounded-control px-2.5",
-		chat: "max-w-[180px] min-h-7 rounded-control border pl-1 pr-0.5",
+		underline: "-mb-px h-9 rounded-t-(--r-2) border-b-2",
+		rail: "h-8 w-full rounded-(--r-2) px-2.5",
+		chat: "max-w-[180px] min-h-7 rounded-(--r-2) border pl-1 pr-0.5",
 		file: "border-r border-line py-[6px] pl-3 pr-1 font-mono font-normal",
 	};
 	const ON: Record<TabsVariant, string> = {
 		strip: "bg-bg font-semibold text-fg",
-		pill: "bg-surface-active text-fg",
+		pill: "bg-(--press) text-fg",
 		underline: "border-accent-text text-fg",
-		rail: "bg-surface-active text-fg",
-		chat: "border-line-strong bg-surface-active font-medium text-fg",
-		file: "bg-surface text-fg",
+		rail: "bg-(--press) text-fg",
+		chat: "border-line-strong bg-(--press) font-medium text-fg",
+		file: "bg-(--panel) text-fg",
 	};
 	/* A rail in a settings dialog: the column marks the current tab with a lichen fill, the row with a 2px olive underline (never lichen on white). */
 	const LAYOUT_LIST = {
-		rail: "w-[184px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line bg-surface p-2",
-		strip: "flex-none flex-row gap-1 overflow-x-auto border-b border-line bg-surface px-2",
-		auto: "flex-none bg-surface max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:border-b max-sm:px-2 sm:w-[184px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:border-r sm:p-2 border-line",
+		rail: "w-[184px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line bg-(--panel) p-2",
+		strip: "flex-none flex-row gap-1 overflow-x-auto border-b border-line bg-(--panel) px-2",
+		auto: "flex-none bg-(--panel) max-sm:flex-row max-sm:gap-1 max-sm:overflow-x-auto max-sm:border-b max-sm:px-2 sm:w-[184px] sm:flex-col sm:gap-0.5 sm:overflow-y-auto sm:border-r sm:p-2 border-line",
 	};
 	const LAYOUT_TAB = {
-		rail: { base: "min-h-9 w-full rounded-control px-2.5 py-1.5", on: "bg-accent font-semibold text-accent-contrast", off: "text-fg-muted hover:bg-surface-hover hover:text-fg" },
-		strip: { base: "-mb-px h-10 flex-none border-b-2 px-2.5", on: "border-accent-text font-semibold text-fg", off: "border-transparent text-fg-muted hover:text-fg" },
-		auto: { base: "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-control sm:px-2.5 sm:py-1.5", on: "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast", off: "text-fg-muted hover:text-fg max-sm:border-transparent sm:hover:bg-surface-hover" },
+		rail: { base: "min-h-9 w-full rounded-(--r-2) px-2.5 py-1.5", on: "bg-accent font-semibold text-accent-contrast", off: "text-(--text-2) hover:bg-(--hover) hover:text-fg" },
+		strip: { base: "-mb-px h-10 flex-none border-b-2 px-2.5", on: "border-accent-text font-semibold text-fg", off: "border-transparent text-(--text-2) hover:text-fg" },
+		auto: { base: "max-sm:-mb-px max-sm:h-10 max-sm:flex-none max-sm:border-b-2 max-sm:px-2.5 sm:min-h-9 sm:w-full sm:rounded-(--r-2) sm:px-2.5 sm:py-1.5", on: "font-semibold max-sm:border-accent-text max-sm:text-fg sm:bg-accent sm:text-accent-contrast", off: "text-(--text-2) hover:text-fg max-sm:border-transparent sm:hover:bg-(--hover)" },
 	};
-	const COUNT_ON = { rail: "text-accent-contrast", strip: "text-fg-muted", auto: "text-fg-muted sm:text-accent-contrast" };
+	const COUNT_ON = { rail: "text-accent-contrast", strip: "text-(--text-2)", auto: "text-(--text-2) sm:text-accent-contrast" };
 	/** Underline tabs under their content: the line and the marker on the top edge. */
 	const UNDER_BOTTOM = { list: "items-stretch gap-4 overflow-x-auto border-t border-line", tab: "-mt-px h-9 border-t-2" };
 	const under = $derived(!layout && variant === "underline" && edge === "bottom");
@@ -214,11 +214,11 @@
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
 		<div
 			class={cx(
-				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-small font-medium transition-colors",
+				"group flex min-w-0 flex-none items-center gap-1 whitespace-nowrap text-(length:--text-sm)/(--lh) font-medium transition-colors",
 				layout ? LAYOUT_TAB[layout].base : under ? UNDER_BOTTOM.tab : TAB[variant],
-				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : cx("text-fg-muted", !item.disabled && "hovered:text-fg pressed:text-fg"),
+				layout ? (on ? LAYOUT_TAB[layout].on : LAYOUT_TAB[layout].off) : on ? ON[variant] : cx("text-(--text-2)", !item.disabled && "hovered:text-fg pressed:text-fg"),
 				!layout && !on && (variant === "underline" || variant === "chat") && "border-transparent",
-				!layout && !on && !item.disabled && (variant !== "underline" || !under) && "hovered:bg-surface-hover pressed:bg-surface-active",
+				!layout && !on && !item.disabled && (variant !== "underline" || !under) && "hovered:bg-(--hover) pressed:bg-(--press)",
 				item.disabled && "cursor-not-allowed opacity-50",
 				item.draggable && "cursor-grab active:cursor-grabbing",
 			)}
@@ -276,7 +276,7 @@
 				aria-disabled={item.disabled || undefined}
 				tabindex={on ? 0 : -1}
 				class={cx(
-					"flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-control text-inherit no-underline",
+					"flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-(--r-2) text-inherit no-underline",
 					// The first pane tab starts at the content edge, its text and its underline together.
 					// Its ring sits just inside the tab: the strip scrolls sideways, and would cut a ring drawn outside.
 					!layout && !under && variant === "underline" && cx("h-full px-3 focus-visible:-outline-offset-2 data-[show-state=focus]:-outline-offset-2", i === 0 && "pl-0"),
@@ -289,7 +289,7 @@
 				{#if lead}{@render lead(item)}{:else if item.icon}<DragIcon icon={item.icon} draggable={item.draggable} />{/if}
 				{#if !item.iconOnly}<span class={cx("min-w-0 truncate", item.preview && "italic", item.unread && "font-semibold text-fg")}>{item.label}</span>{/if}
 				{#if item.unread}<Dot tone="info" data-tab-unread /><span class="sr-only">, unread</span>{/if}
-				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-fg-muted")}>{item.count}</span>{/if}
+				{#if item.count !== undefined && item.count !== ""}<span class={cx("flex-none font-normal", on && layout ? COUNT_ON[layout] : "text-(--text-2)")}>{item.count}</span>{/if}
 				{#if item.diff && (item.diff.additions || item.diff.deletions)}
 					<span class="flex flex-none items-center gap-1 font-mono font-normal tabular-nums" data-tab-diff><span class="text-ok-text" aria-hidden="true">+{shortCount(item.diff.additions)}</span><span class="text-danger-text" aria-hidden="true">−{shortCount(item.diff.deletions)}</span><span class="sr-only">, {item.diff.additions} {item.diff.additions === 1 ? "line" : "lines"} added, {item.diff.deletions} removed</span></span>
 				{/if}
@@ -297,16 +297,16 @@
 				{@render end?.(item)}
 			</svelte:element>
 			{#if item.pinned}
-				<button type="button" aria-hidden="true" tabindex={-1} aria-label="Unpin {item.label}" data-tip="Pinned. Unpin" data-tab-unpin disabled={!onpin} class="inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent p-0 text-fg-muted hover:bg-surface-active hover:text-fg" onclick={() => onpin?.(item.value, false)}>
+				<button type="button" aria-hidden="true" tabindex={-1} aria-label="Unpin {item.label}" data-tip="Pinned. Unpin" data-tab-unpin disabled={!onpin} class="inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-(--r-2) border-none bg-transparent p-0 text-(--text-2) hover:bg-(--press) hover:text-fg" onclick={() => onpin?.(item.value, false)}>
 					<Icon name="pin" size={13} />
 				</button>
 			{:else if item.closable}
-				<button type="button" {...item.closeData} aria-hidden="true" tabindex={-1} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-control text-fg-muted transition-opacity duration-150 hover:bg-surface-active hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
+				<button type="button" {...item.closeData} aria-hidden="true" tabindex={-1} aria-label="Close {item.label}" data-tip={item.dirty ? "Unsaved changes. Close" : "Close"} draggable="false" class={cx("inline-grid h-6 w-6 flex-none cursor-pointer place-items-center rounded-(--r-2) text-(--text-2) transition-opacity duration-150 hover:bg-(--press) hover:text-fg", !on && "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")} onclick={(event) => (event.preventDefault(), onclose?.(item.value))}>
 					{#if item.dirty}
 						<span class="h-[7px] w-[7px] rounded-full bg-warn group-hover:hidden"></span>
-						<Icon name="close" size={14} class="hidden group-hover:block" />
+						<Icon name="x" size={14} class="hidden group-hover:block" />
 					{:else}
-						<Icon name="close" size={14} />
+						<Icon name="x" size={14} />
 					{/if}
 				</button>
 			{/if}
@@ -320,7 +320,7 @@
 {/snippet}
 
 {#if card && resting}
-	<div use:portal use:floating={{ anchor: resting.anchor, placement: "bottom-start", gap: 4 }} class="pointer-events-none z-[60] rounded-panel border border-line bg-surface shadow-overlay" role="tooltip">
+	<div use:portal use:floating={{ anchor: resting.anchor, placement: "bottom-start", gap: 4 }} class="pointer-events-none z-[60] rounded-(--r-3) border border-line bg-(--panel) shadow-overlay" role="tooltip">
 		{@render card(resting.item)}
 	</div>
 {/if}

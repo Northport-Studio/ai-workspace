@@ -1,13 +1,14 @@
 /**
  * Health checks as files of the health-checks mod (prototype `mod-config`): the workspace's flows read as
- * `checks/*.yaml`, changed by hand (saved at once) or through drafts that a person approves, refines or rejects, and
- * an agent's draft that waits for review or applies at once as the workspace says.
+ * `checks/*.yaml`, changed through drafts that a person approves, refines or rejects, and an agent's draft that waits
+ * for review or applies at once as the workspace says.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { Flow, ModDraftDto, ModLiveFiles, ModSettings } from "@yard/shared/contract";
+import type { Flow, ModDraftDto } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
 import { flow, monitorEnvironment, workspace } from "../db/schema/index.ts";
-import { createDraft } from "../lib/mods/drafts.ts";
+import { findMod } from "../lib/mods/catalog.ts";
+import { createDraft, liveFiles, modFileSource } from "../lib/mods/drafts.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("health checks as mod files", () => {
@@ -20,7 +21,12 @@ describe("health checks as mod files", () => {
 	let base: string;
 	let checkout: Flow;
 	const json = okJson;
-	const files = async () => json<ModLiveFiles>(mia.get(`${base}/mods/health-checks/live-files`));
+	/** The mod's files as they are in a workspace now, and which of them are its config (the checks). */
+	const files = async (workspaceId = wsId) => {
+		const place = { orgId, workspaceId, userId: mia.id, projectId: null };
+		const all = await liveFiles(place, "health-checks", await findMod(t.deps.db, place, "health-checks"));
+		return { files: all, live: Object.keys(all).filter((path) => modFileSource("health-checks")!.owns(path)) };
+	};
 	const flowRow = async (id: string) => (await t.deps.db.select().from(flow).where(eq(flow.id, id)))[0];
 
 	beforeAll(async () => {
@@ -49,25 +55,14 @@ describe("health checks as mod files", () => {
 		expect(text).toContain('post: "{{env.HOST}}/api/login"');
 	});
 
-	test("a change by hand is saved at once and kept as an approved draft; a broken one changes nothing", async () => {
+	test("an approved draft changes the check, and its environment by name", async () => {
 		const path = "checks/checkout-works.yaml";
 		const text = (await files()).files[path]!;
-		const saved = await json<{ draft: ModDraftDto }>(mia.put(`${base}/mods/health-checks/live-files`, { summary: "Retry the login once", files: { [path]: text.replace("    post:", "    retries: 1\n    post:").replace(/^active: (\w+)$/m, "active: $1\nenvironment: staging") } }));
-		expect(saved.draft.status).toBe("approved");
+		const draft = await json<ModDraftDto>(mia.post(`${base}/mods/health-checks/drafts`, { summary: "Retry the login once", files: { [path]: text.replace("    post:", "    retries: 1\n    post:").replace(/^active: (\w+)$/m, "active: $1\nenvironment: staging") } }));
+		expect((await json<ModDraftDto>(mia.post(`${base}/mods/health-checks/drafts/${draft.id}/decision`, { decision: "approve" }))).status).toBe("approved");
 		const row = (await flowRow(checkout.id))!;
 		expect(row.steps[0]!.retries).toBe(1);
 		expect(row.environmentId).not.toBeNull();
-
-		const broken = await mia.put(`${base}/mods/health-checks/live-files`, { summary: "Oops", files: { [path]: "name: Checkout works\nretry: 2\n" } });
-		expect(broken.status).toBe(400);
-		expect((await flowRow(checkout.id))!.steps[0]!.retries).toBe(1);
-		const unknownEnv = await mia.put(`${base}/mods/health-checks/live-files`, { summary: "Prod", files: { [path]: (await files()).files[path]!.replace("environment: staging", "environment: production") } });
-		expect(unknownEnv.status).toBe(400);
-		const outside = await mia.put(`${base}/mods/health-checks/live-files`, { summary: "Rename", files: { "mod.json": "{}" } });
-		expect(outside.status).toBe(400);
-		// Nothing waits from the failed saves.
-		const detail = await json<{ drafts: ModDraftDto[] }>(mia.get(`${base}/mods/health-checks`));
-		expect(detail.drafts.filter((d) => d.status === "open")).toEqual([]);
 	});
 
 	test("a draft shows its diff against the checks as they are, and approving it makes, changes and deletes flows", async () => {
@@ -105,7 +100,7 @@ describe("health checks as mod files", () => {
 	});
 
 	test("another workspace has its own checks and drafts", async () => {
-		const there = await json<ModLiveFiles>(mia.get(`/v1/workspaces/${otherWs}/mods/health-checks/live-files`));
+		const there = await files(otherWs);
 		expect(there.live).toEqual([]);
 		const detail = await json<{ drafts: ModDraftDto[] }>(mia.get(`/v1/workspaces/${otherWs}/mods/health-checks`));
 		expect(detail.drafts).toEqual([]);
@@ -114,9 +109,6 @@ describe("health checks as mod files", () => {
 	test("an agent's change waits for review unless the workspace applies AI changes at once", async () => {
 		const place = { orgId, workspaceId: wsId, userId: mia.id };
 		const path = "checks/checkout-works.yaml";
-		const settings = await json<ModSettings>(mia.get(`${base}/mod-settings`));
-		expect(settings).toEqual({ aiChanges: "review", canChange: false });
-		expect((await mia.patch(`${base}/mod-settings`, { aiChanges: "apply" })).status).toBe(403);
 
 		const text = (await files()).files[path]!;
 		const waiting = await createDraft(t.deps.db, place, { modId: "health-checks", summary: "Two retries", changes: { [path]: text.replace("retries: 1", "retries: 2") }, by: mia.id, ai: true });
@@ -124,7 +116,7 @@ describe("health checks as mod files", () => {
 		expect((await flowRow(checkout.id))!.steps[0]!.retries).toBe(1);
 		await json(mia.post(`${base}/mods/health-checks/drafts/${waiting.id}/decision`, { decision: "reject" }));
 
-		expect(await json<ModSettings>(alex.patch(`${base}/mod-settings`, { aiChanges: "apply" }))).toEqual({ aiChanges: "apply", canChange: true });
+		await t.deps.db.update(workspace).set({ modAiChanges: "apply" }).where(eq(workspace.id, wsId));
 		const applied = await createDraft(t.deps.db, place, { modId: "health-checks", summary: "Two retries", changes: { [path]: text.replace("retries: 1", "retries: 2") }, by: mia.id, ai: true });
 		expect(applied.status).toBe("approved");
 		expect((await flowRow(checkout.id))!.steps[0]!.retries).toBe(2);

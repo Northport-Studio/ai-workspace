@@ -42,14 +42,14 @@
 		onchange(raw.trim() === "" || !Number.isFinite(n) || n <= 0 ? null : snap(n));
 	}
 
-	const STEP = "grid h-full w-8 flex-none place-items-center border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg disabled:opacity-40 focus-visible:-outline-offset-2";
+	const STEP = "grid h-full w-8 flex-none place-items-center border-none bg-transparent text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg disabled:opacity-40 focus-visible:-outline-offset-2";
 </script>
 
 <!-- A cap on one resource: a number with − and +, and quick picks. Empty means no limit. -->
 <div class="flex min-w-0 flex-col gap-1.5" role="group" aria-labelledby="{uid}-label" data-limit={label}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-		<span id="{uid}-label" class="w-16 flex-none text-small font-medium text-fg">{label}</span>
-		<span class={cx("flex h-8 flex-none items-stretch overflow-hidden rounded-control border focus-within:border-focus has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-focus", disabled ? "border-dashed border-line-strong bg-bg-subtle" : "border-gray-9 bg-surface")}>
+		<span id="{uid}-label" class="w-16 flex-none text-(length:--text-sm)/(--lh) font-medium text-fg">{label}</span>
+		<span class={cx("flex h-8 flex-none items-stretch overflow-hidden rounded-(--r-2) border focus-within:border-accent has-[input:focus-visible]:focus-ring", disabled ? "border-dashed border-line-strong bg-bg-subtle" : "border-(--text-3) bg-(--panel)")}>
 			<button type="button" class={STEP} aria-label={`Less ${label.toLowerCase()}`} disabled={disabled || value === null || value <= min} onclick={() => value !== null && onchange(snap(value - step))}><Icon name="minus" size={16} /></button>
 			<input
 				type="text"
@@ -61,9 +61,9 @@
 				value={value === null ? "" : text(value)}
 				onchange={(e) => typed(e.currentTarget.value)}
 				onkeydown={(e) => e.key === "Enter" && typed(e.currentTarget.value)}
-				class="w-[74px] min-w-0 border-none bg-transparent text-center text-small tabular-nums text-fg outline-none! placeholder:text-fg-muted"
+				class="w-[74px] min-w-0 border-none bg-transparent text-center text-(length:--text-sm)/(--lh) tabular-nums text-fg outline-none! placeholder:text-(--text-2)"
 			/>
-			<span class="flex w-11 flex-none items-center text-small text-fg-muted">{value === null ? "" : unit}</span>
+			<span class="flex w-11 flex-none items-center text-(length:--text-sm)/(--lh) text-(--text-2)">{value === null ? "" : unit}</span>
 			<button type="button" class={STEP} aria-label={`More ${label.toLowerCase()}`} disabled={disabled || (value !== null && value >= max)} onclick={() => onchange(value === null ? snap(min) : snap(value + step))}><Icon name="plus" size={16} /></button>
 		</span>
 		<div class="flex min-w-0 flex-wrap gap-1">
@@ -73,7 +73,7 @@
 					type="button"
 					aria-pressed={picked}
 					{disabled}
-					class={cx("h-8 rounded-control border px-2.5 text-small transition-colors duration-150 disabled:opacity-55", picked ? "border-accent-text bg-accent-subtle font-medium text-fg" : "border-line-strong bg-surface text-fg hover:bg-surface-hover")}
+					class={cx("h-8 rounded-(--r-2) border px-2.5 text-(length:--text-sm)/(--lh) transition-colors duration-150 disabled:opacity-55", picked ? "border-accent-text bg-accent-subtle font-medium text-fg" : "border-line-strong bg-(--panel) text-fg hover:bg-(--hover)")}
 					onclick={() => onchange(preset.value)}
 				>
 					{preset.label}
@@ -81,5 +81,5 @@
 			{/each}
 		</div>
 	</div>
-	{#if hint}<span class="text-small text-fg-muted sm:pl-[74px]">{hint}</span>{/if}
+	{#if hint}<span class="text-(length:--text-sm)/(--lh) text-(--text-2) sm:pl-[74px]">{hint}</span>{/if}
 </div>

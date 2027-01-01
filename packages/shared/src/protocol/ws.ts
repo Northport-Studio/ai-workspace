@@ -121,6 +121,8 @@ export const ServerEventName = z.enum([
 	"app.status",
 	/** On a project's channel: a remote run started, moved on or ended, `{ containerId, run }` (a `RemoteRun`); with `lines`, new log lines of it. Also `needs` when the project's need or chosen runner changed. */
 	"remote.run",
+	/** On a person's own channel: a remote run waiting for their answer was asked, answered or ended, `{ runId }`; read the pending prompts again (since 0.76.0). */
+	"remote.approval",
 	/** On a workspace's channel: a runner was allowed in it or taken away (Workspace settings → Runners), `{ workspaceId }`; read them again. */
 	"workspace.runners",
 	/** On a workspace's channel: an app environment was made, renamed, given another branch, lost its branch or removed, `{ workspaceId }`; reload the environments. */
@@ -152,6 +154,46 @@ export const ServerEventName = z.enum([
 	"block-chat.changed",
 	/** Internal, between API processes (`lib/access-changed.ts`): someone's access changed. Never sent to a browser. */
 	"access.changed",
+	// Topics of the new model (plan F55, sub-plan W 3.5): `project:<id>`, `org:<id>` and `user:<id>` beside `ws:<id>`.
+	// Payloads are described in `realtime/topics.ts`.
+	/** On a project's channel: an item was created, `{ projectId, item }` (an `ItemSummary`). */
+	"item.created",
+	/** On a project's channel: an item changed, `{ projectId, itemId, key, changed, item }`: the fields that changed, and the row as it is now. */
+	"item.changed",
+	/** On a project's channel: a person moved an item to a status by hand, `{ projectId, itemId, key, status }`. */
+	"item.moved",
+	/** On a project's channel: an item went to the trash (or was moved to another project), `{ projectId, itemId, key }`. */
+	"item.deleted",
+	/** On a project's channel: an item's relations changed, `{ projectId, itemId }`. */
+	"item.relation",
+	/** On a project's channel: its queue of items waiting for an agent changed, `{ projectId }`. */
+	"queue.changed",
+	/**
+	 * On a project's channel: the move of its folder to the new layout (DM24) went a step on, `{ projectId, state,
+	 * step, error? }`. While `state` is not `live` the project is read-only (the banner shows `step`).
+	 */
+	"project.migration",
+	/** On a project's channel: a run is moving between machines, or finished moving (DM34), `{ projectId, moveId, runId, state, … }`. */
+	"run.move",
+	/** On an org's channel (shared views) or a person's own (theirs): saved views changed, `{ orgId, app }`; read them again. */
+	"views.changed",
+	/** On a person's own channel: their pins changed, `{ orgId }`. */
+	"pins.changed",
+	/** On a person's own channel: their copy of an inbox thread is new or changed, `{ orgId, threadId, entry }`. */
+	"inbox.entry",
+	/** On a person's own channel: an inbox thread they can see changed (status, owner, a message), `{ orgId, threadId }`. */
+	"inbox.thread",
+	/** On a conversation's members' channels: a reaction was added or taken back, `{ conversationId, messageId }`. */
+	"conversation.reaction",
+	/** On an org's channel: a run of any kind entered the run index or started, `{ orgId, runId, projectId, kind, status }`. */
+	"run.started",
+	/** On an org's channel: an indexed run ended (or moved), `{ orgId, runId, projectId, kind, status }`. */
+	"run.ended",
+	/** On an org's channel: a sidebar count moved, `{ orgId, scope, app, view, n }` (contract/shell.ts); at most once a second. */
+	"counts",
+	// Machines (plan O, O19): a machine's disk or storage settings changed; it came online or went offline.
+	"machine.storage",
+	"machine.status",
 ]);
 export type ServerEventName = z.infer<typeof ServerEventName>;
 
@@ -204,6 +246,8 @@ export type ServerMessage = z.infer<typeof ServerMessage>;
 export const channels = {
 	org: (id: string) => `org:${id}`,
 	workspace: (id: string) => `ws:${id}`,
+	/** A project's items, queue and conflicts (plan F55): for people who may open the project. Same id as `ws:`. */
+	project: (id: string) => `project:${id}`,
 	container: (id: string) => `ctr:${id}`,
 	user: (id: string) => `user:${id}`,
 	doc: (id: string) => `doc:${id}`,

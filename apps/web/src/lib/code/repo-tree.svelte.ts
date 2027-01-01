@@ -43,7 +43,7 @@ class RepoTrees {
 		this.#watch(workspaceId);
 		if (!this.#tops.has(key)) this.#tops.set(key, LOADING);
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo } } }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo } } }));
 			// Every folder keeps a row of its own: this is the top level, not a collapsed path.
 			const { rows } = treeRows(list.files, () => false, "", () => true);
 			this.#tops.set(key, { status: "ready", rows: rows.map((row) => ({ path: row.path, name: row.name, dir: row.dir })), error: null });

@@ -1,11 +1,11 @@
 /**
  * GitHub addresses of the workspace's repositories, shown as cards: which repositories the workspace has (read once
  * per workspace and again when they change), what a link to one of them is called, where a file of one opens in Yard,
- * and the hover card for pull requests, issues and commits (`GET /v1/workspaces/{ws}/github/peek`). Used by the chat
+ * and the hover card for pull requests, issues and commits (`GET /v1/projects/{ws}/github/peek`). Used by the chat
  * (`chat/markdown.ts`) and by the note and spec editors (`editor/github-links.svelte.ts`).
  */
 import { SvelteMap } from "svelte/reactivity";
-import { githubLabel, parseGithubUrl, type GithubRef } from "@yard/shared";
+import { githubLabel, parseGithubUrl, plural, type GithubRef } from "@yard/shared";
 import type { GithubPeek } from "@yard/shared/contract";
 import { readReference } from "@yard/shared/doc";
 import type { GithubPillKind, GithubPillProps, GithubPillState } from "@yard/shared/ui";
@@ -74,7 +74,7 @@ export class GithubLinks {
 
 	async load(): Promise<void> {
 		try {
-			const { repos } = await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.workspaceId } } }));
+			const { repos } = await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws: this.workspaceId } } }));
 			this.repos = repos.map((r) => ({ id: r.repo.id, slug: r.repo.slug, fullName: r.repo.fullName, branch: r.branch, readOnly: r.readOnly }));
 		} catch {
 			// Offline or no access: links stay plain links.
@@ -197,7 +197,7 @@ export class GithubLinks {
 		if (this.#inFlight.has(url)) return;
 		this.#inFlight.add(url);
 		try {
-			const value = await unwrap(api.GET("/v1/workspaces/{ws}/github/peek", { params: { path: { ws: this.workspaceId }, query: { url } } }));
+			const value = await unwrap(api.GET("/v1/projects/{ws}/github/peek", { params: { path: { ws: this.workspaceId }, query: { url } } }));
 			this.#peeks.set(url, { at: Date.now(), value, error: null });
 		} catch (err) {
 			this.#peeks.set(url, { at: Date.now(), value: null, error: (err as Error)?.message || "Could not load it from GitHub." });
@@ -258,7 +258,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 				heading: peek.title,
 				context: `${peek.fullName} #${peek.number}`,
 				state: peek.draft && peek.state === "open" ? "draft" : peek.state,
-				details: [peek.author, `${peek.headRef} into ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
+				details: [peek.author, `${peek.headRef} into ${peek.baseRef}`, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, peek.comments ? plural(peek.comments, "comment") : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "issue":
@@ -267,7 +267,7 @@ function describe(peek: GithubPeek): GithubPeekView {
 				heading: peek.title,
 				context: `${peek.fullName} #${peek.number}`,
 				state: peek.state,
-				details: [peek.author, ...peek.labels.slice(0, 4), peek.comments ? `${peek.comments} comment${peek.comments === 1 ? "" : "s"}` : null, when(peek.updatedAt)].filter((d): d is string => !!d),
+				details: [peek.author, ...peek.labels.slice(0, 4), peek.comments ? plural(peek.comments, "comment") : null, when(peek.updatedAt)].filter((d): d is string => !!d),
 				status: "ready",
 			};
 		case "commit": {

@@ -34,10 +34,10 @@
 </script>
 
 <div class="flex flex-col gap-[8px]" data-runner-queue>
-	<div class="flex flex-wrap items-center gap-[8px] text-small text-fg-muted">
+	<div class="flex flex-wrap items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{#if queue?.host}
 			<Status tone={queue.host.state === "ok" ? "ok" : queue.host.state === "pressured" ? "warn" : "danger"} label={queue.host.state === "ok" ? "Load normal" : queue.host.state === "pressured" ? "Computer busy" : "Load critical"} />
-			<span class="text-small" data-runner-queue-counts>CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}%, memory {queue.host.memPercent ?? "?"}%, {countsText}</span>
+			<span class="text-(length:--text-sm)/(--lh)" data-runner-queue-counts>CPU {queue.host.cpuPercent === null ? "?" : Math.round(queue.host.cpuPercent)}%, memory {queue.host.memPercent ?? "?"}%, {countsText}</span>
 		{:else if queue}
 			<span>The computer does not report its load (offline, or older than 0.12.0). <span data-runner-queue-counts>{countsText}</span>.</span>
 		{/if}
@@ -51,19 +51,19 @@
 	</div>
 	{#if error}<Banner tone="red">{error}</Banner>{/if}
 	{#if !queue && loading}
-		<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner size={10} />Loading the queue…</div>
+		<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)"><Spinner size={10} />Loading the queue…</div>
 	{:else if queue && queue.entries.length === 0}
 		<EmptyState data={{ "data-runner-queue-empty": "" }}>{own ? "Nothing of yours runs or waits here." : "Nothing runs, waits or failed."}</EmptyState>
 	{:else if queue}
 		<ul class="m-0 flex max-h-[280px] list-none flex-col gap-[4px] overflow-auto p-0">
 			{#each queue.entries as e, i (`${e.chatId ?? e.container?.id}:${i}`)}
-				<li class="flex items-center gap-[8px] rounded-control bg-surface-hover px-[8px] py-[5px] text-small" data-queue-entry={e.state}>
+				<li class="flex items-center gap-[8px] rounded-(--r-2) bg-(--hover) px-[8px] py-[5px] text-(length:--text-sm)/(--lh)" data-queue-entry={e.state}>
 					<Status tone={TONE[e.state]} label={STATE[e.state]} />
-					<span class="min-w-0 flex-1 truncate text-fg" title={`${e.container?.title ?? "Workspace chat"}, ${e.workspace.name}`}>{e.container?.title ?? "Workspace chat"}<span class="text-fg-muted">, {e.workspace.name}{e.owner ? `, ${e.owner.name}` : ""}</span></span>
-					<span class="max-w-[45%] flex-none truncate text-small text-fg-muted" title={detail(e)}>{detail(e)}</span>
+					<span class="min-w-0 flex-1 truncate text-fg" title={`${e.container?.title ?? "Workspace chat"}, ${e.workspace.name}`}>{e.container?.title ?? "Workspace chat"}<span class="text-(--text-2)">, {e.workspace.name}{e.owner ? `, ${e.owner.name}` : ""}</span></span>
+					<span class="max-w-[45%] flex-none truncate text-(length:--text-sm)/(--lh) text-(--text-2)" title={detail(e)}>{detail(e)}</span>
 				</li>
 			{/each}
 		</ul>
 	{/if}
-	{#if own && queue}<p class="m-0 text-small text-fg-muted" data-runner-queue-own>Only your own turns are listed.</p>{/if}
+	{#if own && queue}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-queue-own>Only your own turns are listed.</p>{/if}
 </div>

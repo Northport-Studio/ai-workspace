@@ -4,9 +4,9 @@
  * resolve and delete wired to the state. `threadProps` and `newThreadProps` are spread on a `CommentThread`.
  */
 import type { CommentAttachment } from "@yard/shared/canvas";
-import { mentionHandle, type CommentItem, type CommentMention } from "@yard/shared/ui";
+import { mentionHandle, type CommentItem, type CommentMention, type IconName } from "@yard/shared/ui";
 import { relativeTime } from "#lib/workspace/time.ts";
-import { COMMENT_BODY_MAX } from "@yard/shared/contract";
+import { COMMENT_BODY_MAX, COMMENT_REACTIONS, type CommentReactionDto, type CommentReactionId } from "@yard/shared/contract";
 import { pasteTextRule } from "#lib/chat/paste-text.ts";
 import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 import { commentCommands } from "./comment-commands.ts";
@@ -30,14 +30,36 @@ export function canvasAttachmentHref(host: { fileUrl(path: string): string; file
 
 const FALLBACK: Record<CommentAttachment["kind"], string> = { file: "File", doc: "Doc", block: "Block" };
 
+type CommentReaction = NonNullable<CommentItem["reactions"]>[number];
+
+/** How each reaction a comment takes is drawn (`COMMENT_REACTIONS`), and named for its button. */
+export const REACTION_LOOK: Record<CommentReactionId, { icon: IconName; label: string }> = {
+	"thumbs-up": { icon: "thumbs-up", label: "Thumbs up" },
+	heart: { icon: "heart", label: "Heart" },
+	check: { icon: "check", label: "Done" },
+	eyes: { icon: "eye", label: "Looking" },
+};
+
+/**
+ * A comment's reactions as `CommentList` draws them: every one offered, in order, with how many gave it; the ones
+ * nobody gave yet only where the reader may react (`offer`).
+ */
+export function commentReactions(given: readonly CommentReactionDto[] = [], offer = false): CommentReaction[] {
+	return COMMENT_REACTIONS.flatMap((id) => {
+		const r = given.find((g) => g.id === id);
+		if (!r?.count && !offer) return [];
+		return [{ id, ...REACTION_LOOK[id], count: r?.count ?? 0, mine: !!r?.mine }];
+	});
+}
+
 /** The author of a comment whose account is gone. */
 export const LEFT = "Someone who left";
 
 /**
  * A thread's comments, oldest first, without the deleted ones. A member's name is their current one; the reader
- * (`me`) may delete their own.
+ * (`me`) may delete their own. Each says its reactions; with `react`, the ones nobody gave yet too, to give.
  */
-export function threadItems(thread: CommentThread, members: readonly CommentMember[] = [], me?: string, href: AttachmentHref = () => undefined): CommentItem[] {
+export function threadItems(thread: CommentThread, members: readonly CommentMember[] = [], me?: string, href: AttachmentHref = () => undefined, react = false): CommentItem[] {
 	const names = new Map(members.map((m) => [m.id, m.name]));
 	return thread.comments
 		.filter((c) => !c.deleted)
@@ -51,6 +73,7 @@ export function threadItems(thread: CommentThread, members: readonly CommentMemb
 			state: thread.resolved ? "resolved" : "open",
 			replies: [],
 			attachments: attachmentChips(c.attachments as CommentAttachment[], (a) => attachmentName(a, FALLBACK[a.kind]), href),
+			reactions: commentReactions(c.reactions, react),
 		}));
 }
 

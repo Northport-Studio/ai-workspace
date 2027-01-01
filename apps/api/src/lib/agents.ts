@@ -1,131 +1,37 @@
-import { createHash } from "node:crypto";
 import { newId, notFound, RequestError } from "@yard/shared";
-import type { AgentAccount, AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, AgentProvider, BuiltinProvider } from "@yard/shared/contract";
+import type { AgentChoice, AgentLoginEvent, BoundAccount, AgentLoginState, AgentModelInfo, BuiltinProvider } from "@yard/shared/contract";
 import { AGENT_CATALOG, capabilitiesOf, isModProvider, modelFor } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, notExists, or } from "drizzle-orm";
 import { agentAccount, agentAccountWorkspace, org, orgMember, orgVault as orgVaultTable, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import type { ApiKeyAuth } from "./api-keys.ts";
-import type { CrewFallback, CrewPick } from "./crew.ts";
-import type { RunnerStreamHandle } from "./link-registry.ts";
+import type { CrewFallback } from "./crew.ts";
 import { modAgentTurnParams } from "./mods/agents.ts";
 import type { TerminalRecord } from "./terminals.ts";
 import type { AgentTurnParams, SealedBundle, SealedCopy } from "@yard/shared/protocol";
 import { forRunner, requireOpener as requireOpenerFor, type SealedRow } from "./vault.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 import { requestedBy } from "./requested-by.ts";
+import { enforceCap, releaseAccount } from "./agent-usage.ts";
+import {
+	bundleDigest,
+	digestOf,
+	KEY_PREFIX,
+	LOGIN_RECONNECT_MS,
+	LOGIN_SANDBOX,
+	LOGIN_TTL_MS,
+	MODELS_STALE_MS,
+	REFRESH_WINDOW_MS,
+	RUNNER_RANK,
+	secretName,
+	type AccountLink,
+	type AgentAccountRow,
+	type LoginSession,
+	type ResolvedAgent,
+	type TurnUse,
+} from "./agent-accounts.ts";
 
-export type AgentAccountRow = typeof agentAccount.$inferSelect;
-
-/** Which runner a sign-in prefers: the person's own, then their organization's, then an official one. */
-const RUNNER_RANK: Record<"official" | "org" | "personal", number> = { personal: 0, org: 1, official: 2 };
-const LOGIN_TTL_MS = 10 * 60_000;
-/** The runner's box sign-ins run in (it belongs to no workspace). */
-const LOGIN_SANDBOX = "ws_agentlogin";
-/**
- * How long a sign-in waits for its runner to come back after the link dropped. The runner keeps the CLI waiting
- * for its code longer than this (`LoginManager`), so an attach within it finds the attempt.
- */
-const LOGIN_RECONNECT_MS = 4 * 60_000;
-/**
- * A CLI refreshes its tokens as it starts. Another turn of the same account waits this long at most before it
- * starts too, so the two do not both spend the same single-use refresh token.
- */
-const REFRESH_WINDOW_MS = 8_000;
-const secretName = (accountId: string) => `agent:${accountId}`;
-/** A stored credential that is an API key rather than a CLI's credential directory. */
-const KEY_PREFIX = "key:";
-
-/** What a returned bundle says it follows (`agent.credentials`'s `from`). */
-export const bundleDigest = (bundle: string) => createHash("sha256").update(bundle).digest("hex");
-
-/** A workspace an account is pinned to, as Account → Agents names it. */
-export interface AccountLink {
-	id: string;
-	name: string;
-	orgName: string;
-}
-
-export const toAgentAccount = (row: AgentAccountRow, links: AccountLink[] = []): AgentAccount => ({
-	id: row.id,
-	provider: row.provider,
-	label: row.label,
-	status: row.status,
-	auth: row.auth,
-	isActive: row.isActive,
-	workspaces: links,
-	email: row.identityEmail ?? null,
-	lastUsedAt: row.lastUsedAt?.toISOString() ?? null,
-	createdAt: row.createdAt.toISOString(),
-});
-
-/** What a turn runs with: which CLI, which model, and whose credentials. */
-export interface ResolvedAgent {
-	provider: AgentProvider;
-	model: string | null;
-	effort: string | null;
-	accountId: string | null;
-	credentials: string | undefined;
-	/** Set instead of `credentials` when the account is an API key. */
-	apiKey?: string;
-	/**
-	 * Set instead of both when the account's sign-in or key is sealed to its owner's org vaults (decision 22): the API
-	 * holds only envelopes (`turnSecrets` picks the one for the turn's org) and, for a sign-in, the digest of what they hold.
-	 */
-	sealed?: { kind: "credentials" | "apiKey"; digest: string | null };
-	/** The runner reads the models the CLI offers the account after the turn: none are known, or they are old. */
-	discoverModels?: boolean;
-	/** The model asked for, which the account does not offer: the turn runs on the CLI's default instead, and the chat says so. */
-	droppedModel?: string;
-	/** The workspace's agent and the rule that picked it; none in a workspace with no crew, or for an agent asked for by its CLI alone. */
-	agentId?: string | null;
-	agentName?: string | null;
-	ruleId?: string | null;
-	ruleName?: string | null;
-	/** A mod's agent (`mod:<mod>.<name>`): the workspace whose mod it is, where its files and key come from. */
-	modWorkspaceId?: string;
-	/** Who the walk went past to get here. */
-	skipped?: CrewPick["skipped"];
-	/** Everyone is out of usage: this account is the first of them, and the turn waits as the workspace says. */
-	noOneLeft?: CrewPick["noOneLeft"];
-}
-
-/** The digest of the sign-in a turn holds: of its bundle, or (sealed) the one stored with the envelopes. */
-const digestOf = (agent: ResolvedAgent): string | null => (agent.credentials ? bundleDigest(agent.credentials) : agent.sealed?.kind === "credentials" ? agent.sealed.digest : null);
-
-/** How long the models a CLI said it offers an account are trusted before a turn asks again. */
-const MODELS_STALE_MS = 24 * 3600_000;
-
-interface LoginSession {
-	accountId: string;
-	userId: string;
-	provider: BuiltinProvider;
-	/** The attempt's id on the runner: a new stream after a dropped link attaches to it. */
-	loginId: string;
-	runnerId: string;
-	state: AgentLoginState;
-	stream: RunnerStreamHandle | null;
-	timer: ReturnType<typeof setTimeout>;
-	/** The link dropped: waiting (until this timer) for the runner to come back. */
-	reconnect: ReturnType<typeof setTimeout> | null;
-	/**
-	 * The code pasted last. Sent again on a new stream after a dropped link: it may have gone out on a socket that was
-	 * already dead. The runner ignores a code it already has.
-	 */
-	code: string | null;
-	/** The CLI opened as a terminal (`openLoginTerminal`): its id in `deps.terminals`, closed with the sign-in. */
-	terminalId: string | null;
-}
-
-/** A running turn's hold on its account's credentials. */
-interface TurnUse {
-	accountId: string;
-	/** Digest of the latest bundle this turn holds: the one it was handed, then each refresh of it that was stored. */
-	digest: string;
-	/** Resolves once the turn is past the moment its CLI refreshes tokens (see `REFRESH_WINDOW_MS`). */
-	settled: Promise<void>;
-	settle(): void;
-}
+export { bundleDigest, toAgentAccount, type AccountLink, type AgentAccountRow, type ResolvedAgent } from "./agent-accounts.ts";
 
 /**
  * People's agent accounts and the sign-in flow for them. A sign-in runs the
@@ -232,6 +138,14 @@ export class Agents {
 		return updated!;
 	}
 
+	/** Sets (or clears, with null) the account's monthly spend cap and what happens at it, and applies it at once. */
+	async setCap(userId: string, accountId: string, cap: { monthlyCapCents: number | null; capAction: "pause" | "fallback" }): Promise<AgentAccountRow> {
+		const row = await this.owned(userId, accountId);
+		const [updated] = await this.deps.db.update(agentAccount).set(cap).where(eq(agentAccount.id, row.id)).returning();
+		await enforceCap(this.deps.db, row.id);
+		return updated!;
+	}
+
 	async setActive(userId: string, accountId: string): Promise<AgentAccountRow> {
 		const row = await this.owned(userId, accountId);
 		if (row.status !== "active") throw new RequestError(409, "agent_account_not_signed_in", "Sign this account in first.");
@@ -246,6 +160,8 @@ export class Agents {
 		this.cancelLogin(row.id);
 		await this.deps.secrets.delete("user", userId, secretName(row.id));
 		await this.deps.sealed.delete("user", userId, secretName(row.id));
+		// What waits for it runs with the default instead (DM28).
+		await releaseAccount(this.deps.db, row.id);
 		await this.deps.db.delete(agentAccount).where(eq(agentAccount.id, row.id));
 		// Another signed-in account of the same provider takes over.
 		if (row.isActive) await this.promoteNext(userId, row.provider);

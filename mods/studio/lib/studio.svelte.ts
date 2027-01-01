@@ -11,8 +11,7 @@ import { api, unwrap } from "@yard/web/lib/api.ts";
 import { errorText } from "@yard/web/lib/format/nav.ts";
 import { runModWithApproval } from "@yard/web/lib/mods/run-action.ts";
 import { toasts } from "@yard/web/lib/state/toasts.svelte.ts";
-import type { WorkspaceSession } from "@yard/web/lib/state/workspace.svelte.ts";
-import { navKey } from "@yard/web/lib/workspace/mod-nav.ts";
+import type { ProjectContext } from "@yard/web/lib/project/project-context.svelte.ts";
 import {
 	clipRows,
 	DEFAULT_SHOWCASE,
@@ -42,6 +41,12 @@ import {
 const KINDS = ["showcase", "video", "output", "template", "clip", "phrase"] as const;
 type Kind = (typeof KINDS)[number];
 
+/** What the page is given from the shell around it. */
+export interface StudioDeps {
+	/** Puts text on Ask's composer to edit and send (the right panel's `askAbout`). */
+	draft?: (text: string) => void;
+}
+
 export class StudioState {
 	tab = $state<StudioTab>("pipeline");
 	loaded = $state(false);
@@ -68,13 +73,16 @@ export class StudioState {
 	/** The outdated check already ran for this load of the Library. */
 	#checked = false;
 
-	readonly #session: WorkspaceSession;
+	readonly #session: ProjectContext;
 	/** The id of the mod the page is drawn for. */
 	readonly mod: string;
 
-	constructor(session: WorkspaceSession, mod: string) {
+	readonly #deps: StudioDeps;
+
+	constructor(session: ProjectContext, mod: string, deps: StudioDeps = {}) {
 		this.#session = session;
 		this.mod = mod;
+		this.#deps = deps;
 	}
 
 	/** One of the mod's names: `video` → `<mod>.video`. */
@@ -82,12 +90,12 @@ export class StudioState {
 		return `${this.mod}.${name}`;
 	}
 
-	get session(): WorkspaceSession {
+	get session(): ProjectContext {
 		return this.#session;
 	}
 
 	get #ws(): string {
-		return this.session.workspace!.id;
+		return this.session.project!.id;
 	}
 
 	get canEdit(): boolean {
@@ -122,7 +130,7 @@ export class StudioState {
 
 	/** A project by id, for "From Boss phase 2"; a closed project is not among them, and only its id is kept. */
 	project(id: string | null | undefined): { title: string; slug: string } | null {
-		const found = id ? this.session.containers.find((c) => c.id === id) : undefined;
+		const found = id ? this.session.runs.find((c) => c.id === id) : undefined;
 		return found ? { title: found.title, slug: found.slug } : null;
 	}
 
@@ -134,8 +142,6 @@ export class StudioState {
 			this.showcase = showcaseSetting(setting!.value);
 			this.builds = Array.isArray(builds!.value) ? builds!.value.filter((b): b is string => typeof b === "string") : [];
 			this.brief = this.briefSaved = typeof brief!.value === "string" ? brief!.value : "";
-			// Its row's count (`badge` in mod.json), said again at once instead of at the next move between places.
-			this.session.setNavBadge(navKey(this.mod, "studio"), this.worthShowing.length ? { count: this.worthShowing.length } : null);
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
@@ -165,20 +171,19 @@ export class StudioState {
 		return this.session.askNewProject(text, { instructions: STUDIO_PROJECT_INSTRUCTIONS });
 	}
 
-	/** Asks the Studio agent: the text on the chat's composer, to edit and send. */
+	/** Asks the Studio agent: the text on Ask's composer in the right panel, to edit and send, with Studio looked at. */
 	ask(prompt: string): void {
 		this.suggestionsOpen = false;
-		this.session.draftInChat(prompt);
+		this.#deps.draft?.(prompt);
 	}
 
 	toggleSuggestions(open = !this.suggestionsOpen): void {
 		this.suggestionsOpen = open;
 	}
 
-	/** Puts the suggestion on the chat's composer, to edit and send to the Studio agent. */
+	/** Puts the suggestion on Ask's composer, to edit and send to the Studio agent. */
 	useSuggestion(s: Suggestion): void {
-		this.suggestionsOpen = false;
-		this.session.draftInChat(s.prompt);
+		this.ask(s.prompt);
 	}
 
 	async #do(key: string, work: () => Promise<unknown>, done?: string): Promise<void> {

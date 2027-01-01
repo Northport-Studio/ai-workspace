@@ -5,8 +5,8 @@ import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
 import { org } from "./org.ts";
-import { runner } from "./runner.ts";
-import { canvasSheet, workspace } from "./workspace.ts";
+import { runner } from "./machine.ts";
+import { canvasSheet, workspace } from "./project.ts";
 
 /**
  * Monitors (docs/monitors.md): flows, environments, cron monitors, insights

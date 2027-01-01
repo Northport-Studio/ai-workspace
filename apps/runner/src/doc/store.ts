@@ -6,15 +6,17 @@ import { newId, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from
 import { merge3 } from "@yard/shared/merge";
 import type { DocRef, GitAuthor } from "@yard/shared/protocol";
 import * as Y from "yjs";
+import { layoutVersion } from "../fs/layout.ts";
 import { safeList, safeMkdir, safeRead, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { RpcError } from "../rpc.ts";
 import { CANVAS_REQUEST_DIR } from "./canvas-requests.ts";
 import { CanvasRequests } from "./canvas-ops.ts";
-import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, filesDir, hash, measure, META_DIR, place, safeJson, SETTINGS_FILE, SNAPSHOT_FILE, STATE_FILE, withoutGeometry } from "./canvas-doc.ts";
+import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, edgesFileOf, filesDir, hash, measure, META_DIR, metaDirOf, place, safeJson, SETTINGS_FILE, settingsFileOf, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
 import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
-import { DOCS_DIR, DOCS_INDEX } from "./docs-files.ts";
-import { isMigrated, migrateTabsToDocs, type TabSource } from "./migrate-docs.ts";
+import { bundleOfDocFile, DOC_BUNDLES_DIR, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
+import { isMigrated, migrateTabsToDocs, type TabSource } from "../migrate/docs-to-ydoc.ts";
+import { LiveDocStore } from "./live-store.ts";
 import { DirWatch, type WatchTarget } from "./watch.ts";
 
 export { CanvasDoc, type DocStoreDeps } from "./canvas-doc.ts";
@@ -41,8 +43,12 @@ export class DocStore {
 	private readonly requests: CanvasRequests;
 	private readonly writer: DocWriter = { write: (entry, rel, content) => this.write(entry, rel, content), put: (entry, rel, content) => this.put(entry, rel, content) };
 
+	/** The docs' and extra canvases' own documents (refs with `live`), whose pages are mirrored into these. */
+	readonly live: LiveDocStore;
+
 	constructor(private readonly deps: DocStoreDeps) {
 		this.requests = new CanvasRequests(deps);
+		this.live = new LiveDocStore(deps, { open: (ref) => this.open(ref), current: (ref) => this.docs.get(this.key(this.ref(ref))) });
 	}
 
 	/** Only the identifying fields: callers pass whole RPC params. */
@@ -118,9 +124,9 @@ export class DocStore {
 		const { account, dir } = this.deps.dirFor(ref);
 		const entry = new CanvasDoc(ref, account, dir);
 		// `canvas/` too: the agent writes new notes there, and a sheet's could have been made by the runner before.
-		for (const d of ["canvas", ".yard", META_DIR, dirname(STATE_FILE)]) this.deps.chown(safeMkdir(dir, d), account);
+		for (const d of ["canvas", ".yard", META_DIR, metaDirOf(dir), dirname(stateFileOf(dir))]) this.deps.chown(safeMkdir(dir, d), account);
 
-		const saved = safeRead(dir, STATE_FILE, 256 * 1024 * 1024);
+		const saved = safeRead(dir, stateFileOf(dir), 256 * 1024 * 1024);
 		if (saved) {
 			try {
 				Y.applyUpdate(entry.doc, saved, "load");
@@ -135,6 +141,7 @@ export class DocStore {
 		this.snapshotBaseline(entry);
 		this.attach(entry);
 		this.docs.set(this.key(ref), entry);
+		this.live.rebind(entry, "home");
 		return entry;
 	}
 
@@ -186,7 +193,14 @@ export class DocStore {
 		const rels = new Set<string>(["canvas", CANVAS_REQUEST_DIR]);
 		// A project's spec.md is at its top, and its progress and report files in `.yard`.
 		if (entry.ref.container) rels.add(".").add(".yard");
-		else rels.add(DOCS_DIR);
+		else if (layoutVersion(dir) === 2) {
+			// Layout v2: each doc's page is in its own bundle folder.
+			rels.add(DOC_BUNDLES_DIR);
+			for (const { file } of parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? []) {
+				const bundle = bundleOfDocFile(file);
+				if (bundle) rels.add(bundle);
+			}
+		} else rels.add(DOCS_DIR);
 		const blocks = readBlocks(entry.doc);
 		for (const block of blocks) if (hasNoteText(block)) rels.add(dirname(noteFilePath(block)));
 		const targets: WatchTarget[] = [...rels].map((rel) => ({ root: dir, rel }));
@@ -221,10 +235,11 @@ export class DocStore {
 	private reconcileFromFiles(entry: CanvasDoc, origin: string): void {
 		const { doc, dir } = entry;
 		const onDisk = new Map<string, Block>();
-		for (const name of safeList(dir, META_DIR)) {
+		const metaDir = metaDirOf(dir);
+		for (const name of safeList(dir, metaDir)) {
 			if (!name.endsWith(".json")) continue;
 			try {
-				const parsed = Block.safeParse(JSON.parse(safeReadText(dir, `${META_DIR}/${name}`) ?? ""));
+				const parsed = Block.safeParse(JSON.parse(safeReadText(dir, `${metaDir}/${name}`) ?? ""));
 				if (parsed.success) onDisk.set(parsed.data.id, parsed.data);
 			} catch {
 				// A half-written or hand-broken metadata file is ignored, not fatal.
@@ -267,7 +282,7 @@ export class DocStore {
 	 */
 	private reconcileEdges(entry: CanvasDoc, origin: string): void {
 		const { doc, dir } = entry;
-		const edgesText = safeReadText(dir, EDGES_FILE);
+		const edgesText = safeReadText(dir, edgesFileOf(dir));
 		if (edgesText !== null) {
 			let parsed: unknown = [];
 			try {
@@ -287,7 +302,7 @@ export class DocStore {
 			doc.transact(() => edgesMap(doc).clear(), origin);
 			entry.metas.delete(EDGES_FILE);
 		}
-		const settingsText = safeReadText(dir, SETTINGS_FILE);
+		const settingsText = safeReadText(dir, settingsFileOf(dir));
 		if (settingsText !== null) {
 			try {
 				const settings = CanvasSettings.parse(JSON.parse(settingsText));
@@ -329,7 +344,7 @@ export class DocStore {
 			const serialized = JSON.stringify(current);
 			const previous = entry.metas.get(block.id);
 			if (previous === serialized) continue;
-			if (!this.put(entry, `${META_DIR}/${block.id}.json`, `${JSON.stringify(current, null, 2)}\n`)) continue;
+			if (!this.put(entry, `${metaDirOf(entry.dir)}/${block.id}.json`, `${JSON.stringify(current, null, 2)}\n`)) continue;
 			entry.metas.set(block.id, serialized);
 			if (!previous) {
 				changes.push(`Added ${describe(current)}`);
@@ -345,7 +360,7 @@ export class DocStore {
 		for (const [id, serialized] of [...entry.metas]) {
 			if (seen.has(id) || id === EDGES_FILE || id === SETTINGS_FILE || id === DOCS_INDEX) continue;
 			const gone = JSON.parse(serialized) as Block;
-			safeRemove(entry.dir, `${META_DIR}/${id}.json`);
+			safeRemove(entry.dir, `${metaDirOf(entry.dir)}/${id}.json`);
 			if (hasNoteText(gone)) {
 				safeRemove(entry.dir, noteFilePath(gone));
 				entry.files.delete(noteFilePath(gone));
@@ -363,7 +378,7 @@ export class DocStore {
 		const edges = readEdges(doc).sort((a, b) => a.id.localeCompare(b.id));
 		const edgesText = `${JSON.stringify(edges, null, 2)}\n`;
 		const hadEdges = entry.metas.get(EDGES_FILE);
-		if ((edges.length || hadEdges !== undefined) && hadEdges !== edgesText && this.put(entry, EDGES_FILE, edgesText)) {
+		if ((edges.length || hadEdges !== undefined) && hadEdges !== edgesText && this.put(entry, edgesFileOf(entry.dir), edgesText)) {
 			const before = countEdges(hadEdges);
 			entry.metas.set(EDGES_FILE, edgesText);
 			if (edges.length > before) changes.push(`Connected ${edges.length - before} pair${edges.length - before === 1 ? "" : "s"} of blocks`);
@@ -373,7 +388,7 @@ export class DocStore {
 		const settings = settingsMap(doc).size ? readSettings(doc) : null;
 		const settingsText = settings ? `${JSON.stringify(settings, null, 2)}\n` : null;
 		const settingsBefore = entry.metas.get(SETTINGS_FILE);
-		if (settingsText && settingsBefore !== settingsText && this.put(entry, SETTINGS_FILE, settingsText)) {
+		if (settingsText && settingsBefore !== settingsText && this.put(entry, settingsFileOf(entry.dir), settingsText)) {
 			entry.metas.set(SETTINGS_FILE, settingsText);
 			// Which setting it was: the layout, or the filing rules.
 			const was = CanvasSettings.safeParse(safeJson(settingsBefore)).data ?? null;
@@ -387,7 +402,7 @@ export class DocStore {
 			if (this.write(entry, "spec.md", spec)) changes.push("Edited spec.md");
 		}
 
-		this.put(entry, STATE_FILE, Y.encodeStateAsUpdate(doc));
+		this.put(entry, stateFileOf(entry.dir), Y.encodeStateAsUpdate(doc));
 		const snapshot: CanvasSnapshot = {
 			version: 1,
 			docId: entry.id,
@@ -396,7 +411,7 @@ export class DocStore {
 			notes: Object.fromEntries(readBlocks(doc).filter(hasNoteText).map((b) => [b.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(b.id)))])),
 			spec,
 		};
-		this.put(entry, SNAPSHOT_FILE, JSON.stringify(snapshot));
+		this.put(entry, snapshotFileOf(entry.dir), JSON.stringify(snapshot));
 		// Evicted by one of the writes above: nothing was saved, so there is nothing to report or autosave.
 		if (this.docs.get(this.key(entry.ref)) !== entry) return;
 		entry.fresh = false;
@@ -614,11 +629,13 @@ export class DocStore {
 	}
 
 	async state(ref: DocRef): Promise<{ state: string; fresh: boolean }> {
+		if (ref.live) return this.live.state(ref);
 		const entry = await this.open(ref);
 		return { state: b64(Y.encodeStateAsUpdate(entry.doc)), fresh: entry.fresh };
 	}
 
 	async apply(ref: DocRef, update: string, author?: GitAuthor): Promise<void> {
+		if (ref.live) return this.live.apply(ref, update);
 		const entry = await this.open(ref);
 		if (author) entry.lastAuthor = author;
 		Y.applyUpdate(entry.doc, Buffer.from(update, "base64"), "api");
@@ -626,6 +643,7 @@ export class DocStore {
 
 	/** Replaces the document wholesale with the API's replica. */
 	async adopt(ref: DocRef, state: string): Promise<void> {
+		if (ref.live) return this.live.adopt(ref, state);
 		const old = await this.open(ref);
 		this.close(old);
 		const entry = new CanvasDoc(old.ref, old.account, old.dir);
@@ -636,6 +654,7 @@ export class DocStore {
 		entry.dirty = old.dirty;
 		this.attach(entry);
 		this.docs.set(this.key(ref), entry);
+		this.live.rebind(entry, "live");
 		this.materialize(entry);
 	}
 
@@ -728,6 +747,8 @@ export class DocStore {
 
 	/** Writes out and forgets every document of a workspace (it is being archived or removed). */
 	async closeWorkspace(workspaceId: string): Promise<void> {
+		// First: they write their last edits into the documents below.
+		await this.live.closeWorkspace(workspaceId);
 		for (const [key, entry] of [...this.docs]) {
 			if (entry.ref.workspaceId !== workspaceId) continue;
 			try {
@@ -741,6 +762,7 @@ export class DocStore {
 	}
 
 	stop(): void {
+		this.live.stop();
 		for (const entry of this.docs.values()) {
 			try {
 				if (entry.materializeTimer) this.flush(entry);

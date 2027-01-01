@@ -1,9 +1,12 @@
 import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
-import { chat, container } from "./agent.ts";
+import { agent, agentAccount, chat, container } from "./agent.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { inboxThread } from "./inbox.ts";
+import { item } from "./item.ts";
+import { org } from "./org.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Messages between people, kept apart from agent chats (`chat` / `chat_message`, one person and an agent). A
@@ -14,10 +17,33 @@ export const conversation = pgTable(
 	"conversation",
 	{
 		id: id("cnv"),
+		/** The org it belongs to (plan D, DM9): conversations are org-level. */
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		/**
+		 * The project it was started in (kept as `workspace_id`, Q3). Still required: a DM merged across projects keeps
+		 * its oldest one's. It becomes nullable for org-level conversations once the contract and the web take that.
+		 */
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["dm", "channel", "project"] }).notNull(),
+		/** `item` (an item's people conversation) and `inbox` (a thread's internal chat) are new in plan W (W34). */
+		kind: text("kind", { enum: ["dm", "channel", "project", "item", "inbox"] }).notNull(),
+		/**
+		 * Who may read it beyond its members (W34): `members` only them; `project` anyone who can see the project;
+		 * `org` every org member; `client_shared` also client guests of the project.
+		 */
+		visibility: text("visibility", { enum: ["members", "project", "org", "client_shared"] })
+			.notNull()
+			.default("members"),
+		description: text("description"),
+		/** Entity keys the channel is linked to. */
+		linkedRefs: jsonb("linked_refs").$type<string[]>().notNull().default([]),
+		/** Kind `item`. */
+		itemId: text("item_id").references((): AnyPgColumn => item.id, { onDelete: "set null" }),
+		/** Kind `inbox`. */
+		inboxThreadId: text("inbox_thread_id").references((): AnyPgColumn => inboxThread.id, { onDelete: "cascade" }),
 		/** Channels only. */
 		name: text("name"),
 		/** A project's shared chat: one per project. */
@@ -28,7 +54,7 @@ export const conversation = pgTable(
 		createdAt: createdAt(),
 		archivedAt: ts("archived_at"),
 	},
-	(t) => [index("conversation_ws_idx").on(t.workspaceId), uniqueIndex("conversation_container_unique").on(t.containerId).where(sql`${t.containerId} is not null`)],
+	(t) => [index("conversation_ws_idx").on(t.workspaceId), index("conversation_org_idx").on(t.orgId, t.kind), uniqueIndex("conversation_container_unique").on(t.containerId).where(sql`${t.containerId} is not null`)],
 );
 
 /** Who is in a conversation, and how far they have read. */
@@ -45,6 +71,26 @@ export const conversationMember = pgTable(
 		muted: boolean("muted").notNull().default(false),
 	},
 	(t) => [primaryKey({ columns: [t.conversationId, t.userId] }), index("conversation_member_user_idx").on(t.userId)],
+);
+
+/**
+ * An agent in a conversation (W34): a named agent on an account, added to a channel or the DM of a person with that
+ * agent. Kept apart from `conversation_member` (whose key is a person) so read positions stay per person.
+ */
+export const conversationAgentMember = pgTable(
+	"conversation_agent_member",
+	{
+		conversationId: text("conversation_id")
+			.notNull()
+			.references(() => conversation.id, { onDelete: "cascade" }),
+		agentAccountId: text("agent_account_id")
+			.notNull()
+			.references(() => agentAccount.id, { onDelete: "cascade" }),
+		agentId: text("agent_id").references(() => agent.id, { onDelete: "set null" }),
+		addedBy: text("added_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [primaryKey({ columns: [t.conversationId, t.agentAccountId] })],
 );
 
 /** One message: Markdown with the same `[[kind:target]](label)` references and `@` mentions as docs. */
@@ -69,6 +115,12 @@ export const conversationMessage = pgTable(
 		agentTurnId: text("agent_turn_id"),
 		/** An agent's message: which agent ("Claude"), and what it read for this answer. */
 		agentMeta: jsonb("agent_meta").$type<{ label: string; provider: string; read: string[] }>(),
+		/** The item an `@agent` message became (W34). */
+		taskItemId: text("task_item_id").references((): AnyPgColumn => item.id, { onDelete: "set null" }),
+		/** A run card shown under the message (the run index lands with the Runs app). */
+		runId: text("run_id"),
+		/** "Shared from Inbox": the entity key it was shared from. */
+		sharedRef: text("shared_ref"),
 		pinnedAt: ts("pinned_at"),
 		editedAt: ts("edited_at"),
 		deletedAt: ts("deleted_at"),
@@ -153,6 +205,10 @@ export const subscription = pgTable(
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 		entityKey: text("entity_key").notNull(),
+		/** The org it is in (plan D, DM9): the inbox is org-level. */
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
 		workspaceId: text("workspace_id")
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),

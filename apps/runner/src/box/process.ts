@@ -1,7 +1,7 @@
 import { chmodSync, chownSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { layoutVersion, RUNTIME_DIR, userHomeDir } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { safeRead, safeWrite } from "../fs/safe.ts";
 import { type BoxDriver, type BoxMember, type BoxMemory, type BoxSpec, type ExecHandle, type ExecOptions, memberGitEnv, withSharedUmask } from "./driver.ts";
@@ -53,10 +53,10 @@ const FAKE_LIMIT = 256 * 1024 * 1024;
 /** `setpriv` arguments that turn the runner's root into the workspace user, with no supplementary groups and no way back. */
 export const dropPrivileges = (uid: number, gid: number) => ["setpriv", `--reuid=${uid}`, `--regid=${gid}`, "--clear-groups", "--no-new-privs", "--"];
 
-/** What a locally installed browser needs to start. Everything else of the runner's environment stays out. */
+/** What a locally installed browser needs to start (and record: Playwright's ffmpeg under PLAYWRIGHT_BROWSERS_PATH). Everything else of the runner's environment stays out. */
 function browserEnv(): Record<string, string> {
 	const out: Record<string, string> = {};
-	for (const key of ["LD_LIBRARY_PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "FONTCONFIG_SYSROOT", "DISPLAY"]) {
+	for (const key of ["LD_LIBRARY_PATH", "NODE_PATH", "CHROMIUM_PATH", "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH", "PLAYWRIGHT_BROWSERS_PATH", "FONTCONFIG_SYSROOT", "DISPLAY"]) {
 		const value = process.env[key];
 		if (value) out[key] = value;
 	}
@@ -105,7 +105,7 @@ export class ProcessDriver implements BoxDriver {
 
 	/** The PATH and HOME a command of this box gets, and the git it runs: what a failed git command's detail names. */
 	describeEnv(spec: BoxSpec): { path: string; home: string; git: string | null } {
-		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, USER_HOME_DIR);
+		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, userHomeDir(spec.home));
 		if (this.windows) {
 			const env = windowsBoxEnv(this.windows, home);
 			const path = env.PATH ?? "";
@@ -125,7 +125,8 @@ export class ProcessDriver implements BoxDriver {
 
 	async ensure(spec: BoxSpec): Promise<void> {
 		mkdirSync(spec.runDir, { recursive: true });
-		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: this.asWorkspaceUser });
+		if (layoutVersion(spec.home) === 2) ensureDir(spec.home, RUNTIME_DIR, { uid: spec.uid, gid: spec.gid, chown: this.asWorkspaceUser });
+		ensureDir(spec.home, userHomeDir(spec.home), { uid: spec.uid, gid: spec.gid, chown: this.asWorkspaceUser });
 		if (this.asWorkspaceUser) {
 			try {
 				chownSync(spec.runDir, spec.uid, spec.gid);
@@ -153,7 +154,7 @@ export class ProcessDriver implements BoxDriver {
 		if (this.platform === "win32") throw new Error("this runner has no Windows tools (Git Bash, Python, tar) set up: run \"yard runner up\" again");
 		const interactive = !!options.interactive;
 		// A member's command drops to their uid (with the workspace group) and gets their own `$HOME`.
-		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, USER_HOME_DIR), USER: spec.user };
+		const who = spec.member ? { uid: spec.member.uid, HOME: join(spec.member.dir, "home"), USER: spec.member.user, ...memberGitEnv() } : { uid: spec.uid, HOME: join(spec.home, userHomeDir(spec.home)), USER: spec.user };
 		const { uid, ...whoEnv } = who;
 		const command = withSharedUmask(this.withBun(argv));
 		const cwd = existingCwd(options.cwd ?? spec.workdir, argv[0]);
@@ -191,7 +192,7 @@ export class ProcessDriver implements BoxDriver {
 	/** Windows: no umask wrapper, no `setpriv`; a Windows environment with the workspace's home; kills end the whole tree. */
 	private execWindows(ctx: WindowsBoxContext, spec: BoxSpec, argv: string[], options: ExecOptions): ExecHandle {
 		const interactive = !!options.interactive;
-		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, USER_HOME_DIR);
+		const home = spec.member ? join(spec.member.dir, "home") : join(spec.home, userHomeDir(spec.home));
 		const base = windowsBoxEnv(ctx, home, { mkdirs: true });
 		const env: Record<string, string> = { ...base, LANG: "C.UTF-8", ...browserEnv(), ...spec.env, USER: spec.member?.user ?? spec.user, ...(spec.member ? memberGitEnv() : {}), ...options.env };
 		// The box's own PATH additions (none today) go before the Windows one rather than replacing it.

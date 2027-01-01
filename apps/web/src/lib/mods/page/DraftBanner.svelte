@@ -1,10 +1,11 @@
 <script lang="ts">
 	/*
-	 * The draft line over every tab, as the prototype's `mod-change`: Draft, "Unpublished change to this mod.", who
-	 * asked for it and what it says, that nothing runs until it is approved, and Discard / Edit by hand / Approve.
+	 * The draft line over every tab, as Pane's warning banner (`.p-banner.warning`): Draft, "Unpublished change to this
+	 * mod.", who asked for it and what it says, that nothing runs until it is approved, and Discard / Edit by hand /
+	 * Approve.
 	 */
 	import type { ModDraftDto } from "@yard/shared/contract";
-	import { Button, Tag } from "@yard/shared/ui";
+	import { Badge, Button, Icon } from "@yard/shared/ui";
 	import { plural } from "@yard/shared";
 
 	interface Props {
@@ -22,13 +23,14 @@
 	let { draft, more, canEdit, busy, editHref, onreview, ondecide }: Props = $props();
 </script>
 
-<div class="flex flex-wrap items-center gap-3 rounded-card border border-warn bg-warn-bg px-4 py-3 text-small" data-mod-draft-banner={draft.id}>
-	<Tag>Draft</Tag>
-	<p class="m-0 min-w-0 flex-1">
-		<span class="font-semibold">Unpublished change to this mod.</span>
-		<span class="text-fg-muted">{draft.byName ?? draft.by ?? "Someone"} asked: "{draft.summary}". Nothing runs until it is approved.{more ? ` ${plural(more, "more draft")} after it.` : ""}</span>
+<div class="p-banner warning mod-draft-banner" role="status" data-mod-draft-banner={draft.id}>
+	<Icon name="pencil" size="sm" class="p-i" />
+	<Badge tone="warning">Draft</Badge>
+	<p class="p-banner-text">
+		<b>Unpublished change to this mod.</b>
+		<span class="p-c2">{draft.byName ?? draft.by ?? "Someone"} asked: "{draft.summary}". Nothing runs until it is approved.{more ? ` ${plural(more, "more draft")} after it.` : ""}</span>
 	</p>
-	<div class="flex flex-wrap gap-2">
+	<div class="p-banner-actions">
 		{#if onreview}<Button size="sm" variant="secondary" onclick={onreview}>See the change</Button>{/if}
 		{#if canEdit}
 			<Button size="sm" variant="ghost" loading={busy === `${draft.id}:reject`} onclick={() => ondecide("reject")}>Discard draft</Button>
@@ -37,3 +39,15 @@
 		{/if}
 	</div>
 </div>
+
+<style>
+	.mod-draft-banner {
+		flex-wrap: wrap;
+	}
+	.p-banner-text {
+		margin: 0;
+	}
+	.p-banner-actions {
+		flex-wrap: wrap;
+	}
+</style>

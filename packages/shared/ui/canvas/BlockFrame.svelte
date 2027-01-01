@@ -6,13 +6,13 @@
 
 	/** `accent` is the neutral usage tag (`In 1 project`); the others are statuses, with their word and icon. */
 	const BADGE_TONES = {
-		accent: "border border-line bg-surface text-fg-muted",
+		accent: "border border-line bg-(--panel) text-(--text-2)",
 		amber: "bg-warn-bg text-warn-text",
 		red: "bg-danger-bg text-danger-text",
 		green: "bg-ok-bg text-ok-text",
 	} as const;
 	const BADGE_ICONS = { accent: undefined, amber: "alert", red: "x-circle", green: "check-circle" } as const;
-	const BADGE = "absolute right-3 -top-3 inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-control px-2 text-small font-medium";
+	const BADGE = "absolute right-3 -top-3 inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-(--r-2) px-2 text-(length:--text-sm)/(--lh) font-medium";
 	/** A long badge (a project's title in `Done in "…"`) stops short of the frame's left corner and ends in an ellipsis. */
 	const BADGE_FIT = "max-w-[calc(100%-24px)] overflow-hidden text-ellipsis";
 
@@ -169,7 +169,7 @@
 	data-selected={selected ? "" : undefined}
 	data-dragging={dragging ? "" : undefined}
 	class={cx(
-		"group/frame absolute rounded-panel transition-[opacity,box-shadow] duration-100",
+		"group/frame absolute rounded-(--r-3) transition-[opacity,box-shadow] duration-100",
 		dragging ? "cursor-grabbing" : "cursor-grab",
 		plain ? "" : selected ? "shadow-selected" : dragging ? "shadow-overlay" : "",
 	)}
@@ -201,23 +201,23 @@
 	{/if}
 
 	{#if dimmed}
-		<span data-dimmed-border class="pointer-events-none absolute -inset-[3px] z-[4] rounded-panel border border-dashed border-line-strong" aria-hidden="true"></span>
+		<span data-dimmed-border class="pointer-events-none absolute -inset-[3px] z-[4] rounded-(--r-3) border border-dashed border-line-strong" aria-hidden="true"></span>
 	{/if}
 
 	{#if capped}
 		<!-- Sized by its content, up to the cap. Past it the content is cut (its own bottom edge with it), and the foot below draws that edge again. -->
-		<div class={cx(cut && "overflow-hidden rounded-panel")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
+		<div class={cx(cut && "overflow-hidden rounded-(--r-3)")} style={cut ? `max-height:${maxHeight}px` : undefined} data-block-cut={cut ? "" : undefined}>
 			<div bind:this={content}>{@render children()}</div>
 		</div>
 		{#if cut}
-			<div data-nodrag="1" class="absolute inset-x-0 bottom-0 z-[2] cursor-default rounded-b-panel border border-t-0 border-line bg-surface px-[14px] pb-3" data-block-more>
-				<span class="pointer-events-none absolute inset-x-px bottom-full h-[28px] bg-linear-to-t from-surface to-transparent" aria-hidden="true"></span>
+			<div data-nodrag="1" class="absolute inset-x-0 bottom-0 z-[2] cursor-default rounded-b-(--r-3) border border-t-0 border-line bg-(--panel) px-[14px] pb-3" data-block-more>
+				<span class="pointer-events-none absolute inset-x-px bottom-full h-[28px] bg-linear-to-t from-(--panel) to-transparent" aria-hidden="true"></span>
 				<button
 					type="button"
-					class="flex h-8 w-full items-center justify-center gap-1.5 rounded-control border border-line bg-surface text-small font-medium text-fg transition-colors duration-150 hover:bg-surface-hover"
+					class="flex h-8 w-full items-center justify-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150 hover:bg-(--hover)"
 					onclick={() => onshowall?.(natural)}
 				>
-					<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{moreLabel}
+					<Icon name="chevron-down" size={14} class="flex-none text-(--text-2)" />{moreLabel}
 				</button>
 			</div>
 		{/if}
@@ -237,7 +237,7 @@
 			title={expandLabel}
 			aria-label={expandLabel}
 			class={cx(
-				"absolute right-[6px] z-[9] inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-control border border-line bg-surface p-0 text-fg-muted opacity-0 shadow-overlay transition-opacity duration-100 hover:bg-surface-hover hover:text-fg focus-visible:opacity-100 group-hover/frame:opacity-100 group-focus-within/frame:opacity-100 pointer-coarse:opacity-100",
+				"absolute right-[6px] z-[9] inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-(--r-2) border border-line bg-(--panel) p-0 text-(--text-2) opacity-0 shadow-overlay transition-opacity duration-100 hover:bg-(--hover) hover:text-fg focus-visible:opacity-100 group-hover/frame:opacity-100 group-focus-within/frame:opacity-100 pointer-coarse:opacity-100",
 				cut ? "bottom-[52px]" : "bottom-[6px]",
 			)}
 			onclick={(event) => {
@@ -245,7 +245,7 @@
 				onexpand();
 			}}
 		>
-			<Icon name="expand" size={14} />
+			<Icon name="maximize-2" size={14} />
 		</button>
 	{/if}
 
@@ -253,7 +253,7 @@
 		<!-- At the frame's edge, inside the pin ring and under the drop ring, so each still shows. Faint at rest, full when hovered or selected. -->
 		<span
 			data-owner-outline
-			class={cx("pointer-events-none absolute inset-0 z-[3] rounded-panel border-[1.5px] transition-opacity duration-100", selected ? "opacity-100" : "opacity-25 group-hover/frame:opacity-100")}
+			class={cx("pointer-events-none absolute inset-0 z-[3] rounded-(--r-3) border-[1.5px] transition-opacity duration-100", selected ? "opacity-100" : "opacity-25 group-hover/frame:opacity-100")}
 			style="border-color:{owner.color}"
 			aria-hidden="true"
 		></span>
@@ -262,7 +262,7 @@
 			data-owner={owner.name}
 			title="Made by {owner.name}"
 			class={cx(
-				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-small font-semibold leading-none text-avatar-fg",
+				"pointer-events-none absolute left-[12px] z-[9] flex items-center justify-center whitespace-nowrap rounded-full border-2 border-bg font-sans text-(length:--text-sm)/(--lh) font-semibold leading-none text-avatar-fg",
 				selected ? "-bottom-[10px] h-[20px] px-[7px]" : "-bottom-[7px] h-[14px] w-[14px] group-hover/frame:-bottom-[10px] group-hover/frame:h-[20px] group-hover/frame:w-auto group-hover/frame:px-[7px]",
 			)}
 			style="background:{owner.color}"
@@ -273,7 +273,7 @@
 
 	{#if dropTarget}
 		<span
-			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-panel border-2 border-focus bg-accent-subtle"
+			class="pointer-events-none absolute -inset-[3px] z-[5] rounded-(--r-3) border-2 border-accent bg-(--accent-soft)"
 		></span>
 	{/if}
 
@@ -303,7 +303,7 @@
 				data-resize={corner.id}
 				aria-label="Resize from the {corner.label} corner"
 				class={cx(
-					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-control border border-focus bg-surface p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-[''] pointer-coarse:before:-inset-[7px]",
+					"absolute z-[8] h-[10px] w-[10px] touch-none rounded-(--r-2) border border-accent bg-(--panel) p-0 transition-opacity duration-100 before:absolute before:-inset-[6px] before:content-[''] pointer-coarse:before:-inset-[7px]",
 					corner.pos,
 					selected ? "opacity-100" : "opacity-0 hover:opacity-100 pointer-coarse:pointer-events-none",
 				)}

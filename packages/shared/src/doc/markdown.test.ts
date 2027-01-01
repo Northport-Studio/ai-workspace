@@ -506,6 +506,20 @@ describe("references", () => {
 		}
 	});
 
+	test("a run and a hosted app are referenced by their ids, as a live card or inside text, and survive a round trip", () => {
+		const page = "[[run:run_7f2k]](Nightly tests)\n\n[[app:app_3x9]](Shed site)\n\nSee [[run:run_7f2k]](the run).\n";
+		expect(refs(page)).toEqual([
+			{ type: "reference", kind: "run", target: "run_7f2k", title: "Nightly tests" },
+			{ type: "reference", kind: "app", target: "app_3x9", title: "Shed site" },
+			{ type: "mention", kind: "run", target: "run_7f2k", title: "the run" },
+		]);
+		expect(nodeToMarkdown(markdownToNode(page))).toBe(page);
+		for (const target of ["", "run/../x", "a b"]) {
+			expect(isReferenceTarget("run", target)).toBe(false);
+			expect(isReferenceTarget("app", target)).toBe(false);
+		}
+	});
+
 	test("a canvas is referenced by its sheet id, as a card or inside text; it starts folded and survives a round trip", () => {
 		const page = "## Evidence\n\n[[canvas:sht_9f2k1x]](Checkout flow)\n\nThe [[canvas:sht_9f2k1x]](canvas) groups the excerpts.\n";
 		expect(refs(page)).toEqual([
@@ -719,5 +733,58 @@ describe("refs fence: a group of references", () => {
 	test("a refs fence with a line that is not a reference stays a code block", () => {
 		const node = markdownToNode("```refs\n[[repo:atlas]](atlas)\nnot a reference\n```");
 		expect(node.content.child(0).type.name).toBe("codeBlock");
+	});
+});
+
+describe("callouts: a quote whose first line is its tone", () => {
+	test("each tone reads as a callout and writes back as written", () => {
+		for (const tone of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]) {
+			const markdown = `> [!${tone}]\n> Mind the **gap**.\n`;
+			const node = markdownToNode(markdown);
+			const callout = node.content.child(0);
+			expect(callout.type.name).toBe("callout");
+			expect(callout.attrs.tone).toBe(tone.toLowerCase());
+			expect(callout.textContent).toBe("Mind the gap.");
+			expect(nodeToMarkdown(node)).toBe(markdown);
+		}
+	});
+
+	test("a callout holds lists and paragraphs, and keeps them", () => {
+		const markdown = "> [!TIP]\n> One\n>\n> - a\n> - b\n";
+		expect(types(markdown)).toEqual(["callout"]);
+		expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
+		syncsToReplica("callout", markdown);
+	});
+
+	test("a lower-case marker is read, and written in capitals", () => {
+		expect(nodeToMarkdown(markdownToNode("> [!warning]\n> Hot"))).toBe("> [!WARNING]\n> Hot\n");
+	});
+
+	test("an empty callout keeps an empty paragraph", () => {
+		const node = markdownToNode("> [!NOTE]");
+		expect(node.content.child(0).type.name).toBe("callout");
+		expect(node.content.child(0).childCount).toBe(1);
+	});
+
+	test("a plain quote, or an unknown tone, stays a quote", () => {
+		expect(types("> plain")).toEqual(["blockquote"]);
+		expect(types("> [!DANGER]\n> no such tone")).toEqual(["blockquote"]);
+		expect(types("> see [!NOTE] later")).toEqual(["blockquote"]);
+	});
+
+	test("an object of the registry is a reference by its obj_ id, as a card or a mention", () => {
+		const card = "[[object:obj_abc123]](Ship the shed)\n";
+		expect(types(card)).toEqual(["reference"]);
+		expect(nodeToMarkdown(markdownToNode(card))).toBe(card);
+		const mention = "See [[object:obj_run_9]](Nightly run) today\n";
+		expect(nodeToMarkdown(markdownToNode(mention))).toBe(mention);
+		expect(isReferenceTarget("object", "obj_abc123")).toBe(true);
+		expect(isReferenceTarget("object", "doc_abc")).toBe(false);
+		expect(isReferenceTarget("object", "obj_../x")).toBe(false);
+	});
+
+	test("a callout inside a list item round-trips", () => {
+		const markdown = "- item\n\n  > [!CAUTION]\n  > nested\n";
+		expect(nodeToMarkdown(markdownToNode(markdown))).toBe(markdown);
 	});
 });

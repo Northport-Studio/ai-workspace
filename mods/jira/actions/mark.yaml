@@ -1,0 +1,8 @@
+# A jira.issue record from before issues were items (W24): marked moved on, as the move did before.
+steps:
+  - type: set
+    entity: "{{ $entity }}"
+    components:
+      Status: { state: done, label: "Moved on ({{ $title }})", tone: success }
+  - type: return
+    value: { entity: "{{ $entity }}" }

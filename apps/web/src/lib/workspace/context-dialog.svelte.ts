@@ -124,8 +124,8 @@ export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem
 /** A "whole thing" of the workspace: all of one kind of block at once. */
 export type WholeThing = "repositories" | "monitors" | "insights";
 
-export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "repo" | "activity" | "table"; types: readonly string[]; empty: string }[] = [
-	{ id: "repositories", label: "Repositories", icon: "repo", types: ["repo"], empty: "No repository is on a canvas yet." },
+export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "book-marked" | "activity" | "table"; types: readonly string[]; empty: string }[] = [
+	{ id: "repositories", label: "Repositories", icon: "book-marked", types: ["repo"], empty: "No repository is on a canvas yet." },
 	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a canvas yet." },
 	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a canvas yet." },
 ];

@@ -16,7 +16,7 @@ export interface TerminalTab {
 	container?: string | null;
 }
 
-type Listed = { id: string; container: string | null; title: string; agent?: { chatId: string } };
+type Listed = { id: string; container: string | null; cwd?: string | null; title: string; agent?: { chatId: string } };
 
 /** What an agent's terminal is called on its tab: the chat's title, without the API's "Agent · " before it. */
 export function agentTabTitle(title: string): string {
@@ -47,6 +47,8 @@ export class TerminalList {
 		readonly workspaceId: string,
 		/** Container slug, or null for the workspace's own terminals. */
 		readonly container: string | null,
+		/** The folder new shells start in, under the container (a worktree's repository). Null: the container itself. */
+		readonly cwd: string | null = null,
 	) {
 		// Shown at once; `load` replaces it with the terminals that are open.
 		this.tabs = [this.#tab(null, this.place)];
@@ -73,11 +75,11 @@ export class TerminalList {
 
 	/** The shells open here: an agent's terminal is not one of them. */
 	async #open(): Promise<Listed[]> {
-		return (await this.#all()).filter((terminal) => terminal.container === this.container && !terminal.agent);
+		return (await this.#all()).filter((terminal) => terminal.container === this.container && !terminal.agent && (terminal.cwd ?? null) === this.cwd);
 	}
 
 	#create(another: boolean): Promise<{ id: string; title: string }> {
-		return unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: { ...(this.container ? { container: this.container } : {}), ...(another ? { new: true } : {}) } }));
+		return unwrap(api.POST("/v1/workspaces/{ws}/terminals", { params: { path: { ws: this.workspaceId } }, body: { ...(this.container ? { container: this.container } : {}), ...(this.cwd ? { cwd: this.cwd } : {}), ...(another ? { new: true } : {}) } }));
 	}
 
 	/**
@@ -93,7 +95,7 @@ export class TerminalList {
 			return;
 		}
 		const here = all.filter((terminal) => terminal.container === this.container);
-		const shells = here.filter((terminal) => !terminal.agent);
+		const shells = here.filter((terminal) => !terminal.agent && (terminal.cwd ?? null) === this.cwd);
 		const active = this.active;
 		let tabs = this.tabs.filter((tab) => !tab.agent || !tab.id || all.some((terminal) => terminal.id === tab.id)).map((tab) => {
 			const listed = tab.agent ? all.find((terminal) => terminal.id === tab.id) : undefined;

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Round 4 - Data</title>
+<link rel="stylesheet" href="../../../web/pane.css">
+<link rel="stylesheet" href="../../../web/pane-specimen.css">
+<link rel="stylesheet" href="round-4.css">
+</head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../../assets/logo/yard-mark.svg" alt=""></span>Pane - Round 4 - Data</span>
+    <span class="pk-q">DataGrid, Kanban, Chart, Timeline. Each row: light, then dark.</span>
+    <nav><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-layout.html">Layout</a><a href="components-data.html" aria-current="page">Data</a><a href="components-code.html">Code</a><a href="components-rich.html">Rich</a><a href="components-patterns.html">Patterns</a><a href="../index.html">All examples</a></nav>
+  </header>
+  <main class="pk-body r4">
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>DataGrid</b> pinned first column, sorted header, active cell, editing cell, resize handle on hover</div>
+      <div class="r4-frame" style="height:auto">
+        <div class="p-grid" role="grid" aria-label="Issues" aria-rowcount="240" aria-colcount="4" style="--cols: 96px minmax(180px,1fr) 110px 80px">
+          <div class="p-grid-head" role="row">
+            <div class="p-grid-hcell is-pinned last" role="columnheader">Key</div>
+            <div class="p-grid-hcell is-hover" role="columnheader" aria-sort="ascending">Title <svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-arrow-up-narrow-wide"/></svg><span class="p-grid-resize" role="separator" aria-label="Resize Title"></span></div>
+            <div class="p-grid-hcell" role="columnheader">Status</div>
+            <div class="p-grid-hcell end" role="columnheader">Points</div>
+          </div>
+          <div class="p-grid-body" role="rowgroup">
+            <div class="p-grid-row" role="row" aria-rowindex="2"><div class="p-grid-cell is-pinned last p-mono" role="gridcell">YARD-140</div><div class="p-grid-cell" role="gridcell">Capture overlay on phones</div><div class="p-grid-cell" role="gridcell">In progress</div><div class="p-grid-cell end" role="gridcell">3</div></div>
+            <div class="p-grid-row is-selected" role="row" aria-rowindex="3" aria-selected="true"><div class="p-grid-cell is-pinned last p-mono" role="gridcell">YARD-141</div><div class="p-grid-cell is-active" role="gridcell" tabindex="0">Bridge Yard tokens onto Pane</div><div class="p-grid-cell" role="gridcell">Review</div><div class="p-grid-cell end" role="gridcell">5</div></div>
+            <div class="p-grid-row is-hover" role="row" aria-rowindex="4"><div class="p-grid-cell is-pinned last p-mono" role="gridcell">YARD-142</div><div class="p-grid-cell" role="gridcell">Theme generation</div><div class="p-grid-cell" role="gridcell">Todo</div><div class="p-grid-cell end is-editing" role="gridcell"><input value="8" aria-label="Points"></div></div>
+            <div class="p-grid-row" role="row" aria-rowindex="5"><div class="p-grid-cell is-pinned last p-mono" role="gridcell">YARD-143</div><div class="p-grid-cell" role="gridcell">Kanban WIP limits</div><div class="p-grid-cell" role="gridcell">Todo</div><div class="p-grid-cell end is-invalid" role="gridcell" aria-invalid="true">-1</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Kanban</b> WIP count, column over its limit, collapsed column, card focus</div>
+      <div class="r4-frame" style="height:230px">
+        <div class="p-board">
+          <div class="p-col" role="group" aria-label="Todo, 2 cards"><div class="p-col-head">Todo <span class="p-c3">2</span></div>
+            <div class="p-col-body">
+              <div class="p-kcard" tabindex="0"><div class="p-kcard-top"><span class="p-mono">YARD-142</span></div><div class="p-kcard-title">Theme generation</div></div>
+              <div class="p-kcard is-focus"><div class="p-kcard-top"><span class="p-mono">YARD-143</span></div><div class="p-kcard-title">Kanban WIP limits</div></div>
+            </div></div>
+          <div class="p-col is-full" role="group" aria-label="Review, 3 cards, over limit"><div class="p-col-head">Review <span class="p-col-wip">3 / 2 over limit</span></div>
+            <div class="p-col-body"><div class="p-kcard"><div class="p-kcard-top"><span class="p-mono">YARD-141</span></div><div class="p-kcard-title">Bridge tokens</div></div></div></div>
+          <div class="p-col is-collapsed" role="group" aria-label="Done, 12 cards, collapsed"><div class="p-col-head">Done <span class="p-c3">12</span></div><div class="p-col-body"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Chart</b> line + area with cursor, bars in --chart-1..4, donut, legend</div>
+      <div class="pk-row" style="align-items:flex-start;gap:20px">
+        <div class="p-chart" style="width:280px">
+          <svg viewBox="0 0 280 120" role="img" aria-label="Runs per day, two series">
+            <line class="grid" x1="0" y1="20" x2="280" y2="20"/><line class="grid" x1="0" y1="60" x2="280" y2="60"/><line class="base" x1="0" y1="100" x2="280" y2="100"/>
+            <g class="c1"><path class="area" d="M0 80 L56 60 L112 66 L168 40 L224 46 L280 24 L280 100 L0 100Z"/><path class="line" d="M0 80 L56 60 L112 66 L168 40 L224 46 L280 24"/><circle class="dot" cx="168" cy="40" r="3.5"/></g>
+            <g class="c2"><path class="line" d="M0 90 L56 84 L112 76 L168 80 L224 64 L280 70"/><circle class="dot" cx="168" cy="80" r="3.5"/></g>
+            <line class="cursor" x1="168" y1="10" x2="168" y2="100"/>
+            <text class="tick" x="0" y="116">Mon</text><text class="tick" x="250" y="116">Sat</text>
+          </svg>
+          <div class="p-legend"><span><i class="sw c1"></i>Passed</span><span><i class="sw c2"></i>Queued</span></div>
+        </div>
+        <div class="p-chart" style="width:160px">
+          <svg viewBox="0 0 160 120" role="img" aria-label="Runs by agent">
+            <line class="base" x1="0" y1="100" x2="160" y2="100"/>
+            <rect class="bar c1" x="8" y="30" width="26" height="70"/><rect class="bar c2" x="46" y="50" width="26" height="50"/>
+            <rect class="bar c3" x="84" y="64" width="26" height="36"/><rect class="bar c4 is-dim" x="122" y="80" width="26" height="20"/>
+          </svg>
+        </div>
+        <svg class="p-donut" viewBox="0 0 120 120" role="img" aria-label="Storage 62 percent used">
+          <circle class="track" cx="60" cy="60" r="44"/>
+          <circle class="seg c1" cx="60" cy="60" r="44" stroke-dasharray="171 276" transform="rotate(-90 60 60)" style="--c: var(--chart-1)"/>
+          <circle class="seg" cx="60" cy="60" r="44" stroke-dasharray="40 276" stroke-dashoffset="-171" transform="rotate(-90 60 60)" style="--c: var(--chart-3)"/>
+          <text class="val" x="60" y="62">62%</text><text class="sub" x="60" y="78">used</text>
+        </svg>
+        <svg class="p-spark" viewBox="0 0 96 36" style="grid-column:auto" aria-hidden="true"><path class="ln" d="M0 30 L16 24 L32 26 L48 14 L64 18 L80 8 L96 10"/><circle class="cur" cx="96" cy="10" r="3"/></svg>
+      </div>
+    </section>
+
+    <section class="pk-cell" data-twin>
+      <div class="pk-label"><b>Timeline</b> lanes, ranges, events, the now line</div>
+      <div class="r4-frame" style="height:auto">
+        <div class="p-timeline" style="--span: 1">
+          <div class="p-tl-axis"><span style="--x: 10%">09:00</span><span style="--x: 40%">10:00</span><span style="--x: 70%">11:00</span></div>
+          <div class="p-tl-name"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-server"/></svg>gpu-box</div><div class="p-tl-lane" role="list" aria-label="gpu-box"><span class="p-tl-range success" role="listitem" style="--x: 8%; --w: 30%">Run 418 passed</span><span class="p-tl-ev danger" role="listitem" aria-label="10:42 OOM" style="--x: 58%"></span></div>
+          <div class="p-tl-name"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-cloud"/></svg>cloud</div><div class="p-tl-lane is-hover" role="list" aria-label="cloud"><span class="p-tl-range is-selected" role="listitem" style="--x: 30%; --w: 44%">Deploy preview</span></div>
+          <div class="p-tl-name"><svg class="p-i " aria-hidden="true"><use href="../../../assets/icons/icons.svg#i-laptop"/></svg>laptop</div><div class="p-tl-lane" role="list" aria-label="laptop"><span class="p-tl-range warning" role="listitem" style="--x: 50%; --w: 20%">Waiting on review</span><span class="p-tl-ev" role="listitem" aria-label="11:10 push" style="--x: 80%"></span></div>
+          <span class="p-tl-now" aria-label="Now" style="--x: calc((100% - 140px) * .74)"></span>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="round-4.js"></script>
+<script src="../../../web/pane.js"></script>
+</body>
+</html>

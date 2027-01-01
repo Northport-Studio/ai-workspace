@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import "#lib/testing/runes.ts";
 import { Countdown, type Clock } from "./countdown.ts";
-import type { Hotkey } from "#lib/hotkeys.svelte.ts";
+import type { WaitingRow } from "#lib/undo/undo.svelte.ts";
 import type { ToastAction, ToastEnd } from "./toasts.svelte.ts";
 import type * as Module from "./undo-delete.svelte.ts";
 
@@ -75,10 +75,10 @@ function fakeToasts(clock: Clock) {
 }
 
 function fakeKeys() {
-	const rows: Hotkey[][] = [];
+	const rows: WaitingRow[][] = [];
 	return {
 		rows,
-		register(list: Hotkey[]) {
+		register(list: WaitingRow[]) {
 			rows.push(list);
 			return () => void rows.splice(rows.indexOf(list), 1);
 		},
@@ -99,7 +99,7 @@ function setup() {
 
 const entries = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
 /** One feedback entry removed from the inbox, offered in its place. */
-const inline = (key: string, after: string | null = null) => ({ list: "feedback:ws:inbox", key, after, index: 0, icon: "trash" as const });
+const inline = (key: string, after: string | null = null) => ({ list: "feedback:ws:inbox", key, after, index: 0, icon: "trash-2" as const });
 
 describe("Countdown", () => {
 	test("ends after its time, a pause keeps the time left, and cancelled it never ends", () => {
@@ -127,7 +127,7 @@ describe("Undo after a bulk delete", () => {
 		undos.offer({ text: "4 files deleted", noun: files, parts: [{ count: 4, undo: () => true }] });
 		const [toast] = toasts.shown;
 		expect(toast?.text).toBe("4 files deleted");
-		expect(toast?.action).toMatchObject({ label: "Undo", icon: "undo", keys: "⌘Z", ariaKeys: "Meta+Z" });
+		expect(toast?.action).toMatchObject({ label: "Undo", icon: "undo-2", keys: "⌘Z", ariaKeys: "Meta+Z" });
 		expect(keys.rows.length).toBe(1);
 		expect(undos.waiting).toBe(1);
 	});

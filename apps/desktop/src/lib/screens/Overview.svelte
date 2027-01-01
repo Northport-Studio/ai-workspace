@@ -93,11 +93,11 @@
 		{#snippet action()}<Button onclick={() => onopen()}>Open Yard</Button>{/snippet}
 	</PageHeader>
 
-	<div class="flex items-start gap-3 rounded-panel bg-ok-bg px-4 py-3 text-ok-text" role="status" data-connected>
-		<Icon name="check-circle" size={20} class="mt-0.5 flex-none" />
+	<div class="flex items-start gap-3 rounded-(--r-3) bg-ok-bg px-4 py-3 text-ok-text" role="status" data-connected>
+		<Icon name="circle-check" size={20} class="mt-0.5 flex-none" />
 		<div class="flex min-w-0 flex-col">
-			<strong class="text-body">Connected to {serverName(desk.server)} as {firstName}</strong>
-			<span class="text-small">{lead}</span>
+			<strong class="text-(length:--text-md)/(--lh)">Connected to {serverName(desk.server)} as {firstName}</strong>
+			<span class="text-(length:--text-sm)/(--lh)">{lead}</span>
 		</div>
 	</div>
 
@@ -140,31 +140,31 @@
 	{/if}
 
 	<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-		<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-terminal>
+		<section class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-4" data-terminal>
 			<div class="flex items-center gap-2">
-				<Icon name="terminal" size={16} class="text-fg-muted" />
-				<h2 class="m-0 flex-1 text-small font-semibold">Terminal</h2>
+				<Icon name="square-terminal" size={16} class="text-(--text-2)" />
+				<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold">Terminal</h2>
 				<Status label="Ready" tone="ok" variant="plain" />
 			</div>
-			<p class="m-0 text-small text-fg-muted">yard commands act as you.</p>
-			<div class="flex items-center gap-2 rounded-control border border-line bg-bg-subtle py-1.5 pr-1.5 pl-3">
-				<code class="min-w-0 flex-1 truncate font-mono text-small">{COMMAND}</code>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">yard commands act as you.</p>
+			<div class="flex items-center gap-2 rounded-(--r-2) border border-line bg-bg-subtle py-1.5 pr-1.5 pl-3">
+				<code class="min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh)">{COMMAND}</code>
 				<Button size="sm" variant="ghost" onclick={() => oncopy(COMMAND)} data-copy-command>
 					<Icon name={copied ? "check" : "copy"} size={14} />{copied ? "Copied" : "Copy"}
 				</Button>
 			</div>
 		</section>
 
-		<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-runner={hasRunner ? "on" : "off"}>
+		<section class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-4" data-runner={hasRunner ? "on" : "off"}>
 			<div class="flex items-center gap-2">
-				<Icon name="server" size={16} class="text-fg-muted" />
-				<h2 class="m-0 flex-1 text-small font-semibold">{hasRunner ? `Computer for ${runnerFor}` : "Computer"}</h2>
+				<Icon name="server" size={16} class="text-(--text-2)" />
+				<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold">{hasRunner ? `Computer for ${runnerFor}` : "Computer"}</h2>
 				{#if hasRunner}<Status label={runnerStatus.label} tone={runnerStatus.tone} variant="plain" />{:else}<Status label="Off" tone="neutral" variant="plain" />{/if}
 			</div>
 			{#if hasRunner}
-				<p class="m-0 text-small text-fg-muted">{whoCanUse}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{whoCanUse}</p>
 				{#if desk.runnerVersion}
-					<p class="m-0 text-small text-fg-muted" data-runner-version>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-runner-version>
 						Version {desk.runnerVersion}{#if runnerBehind}<span class="text-danger-text"> · older than this app ({desk.version})</span>{/if}
 					</p>
 				{/if}
@@ -179,14 +179,14 @@
 					<Button size="sm" variant="ghost" onclick={ontest} loading={testing} disabled={testing}>Test connection</Button>
 				</div>
 			{:else if desk.existing.length}
-				<p class="m-0 text-small text-fg-muted">Yard already runs workspaces on this computer, set up from the terminal (in <span class="font-mono">{desk.existing[0]!.dataDir}</span>).</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Yard already runs workspaces on this computer, set up from the terminal (in <span class="font-mono">{desk.existing[0]!.dataDir}</span>).</p>
 				<div><Button size="sm" variant="primary" onclick={() => onadopt(desk.existing[0]!.dataDir)}>Manage it here</Button></div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">Workspaces don't run here. Turn it on to let agents work on this computer; you choose who may use it in the browser.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Workspaces don't run here. Turn it on to let agents work on this computer; you choose who may use it in the browser.</p>
 				<div>
 					<Button size="sm" variant="primary" onclick={onconnect} loading={!!connectTask?.running} disabled={busy} data-run-workspaces>Run workspaces on this computer</Button>
 				</div>
-				{#if connectTask && !connectTask.running && connectTask.ok === false}<p class="m-0 text-small text-danger-text">{connectTask.error?.title ?? "Not connected."}</p>{/if}
+				{#if connectTask && !connectTask.running && connectTask.ok === false}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text">{connectTask.error?.title ?? "Not connected."}</p>{/if}
 			{/if}
 		</section>
 	</div>
@@ -194,46 +194,46 @@
 	{#if hasRunner}
 		<section class="flex flex-col gap-2" data-workspaces>
 			<div class="flex items-center gap-3">
-				<h2 class="m-0 flex-1 text-small font-semibold text-fg-muted">Running now</h2>
-				<Button variant="ghost" size="sm" onclick={onworkspaces}>All workspaces</Button>
+				<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">Running now</h2>
+				<Button variant="ghost" size="sm" onclick={onworkspaces}>All projects</Button>
 			</div>
 			{#if running.length}
-				<div class="rounded-panel border border-line bg-surface">
+				<div class="rounded-(--r-3) border border-line bg-(--panel)">
 					{#each running.slice(0, 5) as w, i (w.id)}
 						<div class="flex items-center gap-3 px-4 py-2.5 {i ? 'border-t border-line' : ''}">
-							<span class="grid size-8 flex-none place-items-center rounded-control border border-line bg-bg-subtle text-fg-muted"><Icon name="play" size={14} /></span>
-							<p class="m-0 min-w-0 flex-1 truncate text-small"><strong>{wsName(w.id)}</strong> · {orgName(w.org)}</p>
+							<span class="grid size-8 flex-none place-items-center rounded-(--r-2) border border-line bg-bg-subtle text-(--text-2)"><Icon name="play" size={14} /></span>
+							<p class="m-0 min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh)"><strong>{wsName(w.id)}</strong> · {orgName(w.org)}</p>
 							{#if r?.control.paused}<Status label="Paused" tone="warn" />{:else if w.busy.includes("turn")}<Status label="Agent working" tone="info" />{:else}<Status label={w.busy.join(", ")} tone="info" />{/if}
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<p class="m-0 rounded-panel border border-dashed border-line px-4 py-3 text-small text-fg-muted">{r ? "Nothing runs right now." : "Start Yard on this computer to see what runs here."}</p>
+				<p class="m-0 rounded-(--r-3) border border-dashed border-line px-4 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">{r ? "Nothing runs right now." : "Start Yard on this computer to see what runs here."}</p>
 			{/if}
 		</section>
 	{/if}
 
 	{#if r && (caps || sessions.length || modLinks.length || homeOrg)}
 		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-capabilities>
+			<section class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-4" data-capabilities>
 				<div class="flex items-center gap-2">
-					<Icon name="monitor" size={16} class="text-fg-muted" />
-					<h2 class="m-0 flex-1 text-small font-semibold">What this computer has</h2>
+					<Icon name="monitor" size={16} class="text-(--text-2)" />
+					<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold">What this computer has</h2>
 					{#if homeOrg}<Button size="sm" variant="ghost" onclick={() => onopen(`/${homeOrg}?runners`)} data-open-computers>Computers in Yard</Button>{/if}
 				</div>
 				{#if caps}
-					<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-small">
+					<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-(length:--text-sm)/(--lh)">
 						{#each capLines as l (l.label)}
-							<dt class="text-fg-muted">{l.label}</dt>
+							<dt class="text-(--text-2)">{l.label}</dt>
 							<dd class="m-0 min-w-0 break-words">{l.value}</dd>
 						{/each}
 					</dl>
 				{:else}
-					<p class="m-0 text-small text-fg-muted">Shown once this computer has connected to Yard.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Shown once this computer has connected to Yard.</p>
 				{/if}
 				{#if modLinks.length}
 					<div class="flex flex-wrap items-center gap-2 border-t border-line pt-2" data-mod-links>
-						<span class="text-small text-fg-muted">Mods for</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Mods for</span>
 						{#each modLinks.slice(0, 4) as m (m.id)}
 							<Button size="sm" variant="ghost" onclick={() => onopen(m.path)}>{m.name}</Button>
 						{/each}
@@ -241,26 +241,26 @@
 				{/if}
 			</section>
 
-			<section class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-4" data-sessions>
+			<section class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-4" data-sessions>
 				<div class="flex items-center gap-2">
-					<Icon name="folder" size={16} class="text-fg-muted" />
-					<h2 class="m-0 flex-1 text-small font-semibold">Agent sessions here</h2>
-					<span class="text-small text-fg-muted">{sessions.length}</span>
+					<Icon name="folder" size={16} class="text-(--text-2)" />
+					<h2 class="m-0 flex-1 text-(length:--text-sm)/(--lh) font-semibold">Agent sessions here</h2>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{sessions.length}</span>
 				</div>
 				{#if sessions.length}
 					<div class="flex flex-col">
 						{#each sessions.slice(0, 5) as s, i (s.id)}
 							<div class="flex items-center gap-3 py-1.5 {i ? 'border-t border-line' : ''}" data-session={s.id}>
 								<div class="min-w-0 flex-1">
-									<p class="m-0 truncate font-mono text-small">{s.id}</p>
-									<p class="m-0 truncate text-small text-fg-muted">{s.repos.length ? s.repos.join(", ") : "No repositories"} · {timeAgo(s.usedAt, { units: "spaced" })}</p>
+									<p class="m-0 truncate font-mono text-(length:--text-sm)/(--lh)">{s.id}</p>
+									<p class="m-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{s.repos.length ? s.repos.join(", ") : "No repositories"} · {timeAgo(s.usedAt, { units: "spaced" })}</p>
 								</div>
 								{#if s.running}<Status label="Working" tone="ok" variant="plain" />{:else}<Status label="Idle" tone="neutral" variant="plain" />{/if}
 							</div>
 						{/each}
 					</div>
 				{:else}
-					<p class="m-0 text-small text-fg-muted">No project's agent has worked on this computer yet.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No project's agent has worked on this computer yet.</p>
 				{/if}
 			</section>
 		</div>

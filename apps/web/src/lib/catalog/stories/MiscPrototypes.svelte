@@ -199,7 +199,7 @@
 		<PrototypeChangeLog round={24} changed={logState === "untouched only" ? [] : CHANGED} untouched={logState === "changed only" ? [] : UNTOUCHED} />
 	</div>
 {:else if kind === "PrototypeHeader"}
-	<div class={phone ? "w-[390px] max-w-full rounded-panel border border-line" : "w-[720px] max-w-full"}>
+	<div class={phone ? "w-[390px] max-w-full rounded-(--r-3) border border-line" : "w-[720px] max-w-full"}>
 		<PrototypeHeader
 			{phone}
 			title="Board rethink"
@@ -307,4 +307,4 @@
 		{/snippet}
 	</div>
 {/if}
-{#if note}<p class="m-0 mt-2 font-mono text-small text-fg-muted" data-catalog-event>last: {note}</p>{/if}
+{#if note}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {note}</p>{/if}

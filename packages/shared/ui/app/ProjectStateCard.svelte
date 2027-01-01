@@ -62,16 +62,16 @@
 	const initial = (name: string) => name.trim()[0]?.toUpperCase() ?? "?";
 </script>
 
-<div class="flex flex-col text-small text-fg" data-project-state>
+<div class="flex flex-col text-(length:--text-sm)/(--lh) text-fg" data-project-state>
 	<div class="flex flex-col gap-1.5 px-3 pb-2.5 pt-3">
 		<div class="flex items-start gap-2">
-			<span class="line-clamp-2 min-w-0 flex-1 text-body font-semibold" data-project-state-title>{title}</span>
+			<span class="line-clamp-2 min-w-0 flex-1 text-(length:--text-md)/(--lh) font-semibold" data-project-state-title>{title}</span>
 			<Status label={status.label} tone={status.tone} class="flex-none" />
 		</div>
 		{#if repo}
-			<span class="flex min-w-0 items-center gap-3 text-fg-muted" data-project-state-repo>
-				<span class="flex min-w-0 items-center gap-1"><Icon name="repo" size={12} class="flex-none" /><span class="truncate">{repo.name}</span></span>
-				<span class="flex min-w-0 items-center gap-1"><Icon name="branch" size={12} class="flex-none" /><span class="truncate font-mono">{repo.branch}</span></span>
+			<span class="flex min-w-0 items-center gap-3 text-(--text-2)" data-project-state-repo>
+				<span class="flex min-w-0 items-center gap-1"><Icon name="book-marked" size={12} class="flex-none" /><span class="truncate">{repo.name}</span></span>
+				<span class="flex min-w-0 items-center gap-1"><Icon name="git-branch" size={12} class="flex-none" /><span class="truncate font-mono">{repo.branch}</span></span>
 			</span>
 		{/if}
 	</div>
@@ -84,10 +84,10 @@
 			</span>
 			<ul class="m-0 flex list-none flex-col gap-1 p-0">
 				{#each shown as { step, i } (i)}
-					<li class={["flex min-w-0 items-center gap-2", step.state === "active" || step.state === "blocked" ? "font-medium text-fg" : "text-fg-muted"]} data-step-state={step.state}>
-						{#if step.state === "done"}<Icon name="check-circle" size={14} class="flex-none text-ok-text" label="Done" />
-						{:else if step.state === "active"}<Icon name="loader" size={14} class="flex-none text-info-text" label="In progress" />
-						{:else if step.state === "blocked"}<Icon name="alert" size={14} class="flex-none text-warn-text" label="Blocked" />
+					<li class={["flex min-w-0 items-center gap-2", step.state === "active" || step.state === "blocked" ? "font-medium text-fg" : "text-(--text-2)"]} data-step-state={step.state}>
+						{#if step.state === "done"}<Icon name="circle-check" size={14} class="flex-none text-ok-text" label="Done" />
+						{:else if step.state === "active"}<Icon name="loader-circle" size={14} class="flex-none text-info-text" label="In progress" />
+						{:else if step.state === "blocked"}<Icon name="circle-alert" size={14} class="flex-none text-warn-text" label="Blocked" />
 						{:else}<Icon name="circle" size={14} class="flex-none" label="To do" />{/if}
 						<span class="min-w-0 truncate" title={step.text}>{step.text}</span>
 					</li>
@@ -97,17 +97,17 @@
 	{/if}
 
 	<dl class="m-0 grid grid-cols-3 gap-2 border-t border-line px-3 py-2.5">
-		<div class="flex min-w-0 flex-col gap-0.5"><dt class="text-fg-muted">Agent</dt><dd class="m-0 truncate font-medium" data-project-state-agent>{agent ?? "None yet"}</dd></div>
+		<div class="flex min-w-0 flex-col gap-0.5"><dt class="text-(--text-2)">Agent</dt><dd class="m-0 truncate font-medium" data-project-state-agent>{agent ?? "None yet"}</dd></div>
 		<div class="flex min-w-0 flex-col gap-0.5">
-			<dt class="text-fg-muted">Changes</dt>
+			<dt class="text-(--text-2)">Changes</dt>
 			<dd class="m-0 flex gap-1.5 font-mono font-medium" data-project-state-changes><span class="text-ok-text" aria-label="{additions} lines added">+{additions}</span><span class="text-danger-text" aria-label="{deletions} lines removed">−{deletions}</span></dd>
 		</div>
-		<div class="flex min-w-0 flex-col gap-0.5"><dt class="text-fg-muted">Checks</dt><dd class={["m-0 truncate font-medium", TONE[checks.tone]]} data-project-state-checks>{checks.label}</dd></div>
+		<div class="flex min-w-0 flex-col gap-0.5"><dt class="text-(--text-2)">Checks</dt><dd class={["m-0 truncate font-medium", TONE[checks.tone]]} data-project-state-checks>{checks.label}</dd></div>
 	</dl>
 
 	{#if update}
 		<div class="flex flex-col gap-1 border-t border-line px-3 py-2.5" data-project-state-update>
-			<span class="text-fg-muted">Last update · {update.when}</span>
+			<span class="text-(--text-2)">Last update · {update.when}</span>
 			<span class="line-clamp-3">{update.text}</span>
 		</div>
 	{/if}
@@ -115,11 +115,11 @@
 	{#if started || onopen}
 		<div class="flex items-center gap-2 border-t border-line px-3 py-2">
 			{#if started}
-				<span class="grid size-5 flex-none place-items-center rounded-full bg-surface-hover text-small font-semibold" aria-hidden="true">{initial(started.by)}</span>
-				<span class="min-w-0 flex-1 truncate text-fg-muted" data-project-state-started>Started by {started.by} · {started.when}</span>
+				<span class="grid size-5 flex-none place-items-center rounded-full bg-(--hover) text-(length:--text-sm)/(--lh) font-semibold" aria-hidden="true">{initial(started.by)}</span>
+				<span class="min-w-0 flex-1 truncate text-(--text-2)" data-project-state-started>Started by {started.by} · {started.when}</span>
 			{:else}<span class="flex-1"></span>{/if}
 			{#if onopen}
-				<button type="button" class="flex flex-none items-center gap-0.5 rounded-control border-none bg-transparent px-1 py-0.5 text-small font-semibold text-accent-text hover:underline" data-project-state-open onclick={onopen}>Open<Icon name="chevron-right" size={12} /></button>
+				<button type="button" class="flex flex-none items-center gap-0.5 rounded-(--r-2) border-none bg-transparent px-1 py-0.5 text-(length:--text-sm)/(--lh) font-semibold text-accent-text hover:underline" data-project-state-open onclick={onopen}>Open<Icon name="chevron-right" size={12} /></button>
 			{/if}
 		</div>
 	{/if}

@@ -2,10 +2,10 @@
 	/**
 	 * Settings: what one sets up once, laid out as the app's settings are (a heading and its line on the left, the
 	 * control on the right): how workspaces run, whether they are kept out of your files, who this computer runs for,
-	 * the server, updates, and help.
+	 * the server, About (the version, where updates come from, Check for updates), and help.
 	 */
 	import { Button, PageHeader, SettingsSection, Status, Toggle } from "@yard/shared/ui";
-	import type { Connection, DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
+	import { type Connection, type DesktopState, type RunMode, type ServerKind, type UpdateCheck, updateFeed } from "@yard/shared/desktop";
 	import ModeCard from "./ModeCard.svelte";
 	import ServerRow from "./ServerRow.svelte";
 
@@ -23,8 +23,27 @@
 		onupdate: () => void;
 		oncopy: () => void;
 		oncheck: () => void;
+		/** "Open Yard in a window": the web app opens in a window of this app instead of the browser. */
+		webWindow?: boolean;
+		onwebwindow?: (on: boolean) => void;
+		/** The app's last look for a newer build of itself; null before the first. */
+		lastCheck?: UpdateCheck | null;
+		checkingUpdates?: boolean;
+		/** "Check for updates"; absent outside the app's shell, where there is no updater. */
+		oncheckupdates?: () => void;
 	}
-	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck }: Props = $props();
+	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck, webWindow = false, onwebwindow, lastCheck = null, checkingUpdates = false, oncheckupdates }: Props = $props();
+
+	const feed = $derived(updateFeed(desk.server, desk.updates.auto));
+	const feedHost = $derived(feed ? new URL(feed).host : null);
+	const checkLine = $derived.by(() => {
+		if (checkingUpdates) return "Checking…";
+		if (!lastCheck) return "Not checked yet since the app started.";
+		const when = new Date(lastCheck.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+		if (lastCheck.result === "available") return `Checked ${when}: Yard ${lastCheck.version} is available.`;
+		if (lastCheck.result === "up_to_date") return `Checked ${when}: this is the newest version.`;
+		return `Checked ${when}: it did not work (${lastCheck.error ?? "no answer"}).`;
+	});
 
 	const busy = $derived(!!desk.task?.running);
 	const iso = $derived(desk.isolation);
@@ -38,7 +57,7 @@
 <section class="flex flex-col gap-6" data-screen="settings">
 	<PageHeader title="Settings" description="How this computer runs workspaces, and for whom." />
 
-	<div class="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5">
+	<div class="flex flex-col gap-5 rounded-xl border border-line bg-(--panel) p-5">
 		<SettingsSection layout="field" title="How workspaces run" description="In a container each, or as programs on this computer, with its GPU and your screen.">
 			<ModeCard mode={desk.mode} platform={desk.platform} task={desk.task} engineProblem={false} {onmode} plain />
 		</SettingsSection>
@@ -50,14 +69,14 @@
 						<Status label={desk.task!.label} tone="info" spin />
 					{:else if iso.on}
 						<Status label="Kept out of your files" tone="ok" />
-						<span class="text-small text-fg-muted">{iso.inUse} of {iso.accounts} workspace accounts in use</span>
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{iso.inUse} of {iso.accounts} workspace accounts in use</span>
 					{:else}
 						<Status label="Workspaces can reach all your files" tone="warn" />
 					{/if}
 				</div>
 				{#if !iso.on && !isoBusy}
 					{#if confirming}
-						<p class="m-0 text-small">Yard makes a few hidden Windows accounts, one per workspace. They never appear on the sign-in screen and their passwords stay with Yard. Windows asks for administrator rights once, then Yard restarts. Programs still open on your screen, with your GPU. You then choose on the Workspaces page which folders each workspace may use.</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh)">Yard makes a few hidden Windows accounts, one per workspace. They never appear on the sign-in screen and their passwords stay with Yard. Windows asks for administrator rights once, then Yard restarts. Programs still open on your screen, with your GPU. You then choose on the Workspaces page which folders each workspace may use.</p>
 						<div class="flex gap-2">
 							<Button size="sm" variant="primary" onclick={() => ((confirming = false), onisolation(true))}>Continue</Button>
 							<Button size="sm" variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
@@ -71,7 +90,7 @@
 						<Button size="sm" variant="ghost" onclick={() => onisolation(false)}>Let workspaces run as me again</Button>
 					</div>
 				{/if}
-				{#if isoFailed}<p class="m-0 text-small text-danger-text" data-isolation-failed>Not changed: {isoFailed}</p>{/if}
+				{#if isoFailed}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" data-isolation-failed>Not changed: {isoFailed}</p>{/if}
 			</SettingsSection>
 		{/if}
 
@@ -80,12 +99,12 @@
 				<div class="flex flex-wrap items-center gap-3" data-connection={c.local}>
 					<div class="min-w-0 flex-1">
 						<p class="m-0 font-semibold">{who(c)}</p>
-						<p class="m-0 text-small text-fg-muted">{whoNote(c)} · shown in Yard as {c.name}</p>
+						<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{whoNote(c)} · shown in Yard as {c.name}</p>
 					</div>
 					{#if c.local !== "default"}<Button variant="ghost" size="sm" disabled={busy} onclick={() => onremoveorg(c.local)}>Remove</Button>{/if}
 				</div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted">Connected before this list existed: it serves the organizations it was set up for.</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Connected before this list existed: it serves the organizations it was set up for.</p>
 			{/each}
 			<div><Button size="sm" onclick={onaddorgs} disabled={busy} loading={desk.task?.kind === "orgs" && desk.task.running}>Add an organization</Button></div>
 		</SettingsSection>
@@ -94,19 +113,30 @@
 			<ServerRow server={desk.server} runnerSetUp={desk.setUp} busy={switching} onuse={onserver} />
 		</SettingsSection>
 
-		<SettingsSection layout="field" title="Updates" description={`Yard ${desk.version}. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
+		<SettingsSection layout="field" title="Opening Yard" description="Open Yard, the menu bar and the tray open the web app in your browser. Or in a window of this app, with its own menu bar." data-web-window={webWindow ? "on" : "off"}>
+			<div class="flex items-center gap-3">
+				<span class="flex-1 text-(length:--text-sm)/(--lh)">{webWindow ? "Yard opens in a window of this app." : "Yard opens in your browser."}</span>
+				<Toggle checked={webWindow} label="Open Yard in a window" disabled={!onwebwindow} onchange={(on: boolean) => onwebwindow?.(on)} />
+			</div>
+		</SettingsSection>
+
+		<SettingsSection layout="field" title="About" description={`Yard ${desk.version}. ${feedHost ? `Updates come from ${feedHost}.` : "Online update checks are off. Use an HTTPS server, or enable online updates for This computer."} Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
+			<div class="flex flex-wrap items-center gap-3" data-update-check={lastCheck?.result ?? "none"}>
+				<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) {lastCheck?.result === 'failed' ? 'text-danger-text' : ''}">{checkLine}</span>
+				<Button size="sm" onclick={oncheckupdates} disabled={!oncheckupdates || checkingUpdates} loading={checkingUpdates}>Check for updates</Button>
+			</div>
 			<div class="flex items-center gap-3" data-auto-update>
-				<span class="flex-1 text-small">{desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
+				<span class="flex-1 text-(length:--text-sm)/(--lh)">{desk.server?.kind === "local" ? "Allow online update checks and automatic signed updates from useyard.app." : desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
 				<Toggle checked={desk.updates.auto} label="Automatic updates" onchange={onauto} />
 			</div>
 			{#if !desk.updates.auto}
 				<div class="flex flex-wrap items-center gap-3" data-update-now>
-					<span class="min-w-0 flex-1 text-small">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : "No newer version found yet; Yard checks every 6 hours."}</span>
+					<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : feed ? "No newer version found yet; Yard checks every 6 hours." : "No online checks while updates are disabled."}</span>
 					<Button size="sm" variant={desk.updates.available ? "primary" : "ghost"} onclick={onupdate}>Update now</Button>
 				</div>
 			{/if}
 			{#each [...desk.updates.entries].reverse().slice(0, 5) as u, i (i)}
-				<p class="m-0 text-small text-fg-muted">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{new Date(u.at).toLocaleDateString()} · {u.from} → {u.to}: {u.outcome === "installed" ? "installed" : u.outcome === "rolled_back" ? `put back to ${u.from} (${u.reason ?? "did not start"})` : u.outcome}</p>
 			{/each}
 		</SettingsSection>
 
@@ -116,7 +146,7 @@
 				<Button size="sm" variant="ghost" onclick={oncheck}>Check this computer again</Button>
 				<Button size="sm" variant="ghost" href="https://useyard.app/docs/install/desktop" external>Guide</Button>
 			</div>
-			<p class="m-0 text-small text-fg-muted">Data in <span class="font-mono">{desk.dataDir}</span></p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Data in <span class="font-mono">{desk.dataDir}</span></p>
 		</SettingsSection>
 	</div>
 </section>

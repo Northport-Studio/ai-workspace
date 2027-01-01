@@ -50,13 +50,13 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class={["relative my-2 flex min-w-0 flex-col gap-2 rounded-lg border bg-surface p-3", selected ? "border-accent outline outline-2 outline-accent" : "border-line"]} data-doc-view-block={block?.view || block?.entity || ""} data-mode={block?.mode ?? ""}>
+<div class={["relative my-2 flex min-w-0 flex-col gap-2 rounded-lg border bg-(--panel) p-3", selected ? "border-accent outline outline-2 outline-accent" : "border-line"]} data-doc-view-block={block?.view || block?.entity || ""} data-mode={block?.mode ?? ""}>
 	{#if !block}
-		<p class="text-small text-fg-muted">This block could not be read.</p>
+		<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">This block could not be read.</p>
 	{:else if block.view && facts}
 		<button
 			type="button"
-			class="absolute -top-2.5 right-3 flex max-w-[60%] items-center gap-1 rounded-control border-none bg-accent px-2 py-0.5 text-xs font-semibold text-accent-contrast"
+			class="absolute -top-2.5 right-3 flex max-w-[60%] items-center gap-1 rounded-(--r-2) border-none bg-accent px-2 py-0.5 text-xs font-semibold text-accent-contrast"
 			aria-pressed={selected}
 			aria-label={`${facts.title} from the ${facts.mod} mod: block settings`}
 			onclick={() => (selected = !selected)}
@@ -65,31 +65,31 @@
 			<span class="truncate">{facts.title}</span><span class="flex-none font-normal opacity-80">· {facts.mod}</span>
 		</button>
 		{#if !ws}
-			<p class="text-small text-fg-muted">{facts.title}</p>
+			<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">{facts.title}</p>
 		{:else if known}
 			{#key refreshes}<ViewSlot {registry} workspaceId={ws} slot="doc.block" only={block.view} showTitle={false} open={(ref) => host.open(ref)} />{/key}
 		{:else}
 			<!-- A reader without access to the mod: its name, never its data. -->
-			<div class="flex items-start gap-2 text-small text-fg-muted" data-doc-view-block-fallback>
+			<div class="flex items-start gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-view-block-fallback>
 				<Icon name="lock" size={14} class="mt-0.5 flex-none" />
 				<p class="m-0">{fallbackText(facts)}</p>
 			</div>
 		{/if}
 	{:else}
-		<div class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
+		<div class="flex min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<Icon name={block.kind === "chart" || entity?.view ? "activity" : "tag"} size={14} />
 			<span class="min-w-0 flex-1 truncate">{entity?.label || block.label || block.entity}</span>
 			{#if block.mode === "snapshot" || entity?.snapshotAt}
-				<span class="rounded-control bg-surface-hover px-1.5 py-0.5 text-xs" data-view-block-snapshot>Snapshot {day(entity?.snapshotAt || block.at)}</span>
+				<span class="rounded-(--r-2) bg-(--hover) px-1.5 py-0.5 text-xs" data-view-block-snapshot>Snapshot {day(entity?.snapshotAt || block.at)}</span>
 			{:else}
-				<span class="rounded-control bg-surface-hover px-1.5 py-0.5 text-xs">Live</span>
+				<span class="rounded-(--r-2) bg-(--hover) px-1.5 py-0.5 text-xs">Live</span>
 			{/if}
 			{#if openHref}<button type="button" class="text-fg hover:underline" onclick={() => host.open({ href: openHref })}>Open</button>{/if}
 		</div>
 		{#if failed}
-			<p class="text-small text-fg-muted">It could not be loaded: it may have been deleted, or you cannot see it.</p>
+			<p class="text-(length:--text-sm)/(--lh) text-(--text-2)">It could not be loaded: it may have been deleted, or you cannot see it.</p>
 		{:else if !entity}
-			<p class="text-small text-fg-muted" aria-busy="true">Loading…</p>
+			<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" aria-busy="true">Loading…</p>
 		{:else if entity.view}
 			<ViewRenderer view={entity.view} scope={entity.scope} host={{ onaction: () => {}, onopen: (row) => host.open(row), markdown: renderMarkdown }} />
 		{/if}
@@ -97,8 +97,8 @@
 </div>
 
 {#snippet line(label: string, value: string)}
-	<div class="flex items-baseline justify-between gap-3 border-b border-line py-2.5 text-small">
-		<span class="text-fg">{label}</span><span class="min-w-0 text-right text-fg-muted">{value}</span>
+	<div class="flex items-baseline justify-between gap-3 border-b border-line py-2.5 text-(length:--text-sm)/(--lh)">
+		<span class="text-fg">{label}</span><span class="min-w-0 text-right text-(--text-2)">{value}</span>
 	</div>
 {/snippet}
 
@@ -107,22 +107,22 @@
 	<aside use:portal class="fixed bottom-0 right-0 top-12 z-30 flex w-[320px] flex-col gap-4 overflow-y-auto border-l border-line bg-bg p-4 shadow-overlay max-sm:w-full" aria-label={`${facts.title} block`} data-doc-block-panel>
 		<header class="flex items-start gap-2">
 			<div class="min-w-0 flex-1">
-				<h2 class="m-0 truncate text-body font-semibold">{facts.title}</h2>
-				<p class="m-0 mt-1 text-small text-fg-muted">A block from the <b class="font-semibold text-fg">{facts.mod}</b> mod. Like every mod block, it is context: drag it into any chat and the agent gets its values.</p>
+				<h2 class="m-0 truncate text-(length:--text-md)/(--lh) font-semibold">{facts.title}</h2>
+				<p class="m-0 mt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">A block from the <b class="font-semibold text-fg">{facts.mod}</b> mod. Like every mod block, it is context: drag it into any chat and the agent gets its values.</p>
 			</div>
-			<IconButton label="Close" size={26} variant="bare" onclick={() => (selected = false)}><Icon name="close" size={13} /></IconButton>
+			<IconButton label="Close" size={26} variant="bare" onclick={() => (selected = false)}><Icon name="x" size={13} /></IconButton>
 		</header>
 
 		<section aria-label="As context">
-			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">As context</h3>
+			<h3 class="m-0 mb-1 text-xs font-medium text-(--text-2)">As context</h3>
 			{@render line("Sends", facts.sends.length ? facts.sends.join(", ") : "What it shows")}
 		</section>
 
 		<section aria-label="Block">
-			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">Block</h3>
-			<div class="flex items-center justify-between gap-3 border-b border-line py-2 text-small">
+			<h3 class="m-0 mb-1 text-xs font-medium text-(--text-2)">Block</h3>
+			<div class="flex items-center justify-between gap-3 border-b border-line py-2 text-(length:--text-sm)/(--lh)">
 				<span class="text-fg">Refresh</span>
-				<span class="flex items-center gap-2 text-fg-muted">{facts.reads}<IconButton label="Refresh now" size={26} variant="bare" disabled={!known} onclick={() => refreshes++}><Icon name="refresh" size={13} /></IconButton></span>
+				<span class="flex items-center gap-2 text-(--text-2)">{facts.reads}<IconButton label="Refresh now" size={26} variant="bare" disabled={!known} onclick={() => refreshes++}><Icon name="refresh-cw" size={13} /></IconButton></span>
 			</div>
 			{#if !keys || keys.loading}
 				{@render line("Key", facts.runsActions ? "Loading…" : "None: it reads no service")}
@@ -138,12 +138,12 @@
 		</section>
 
 		<section aria-label="Without access">
-			<h3 class="m-0 mb-1 text-xs font-medium text-fg-muted">Readers without access</h3>
-			<p class="m-0 rounded-control bg-surface-hover p-2.5 text-small text-fg-muted" data-doc-block-panel-fallback>{fallbackText(facts)}</p>
+			<h3 class="m-0 mb-1 text-xs font-medium text-(--text-2)">Readers without access</h3>
+			<p class="m-0 rounded-(--r-2) bg-(--hover) p-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-doc-block-panel-fallback>{fallbackText(facts)}</p>
 		</section>
 
-		<button type="button" class="flex items-center gap-2 border-none bg-transparent p-0 text-left text-small text-fg hover:underline" onclick={() => host.open({ href: `/mods/${encodeURIComponent(facts.mod)}` })}>
-			<Icon name="file-text" size={14} class="text-fg-muted" /><span class="flex-1">How this mod runs</span><span aria-hidden="true">→</span>
+		<button type="button" class="flex items-center gap-2 border-none bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) text-fg hover:underline" onclick={() => host.open({ href: `/mods/${encodeURIComponent(facts.mod)}` })}>
+			<Icon name="file-text" size={14} class="text-(--text-2)" /><span class="flex-1">How this mod runs</span><span aria-hidden="true">→</span>
 		</button>
 	</aside>
 {/if}

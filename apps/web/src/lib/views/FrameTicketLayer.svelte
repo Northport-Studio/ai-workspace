@@ -11,13 +11,13 @@
 	import { richEditor } from "#lib/editor/load.svelte.ts";
 	import { personColor } from "#lib/editor/caret.ts";
 	import ContextDialog from "#lib/workspace/ContextDialog.svelte";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import type { FrameTicket } from "./frame-ticket.svelte.ts";
 	import { replyPlaceholder, type FrameReplyShown } from "./frame-reply.svelte.ts";
 
 	interface Props {
 		ticket: FrameTicket;
-		session: WorkspaceSession | null;
+		session: ProjectContext | null;
 	}
 
 	let { ticket, session }: Props = $props();
@@ -30,9 +30,9 @@
 		const found = attachables(
 			{ kind: "project", id: shown.project },
 			{
-				docs: session?.library?.library.docs ?? [],
+				docs: [],
 				blocks: session?.canvasBlocks ? { entries: session.canvasBlocks, sheetId: null, sheetName: "Canvas" } : null,
-				projects: (session?.containers ?? []).filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
+				projects: (session?.runs ?? []).filter((c) => !c.closedAt).map((c) => ({ id: c.id, title: c.title, links: c.links, repoIds: c.repos.map((repo) => repo.repoId) })),
 			},
 		);
 		return { place: "In this project", items: found.items, onpick: (id: string) => shown.attach([found.refOf(id)].filter((ref) => !!ref)) };
@@ -52,7 +52,7 @@
 
 {#if ticket.picking && session}
 	{@const picking = ticket.picking}
-	<ContextDialog {session} title={picking.opts.title || "Add context"} initial={[]} more confirm={(count) => `Add ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ticket.picked(refs)} onclose={() => ticket.picked([])} />
+	<ContextDialog {session} title={picking.opts.title || "Add context"} initial={[]} more feedback={ticket.feedback} confirm={(count) => `Add ${count} ${count === 1 ? "item" : "items"}`} onconfirm={(refs) => ticket.picked(refs)} onclose={() => ticket.picked([])} />
 {/if}
 
 {#each ticket.docs as shown (shown)}
@@ -72,7 +72,7 @@
 		{@const at = shown.at}
 		<div class="pointer-events-none fixed z-10 overflow-hidden" style:left="{at.clip.x}px" style:top="{at.clip.y}px" style:width="{at.clip.w}px" style:height="{at.clip.h}px" data-frame-reply={shown.project}>
 			<div class="pointer-events-auto absolute flex flex-col gap-1 text-fg" style:left="{at.rect.x - at.clip.x}px" style:top="{at.rect.y - at.clip.y}px" style:width="{at.rect.w}px" use:measured={shown}>
-				{#if shown.opts.to}<span class="text-small text-fg-muted" data-frame-reply-to>To {shown.opts.to}</span>{/if}
+				{#if shown.opts.to}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-frame-reply-to>To {shown.opts.to}</span>{/if}
 				<Composer
 					variant="comment"
 					value={shown.text}

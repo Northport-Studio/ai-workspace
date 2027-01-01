@@ -1,0 +1,1 @@
+ALTER TABLE "status_component" ADD COLUMN "automation_ids" jsonb DEFAULT '[]'::jsonb NOT NULL;

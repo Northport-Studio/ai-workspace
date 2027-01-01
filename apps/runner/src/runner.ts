@@ -30,7 +30,7 @@ import { directToolsDir, orgRoot, paths, type RunnerConfig } from "./config.ts";
 import { QuotaLedger } from "./quota.ts";
 import { hostExec, type HostExec } from "./exec.ts";
 import { safeMkdir, safeReadText, safeWrite } from "./fs/safe.ts";
-import { resolveRoot, sheetPath, WORKSPACE_EXCLUDE } from "./fs/layout.ts";
+import { layoutVersion, resolveRoot, sheetPath, workspaceExclude } from "./fs/layout.ts";
 import type { Owner } from "./fs/ops.ts";
 import { GitOps } from "./git/ops.ts";
 import { Git } from "./git/run.ts";
@@ -66,7 +66,18 @@ import { setNetworkPool } from "./net-pool.ts";
 import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts";
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
 import { registerFileHandlers } from "./runner/file-handlers.ts";
-import { createConflictStore, createDocStore, createSyncEngine } from "./runner/stores.ts";
+import { recoverLayoutOnStart, registerLayoutHandlers } from "./runner/layout-handlers.ts";
+import { registerMetaHandlers } from "./runner/meta-handlers.ts";
+import { AUTOMATION_FEATURES, registerAutomationHandlers } from "./runner/automation-handlers.ts";
+import { CODE_FEATURES, registerCodeHandlers } from "./runner/code-handlers.ts";
+import { OBJECT_FEATURES, registerObjectHandlers } from "./runner/object-handlers.ts";
+import { LIVE_DOC_FEATURES, registerLiveDocHandlers } from "./doc/live-handlers.ts";
+import { registerRunMoveHandlers } from "./runner/run-move-handlers.ts";
+import type { MetaWriter } from "./meta/writer.ts";
+import { registerSyncHandlers } from "./runner/sync-handlers.ts";
+import { machineCapabilities, registerMachineHandlers } from "./runner/machine-handlers.ts";
+import type { PeerSync } from "./sync/peer/index.ts";
+import { createConflictStore, createDocStore, createPeerSync, createSyncEngine } from "./runner/stores.ts";
 import { registerWorkspaceHandlers } from "./runner/workspace-handlers.ts";
 
 /** Memory kills kept while the link is down. */
@@ -145,6 +156,10 @@ export class Runner {
 		},
 	};
 	readonly sync: SyncEngine;
+	/** Sync v2 between this org's Primary machines (the API runs the rounds). */
+	readonly peer: PeerSync;
+	/** The `.meta` mirrors of bundles (DM23), made by `registerMetaHandlers`. */
+	meta!: MetaWriter;
 	/** Workspaces whose home was recreated empty while a bucket copy exists; their sync waits for `workspace.restore`. */
 	readonly recovery: StateFile<{ held: Record<string, string> }>;
 	readonly docs: DocStore;
@@ -243,6 +258,7 @@ export class Runner {
 		this.sync = createSyncEngine.call(this, dirs.state);
 		this.docs = createDocStore.call(this, options.docTimings);
 		this.conflicts = createConflictStore.call(this);
+		this.peer = createPeerSync.call(this, dirs.state);
 		this.turns = new TurnRunner({
 			driver: this.driver,
 			chown: (path) => this.chownAsRoot(path),
@@ -342,6 +358,7 @@ export class Runner {
 		this.hosting.register(this.registry);
 		this.remote = new RemoteRunner({
 			driver: this.driver,
+			journalDir: resolve(config.dataDir, "state", "remote-runs"),
 			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
 			box: async ({ gpu, kvm }) => {
 				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
@@ -367,8 +384,17 @@ export class Runner {
 		this.vault.register(this.registry);
 		registerWorkspaceHandlers.call(this);
 		registerFileHandlers.call(this);
+		registerLayoutHandlers.call(this);
+		registerMetaHandlers.call(this);
+		registerAutomationHandlers.call(this);
+		registerObjectHandlers.call(this);
+		registerLiveDocHandlers.call(this);
+		registerRunMoveHandlers.call(this);
+		registerSyncHandlers.call(this);
+		registerMachineHandlers.call(this);
 		registerContainerHandlers.call(this);
 		registerAgentHandlers.call(this);
+		registerCodeHandlers.call(this);
 
 		// A workspace still mapped here whose files are gone is said out loud once, instead of as a stream of refused writes.
 		for (const workspaceId of this.accounts.workspaceIds()) {
@@ -376,6 +402,8 @@ export class Runner {
 			void this.accounts.upgradeWorkspace(workspaceId).catch((err) => log.warn("workspace_upgrade_failed", { workspaceId, error: String(err) }));
 			if (isInternalWorkspace(workspaceId)) continue;
 			const account = this.accounts.lookup(workspaceId);
+			// A layout move cut off by the last stop is finished (or undone) before the workspace is used.
+			if (account && existsSync(account.home)) void recoverLayoutOnStart(this, account).catch((err) => log.warn("layout_recover_failed", { workspaceId, error: String(err) }));
 			if (account && !existsSync(account.home)) {
 				// A home under another folder than the configured one: the home root changed (a new `yard runner up` answer),
 				// and the files may well still be in the old one.
@@ -564,7 +592,7 @@ export class Runner {
 		this.accounts.chownTree(dir, account);
 		if (!this.sheetsTracked.has(account.workspaceId)) {
 			const current = safeReadText(account.home, ".git/info/exclude");
-			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${WORKSPACE_EXCLUDE}\n`);
+			if (current !== null && !current.split("\n").includes("!/sheets")) safeWrite(account.home, ".git/info/exclude", `${workspaceExclude(layoutVersion(account.home))}\n`);
 			this.sheetsTracked.add(account.workspaceId);
 		}
 		return dir;
@@ -635,6 +663,21 @@ export class Runner {
 	}
 
 	private housekeeping: ReturnType<typeof setInterval> | null = null;
+	private diskTimer: ReturnType<typeof setInterval> | null = null;
+
+	/** Tells the API how full the homes' disk is (plan O, O19): on connect, then every 10 minutes while linked. */
+	private reportDisk(): void {
+		const send = () => {
+			if (!this.link?.connected) return;
+			const { diskUsedBytes, diskTotalBytes } = this.hostSampler.sample();
+			if (diskUsedBytes === null || diskTotalBytes === null) return;
+			this.api.emit("runner.disk", { totalBytes: diskTotalBytes, freeBytes: Math.max(0, diskTotalBytes - diskUsedBytes), at: new Date().toISOString() });
+		};
+		send();
+		if (this.diskTimer) return;
+		this.diskTimer = setInterval(send, 600_000);
+		this.diskTimer.unref?.();
+	}
 
 	/** Empties trash and old archives now and every hour, and pings the heartbeat URL after each run when one is set. */
 	private startHousekeeping(): void {
@@ -673,7 +716,8 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
+		const machine = await machineCapabilities(this.config.desktop === true);
+		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, wake: machine.wake, desktop: machine.desktop, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES, ...CODE_FEATURES, ...machine.features], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 
 	/** What this computer has, as it last told Yard: for the desktop app's status page. Null before it first connected. */
@@ -736,6 +780,7 @@ export class Runner {
 				this.credentialReturns.flush();
 				// The API forgets a waiting update whenever the link comes or goes: say it again.
 				if (this.updatePending) link.emit("runner.updatePending", { pending: true });
+				this.reportDisk();
 				onLink?.(true, runnerId);
 			},
 			onDisconnected: () => {
@@ -775,8 +820,11 @@ export class Runner {
 		this.load.stop();
 		if (this.housekeeping) clearInterval(this.housekeeping);
 		this.housekeeping = null;
+		if (this.diskTimer) clearInterval(this.diskTimer);
+		this.diskTimer = null;
 		this.logins.stop();
 		this.docs.stop();
+		this.meta?.stop();
 		this.sync.stop();
 		this.ptys.closeAll();
 		this.boxCli.stop();

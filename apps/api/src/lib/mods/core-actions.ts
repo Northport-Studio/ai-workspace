@@ -169,7 +169,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 		args: CreateTaskBody as unknown as z.ZodType<Record<string, unknown>>,
 		async run(ctx, args) {
 			const body = CreateTaskBody.parse(args);
-			const row = await createTask(ctx.deps.db, ctx.place.workspaceId, (await person(ctx)).id, body);
+			const row = await createTask(ctx.deps.db, ctx.place.workspaceId, (await person(ctx)).id, body, ctx.deps.broker);
 			changed(ctx, row);
 			return taskDto(ctx, row);
 		},
@@ -181,7 +181,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 		async run(ctx, args) {
 			const { task: ref, ...fields } = UpdateTaskBody.extend({ task: Ref }).parse(args);
 			const row = await taskOf(ctx, ref);
-			const next = await updateTask(ctx.deps.db, row, (await person(ctx)).id, fields);
+			const next = await updateTask(ctx.deps.db, row, (await person(ctx)).id, fields, ctx.deps.broker);
 			changed(ctx, next);
 			return taskDto(ctx, next);
 		},
@@ -199,7 +199,7 @@ export const CORE_ACTIONS: Record<string, CoreAction> = {
 			const text = [`Work on [[task:${row.id}]](${taskRef(row.number)} ${row.title})`, body].filter(Boolean).join("\n\n");
 			// The ticket's "Runs on": the project runs its commands on that machine.
 			const made = await newProject(ctx, { title: row.title, text, context: body, flow: input.flow ?? row.agent?.flow ?? "direct", choice: choiceOf(input, row.agent), ...(row.agent?.runnerId ? { runnerId: row.agent.runnerId } : {}) });
-			const next = await updateTask(ctx.deps.db, row, ctx.by, { containerId: made.id, status: row.status === "todo" ? "doing" : row.status });
+			const next = await updateTask(ctx.deps.db, row, ctx.by, { containerId: made.id, status: row.status === "todo" ? "doing" : row.status }, ctx.deps.broker);
 			changed(ctx, next);
 			return { task: await taskDto(ctx, next), project: { id: made.id, slug: made.slug } };
 		},

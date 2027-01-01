@@ -1,0 +1,71 @@
+import { defineStory } from "../story.ts";
+import AutomationsPageStory from "./AutomationsPageStory.svelte";
+
+const section = "data";
+
+export default [
+	defineStory({
+		component: "AutomationsList",
+		title: "AutomationsList",
+		section,
+		note: "the Automations page (A57): kind, trigger, health, last and next run; ▶ runs it, ⏸ pauses it",
+		render: AutomationsPageStory,
+		frame: { width: 800 },
+		argTypes: { state: { control: "select", options: ["mixed", "loading"] } },
+		args: { kind: "AutomationsList", state: "mixed" },
+		presets: { Mixed: {}, Loading: { state: "loading" } },
+	}),
+	defineStory({
+		component: "AutomationInspector",
+		title: "AutomationInspector",
+		section,
+		note: "the picked automation (A57): its actions, triggers, owner, runner, button and agent tool, the step strip, run times and the last runs",
+		render: AutomationsPageStory,
+		frame: { width: 420, height: 900 },
+		argTypes: { state: { control: "select", options: ["runs", "no runs"] } },
+		args: { kind: "AutomationInspector", state: "runs" },
+		presets: { Runs: {}, "No runs": { state: "no runs" } },
+	}),
+	defineStory({
+		component: "RunInputsForm",
+		title: "RunInputsForm",
+		section,
+		note: "Run now with inputs (A61): one field per input, a test run posts only to you",
+		render: AutomationsPageStory,
+		frame: { width: 640, height: 560 },
+		argTypes: { state: { control: "select", options: ["filled", "missing"] } },
+		args: { kind: "RunInputsForm", state: "filled" },
+		presets: { Filled: {}, Missing: { state: "missing" } },
+	}),
+	defineStory({
+		component: "MoveAutomationDialog",
+		title: "MoveAutomationDialog",
+		section,
+		note: "pin an automation to another runner, or back to the project's computer",
+		render: AutomationsPageStory,
+		frame: { width: 640, height: 420 },
+		argTypes: {},
+		args: { kind: "MoveAutomationDialog" },
+	}),
+	defineStory({
+		component: "AppPanel",
+		title: "AppPanel",
+		section,
+		note: "a hosted app picked on the Apps page (A72): Restart, Stop, Move, its log, the proxy's requests and its starts",
+		render: AutomationsPageStory,
+		frame: { width: 460, height: 900 },
+		argTypes: { state: { control: "select", options: ["live", "crashing"] }, view: { control: "select", options: ["app", "proxy", "deploys"] } },
+		args: { kind: "AppPanel", state: "live", view: "app" },
+		presets: { Log: {}, Requests: { view: "proxy" }, Starts: { view: "deploys" }, Crashing: { state: "crashing" } },
+	}),
+	defineStory({
+		component: "AppMoveDialog",
+		title: "AppMoveDialog",
+		section,
+		note: "move a hosted app to another runner with its saves; offline runners cannot be picked",
+		render: AutomationsPageStory,
+		frame: { width: 640, height: 460 },
+		argTypes: {},
+		args: { kind: "AppMoveDialog" },
+	}),
+];

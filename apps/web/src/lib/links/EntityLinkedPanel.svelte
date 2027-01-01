@@ -47,7 +47,7 @@
 			{#each state.threads as thread (thread.id)}
 				<CommentThread {...threadProps(state.comments, thread, { ...opts, canWrite: canEdit })} />
 			{/each}
-			{#if state.comments.error}<p class="text-small text-danger-text" role="alert">{state.comments.error}</p>{/if}
+			{#if state.comments.error}<p class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{state.comments.error}</p>{/if}
 			{#if canEdit}
 				{#if state.commenting}
 					<CommentThread {...newThreadProps(state.comments, `new:${state.key}`, () => state.anchor(), { ...opts, onstarted: () => (state.commenting = false) })} />
@@ -57,7 +57,7 @@
 					</div>
 				{/if}
 			{:else if !state.threads.length}
-				<p class="text-small text-fg-subtle">No comments.</p>
+				<p class="text-(length:--text-sm)/(--lh) text-fg-subtle">No comments.</p>
 			{/if}
 		{/snippet}
 	</LinkedPanel>

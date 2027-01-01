@@ -442,7 +442,7 @@ registerEntityAdapter({
 });
 
 type ConversationRow = typeof conversation.$inferSelect;
-const CONVERSATION_WORD = { dm: "Direct message", channel: "Channel", project: "Project chat" } as const;
+const CONVERSATION_WORD = { dm: "Direct message", channel: "Channel", project: "Project chat", item: "Item chat", inbox: "Inbox thread chat" } as const;
 
 /**
  * A chat between people (a direct message, a channel, a project's chat; `conversation`). Only its members see a

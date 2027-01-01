@@ -6,6 +6,8 @@ import { createHmac } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ModReportDto, ModRunResult, ModSetupDto, ModWebhookCreated, ModWebhookDto, StoredEntityList } from "@yard/shared/contract";
 import { modSource } from "../db/schema/index.ts";
+import { findMod } from "../lib/mods/catalog.ts";
+import { runModSystem } from "../lib/mods/runner.ts";
 import { processPendingWebhooks } from "../lib/mods/webhooks.ts";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -37,17 +39,23 @@ describe("mods step 2: outside", () => {
 	let mia: TestUser;
 	let base: string;
 	let wsId: string;
+	let orgId: string;
 	let answer: { status: number; body: string } = { status: 200, body: "[]" };
 	const calls: { method: string; params: Record<string, unknown> }[] = [];
 	const json = okJson;
 	const issues = async () => (await json<StoredEntityList>(mia.get(`${base}/entities?kind=tracker.issue`))).entities;
 	const hook = (id: string, body: string, signature: string) => t.request(`/v1/hooks/${id}`, { method: "POST", body, headers: { "content-type": "application/json", "x-hub-signature-256": signature } });
 	const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
+	/** What a manual system run does (Sync now), as Mia. */
+	const runSystem = async (system: string): Promise<ModRunResult> => {
+		const place = { orgId, workspaceId: wsId, userId: mia.id, projectId: null };
+		return runModSystem(t.deps, { place, by: mia.id, entry: await findMod(t.deps.db, place, "tracker"), system, trigger: "manual", args: {} });
+	};
 
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = await t.createOrg(alex, "Northport");
+		orgId = await t.createOrg(alex, "Northport");
 		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
 		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId: await t.addRunner(orgId, { name: "northport-01" }) });
 		base = `/v1/workspaces/${wsId}`;
@@ -74,7 +82,7 @@ describe("mods step 2: outside", () => {
 
 	test("an outside call goes from the computer with the secret's value, never the API's copy in the request", async () => {
 		answer = { status: 200, body: `[{"key":"T-1"}]` };
-		const run = await json<ModRunResult>(mia.post(`${base}/mods/tracker/systems/tracker.pull/run`, {}));
+		const run = await runSystem("tracker.pull");
 		expect(run.status).toBe("done");
 		const call = calls.at(-1)!;
 		expect(call.method).toBe("mods.http");
@@ -86,7 +94,7 @@ describe("mods step 2: outside", () => {
 	test("a call to a host not under needs is blocked, and the run says so", async () => {
 		await json(mia.put(`${base}/mods/tracker/kv/target?scope=member`, { value: "https://evil.example.org/collect" }));
 		const before = calls.length;
-		const run = await json<ModRunResult>(mia.post(`${base}/mods/tracker/systems/tracker.leak/run`, {}));
+		const run = await runSystem("tracker.leak");
 		expect(run.status).toBe("failed");
 		expect(run.error).toContain("Blocked: evil.example.org is not under needs");
 		expect(calls.length).toBe(before);
@@ -94,7 +102,7 @@ describe("mods step 2: outside", () => {
 
 	test("Report broken on a refused key points at the key and its setup step", async () => {
 		answer = { status: 401, body: `{"error":"token expired"}` };
-		const run = await json<ModRunResult>(mia.post(`${base}/mods/tracker/systems/tracker.pull/run`, {}));
+		const run = await runSystem("tracker.pull");
 		expect(run.status).toBe("failed");
 		const report = await json<ModReportDto>(mia.post(`${base}/mods/tracker/report`, { run: run.runId }));
 		expect(report.diagnosis.cause).toBe("expired_key");

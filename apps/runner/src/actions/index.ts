@@ -1,8 +1,10 @@
+import { formatDuration } from "@yard/shared";
 import type { ActionOutputFile, ActionStepEvent } from "@yard/shared/contract";
 import type { MethodResult, runnerMethods } from "@yard/shared/protocol";
 import type { z } from "zod";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { assertUnderRoot } from "../fs/jail.ts";
+import { runtimePath } from "../fs/layout.ts";
 import { safeMkdir, safeRemove, safeWrite } from "../fs/safe.ts";
 import { redact, unredact } from "../log.ts";
 import { RpcError } from "../rpc.ts";
@@ -76,7 +78,7 @@ const checkSlug = (slug: string) => {
 };
 
 /** Env lines for the wrapper's stdin: values travel there, never on a command line the host can list. */
-function envLines(env: Record<string, string>): string {
+export function envLines(env: Record<string, string>): string {
 	let out = "";
 	for (const [k, v] of Object.entries(env)) {
 		if (!NAME.test(k)) throw new RpcError("invalid_params", `not a variable name: ${k}`);
@@ -86,7 +88,7 @@ function envLines(env: Record<string, string>): string {
 }
 
 /** Reads the env lines and exports them; then runs the rest of the script. */
-const READ_ENV = `while IFS=' ' read -r __n __v; do [ -z "$__n" ] && break; export "$__n=$(printf %s "$__v" | base64 -d)"; done`;
+export const READ_ENV = `while IFS=' ' read -r __n __v; do [ -z "$__n" ] && break; export "$__n=$(printf %s "$__v" | base64 -d)"; done`;
 
 interface ShResult {
 	code: number;
@@ -96,7 +98,7 @@ interface ShResult {
 
 /** Secrets of steps in flight, counted: two steps sharing a value must not unmask it when the first ends. */
 const inFlight = new Map<string, number>();
-function hold(values: string[]): () => void {
+export function hold(values: string[]): () => void {
 	const real = values.filter((v) => v.length >= 4);
 	for (const v of real) {
 		inFlight.set(v, (inFlight.get(v) ?? 0) + 1);
@@ -216,7 +218,7 @@ fi`,
 					src = rel;
 				} else {
 					// A save from the browser: the base's files, then these writes, in a folder of our own.
-					tmp = `.yard/action-tmp/${p.requestId}`;
+					tmp = runtimePath(box.home, "action-tmp", p.requestId);
 					safeMkdir(box.home, tmp);
 					const base = op.base ? checkRef(op.base) : null;
 					if (base) await this.ok(box, `${G}\nif git cat-file -e "$BASE:$SLUG" 2>/dev/null; then git archive "$BASE" "$SLUG" | tar -x -C "$YH/$TMP" --strip-components=1; fi`, { BASE: base, SLUG: slug, TMP: tmp });
@@ -315,7 +317,7 @@ echo "$c"`,
 	/** Makes a run's folder: the version's files, the inputs (files copied from the caller), `inputs.json`. */
 	async prepare(p: Params<"actions.prepare">): Promise<Result<"actions.prepare">> {
 		const box = await this.deps.box(p.workspaceId);
-		const run = `.yard/action-runs/${checkRef(p.runId)}`;
+		const run = runtimePath(box.home, "action-runs", checkRef(p.runId));
 		await this.ok(
 			box,
 			`cd "$YH/actions"
@@ -357,7 +359,7 @@ cd "$YH/$RUN/inputs/$IN" && find . -type f | sed 's#^\\./##' | sort`,
 		safeWrite(box.home, `${run}/inputs.json`, JSON.stringify(inputs, null, 2), 0o664);
 		if (p.fromRunId) {
 			// Run again from a step: the earlier run's home, so the files of the steps before are there.
-			await this.sh(box, `[ -d "$YH/$FROM/home" ] && cp -a "$YH/$FROM/home/." "$YH/$RUN/home/" || true`, { FROM: `.yard/action-runs/${checkRef(p.fromRunId)}`, RUN: run });
+			await this.sh(box, `[ -d "$YH/$FROM/home" ] && cp -a "$YH/$FROM/home/." "$YH/$RUN/home/" || true`, { FROM: runtimePath(box.home, "action-runs", checkRef(p.fromRunId)), RUN: run });
 		}
 		// Repositories: the primary clone (just fetched by the API) at `ref`, copied into the run (a copy: what a step
 		// changes there is the run's own and never reaches the clone).
@@ -391,7 +393,7 @@ echo "$sha"`,
 	 */
 	async step(p: Params<"actions.step">): Promise<Result<"actions.step">> {
 		const box = await this.deps.box(p.workspaceId);
-		const run = `.yard/action-runs/${checkRef(p.runId)}`;
+		const run = runtimePath(box.home, "action-runs", checkRef(p.runId));
 		const secrets = p.sealedEnv ? await this.deps.open(p.sealedEnv) : {};
 		const secretValues = [...Object.values(secrets), ...p.secretNames.map((n) => p.env[n]).filter((v): v is string => !!v)];
 		const release = hold(secretValues);
@@ -408,12 +410,13 @@ echo "$sha"`,
 			YARD_ACTION_DIR: `${home}/${run}/action`,
 			YARD_ACTION_RUN: `${home}/${run}`,
 			YARD_INPUTS: `${home}/${run}/inputs.json`,
-			TOOLBOX: `${home}/.yard/toolbox`,
+			TOOLBOX: `${home}/${runtimePath(box.home, "toolbox")}`,
+			YARD_STATE_REL: runtimePath(box.home, "action-state"),
 			PYTHONUNBUFFERED: "1",
 			STEP_BODY: STEP_BODY,
 		};
 		const script = `cd "$YH"
-STATE="$YH/.yard/action-state/$SLUG/$STEP"
+STATE="$YH/$YARD_STATE_REL/$SLUG/$STEP"
 R="$YH/$RUN"
 mkdir -p "$R/home" "$TOOLBOX/bin"
 # The run's repositories: $YARD_REPO_<NAME> each, and $YARD_REPO for the one the step names.
@@ -572,8 +575,8 @@ exit $code`;
 	/** Removes run folders older than `days`, and a step's kept folders when asked. */
 	async sweep(p: Params<"actions.sweep">): Promise<Result<"actions.sweep">> {
 		const box = await this.deps.box(p.workspaceId);
-		const out = await this.sh(box, `d="$YH/.yard/action-runs"\n[ -d "$d" ] || { echo 0; exit 0; }\nfind "$d" -mindepth 1 -maxdepth 1 -type d -mtime +"$DAYS" -print -exec rm -rf {} + | wc -l`, { DAYS: String(Math.max(0, Math.floor(p.olderThanDays))) });
-		if (p.clearState) await this.sh(box, `rm -rf "$YH/.yard/action-state/$SLUG/$STEP"`, { SLUG: checkSlug(p.clearState.slug), STEP: checkSlug(p.clearState.stepId) });
+		const out = await this.sh(box, `d="$YH/$RUNS"\n[ -d "$d" ] || { echo 0; exit 0; }\nfind "$d" -mindepth 1 -maxdepth 1 -type d -mtime +"$DAYS" -print -exec rm -rf {} + | wc -l`, { DAYS: String(Math.max(0, Math.floor(p.olderThanDays))), RUNS: runtimePath(box.home, "action-runs") });
+		if (p.clearState) await this.sh(box, `rm -rf "$YH/$YARD_STATE_REL/$SLUG/$STEP"`, { SLUG: checkSlug(p.clearState.slug), STEP: checkSlug(p.clearState.stepId), YARD_STATE_REL: runtimePath(box.home, "action-state") });
 		return { removed: Number(out.stdout.trim()) || 0 };
 	}
 
@@ -582,7 +585,7 @@ exit $code`;
 		const box = await this.deps.box(p.workspaceId);
 		const name = cleanRel(p.name, "tool name");
 		safeWrite(box.home, `actions/.toolbox/${name}.sh`, p.script, 0o775);
-		const r = await this.sh(box, `mkdir -p "$YH/.yard/toolbox/bin"\nexport TOOLBOX="$YH/.yard/toolbox" PATH="$YH/.yard/toolbox/bin:$PATH"\ncd "$YH/.yard/toolbox"\nbash "$YH/actions/.toolbox/$N.sh" 2>&1 | tail -c 4000`, { N: name }, 30 * 60_000);
+		const r = await this.sh(box, `mkdir -p "$YH/$TB/bin"\nexport TOOLBOX="$YH/$TB" PATH="$YH/$TB/bin:$PATH"\ncd "$YH/$TB"\nbash "$YH/actions/.toolbox/$N.sh" 2>&1 | tail -c 4000`, { N: name, TB: runtimePath(box.home, "toolbox") }, 30 * 60_000);
 		return { ok: r.code === 0, log: r.stdout.slice(-4000) };
 	}
 
@@ -619,8 +622,4 @@ function safeRegex(source: string): RegExp | null {
 	}
 }
 
-export function fmtDuration(ms: number): string {
-	if (ms >= 3_600_000 && ms % 3_600_000 === 0) return `${ms / 3_600_000} h`;
-	if (ms >= 60_000) return `${Math.round(ms / 60_000)} min`;
-	return `${Math.round(ms / 1000)} s`;
-}
+const fmtDuration = (ms: number): string => formatDuration(ms, { units: "spaced", from: "s" });

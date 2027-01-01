@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Feedback</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<link rel="stylesheet" href="../../web/pane-specimen.css">
+<style>
+.pk-body { grid-template-columns: 450px 1fr 400px; grid-template-rows: 504px 1fr; }
+.stage { position: relative; flex: 1; min-height: 0; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
+.stage .p-scrim.contained { padding-top: 44px; }
+.box { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); background: var(--raised); }
+.lgrid { display: grid; grid-template-columns: 92px 1fr; gap: 12px 12px; align-items: center; }
+.skel-card { display: grid; grid-template-columns: 28px 1fr; gap: 6px 10px; align-items: center; padding: 10px 12px; }
+</style></head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Pane - Feedback</span>
+    <span class="pk-q">Alerts, toasts, dialogs, empty, loading, tooltips, badges. One icon per meaning, everywhere.</span>
+    <nav><a href="foundations.html">Foundations</a><a href="components-actions.html">Actions</a><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-collections.html">Collections</a><a href="components-feedback.html" aria-current="page">Feedback</a><a href="components-objects.html">Objects</a><a href="components-dark.html">Dark</a><a href="index.html">All examples</a></nav><button class="p-ib" data-theme-toggle data-tip="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+  </header>
+  <main class="pk-body">
+    <!-- alerts -->
+    <section class="pk-cell">
+      <div class="pk-label"><b>Alerts</b> info - success - warning - danger - the icon carries the meaning</div>
+      <div class="p-alert info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-info"/></svg><div class="p-alert-body"><div class="p-alert-title">Runs move to gpu-box tonight</div><div class="p-alert-text">Studio Mac sleeps at 23:00. Long runs continue on the remote box.</div></div><button class="p-ib sm" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+      <div class="p-alert success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><div class="p-alert-body"><div class="p-alert-title">All 42 tests passed</div><div class="p-alert-text">Run 1183 on Remote - gpu-box - 38 s</div></div></div>
+      <div class="p-alert warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg><div class="p-alert-body"><div class="p-alert-title">Prototype is 3 builds behind the spec</div><div class="p-alert-text">Content model - v2 changed after the last build.</div>
+        <div class="p-alert-actions"><button class="p-btn sm" data-toast="Building Checkout flow v3" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-rocket"/></svg>Rebuild now</button><button class="p-btn sm ghost">Show changes</button></div></div></div>
+      <div class="p-alert danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg><div class="p-alert-body"><div class="p-alert-title">gpu-box is unreachable</div><div class="p-alert-text">2 runs are waiting. Last contact 14 minutes ago.</div></div></div>
+      <div class="p-alert edge warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg><div class="p-alert-body"><div class="p-alert-text" style="color:var(--text)">Edge variant for inline notes inside docs and comments.</div></div></div>
+      <div class="p-alert bar danger" style="margin:0 -16px"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg><span><b style="font-weight:500">Sync paused.</b> 3 changes are saved on this machine only.</span><div class="p-alert-actions"><button class="p-btn sm">Retry</button></div></div>
+    </section>
+
+    <!-- dialog -->
+    <section class="pk-cell alt">
+      <div class="pk-label"><b>Destructive dialog</b> names objects - verb on the button
+        <button class="p-btn sm" data-dialog="dlg-del">Reopen</button><button class="p-btn sm" data-dialog="dlg-discard">Warning variant</button></div>
+      <div class="stage">
+        <div class="p-list" style="padding:4px 0">
+          <div class="p-list-head"><span class="p-grow">Fjord Bikes / assets</span><span>9 files</span></div>
+          <div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">hero-landing@2x.png</span><span class="p-row-meta">1.8 MB</span></div>
+          <div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">gravel-series-08.jpg</span><span class="p-row-meta">3.1 MB</span></div>
+          <div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-video"/></svg><span class="p-row-title">product-loop.mp4</span><span class="p-row-meta">14 MB</span></div>
+          <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div>
+          <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">tokens.json</span><span class="p-row-meta">4 KB</span></div>
+          <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file"/></svg><span class="p-row-title">fjord-logo.svg</span><span class="p-row-meta">8 KB</span></div>
+          <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">sizing-guide.pdf</span><span class="p-row-meta">880 KB</span></div>
+        </div>
+        <div class="p-scrim contained" id="dlg-del" data-open>
+          <div class="p-dialog" role="alertdialog" aria-labelledby="dlg-del-t">
+            <div class="p-dialog-head"><span class="p-dialog-icon danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></span><h2 class="p-dialog-title" id="dlg-del-t">Delete 3 files?</h2><button class="p-ib sm" data-close aria-label="Close"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+            <div class="p-dialog-body indent">
+              <p>They move to trash for 30 days. <strong>HAR-214</strong> and <strong>Checkout flow v3</strong> link to them; those links will show as missing.</p>
+              <div class="p-objlist">
+                <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">hero-landing@2x.png</span><span class="p-row-meta">1.8 MB</span></div>
+                <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg><span class="p-row-title">gravel-series-08.jpg</span><span class="p-row-meta">3.1 MB</span></div>
+                <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-video"/></svg><span class="p-row-title">product-loop.mp4</span><span class="p-row-meta">14 MB</span></div>
+              </div>
+            </div>
+            <div class="p-dialog-foot">
+              <label class="p-check"><input type="checkbox"><span class="p-box"></span>Don't ask again here</label>
+              <button class="p-btn ghost" data-close autofocus>Cancel</button>
+              <button class="p-btn danger" data-close data-toast="Deleted 3 files" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored 3 files"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete 3 files</button>
+            </div>
+          </div>
+        </div>
+        <div class="p-scrim contained" id="dlg-discard">
+          <div class="p-dialog" role="alertdialog">
+            <div class="p-dialog-head"><span class="p-dialog-icon warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg></span><h2 class="p-dialog-title">Discard changes to Content model - v2?</h2></div>
+            <div class="p-dialog-body indent"><p>You edited 4 fields since the last save. Discarding can't be undone.</p></div>
+            <div class="p-dialog-foot"><button class="p-btn ghost" data-close autofocus>Keep editing</button><button class="p-btn danger" data-close data-toast="Discarded 4 changes" data-toast-kind="warning">Discard changes</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- empty -->
+    <section class="pk-cell">
+      <div class="pk-label"><b>Empty states</b> say why it is empty and offer the next step</div>
+      <div class="box p-empty" style="padding:16px">
+        <span class="p-empty-icon"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg></span>
+        <span class="p-empty-title">No runs yet</span>
+        <span class="p-empty-text">Runs appear here when you run tests or build a prototype. They start on Local - Studio Mac.</span>
+        <div class="p-empty-actions"><button class="p-btn primary" data-toast="Running 42 tests on Local - Studio Mac" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg>Run tests</button><button class="p-btn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg>Choose machine</button></div>
+      </div>
+      <div class="box p-empty" style="padding:16px">
+        <span class="p-empty-title" style="font-size:13px">No items match 'stall gpu-box'</span>
+        <span class="p-empty-text">Try fewer words, or <a href="#">clear 2 filters</a>.</span>
+      </div>
+      <div class="box p-empty" style="padding:16px">
+        <span class="p-empty-icon" style="background:var(--danger-soft);color:var(--danger);width:36px;height:36px;margin:0"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-cloud-off"/></svg></span>
+        <span class="p-empty-title" style="font-size:13px">Couldn't load runs from gpu-box</span>
+        <span class="p-empty-text">The machine stopped answering 14 minutes ago.</span>
+        <div class="p-empty-actions"><button class="p-btn sm" data-toast="Reconnecting to gpu-box" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-refresh-cw"/></svg>Retry</button><button class="p-btn sm ghost">Use gpu-box</button></div>
+      </div>
+    </section>
+
+    <!-- toasts -->
+    <section class="pk-cell alt">
+      <div class="pk-label"><b>Toasts</b> bottom left - 6 s - pause on hover - undo for every delete</div>
+      <div class="p-toasts static">
+        <div class="p-toast danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg><div class="p-toast-text">Deleted <b>3 files</b></div><button class="p-toast-action" data-undo="Restored 3 files">Undo</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-toast success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg><div class="p-toast-text">Linked <b>HAR-214</b> to Checkout flow v3</div><button class="p-toast-action" data-undo="Removed link">Undo</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-toast info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hand"/></svg><div class="p-toast-text">Moved <b>SHED-41</b> to In progress by hand - no agent started</div><button class="p-toast-action">Start work</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-toast info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg><div class="p-toast-text">Runs now on <b>Remote - gpu-box</b></div><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-toast warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-triangle-alert"/></svg><div class="p-toast-text">Build finished with 2 warnings</div><button class="p-toast-action">Show</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+        <div class="p-toast danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-octagon-alert"/></svg><div class="p-toast-text">Couldn't reach gpu-box</div><button class="p-toast-action">Retry</button><button class="p-toast-close" aria-label="Dismiss"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+      </div>
+      <div class="pk-row">
+        <span class="pk-state">Fire live</span>
+        <button class="p-btn sm" data-toast="Deleted <b>brand-voice.md</b>" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored brand-voice.md"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete</button>
+        <button class="p-btn sm" data-toast="Saved Content model - v2" data-toast-kind="success">Success</button>
+        <button class="p-btn sm" data-toast="2 runs are waiting for gpu-box" data-toast-kind="warning">Warning</button>
+        <button class="p-btn sm" data-toast="Couldn't push to Harbor CMS" data-toast-kind="danger" data-toast-action="Retry">Error</button>
+      </div>
+    </section>
+
+    <!-- badges + tooltip -->
+    <section class="pk-cell">
+      <div class="pk-label"><b>Badges, counts, status, tooltip</b></div>
+      <div class="lgrid">
+        <span class="pk-state">Badges</span>
+        <div class="pk-row" style="gap:6px"><span class="p-badge">Draft</span><span class="p-badge accent">In review</span><span class="p-badge success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg>Passed</span><span class="p-badge warning">2 warnings</span><span class="p-badge danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg>Failed</span><span class="p-badge outline">v0.9</span><span class="p-badge solid danger">Blocked</span></div>
+        <span class="pk-state">Labels</span>
+        <div class="pk-row" style="gap:6px"><span class="p-label-tag" style="--c:#cf3426">Bug</span><span class="p-label-tag" style="--c:#2c74d6">Remote runs</span><span class="p-label-tag" style="--c:#23824f">Performance</span><span class="p-label-tag" style="--c:#b97900">Needs design</span></div>
+        <span class="pk-state">Counts</span>
+        <div class="pk-row" style="gap:10px"><span class="p-count">4</span><span class="p-count muted">31</span><span class="p-count danger">2</span><button class="p-ib" aria-label="Inbox"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-status danger"></span></button></div>
+        <span class="pk-state">Status</span>
+        <div class="pk-row" style="gap:12px;font-size:12px"><span class="p-hstack" style="gap:5px"><span class="p-status ok"></span>Online</span><span class="p-hstack" style="gap:5px"><span class="p-status accent pulse"></span>Running</span><span class="p-hstack" style="gap:5px"><span class="p-status warning"></span>Queued</span><span class="p-hstack" style="gap:5px"><span class="p-status danger"></span>Failed</span><span class="p-hstack" style="gap:5px"><span class="p-status idle"></span>Idle</span></div>
+        <span class="pk-state">Avatars</span>
+        <div class="pk-row"><span class="p-avatars"><span class="p-avatar p-hue2">AL</span><span class="p-avatar p-hue4">IR</span><span class="p-avatar p-hue3">MB</span><span class="p-avatar agent ag-claude" title="Claude">Cl</span></span><span class="p-avatar lg p-hue3">MB<span class="p-status ok"></span></span></div>
+        <span class="pk-state">Tooltip</span>
+        <div class="pk-row" style="gap:2px"><button class="p-ib" data-tip="Copy link" data-tip-kbd="Shift+Cmd+C"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg></button><button class="p-ib is-hover" data-tip="Run tests" data-tip-kbd="Cmd+R" data-force="tip"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-play"/></svg></button><button class="p-ib" data-tip="Move run to remote"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-server"/></svg></button><button class="p-ib" data-tip="Delete" data-tip-kbd="Cmd+Backspace"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg></button></div>
+      </div>
+    </section>
+
+    <!-- loading -->
+    <section class="pk-cell alt">
+      <div class="pk-label"><b>Loading</b> skeleton first - progress when known - spinner in controls</div>
+      <div class="box">
+        <div class="skel-card"><span class="p-skel circle" style="width:24px;height:24px"></span><span class="p-skel title" style="width:60%"></span><span></span><span class="p-skel text" style="width:85%"></span></div>
+        <div class="skel-card" style="padding-top:0"><span class="p-skel circle" style="width:24px;height:24px"></span><span class="p-skel title" style="width:44%"></span><span></span><span class="p-skel text" style="width:70%"></span></div>
+      </div>
+      <div class="lgrid">
+        <span class="pk-state">Uploading</span><div class="p-vstack" style="gap:4px"><div class="p-hstack" style="font-size:12px"><span class="p-grow">product-loop.mp4</span><span class="p-c3 p-num">9.1 of 14 MB</span></div><div class="p-progress" style="--v:65%"><span></span></div></div>
+        <span class="pk-state">Tests</span><div class="p-vstack" style="gap:4px"><div class="p-hstack" style="font-size:12px"><span class="p-grow">Run 1184 - gpu-box</span><span class="p-c3 p-num">31 / 42</span></div><div class="p-progress success" style="--v:74%"><span></span></div></div>
+        <span class="pk-state">Unknown</span><div class="p-progress indeterminate"><span></span></div>
+        <span class="pk-state">Spinners</span><div class="pk-row"><span class="p-spinner sm"></span><span class="p-spinner"></span><span class="p-spinner lg"></span><button class="p-btn sm is-loading"><span>Saving</span></button><span class="p-c3" style="font-size:12px">Connecting to gpu-box...</span></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

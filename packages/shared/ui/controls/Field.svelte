@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 
 	interface Props {
@@ -19,8 +18,9 @@
 	const uid = $props.id();
 </script>
 
-<div role="group" aria-labelledby="{uid}-label" class={cx("flex flex-col gap-1.5 text-small text-fg", klass)}>
-	{#if htmlFor}<label id="{uid}-label" for={htmlFor} class="font-medium">{label}</label>{:else}<span id="{uid}-label" class="font-medium">{label}</span>{/if}
+<!-- Pane's `.p-field` stack (label, the control, hint or error) around any control. -->
+<div role="group" aria-labelledby="{uid}-label" class={["p-field", klass]}>
+	{#if htmlFor}<label id="{uid}-label" for={htmlFor} class="p-field-label">{label}</label>{:else}<span id="{uid}-label" class="p-field-label">{label}</span>{/if}
 	{@render children()}
-	{#if error}<span class="flex items-start gap-1.5 text-small text-danger-text" role="alert"><Icon name="alert" size={16} class="mt-0.5 flex-none" />{error}</span>{:else if hint}<span class="text-small text-fg-muted">{hint}</span>{/if}
+	{#if error}<span class="p-field-error" role="alert"><Icon name="circle-alert" size="sm" class="p-i" />{error}</span>{:else if hint}<span class="p-field-hint">{hint}</span>{/if}
 </div>

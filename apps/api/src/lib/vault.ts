@@ -10,10 +10,10 @@
 import { newId, RequestError } from "@yard/shared";
 import type { LinkHello, SealTarget } from "@yard/shared/protocol";
 import { envelopeVaultId, fingerprint, SEALED_ID, sealedAad, verifyEncryptionKey } from "@yard/shared/vault";
-import { and, count, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Db } from "../db/client.ts";
-import { hostedInstance, orgMember, orgVault, runner, sealedSecret, vaultGrant, workspace } from "../db/schema/index.ts";
+import { hostedInstance, orgMember, orgVault, runner, sealedSecret, secretName, vaultGrant, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
 type RunnerRow = typeof runner.$inferSelect;
@@ -589,6 +589,17 @@ export class SealedStore {
 		return this.db.select().from(sealedSecret).where(and(eq(sealedSecret.scope, scope), eq(sealedSecret.ownerId, ownerId), eq(sealedSecret.name, name)));
 	}
 
+	/**
+	 * DM38: counts a use of the value stored as `name` on the `secret_name` rows that point at it (the names people
+	 * see). Only the view is written; the sealed row is not touched.
+	 */
+	async noteUse(scope: SealedScope, ownerId: string, name: string): Promise<void> {
+		await this.db
+			.update(secretName)
+			.set({ useCount: sql`${secretName.useCount} + 1`, lastUsedAt: new Date() })
+			.where(and(eq(secretName.sealedScope, scope), eq(secretName.sealedOwner, ownerId), eq(secretName.sealedName, name)));
+	}
+
 	async has(scope: SealedScope, ownerId: string, name: string): Promise<boolean> {
 		return !!(await this.get(scope, ownerId, name));
 	}
@@ -666,9 +677,11 @@ export type RunnerSecret = { sealed: SealedForRunner; plain?: undefined } | { pl
 
 export async function customerSecretForRunner(deps: Pick<AppDeps, "sealed" | "secrets">, scope: SealedScope, ownerId: string, name: string, vaultId?: string): Promise<RunnerSecret | null> {
 	const row = await deps.sealed.get(scope, ownerId, name, vaultId);
-	if (row) return { sealed: forRunner(row) };
-	const plain = await deps.secrets.get(scope, ownerId, name);
-	return plain === null ? null : { plain };
+	const plain = row ? null : await deps.secrets.get(scope, ownerId, name);
+	if (!row && plain === null) return null;
+	// A named secret's use count; a failure to count must not stop the run.
+	await deps.sealed.noteUse(scope, ownerId, name).catch(() => {});
+	return row ? { sealed: forRunner(row) } : { plain: plain! };
 }
 
 

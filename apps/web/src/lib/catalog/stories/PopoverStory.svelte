@@ -11,6 +11,6 @@
 <span bind:this={anchor} class="inline-flex"><Button variant="secondary" onclick={() => (shown = !shown)}>Open the popover</Button></span>
 {#if shown}
 	<Popover {anchor} {width} padding={Number(padding) as 0 | 8 | 12} label="Details" onclose={() => (shown = false)}>
-		<span class="text-small text-fg-muted">Popover content, closed by Escape or a press outside.</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Popover content, closed by Escape or a press outside.</span>
 	</Popover>
 {/if}

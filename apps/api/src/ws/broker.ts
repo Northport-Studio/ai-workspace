@@ -11,6 +11,14 @@ export class Broker {
 	/** Several API processes: every event is also sent to the others (set by the cluster). */
 	relay: ((channel: string, name: ServerEventName, payload: unknown) => void) | null = null;
 
+	private readonly taps = new Set<(channel: string, name: ServerEventName, payload: unknown) => void>();
+
+	/** Sees every event this process publishes, on any channel (server-side followers such as `MetaMirror`). Returns the untap. */
+	tap(fn: (channel: string, name: ServerEventName, payload: unknown) => void): () => void {
+		this.taps.add(fn);
+		return () => this.taps.delete(fn);
+	}
+
 	subscribe(channel: string, subscriber: Subscriber): void {
 		let set = this.channels.get(channel);
 		if (!set) this.channels.set(channel, (set = new Set()));
@@ -31,6 +39,13 @@ export class Broker {
 	/** Sends an event to everyone on a channel, optionally skipping one subscriber, here and on the other API processes. */
 	publish(channel: string, name: ServerEventName, payload: unknown, except?: Subscriber): void {
 		this.relay?.(channel, name, payload);
+		for (const tap of this.taps) {
+			try {
+				tap(channel, name, payload);
+			} catch {
+				// A tap never breaks a publish.
+			}
+		}
 		this.deliver(channel, name, payload, except);
 	}
 

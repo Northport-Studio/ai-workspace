@@ -1,101 +1,82 @@
 /**
- * Yard's own features (plan 05). Under them is the core: the agent in a project folder, the entity store, events,
- * permissions and computers. A feature is the part of the core a mod switches: any mod whose `mod.json` says
- * `feature: <key>` is it, whatever the mod is called (By Yard's, a copy under another name, an imported one), and the
- * feature is on wherever one of those mods is on. This table names no mod: it holds only what the core itself serves
- * for the feature (its `yard` commands, and the REST routes of it that the core's own files serve; the routes a By
- * Yard mod adds from `mods/<mod>/api/` are its feature's without a line here), so turning the mod off takes
- * them away and turning it on brings them back. Its data stays either way. Pages, addresses and modules are the mod's
- * own (`mods/<mod>/views/page.json`, `mods/<mod>/pages/`).
+ * Yard's core features (spec D5). They are part of Yard, not mods: a mod is an add-on (an integration such as Jira,
+ * local models, Studio, or something someone made). Five of them can be switched off, per org and per project, in
+ * Settings › Features (`feature_switch`, `apps/api/src/lib/features.ts`): Calendar, Insights, Feedback, Preview and
+ * Research (the research library, wave 17; never a mod, so not in `CORE_FEATURE_MODS`).
+ * Off, a feature's places, commands, agent tools and inbox sources leave; its data stays, and turning it back on
+ * brings everything back. The composer, the sidebar, messages and checklists are always on (`ALWAYS_ON`).
+ *
+ * This table holds what the core serves for each switchable feature: its `yard` commands (box CLI ops) and its REST
+ * routes, which answer 404 while it is off where the request's rows are.
  *
  * A leaf module: the contract, the API and the web app all read it.
  */
 
-export const FEATURES = ["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything", "studio"] as const;
+export const FEATURES = ["calendar", "insights", "feedback", "preview", "research"] as const;
 export type FeatureKey = (typeof FEATURES)[number];
+
+/** The core parts that cannot be switched off: they were mods once (plan 05) and their data is the core's now. */
+export const ALWAYS_ON = ["composer", "sidebar", "messages", "checklist"] as const;
+export type AlwaysOnKey = (typeof ALWAYS_ON)[number];
+
+/** Where a feature can be switched: the whole org, and each project on its own (a project's switch wins). */
+export type FeatureScope = "org" | "project";
 
 export interface FeatureDef {
 	name: string;
+	/** One line for Settings › Features: what the feature is. */
+	description: string;
 	/** `yard` commands (box CLI ops) that belong to it: an exact op, or a prefix ending in `.`. */
 	ops: readonly string[];
-
 	/**
-	 * Its REST routes that the core serves (in `apps/api/src/v1/`, a feature's part of a shared resource such as
-	 * `/containers/{id}/apps`; those in `mods/<mod>/api/` need no line), as the OpenAPI document writes them without `/v1`: a path that holds every route under it
-	 * (`/actions` is `/actions/{id}/runs` too), or `METHOD /path` for that one route alone. With the feature off where
-	 * a request's rows are, they answer 404 (`apps/api/src/lib/features.ts`). A sheet (`/sheets/{id}`) belongs to the
-	 * feature of its kind instead (`featureOfSheet`).
+	 * Its REST routes, as the OpenAPI document writes them without `/v1`: a path that holds every route under it
+	 * (`/calendar-entries` is `/calendar-entries/{id}` too), or `METHOD /path` for that one route alone.
 	 */
 	routes: readonly string[];
 }
 
 export const FEATURE_DEFS: Record<FeatureKey, FeatureDef> = {
-	actions: {
-		name: "Actions",
-		ops: ["actions."],
-
+	calendar: {
+		name: "Calendar",
+		description: "A calendar of the project's entries, cycles and due dates.",
+		ops: ["calendar."],
+		routes: ["/workspaces/{ws}/calendar", "/calendar-entries"],
+	},
+	insights: {
+		name: "Insights",
+		description: "Charts and answers about the project's work, chats and databases.",
+		ops: ["insights."],
+		routes: ["/workspaces/{ws}/insights", "/insights", "/workspaces/{ws}/stats"],
+	},
+	feedback: {
+		name: "Feedback",
+		description: "Feedback forms, the feedback inbox and the agent tool that files feedback.",
+		ops: ["feedback", "feedback."],
+		routes: ["/workspaces/{ws}/feedback", "/feedback-entries", "/feedback-forms"],
+	},
+	preview: {
+		name: "Preview",
+		description: "The live preview of the app an agent runs, beside its chat and on an item's Preview tab.",
+		ops: [],
 		routes: [],
 	},
-	insights: { name: "Insights", ops: ["insights."], routes: [] },
-	health: {
-		name: "Health checks",
-		ops: ["monitors.", "incidents."],
-
-		routes: [
-			// The public page by its slug. The links in subscribers' emails (`/status/confirm/…`, `/status/unsubscribe/…`) keep working.
-			"/status/{slug}",
-		],
+	research: {
+		name: "Research",
+		description: "The research library: research docs with sources and examples, shared across projects and the org.",
+		ops: ["research."],
+		routes: ["/projects/{project}/research", "/orgs/{org}/research", "/research"],
 	},
-	feedback: { name: "Feedback", ops: ["feedback", "feedback."], routes: ["/workspaces/{ws}/feedback", "/feedback-entries", "/feedback-forms"] },
-	// Rounds and screens live in the canvas's documents: no routes of their own.
-	prototypes: { name: "Prototypes", ops: [], routes: [] },
-	hosting: {
-		name: "App hosting",
-		ops: ["apps.", "previews."],
-
-		// Not `/hosted/auth/ticket`: it also signs a box's own port previews, which are the core's.
-		routes: ["/workspaces/{ws}/apps", "/containers/{id}/apps"],
-	},
-	plan: { name: "Plan", ops: ["task."], routes: [] },
-	// Its parts are the sidebar's rows and the conversations' chats: no page of its own.
-	messages: { name: "Messages", ops: ["conversation."], routes: ["/workspaces/{ws}/conversations", "/conversations", "/conversation-messages", "/workspaces/{ws}/message-files", "/containers/{id}/conversation"] },
-	docs: {
-		name: "Docs",
-		ops: ["docs."],
-
-		routes: ["/workspaces/{ws}/docs", "/workspaces/{ws}/doc-shares", "/orgs/{org}/doc-shares", "/workspaces/{ws}/migrate-docs"],
-	},
-	// The workspace shell's own parts (the whole app as mods, so it can go back to a plain chat). They own no data and
-	// no routes: off, the part leaves the screen and a minimal stand-in takes its place (`shellParts` below).
-	// Off, the sidebar gives way to a compact switcher at the top.
-	sidebar: { name: "Sidebar", ops: [], routes: [] },
-	// Off, chats read only, with a hint to turn Composer on; agents still post, and messages already sent stay.
-	composer: { name: "Composer", ops: [], routes: [] },
-	// The agent's look at the app it runs. Port previews and publishing stay App hosting's (`previews.`).
-	preview: { name: "Preview", ops: [], routes: [] },
-	// What agents left running: its page, sidebar row and phone tab. Stopping a server stays the core's.
-	running: { name: "Running", ops: [], routes: [] },
-	// The one place to browse anything (Files and Search redirect to it). ⌘K search stays the core's.
-	everything: { name: "Everything", ops: [], routes: [] },
-	// The workspace's content studio: videos, clips, voice and templates are entities of the studio mod's kinds, read
-	// and changed through the entity store and its actions, and its agent works in `studio/` of the home. No routes of
-	// its own.
-	studio: { name: "Studio", ops: [], routes: [] },
 };
 
-/** The parts of the workspace shell each shell feature draws; what the layout hides when its feature is off. */
+/** The parts of the shell a switchable feature draws; what the layout hides when its feature is off. */
 export interface ShellParts {
-	sidebar: boolean;
-	composer: boolean;
 	preview: boolean;
-	running: boolean;
-	everything: boolean;
 }
 
-/** Which shell parts show, given the features that are off. Everything on is the full shell; all off, a plain chat. */
+/** Which shell parts show, given the features that are off. */
 export function shellParts(off: ReadonlySet<FeatureKey> | readonly FeatureKey[]): ShellParts {
 	const set: ReadonlySet<FeatureKey> = off instanceof Set ? off : new Set(off as readonly FeatureKey[]);
-	return { sidebar: !set.has("sidebar"), composer: !set.has("composer"), preview: !set.has("preview"), running: !set.has("running"), everything: !set.has("everything") };
+	return { preview: !set.has("preview") };
 }
 
 const isFeature = (value: string): value is FeatureKey => (FEATURES as readonly string[]).includes(value);
@@ -109,10 +90,9 @@ export function featureOfOp(op: string): FeatureKey | null {
 	return null;
 }
 
-
 /**
  * The feature a REST route belongs to, or null for the core's. `path` is the route's pattern as the OpenAPI document
- * writes it (`/workspaces/{ws}/actions`), with or without `/v1`; Hono's `:ws` form is read the same.
+ * writes it (`/workspaces/{ws}/calendar`), with or without `/v1`; Hono's `:ws` form is read the same.
  */
 export function featureOfRoute(method: string, path: string): FeatureKey | null {
 	const route = path.replace(/^\/v1(?=\/)/, "").replace(/:(\w+)(\{[^}]*\})?/g, "{$1}");
@@ -128,24 +108,5 @@ export function featureOfRoute(method: string, path: string): FeatureKey | null 
 	return null;
 }
 
-/** The feature a sheet belongs to by its kind: a document kept apart is Docs'. */
-export function featureOfSheet(kind: string): FeatureKey | null {
-	return kind === "tab" ? "docs" : null;
-}
-
-/** The feature a mod's `feature` field names, when it is one. Any mod may be a feature: the person chose to install it. */
-export function featureOfMod(feature: string | null | undefined): FeatureKey | null {
-	return feature && isFeature(feature) ? feature : null;
-}
-
-/**
- * The mods here that are a feature (their `feature`), the one to turn on first: a mod of the person's or the
- * workspace's own (a copy under any name, an imported one) before Yard's.
- */
-export function featureMods<T extends { id: string; feature?: string | null; source?: string }>(mods: readonly T[], key: FeatureKey): T[] {
-	return mods.filter((mod) => mod.feature === key).sort((a, b) => Number(a.source === "byyard") - Number(b.source === "byyard"));
-}
-
 /** What a page or a refused command says when its feature is off. */
-export const featureOffMessage = (key: FeatureKey): string => `${FEATURE_DEFS[key].name} is turned off here. Turn the ${FEATURE_DEFS[key].name} mod on in Mods to use it again; nothing it kept was removed.`;
-
+export const featureOffMessage = (key: FeatureKey): string => `${FEATURE_DEFS[key].name} is turned off here. Turn it on in Settings › Features to use it again; nothing it kept was removed.`;

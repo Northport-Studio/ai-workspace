@@ -4,17 +4,13 @@
 	import {
 		ApiKeySecret,
 		Button,
-		ChipListField,
 		ContainerUsageTable,
-		DialogFooter,
 		LimitField,
 		Meter,
 		ProcessTable,
 		QrCode,
 		RecoveryCodes,
-		SettingsDialogShell,
 		SettingsHeading,
-		SettingsLayout,
 		SettingRow,
 		SettingsPanel,
 		SettingsSection,
@@ -52,41 +48,6 @@
 		{ value: "access", label: "Access" },
 	];
 	const curTab = $derived(tab ?? a.value);
-
-	// SettingsDialogShell: `open` comes from the controls panel's action, the dialog's Close hides it again.
-	let shown = $state(false);
-	$effect(() => {
-		shown = !!a.open;
-	});
-	let shellTab = $state("general");
-	const SHELL_TABS = [
-		{ value: "general", label: "General" },
-		{ value: "members", label: "Members" },
-		{ value: "storage", label: "Storage & git" },
-	];
-
-	// SettingsLayout
-	let section = $state<string | null>(null);
-	const curSection = $derived(section ?? a.section);
-	const ACCOUNT = $derived(
-		[
-			{ id: "profile", label: "Profile" },
-			{ id: "security", label: "Security" },
-			{ id: "agents", label: "Agents" },
-			{ id: "github", label: "GitHub" },
-		].map((item) => ({ ...item, href: "#SettingsLayout", active: item.id === curSection })),
-	);
-
-	// ChipListField
-	let domains = $state(["northport.dev", "northport.io"]);
-	let domainDraft = $state("");
-	let domainError = $state<string | null>(null);
-	function addDomain(value: string) {
-		const domain = value.toLowerCase().replace(/^@/, "");
-		if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) return void (domainError = "Enter a domain like example.com, without the name in front of the @.");
-		domains = [...domains, domain];
-		domainDraft = "";
-	}
 
 	const QR = encode("otpauth://totp/Yard:alex%40northport.dev?secret=JBSWY3DPEHPK3PXP&issuer=Yard", { ecc: "M", border: 0 }).data;
 	const CODES = ["7f3k-9qpa", "m2xd-4hrc", "b8ze-ltw6", "q5nj-e1vs", "c9ry-0dkp", "u4ga-h7mx", "w6tb-3nfe", "k1ps-z8qy"];
@@ -138,25 +99,11 @@
 	const tone = (t: string) => t as "ok" | "danger" | "warn" | "neutral" | "info";
 </script>
 
-{#if kind === "SettingsDialogShell"}
-	<Button variant="secondary" size="sm" onclick={() => (shown = true)}>Organization settings</Button>
-	{#if shown}
-		<SettingsDialogShell title={a.title} subtitle={a.subtitle} items={SHELL_TABS} value={shellTab} idPrefix="story-shell" closeLabel="Close organization settings" onchange={(value) => (shellTab = value)} onclose={() => (shown = false)} data-dialog="story-settings-shell">
-			<SettingsHeading first title={SHELL_TABS.find((t) => t.value === shellTab)?.label ?? ""} description="The open tab scrolls here, between the header and the foot." />
-			<SettingsPanel><p class="m-0 text-small text-fg-muted">The rows of the "{shellTab}" tab.</p></SettingsPanel>
-			{#snippet footer()}
-				<DialogFooter justify="between">
-					<span class="min-w-0 truncate text-small text-fg-muted">Each section saves its own changes</span>
-					<Button variant="secondary" size="sm" onclick={() => (shown = false)}>Done</Button>
-				</DialogFooter>
-			{/snippet}
-		</SettingsDialogShell>
-	{/if}
-{:else if kind === "SettingsSection"}
+{#if kind === "SettingsSection"}
 	<div class="w-full max-w-[560px]">
 		<SettingsSection title={a.title} description={a.description}>
-			{#snippet aside()}{#if a.aside}<span class="text-small">{a.aside}</span>{/if}{/snippet}
-			<div class="rounded-panel bg-bg px-[12px] py-[10px] text-small text-fg-muted">The rows of the section.</div>
+			{#snippet aside()}{#if a.aside}<span class="text-(length:--text-sm)/(--lh)">{a.aside}</span>{/if}{/snippet}
+			<div class="rounded-(--r-3) bg-bg px-[12px] py-[10px] text-(length:--text-sm)/(--lh) text-(--text-2)">The rows of the section.</div>
 		</SettingsSection>
 	</div>
 {:else if kind === "StatTile"}
@@ -164,7 +111,7 @@
 		<StatTile label={a.label} value={a.value} detail={a.detail} stale={a.stale}>
 			{#snippet trend()}{#if a.trend}<Sparkline points={CPU} label="{a.label} over the last two minutes" format={(v) => `${v}`} width={54} stale={a.stale} />{/if}{/snippet}
 			{#if a.meter}<Meter label={a.label} value={0.38} />{/if}
-			{#if a.action}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-small text-fg-muted underline underline-offset-2 hover:text-fg">{a.action}</button>{/if}
+			{#if a.action}<button type="button" class="cursor-pointer self-start border-0 bg-transparent p-0 font-mono text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 hover:text-fg">{a.action}</button>{/if}
 		</StatTile>
 	</div>
 {:else if kind === "DeltaBadge"}
@@ -242,51 +189,21 @@
 	<div class="w-full max-w-[620px]">
 		{#if a.variant === "list"}
 			<SettingsPanel variant="list" as="ul">
-				<li class="py-[10px] text-small">ada@northport.dev</li>
-				<li class="border-t border-line py-[10px] text-small">grace@northport.dev</li>
+				<li class="py-[10px] text-(length:--text-sm)/(--lh)">ada@northport.dev</li>
+				<li class="border-t border-line py-[10px] text-(length:--text-sm)/(--lh)">grace@northport.dev</li>
 			</SettingsPanel>
 		{:else}
 			<SettingsPanel>
-				<span class="text-small font-medium">Allowed email domains</span>
-				<span class="text-small text-fg-muted">Anyone you invite can join, whatever their address.</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium">Allowed email domains</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Anyone you invite can join, whatever their address.</span>
 			</SettingsPanel>
 		{/if}
-	</div>
-{:else if kind === "SettingsLayout"}
-	<div class="w-full max-w-[760px] rounded-panel border border-line p-[16px]">
-		<SettingsLayout items={ACCOUNT} label="Account (story)">
-			<p class="m-0 text-small text-fg-muted">The "{curSection}" section.</p>
-			<div class="flex gap-[6px]">
-				{#each ACCOUNT as item (item.id)}<Button variant="ghost" size="sm" onclick={() => (section = item.id)}>{item.label}</Button>{/each}
-			</div>
-		</SettingsLayout>
 	</div>
 {:else if kind === "SettingsHeading"}
 	<div class="flex w-full max-w-[620px] flex-col gap-[12px]">
 		<SettingsHeading first={a.first} title={a.title} description={a.description}>
 			{#snippet aside()}{#if a.aside}<Button variant="secondary" size="sm">{a.aside}</Button>{/if}{/snippet}
 		</SettingsHeading>
-	</div>
-{:else if kind === "ChipListField"}
-	<div class="w-full max-w-[560px]">
-		{#if a.items === "empty"}
-			<ChipListField label={a.label} items={[]} prefix="@" placeholder="example.com" empty="Anyone you invite can join." value="" disabled={a.disabled} oninput={noop} onadd={noop} onremove={noop} />
-		{:else}
-			<ChipListField
-				name="story-domains"
-				label={a.label}
-				items={domains}
-				prefix="@"
-				placeholder="northport.dev"
-				addLabel="Add domain"
-				value={domainDraft}
-				error={domainError}
-				disabled={a.disabled}
-				oninput={(v) => ((domainDraft = v), (domainError = null))}
-				onadd={addDomain}
-				onremove={(d) => (domains = domains.filter((x) => x !== d))}
-			/>
-		{/if}
 	</div>
 {:else if kind === "QrCode"}
 	<QrCode modules={QR} label="QR code to add Yard to an authenticator app" size={a.size} />

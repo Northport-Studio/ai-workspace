@@ -1,0 +1,117 @@
+/* ---------- 2 - actions --------------------------------------------------- */
+/* .p-btn - variants: (default) .primary .ghost .danger .danger-ghost - sizes .sm .lg - .icon (square)
+   states: :hover/.is-hover :active/.is-press :focus-visible/.is-focus [disabled]/.is-disabled .is-loading */
+.p-btn { --_sh: var(--bevel), 0 0 0 1px var(--line-strong), var(--shadow-1);
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
+  height: var(--row); padding: 0 var(--s3); font: var(--w-medium) var(--text-md)/1 var(--font-ui); color: var(--text);
+  background: var(--raised); border: 0; border-radius: var(--r-2); box-shadow: var(--_sh); white-space: nowrap; flex: none;
+  cursor: default; user-select: none; text-decoration: none;
+  transition: background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast); }
+.p-btn:hover { text-decoration: none; }
+.p-btn .p-i { color: var(--text-2); margin: 0 -2px; }
+.p-btn:hover, .p-btn.is-hover { background: color-mix(in srgb, var(--raised) 93%, var(--text)); }
+.p-btn:active, .p-btn.is-press, .p-btn[aria-expanded="true"] { --_sh: inset 0 1px 2px color-mix(in srgb, var(--black) 10%, transparent), 0 0 0 1px var(--line-strong);
+  background: var(--sunken); }
+.p-btn:active, .p-btn.is-press { transform: translateY(.5px); }
+.p-btn:focus-visible, .p-btn.is-focus { box-shadow: var(--_sh), var(--focus); }
+.p-btn.primary { --_sh: inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent), 0 0 0 1px var(--accent-press), var(--shadow-1);
+  background: var(--accent); color: var(--on-accent); }
+.p-btn.primary .p-i, .p-btn.danger .p-i { color: var(--on-danger); }
+.p-btn.primary:hover, .p-btn.primary.is-hover { background: var(--accent-hover); }
+.p-btn.primary:active, .p-btn.primary.is-press, .p-btn.primary[aria-expanded="true"] { background: var(--accent-press);
+  --_sh: inset 0 1px 2px color-mix(in srgb, var(--black) 22%, transparent), 0 0 0 1px var(--accent-press); }
+.p-btn.danger { --_sh: inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent), 0 0 0 1px color-mix(in srgb, var(--danger) 80%, var(--black)), var(--shadow-1);
+  background: var(--danger); color: var(--on-danger); }
+.p-btn.danger:hover, .p-btn.danger.is-hover { background: var(--danger-hover); }
+.p-btn.danger:active, .p-btn.danger.is-press { background: color-mix(in srgb, var(--danger) 82%, var(--black));
+  --_sh: inset 0 1px 2px color-mix(in srgb, var(--black) 25%, transparent), 0 0 0 1px color-mix(in srgb, var(--danger) 80%, var(--black)); }
+.p-btn.danger:focus-visible, .p-btn.danger.is-focus { box-shadow: var(--_sh), 0 0 0 2px var(--bg), 0 0 0 4px color-mix(in srgb, var(--danger) 60%, transparent); }
+.p-btn.ghost, .p-btn.danger-ghost { --_sh: 0 0 0 0 transparent; background: transparent; }
+.p-btn.ghost:hover, .p-btn.ghost.is-hover { background: var(--hover); }
+.p-btn.ghost:active, .p-btn.ghost.is-press, .p-btn.ghost[aria-expanded="true"] { background: var(--press); --_sh: 0 0 0 0 transparent; }
+.p-btn.danger-ghost, .p-btn.danger-ghost .p-i { color: var(--danger-text); }
+.p-btn.danger-ghost:hover, .p-btn.danger-ghost.is-hover { background: var(--danger-soft); }
+.p-btn.danger-ghost:active, .p-btn.danger-ghost.is-press { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.p-btn.sm { height: var(--row-sm); padding: 0 var(--s2); font-size: var(--text-sm); gap: 5px; }
+.p-btn.lg { height: var(--row-lg); padding: 0 var(--s4); font-size: 14px; }
+.p-btn.xl { height: 40px; padding: 0 20px; font-size: 15px; }
+.p-btn.icon { width: var(--row); padding: 0; } .p-btn.icon.sm { width: var(--row-sm); } .p-btn.icon.lg { width: var(--row-lg); }
+.p-btn.block { display: flex; width: 100%; }
+.p-btn[disabled], .p-btn.is-disabled, .p-btn[aria-disabled="true"] { opacity: .45; pointer-events: none; box-shadow: 0 0 0 1px var(--line-strong); transform: none; }
+.p-btn.primary[disabled], .p-btn.primary.is-disabled, .p-btn.danger[disabled], .p-btn.danger.is-disabled { box-shadow: none; }
+.p-btn.ghost[disabled], .p-btn.ghost.is-disabled { box-shadow: none; }
+.p-btn.is-loading { color: transparent !important; pointer-events: none; }
+.p-btn.is-loading > * { visibility: hidden; }
+.p-btn.is-loading::after { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--text-2);
+  animation: p-spin .7s linear infinite; }
+.p-btn.primary.is-loading::after, .p-btn.danger.is-loading::after { border-color: color-mix(in srgb, var(--white) 35%, transparent); border-top-color: var(--on-danger); }
+.p-btn .p-kbd { height: 16px; min-width: 16px; font-size: 10.5px; margin-right: -4px; background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.p-btn.primary .p-kbd { color: var(--on-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--white) 40%, transparent); }
+@keyframes p-spin { to { transform: rotate(360deg); } }
+.p-i.spin { animation: p-spin 1s linear infinite; }
+
+/* split button: main action + caret that opens a menu (data-menu on the caret) */
+.p-split { display: inline-flex; flex: none; border-radius: var(--r-2); box-shadow: var(--shadow-1); }
+.p-split > .p-btn { --_sh: var(--bevel), 0 0 0 1px var(--line-strong); }
+.p-split > .p-btn:first-child { border-radius: var(--r-2) 0 0 var(--r-2); }
+.p-split > .p-btn.caret { border-radius: 0 var(--r-2) var(--r-2) 0; padding: 0 5px; margin-left: 1px; }
+.p-split > .p-btn.caret .p-i { width: 14px; height: 14px; margin: 0; }
+.p-split > .p-btn.primary { --_sh: inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent), 0 0 0 1px var(--accent-press); }
+.p-split > .p-btn.primary.caret { margin-left: 0; border-left: 1px solid color-mix(in srgb, var(--black) 20%, transparent); }
+.p-split > .p-btn.primary.caret[aria-expanded="true"] { background: var(--accent-press); }
+.p-split > .p-btn.danger { --_sh: inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent), 0 0 0 1px color-mix(in srgb, var(--danger) 80%, var(--black)); }
+.p-split > .p-btn.danger.caret { margin-left: 0; border-left: 1px solid color-mix(in srgb, var(--black) 20%, transparent); }
+.p-split > .p-btn:focus-visible, .p-split > .p-btn.is-focus { z-index: 1; }
+.p-split.sm > .p-btn { height: var(--row-sm); font-size: var(--text-sm); }
+.p-split.sm > .p-btn:first-child { padding: 0 var(--s2); }
+
+/* attached group of default buttons */
+.p-btngroup { display: inline-flex; border-radius: var(--r-2); box-shadow: var(--shadow-1); flex: none; }
+.p-btngroup > .p-btn { --_sh: var(--bevel), 0 0 0 1px var(--line-strong); border-radius: 0; margin-left: 1px; }
+.p-btngroup > .p-btn:first-child { border-radius: var(--r-2) 0 0 var(--r-2); margin-left: 0; }
+.p-btngroup > .p-btn:last-child { border-radius: 0 var(--r-2) var(--r-2) 0; }
+.p-btngroup > .p-btn[aria-pressed="true"], .p-btngroup > .p-btn.on { background: var(--sunken); --_sh: inset 0 1px 2px color-mix(in srgb, var(--black) 10%, transparent), 0 0 0 1px var(--line-strong); }
+
+/* toolbar + flat toolbar buttons (.p-tbtn has text, .p-ib is icon-only) */
+.p-toolbar { display: flex; align-items: center; gap: var(--s0); height: 40px; padding: 0 var(--s2); background: var(--panel);
+  border-bottom: 1px solid var(--line); min-width: 0; flex: none; }
+.p-toolbar.plain { background: transparent; }
+.p-toolbar.sm { height: 34px; }
+.p-tbtn, .p-ib { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: var(--s1);
+  height: var(--row); border-radius: var(--r-2); color: var(--text); flex: none; white-space: nowrap; user-select: none;
+  transition: background var(--t-fast) var(--ease); }
+.p-tbtn { padding: 0 var(--s2); }
+.p-tbtn .p-i { color: var(--text-2); }
+.p-ib { width: var(--row); color: var(--text-2); }
+.p-ib.sm { width: var(--row-sm); height: var(--row-sm); }
+.p-ib.xs { width: 20px; height: 20px; } .p-ib.xs .p-i { width: 14px; height: 14px; }
+.p-tbtn:hover, .p-tbtn.is-hover, .p-ib:hover, .p-ib.is-hover { background: var(--hover); color: var(--text); }
+.p-tbtn:active, .p-tbtn.is-press, .p-ib:active, .p-ib.is-press, .p-tbtn[aria-expanded="true"], .p-ib[aria-expanded="true"] { background: var(--press); color: var(--text); }
+.p-tbtn:focus-visible, .p-tbtn.is-focus, .p-ib:focus-visible, .p-ib.is-focus { box-shadow: var(--focus); }
+/* toggle state: pressed-in, neutral - not blue */
+.p-tbtn[aria-pressed="true"], .p-ib[aria-pressed="true"], .p-tbtn.on, .p-ib.on { background: var(--press); color: var(--text);
+  box-shadow: inset 0 1px 1px color-mix(in srgb, var(--black) 6%, transparent); }
+.p-tbtn[aria-pressed="true"] .p-i, .p-ib[aria-pressed="true"] .p-i, .p-ib.on .p-i { color: var(--text); }
+.p-tbtn[aria-pressed="true"]:focus-visible, .p-ib[aria-pressed="true"]:focus-visible { box-shadow: inset 0 1px 1px color-mix(in srgb, var(--black) 6%, transparent), var(--focus); }
+.p-tbtn.danger, .p-tbtn.danger .p-i, .p-ib.danger { color: var(--danger-text); }
+.p-tbtn.danger:hover, .p-tbtn.danger.is-hover, .p-ib.danger:hover, .p-ib.danger.is-hover { background: var(--danger-soft); color: var(--danger-text); }
+.p-tbtn[disabled], .p-ib[disabled], .p-tbtn.is-disabled, .p-ib.is-disabled { opacity: .4; pointer-events: none; }
+.p-tbtn .p-count, .p-ib .p-count { margin-left: 2px; }
+.p-ib > .p-status { position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; box-shadow: 0 0 0 2px var(--panel); }
+
+/* segmented control (exclusive) - .p-seg > button[aria-pressed] or .on */
+.p-seg { display: inline-flex; background: var(--sunken); border-radius: var(--r-2); padding: 2px; gap: 2px; flex: none; }
+.p-seg > button, .p-seg > .p-seg-item { height: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 0 var(--s2); border-radius: var(--r-1); color: var(--text-2); white-space: nowrap; font-size: var(--text-md);
+  transition: background var(--t-fast); }
+.p-seg > button .p-i { color: inherit; }
+.p-seg > button:hover, .p-seg > button.is-hover { color: var(--text); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.p-seg > button[aria-pressed="true"], .p-seg > button.on { background: var(--seg-on); color: var(--text); font-weight: 500;
+  box-shadow: var(--shadow-1), 0 0 0 1px var(--line); }
+[data-theme="dark"] .p-seg > button[aria-pressed="true"], [data-theme="dark"] .p-seg > button.on { box-shadow: var(--shadow-1); }
+.p-seg > button:focus-visible, .p-seg > button.is-focus { box-shadow: var(--focus); }
+.p-seg > button[disabled] { opacity: .4; pointer-events: none; }
+.p-seg.icons > button { padding: 0 5px; }
+.p-seg.sm > button { height: 20px; font-size: var(--text-sm); padding: 0 6px; }
+

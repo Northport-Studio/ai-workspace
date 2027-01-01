@@ -88,18 +88,18 @@
 </script>
 
 {#snippet content()}
-	<span class="flex flex-none items-center gap-2 text-small">
+	<span class="flex flex-none items-center gap-2 text-(length:--text-sm)/(--lh)">
 		<span class="min-w-0 flex-1 truncate font-semibold text-fg">{title}</span>
-		<IconButton label="Close" size={sheet ? 44 : 24} onclick={onclose}><Icon name="close" size={12} /></IconButton>
+		<IconButton label="Close" size={sheet ? 44 : 24} onclick={onclose}><Icon name="x" size={12} /></IconButton>
 	</span>
 	{#if comments.length}
 		<CommentList variant="pins" {comments} onreply={canEdit && onreply ? (id) => onreply(id) : undefined} onedit={canEdit && onedit ? (id) => onedit(id) : undefined} ondelete={canEdit ? ondelete : undefined} editing={editingId} {editor} />
 	{:else}
-		<p class="m-0 px-1 text-small text-fg-muted">{empty}</p>
+		<p class="m-0 px-1 text-(length:--text-sm)/(--lh) text-(--text-2)">{empty}</p>
 	{/if}
 	{#if canEdit}
 		{#if replyTo && onreply}
-			<span class="flex flex-none items-center gap-1.5 px-1 text-small text-fg-muted">Replying to {replyTo.author}<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted underline hover:text-fg" onclick={() => onreply(null)}>Cancel</button></span>
+			<span class="flex flex-none items-center gap-1.5 px-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Replying to {replyTo.author}<button type="button" class="border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline hover:text-fg" onclick={() => onreply(null)}>Cancel</button></span>
 		{/if}
 		<div class="flex-none">
 			<Composer variant="comment"
@@ -139,7 +139,7 @@
 		role="dialog"
 		tabindex="-1"
 		aria-label={`Comments on ${title}`}
-		class="absolute z-30 flex max-h-[420px] w-[340px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-panel border border-line-strong bg-surface p-2.5 shadow-overlay"
+		class="absolute z-30 flex max-h-[420px] w-[340px] max-w-[calc(100vw-32px)] flex-col gap-2 rounded-(--r-3) border border-line-strong bg-(--panel) p-2.5 shadow-overlay"
 		{style}
 		data-screen-comments
 	>
@@ -153,15 +153,15 @@
 			<textarea
 				bind:this={editField}
 				rows="2"
-				class="min-h-9 w-full min-w-0 resize-y rounded-control border border-line-strong bg-surface px-2 py-1.5 text-small text-fg outline-none focus:border-accent"
+				class="min-h-9 w-full min-w-0 resize-y rounded-(--r-2) border border-line-strong bg-(--panel) px-2 py-1.5 text-(length:--text-sm)/(--lh) text-fg outline-none focus:border-accent"
 				aria-label="Edit your comment"
 				value={editing.text}
 				oninput={(event) => oneditdraft?.((event.currentTarget as HTMLTextAreaElement).value)}
 				onkeydown={editKeys}
 			></textarea>
 			<span class="flex items-center justify-end gap-3">
-				<button type="button" class="border-none bg-transparent p-0 text-small text-fg-muted hover:text-fg hover:underline" onclick={() => onedit?.(null)}>Cancel</button>
-				<button type="button" class="border-none bg-transparent p-0 text-small font-medium text-accent-text hover:underline disabled:opacity-50 disabled:no-underline" disabled={!editing.text.trim()} data-comment-save onclick={() => onsave?.()}>Save</button>
+				<button type="button" class="border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) hover:text-fg hover:underline" onclick={() => onedit?.(null)}>Cancel</button>
+				<button type="button" class="border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) font-medium text-accent-text hover:underline disabled:opacity-50 disabled:no-underline" disabled={!editing.text.trim()} data-comment-save onclick={() => onsave?.()}>Save</button>
 			</span>
 		</span>
 	{/if}

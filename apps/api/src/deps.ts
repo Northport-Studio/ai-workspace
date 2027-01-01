@@ -18,6 +18,11 @@ import { LinkRegistry } from "./lib/link-registry.ts";
 import { RunnerDevices } from "./lib/runner-devices.ts";
 import { SealedStore, Vaults } from "./lib/vault.ts";
 import { isYardOwnSecret, VaultMigration } from "./lib/vault-migrate.ts";
+import { DataMigrations } from "./lib/migrate/index.ts";
+import { LayoutMoves } from "./lib/layout-v2.ts";
+import { RunMoves } from "./lib/runs/move.ts";
+import { notify } from "./lib/notify.ts";
+import { MetaMirror } from "./lib/meta-mirror.ts";
 import { DirectTickets } from "./lib/direct-tickets.ts";
 import { StorageMigrations } from "./lib/storage-migration.ts";
 import { Hosting } from "./lib/hosting.ts";
@@ -47,6 +52,7 @@ import { BoxSessions } from "./lib/box-session.ts";
 import { TestBaselines } from "./lib/test-baselines.ts";
 import { RemoteRuns } from "./lib/remote-runs.ts";
 import { DiffReviewer } from "./lib/diff-reviewer.ts";
+import { SyncPeers } from "./lib/sync-peers.ts";
 import { TestRuns } from "./lib/test-runs.ts";
 import { Monitors } from "./lib/monitors/index.ts";
 import { Actions } from "./lib/actions/index.ts";
@@ -68,6 +74,14 @@ export interface AppDeps {
 	sealed: SealedStore;
 	/** Moves customer secrets from the master key into org vaults (decision 22). */
 	vaultMigration: VaultMigration;
+	/** The data migrations of the model change, run in the background (plan D, `lib/migrate`). */
+	dataMigrations: DataMigrations;
+	/** Project folders moved to layout v2 in the background (DM24, env `LAYOUT_V2_MOVE`). */
+	layoutMoves: LayoutMoves;
+	/** Moving a chat's live run between machines (DM34, W46), and failover. */
+	runMoves: RunMoves;
+	/** `.meta` mirrors of layout v2 projects' items, kept up to date from the broker (DM23). */
+	metaMirror: MetaMirror;
 	storage: Storage;
 	/** Keys people and organizations connected for outside services (Mistral, …). */
 	integrations: Integrations;
@@ -182,6 +196,10 @@ export function createDeps(env: Env, db: Db): AppDeps {
 		devices: null as never,
 		vaults: null as never,
 		vaultMigration: null as never,
+		dataMigrations: null as never,
+		layoutMoves: null as never,
+		runMoves: null as never,
+		metaMirror: null as never,
 		direct: null as never,
 		storageMoves: null as never,
 		hosting: null as never,
@@ -248,6 +266,13 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.devices = new RunnerDevices(deps);
 	deps.vaults = new Vaults(deps);
 	deps.vaultMigration = new VaultMigration(deps);
+	deps.dataMigrations = new DataMigrations(deps);
+	deps.layoutMoves = new LayoutMoves(deps);
+	deps.runMoves = new RunMoves(deps, async (n) => {
+		const ctr = n.containerId ? await deps.containers.byId(n.containerId) : null;
+		await notify(deps, { userId: n.userId, workspaceId: n.workspaceId, kind: "error", title: n.title, body: n.body, href: ctr ? await deps.containers.href(ctr) : "/app" });
+	});
+	deps.metaMirror = new MetaMirror(deps);
 	// An org bucket's sealed key is opened only on a runner holding the org's vault, which signs for the API (decision 22).
 	deps.storage.remoteSigner = async (orgId, bucket, secret, requests) => {
 		const holder = await deps.vaults.onlineHolder(orgId);
@@ -282,6 +307,7 @@ export function createDeps(env: Env, db: Db): AppDeps {
 	deps.publishedPorts = new PublishedPorts(deps, masterKey);
 	deps.apps.install();
 	new DiffReviewer(deps).install();
+	new SyncPeers(deps).install();
 	deps.testBaselines = new TestBaselines(deps);
 	deps.testBaselines.install();
 	deps.remoteRuns = new RemoteRuns(deps);

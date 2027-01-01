@@ -2,6 +2,7 @@
  * The words of the work composer: what a message starts (its mode), the button that starts it, and the prototype
  * preferences of a run. One vocabulary for every place work is started from: Home, the dock, a doc, a dialog.
  */
+import { plural } from "../../../src/format.ts";
 import { chipOf } from "../../dnd/convert.ts";
 import { baseType, blockTypeOf, readDrop, setItemDrag, type DragItem } from "../../dnd/item.ts";
 import type { FlatRef } from "../../../src/entity/adapters.ts";
@@ -13,12 +14,12 @@ export type WorkMode = "ask" | "work" | "prototype" | "investigate" | "refine";
 
 /** Each mode, with `hint`: what it does in a word or two, at the end of its row in the mode menu. */
 export const WORK_MODES: { value: WorkMode; label: string; icon: IconName; hint?: string }[] = [
-	{ value: "ask", label: "Ask", icon: "chat", hint: "Answers only" },
+	{ value: "ask", label: "Ask", icon: "message-square", hint: "Answers only" },
 	{ value: "work", label: "Project", icon: "layers", hint: "Changes code" },
 	{ value: "prototype", label: "Prototype", icon: "monitor", hint: "Mocks screens" },
 
 	{ value: "investigate", label: "Research project", icon: "search" },
-	{ value: "refine", label: "Refine", icon: "refresh" },
+	{ value: "refine", label: "Refine", icon: "refresh-cw" },
 ];
 
 /** The primary button's word: it follows the mode, and for Work whether a spec is written first. */
@@ -152,7 +153,7 @@ export const CONTEXT_ITEM = "context";
 export const contextItem = (refs: readonly WorkRef[], workspaceId: string): DragItem => ({
 	type: CONTEXT_ITEM,
 	id: `context:${workspaceId}`,
-	label: `Context · ${refs.length} reference${refs.length === 1 ? "" : "s"}`,
+	label: `Context · ${plural(refs.length, "reference")}`,
 	source: {},
 	data: { refs: refs.map((ref) => ({ ...ref })) },
 });

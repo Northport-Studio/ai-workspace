@@ -57,5 +57,5 @@
 	{@const Drawn = current}
 	<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view-module={src}><Drawn {...found.props} /></div>
 {:else}
-	<p class="text-small text-fg-muted" aria-busy="true" data-view-module-loading={src}>Loading…</p>
+	<p class="text-(length:--text-sm)/(--lh) text-(--text-2)" aria-busy="true" data-view-module-loading={src}>Loading…</p>
 {/if}

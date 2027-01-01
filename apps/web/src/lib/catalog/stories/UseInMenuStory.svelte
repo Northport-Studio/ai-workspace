@@ -14,5 +14,5 @@
 
 <div class="flex items-center gap-3">
 	<UseInMenu {projects} {compact} {busy} name="brief.pdf" onpick={(id) => (last = all.find((p) => p.id === id)?.title ?? id)} />
-	{#if last}<span class="text-small text-fg-muted">Added brief.pdf to {last}</span>{/if}
+	{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Added brief.pdf to {last}</span>{/if}
 </div>

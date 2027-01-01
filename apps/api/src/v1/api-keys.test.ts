@@ -30,12 +30,6 @@ const createKey = async (who: TestUser, path: string, payload: Record<string, un
 };
 const personalKey = (name: string, extra: Record<string, unknown> = {}) => createKey(owner, "/v1/me/api-keys", { name, scopes: ["read"], ...extra });
 
-/** The CLI's device sign-in, as the terminal runs it. */
-const cliStart = (payload: Record<string, unknown>) =>
-	json<{ code: string; deviceToken: string; verifyUrl: string }>(t.request("/v1/cli/login/start", { method: "POST", origin: null, json: payload }));
-const cliPoll = (deviceToken: string) =>
-	json<{ status: string; key?: string }>(t.request("/v1/cli/login/poll", { method: "POST", origin: null, json: { deviceToken } }));
-
 beforeAll(async () => {
 	t = await createTestApp();
 	owner = await t.signUp("owner@northport.dev", "Owner");
@@ -58,7 +52,7 @@ describe("API keys", () => {
 		expect((await withKey(secret, "/v1/auth/me")).status).toBe(200);
 		const write = await withKey(secret, `/v1/orgs/${orgId}`, { method: "PATCH", json: { name: "Renamed" } });
 		expect([write.status, (await json(write)).code]).toEqual([403, "key_scope"]);
-		for (const [method, path] of [["GET", "/v1/me/api-keys"], ["POST", "/v1/me/api-keys"], ["PUT", "/v1/auth/password"], ["GET", "/v1/auth/passkeys"], ["POST", `/v1/cli/login/ABCD-EFGH/approve`]] as const) {
+		for (const [method, path] of [["GET", "/v1/me/api-keys"], ["POST", "/v1/me/api-keys"], ["PUT", "/v1/auth/password"], ["GET", "/v1/auth/passkeys"]] as const) {
 			const res = await withKey(secret, path, { method, json: method === "GET" ? undefined : { name: "x", scopes: ["read"] } });
 			expect([path, res.status, (await json(res)).code]).toEqual([path, 403, "key_not_allowed"]);
 		}
@@ -88,6 +82,12 @@ describe("API keys", () => {
 			["POST", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`, {}],
 			["DELETE", `/v1/orgs/${orgId}/vault/grants/rnr_whatever`],
 			["POST", `/v1/orgs/${orgId}/vault/rotate`, {}],
+			// The login vault and named secrets (DM38, DM39): a stored sign-in or a secret value is a credential.
+			["POST", `/v1/orgs/${orgId}/vault/logins`, { domain: "app.example.com" }],
+			["DELETE", "/v1/vault/logins/lgn_whatever"],
+			["POST", `/v1/orgs/${orgId}/secret-names`, { name: "API_TOKEN" }],
+			["PATCH", `/v1/orgs/${orgId}/secret-names/sec_whatever`, {}],
+			["PUT", `/v1/orgs/${orgId}/secret-names/sec_whatever/value`, {}],
 			// Sessions that hold agent credentials: a chat's agent in a terminal, and a sign-in's terminal.
 			["POST", "/v1/chats/cht_whatever/terminal", {}],
 			["DELETE", "/v1/chats/cht_whatever/terminal"],
@@ -147,32 +147,21 @@ describe("API keys", () => {
 		expect([await readOrg(rotated.secret), await readOrg(again.secret)]).toEqual([401, 200]);
 	});
 
-	test("the CLI's device sign-in hands the key over exactly once, logout revokes it, and a denied one never yields a key", async () => {
-		const started = await cliStart({ hostname: "alex-mbp", scopes: ["read", "write"] });
-		expect(started.verifyUrl).toContain(`/cli/login?code=${started.code}`);
-		expect(await cliPoll(started.deviceToken)).toEqual({ status: "pending" });
-
-		const shown = await json(owner.get(`/v1/cli/login/${started.code.toLowerCase()}`));
-		expect(shown).toMatchObject({ hostname: "alex-mbp", status: "pending" });
-		expect((await owner.post(`/v1/cli/login/${started.code}/approve`)).status).toBe(200);
-		expect((await owner.post(`/v1/cli/login/${started.code}/approve`)).status).toBe(409);
-
-		const first = await cliPoll(started.deviceToken);
-		expect(first.status).toBe("approved");
-		expect(first.key).toMatch(/^yard_pk_/);
-		expect(await cliPoll(started.deviceToken)).toEqual({ status: "expired" });
-
-		const keys = await json<{ keys: { name: string }[] }>(owner.get("/v1/me/api-keys"));
-		expect(keys.keys.map((k) => k.name)).toContain("yard CLI on alex-mbp");
-		expect((await withKey(first.key!, "/v1/auth/me")).status).toBe(200);
-		expect((await withKey(first.key!, "/v1/cli/logout", { method: "POST" })).status).toBe(200);
-		expect((await withKey(first.key!, "/v1/auth/me")).status).toBe(401);
-		// A browser session is told to sign out in the app instead.
+	test("yard logout revokes the key it is called with; a browser session is told to sign out in the app", async () => {
+		const { secret } = await personalKey("yard CLI on alex-mbp", { scopes: ["read", "write"] });
+		expect((await withKey(secret, "/v1/auth/me")).status).toBe(200);
+		expect((await withKey(secret, "/v1/cli/logout", { method: "POST" })).status).toBe(200);
+		expect((await withKey(secret, "/v1/auth/me")).status).toBe(401);
 		expect((await owner.post("/v1/cli/logout")).status).toBe(400);
+	});
 
-		const denied = await cliStart({ hostname: "ci" });
-		expect((await owner.post(`/v1/cli/login/${denied.code}/deny`)).status).toBe(200);
-		expect(await cliPoll(denied.deviceToken)).toEqual({ status: "denied" });
-		expect((await owner.post(`/v1/cli/login/${denied.code}/approve`)).status).toBe(409);
+	test("an old CLI's yard login is told to update and use yard connect, signed in or not", async () => {
+		for (const path of ["/v1/cli/login/start", "/v1/cli/login/poll"]) {
+			const res = await t.request(path, { method: "POST", json: { hostname: "old-laptop", deviceToken: "x".repeat(20) }, origin: null });
+			expect(res.status).toBe(410);
+			const body = await json<{ code: string; error: string }>(res);
+			expect(body.code).toBe("cli_outdated");
+			expect(body.error).toContain("yard connect");
+		}
 	});
 });

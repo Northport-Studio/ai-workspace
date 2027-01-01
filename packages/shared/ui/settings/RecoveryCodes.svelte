@@ -15,12 +15,12 @@
 </script>
 
 <!-- Recovery codes, the one time they are on screen: each signs in once when the authenticator app is not at hand. -->
-<div class="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-warn-bg p-4" data-recovery-codes>
+<div class="flex min-w-0 flex-col gap-3 rounded-(--r-3) border border-line bg-warn-bg p-4" data-recovery-codes>
 	<div class="flex flex-col gap-1">
-		<span class="text-body font-semibold text-fg">Save your recovery codes</span>
-		<span class="text-body text-fg">Each one signs you in once if you lose your authenticator app. They are shown only now: keep them somewhere safe, such as a password manager.</span>
+		<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">Save your recovery codes</span>
+		<span class="text-(length:--text-md)/(--lh) text-fg">Each one signs you in once if you lose your authenticator app. They are shown only now: keep them somewhere safe, such as a password manager.</span>
 	</div>
-	<ol class="m-0 grid list-none grid-cols-2 gap-x-3.5 gap-y-1.5 rounded-control border border-line bg-surface p-3 font-mono text-small text-fg min-[480px]:grid-cols-3" aria-label="Recovery codes">
+	<ol class="m-0 grid list-none grid-cols-2 gap-x-3.5 gap-y-1.5 rounded-(--r-2) border border-line bg-(--panel) p-3 font-mono text-(length:--text-sm)/(--lh) text-fg min-[480px]:grid-cols-3" aria-label="Recovery codes">
 		{#each codes as code (code)}
 			<li class="select-all whitespace-nowrap" data-recovery-code>{code}</li>
 		{/each}

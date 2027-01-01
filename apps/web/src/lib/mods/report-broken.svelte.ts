@@ -3,7 +3,7 @@
  * with a mod, a run or a webhook, and the copy for an agent chat. Made by the mod page for each run or webhook picked.
  */
 import type { ModReportDto } from "@yard/shared/contract";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 

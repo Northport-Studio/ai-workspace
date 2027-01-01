@@ -43,10 +43,10 @@
 		{@const note = column.note ?? (column.detected === "personal" ? "Detected as personal" : "")}
 		<li class="flex min-h-10 min-w-0 items-center gap-2 py-1" data-column={column.name} data-column-value={column.access}>
 			<span class="flex min-w-0 flex-1 flex-col">
-				<span class="block truncate font-mono text-small text-fg">{column.name}{#if column.type}{" "}<span class="text-fg-muted">{column.type}</span>{/if}</span>
-				{#if note}<span class="block text-small text-fg-muted" data-column-note>{note}</span>{/if}
+				<span class="block truncate font-mono text-(length:--text-sm)/(--lh) text-fg">{column.name}{#if column.type}{" "}<span class="text-(--text-2)">{column.type}</span>{/if}</span>
+				{#if note}<span class="block text-(length:--text-sm)/(--lh) text-(--text-2)" data-column-note>{note}</span>{/if}
 			</span>
-			<Icon name={column.access === "people" ? "lock" : "eye"} size={16} class="flex-none text-fg-muted" />
+			<Icon name={column.access === "people" ? "lock" : "eye"} size={16} class="flex-none text-(--text-2)" />
 			<Select size="sm" class="w-[132px] flex-none [&>button]:w-full" label="Who reads {column.name}" hideLabel value={column.access} options={COLUMN_ACCESS_OPTIONS} {disabled} onchange={(value) => onchange(column.name, value as ColumnAccess)} />
 		</li>
 	{/each}

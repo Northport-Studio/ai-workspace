@@ -47,20 +47,20 @@
 	const boxOpen = $derived(canWrite && (fresh || replying));
 </script>
 
-<div class={cx("my-1 mb-2 ml-[52px] mr-3 flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-surface p-3 font-sans text-body text-fg max-sm:ml-3", resolved && "text-fg-muted")} data-diff-thread data-resolved={resolved || undefined} data-outdated={outdated || undefined}>
+<div class={cx("my-1 mb-2 ml-[52px] mr-3 flex min-w-0 flex-col gap-2 p-card p-3 font-sans text-(length:--text-md)/(--lh) text-fg max-sm:ml-3", resolved && "text-(--text-2)")} data-diff-thread data-resolved={resolved || undefined} data-outdated={outdated || undefined}>
 	<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-		<b class="min-w-0 text-small font-bold">{title}</b>
-		{#if outdated}<span class="rounded-control bg-bg-subtle px-1.5 text-small text-fg-muted">Outdated</span>{/if}
+		<b class="min-w-0 text-(length:--text-sm)/(--lh) font-bold">{title}</b>
+		{#if outdated}<span class="rounded-(--r-2) bg-bg-subtle px-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">Outdated</span>{/if}
 		{#if resolved}<Status tone="ok" label={resolvedLabel ?? "Resolved"} />{/if}
-		{#if sent && !resolved}<span class="text-small text-fg-muted" data-diff-thread-sent>{sent}</span>{/if}
+		{#if sent && !resolved}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-diff-thread-sent>{sent}</span>{/if}
 	</div>
-	{#if outdated && quote}<code class="block min-w-0 truncate rounded-control bg-bg-subtle px-2 py-1 font-mono text-small text-fg-muted" title={quote}>{quote}</code>{/if}
+	{#if outdated && quote}<code class="block min-w-0 truncate rounded-(--r-2) bg-bg-subtle px-2 py-1 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={quote}>{quote}</code>{/if}
 	{#each comments as comment, i (comment.id)}
 		<div class="group flex min-w-0 flex-col gap-0.5" data-diff-comment-item>
-			{#if i > 0}<span class="text-small"><b class="font-bold">{comment.author}</b> <span class="text-fg-muted">{comment.when}</span></span>{/if}
-			<p class="m-0 whitespace-pre-wrap break-words text-small">{comment.text}{#if comment.edited}<span class="text-fg-muted"> (edited)</span>{/if}</p>
+			{#if i > 0}<span class="text-(length:--text-sm)/(--lh)"><b class="font-bold">{comment.author}</b> <span class="text-(--text-2)">{comment.when}</span></span>{/if}
+			<p class="m-0 whitespace-pre-wrap break-words text-(length:--text-sm)/(--lh)">{comment.text}{#if comment.edited}<span class="text-(--text-2)"> (edited)</span>{/if}</p>
 			<!-- Your own comment can go: shown on hover, reached with Tab. -->
-			{#if comment.removable && ondelete && canWrite}<button type="button" class="cursor-pointer self-start border-none bg-transparent p-0 text-small text-fg-muted underline underline-offset-2 opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Delete ${comment.author}'s comment`} onclick={() => ondelete(comment.id)}>Delete</button>{/if}
+			{#if comment.removable && ondelete && canWrite}<button type="button" class="cursor-pointer self-start border-none bg-transparent p-0 text-(length:--text-sm)/(--lh) text-(--text-2) underline underline-offset-2 opacity-0 hover:text-fg focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Delete ${comment.author}'s comment`} onclick={() => ondelete(comment.id)}>Delete</button>{/if}
 		</div>
 	{/each}
 	{#if boxOpen}

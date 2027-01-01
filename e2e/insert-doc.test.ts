@@ -1,0 +1,61 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { Glob } from "bun";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import type { Page } from "@playwright/test";
+import { type E2E, startE2E, until } from "./harness.ts";
+import { journey, seededProject } from "./helpers.ts";
+
+let e2e: E2E;
+let page: Page;
+let home: string;
+let key: string;
+const T = { timeout: 20_000 };
+const saved = () => [...new Glob(".yard/docs/*.ydoc/index.md").scanSync({ cwd: home, absolute: true, dot: true })].map((path) => readFileSync(path, "utf8")).join("\n");
+
+beforeAll(async () => {
+	e2e = await startE2E();
+	key = (await seededProject(e2e)).key;
+	const spec = [...new Glob(`**/${e2e.seeded.container!.slug}/spec.md`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })][0];
+	if (!spec) throw new Error("Missing seeded project home");
+	home = dirname(dirname(spec));
+	writeFileSync(join(home, "insert-reference.txt"), "An agent's saved file\n");
+	page = await (await e2e.context("alex", undefined, { docs: true })).newPage();
+}, 180_000);
+afterAll(() => e2e?.stop());
+
+test("Files and Chat insert persisted reference cards into a doc", journey("insert-doc", () => [page], async () => {
+	const base = `${e2e.baseUrl}/${e2e.seeded.org.slug}`;
+	await page.goto(`${base}/${key}/docs`, { waitUntil: "domcontentloaded" });
+	await page.locator("[data-docs-app] .p-main").getByRole("button", { name: "New doc", exact: true }).first().click();
+	await page.waitForURL(new RegExp(`/${key}/docs/[^/?]+$`), T);
+	const docUrl = page.url();
+	await page.locator("[data-doc-page] [contenteditable='true']").first().waitFor(T);
+	await page.locator("[data-doc-page] input[aria-label='Title']").fill("Collected references");
+	await page.locator("[data-doc-page] input[aria-label='Title']").press("Enter");
+	await page.goto(`${base}/${key}/files`, { waitUntil: "domcontentloaded" });
+	await page.locator("[data-files-table] tr[data-id='insert-reference.txt'] td").nth(2).click();
+	await page.locator("[data-files-inspector] [data-insert-into-doc]").click();
+	await until("the inserted file reaches the bundle", saved, (text) => text.includes("[[file:insert-reference.txt]]"), 20_000);
+	await page.goto(`${base}/chat`, { waitUntil: "domcontentloaded" });
+	await page.locator("[data-chat-sidebar] [data-chat-row]", { hasText: "asset-library" }).first().click();
+	await page.waitForURL(/\/chat\/cnv_/, T);
+	const field = page.locator("[data-composer-field]:visible").first();
+	await field.fill("Keep this decision in the collected references");
+	await field.press("Enter");
+	const message = page.locator("[data-message]", { hasText: "Keep this decision in the collected references" }).first();
+	await message.waitFor(T);
+	await message.hover();
+	await message.getByRole("button", { name: "More", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Insert into a doc", exact: true }).click();
+	const choice = page.locator("[data-insert-doc]", { hasText: "Collected references" });
+	if (await choice.count()) await choice.click();
+	await until("the inserted message reaches the bundle", saved, (text) => text.includes("[[conversation-message:"), 20_000);
+	await page.goto(docUrl, { waitUntil: "domcontentloaded" });
+	await page.locator("[data-doc-page] [data-reference-card]", { hasText: "insert-reference.txt" }).waitFor(T);
+	await page.locator("[data-doc-page] [data-reference-card]", { hasText: "Alex Kim in #asset-library" }).waitFor(T);
+	await page.reload({ waitUntil: "domcontentloaded" });
+	await page.locator("[data-doc-page] [data-reference-card]", { hasText: "insert-reference.txt" }).waitFor(T);
+	await page.locator("[data-doc-page] [data-reference-card]", { hasText: "Alex Kim in #asset-library" }).waitFor(T);
+	expect(saved()).toContain("[[file:insert-reference.txt]]");
+}), 120_000);

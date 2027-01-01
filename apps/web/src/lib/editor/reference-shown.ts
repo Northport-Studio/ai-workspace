@@ -1,7 +1,7 @@
 // What a reference shows and what its host answers: plain data, apart from the editor so app state can use it
 // without loading Tiptap (`load.svelte.ts`). The editor side is `references.svelte.ts`.
 import { parseCodeTarget, referenceLabel, type Reference } from "@yard/shared/doc";
-import type { ReferenceKind, ReferenceOptionRow } from "@yard/shared/ui";
+import type { DocEmbedData, ReferenceKind, ReferenceOptionRow } from "@yard/shared/ui";
 import type { EditorFiles } from "./attachments.svelte.ts";
 
 /** What a reference shows. */
@@ -13,6 +13,12 @@ export interface ReferenceShown {
 	meta?: string;
 	/** Address of the picture, for an image. */
 	src?: string;
+	/** A few lines of it, on a line of its own: a note's first lines, a link's description, what an object is. */
+	text?: string;
+	/** A small picture beside its title (a link's picture, a prototype's first screen). */
+	thumb?: string;
+	/** Its state in a word or two, beside its title: "Archived", "2 not kept". */
+	status?: string;
 	/** What it points at is not there. */
 	missing?: boolean;
 	/** A prototype's screens as it shows them on a line of its own: the kept ones, each with its picture. */
@@ -47,6 +53,11 @@ export interface ReferencePrompt {
 export interface EditorReferences {
 	/** What a reference points at right now. Called inside an effect: what it reads reactively keeps the card up to date. */
 	show(ref: Reference): ReferenceShown;
+	/**
+	 * A run or a hosted app on a line of its own (`[[run:…]]`, `[[app:…]]`) as a live card with its state (`DocEmbed`
+	 * kinds `run` and `app`); null to draw it as a plain reference. Read inside an effect: the card follows the run.
+	 */
+	embed?(ref: Reference): DocEmbedData | null;
 	/** A reference was pressed. */
 	open(ref: Reference): void;
 	/** One screen of a prototype reference was pressed. Without it, the reference opens as a whole. */
@@ -67,10 +78,19 @@ export interface EditorReferences {
 	failed?(error: unknown): void;
 	/** A file was uploaded and is now referenced. */
 	uploaded?(path: string, size: number): void;
+	/**
+	 * What "/" offers to reference. Without it: blocks and repositories (a spec beside its canvas). The Docs app offers
+	 * objects of the org (`kind:object`, an embed with a live preview) and people and agents (`kind:person`) instead.
+	 */
+	readonly offers?: { blocks?: boolean; repos?: boolean; objects?: boolean; people?: boolean };
 }
 
-const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue", task: "Task", cycle: "Cycle", "calendar-entry": "Calendar entry", conversation: "Conversation", "conversation-message": "Message", person: "Person", date: "Date" };
+const KIND_LABEL: Record<Reference["kind"], string> = { image: "Image", file: "File", link: "Link", block: "Block", repo: "Repository", code: "Code", doc: "Doc", project: "Project", prototype: "Prototype", canvas: "Canvas", research: "Research project", branch: "Branch", pr: "Pull request", issue: "Issue", task: "Task", cycle: "Cycle", "calendar-entry": "Calendar entry", conversation: "Conversation", "conversation-message": "Message", person: "Person", date: "Date", object: "Object", run: "Run", app: "App" };
 const shortUrl = (url: string): string => url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+/** A reference alone on its line (`[[run:run_1]](Nightly)`, as Chat or an agent writes one): pasted, it becomes its card. */
+const REFERENCE_LINE = /^[ \t]*\[\[[a-z-]+:[^\]\n]+\]\](\([^\n]*\))?[ \t]*$/m;
+export const hasReferenceLine = (text: string): boolean => REFERENCE_LINE.test(text);
 
 /** What a reference shows where nothing can look its target up (a note on the canvas): its own words. */
 export function plainReference(ref: Reference, files: EditorFiles | null): ReferenceShown {
@@ -89,6 +109,14 @@ export function plainReference(ref: Reference, files: EditorFiles | null): Refer
 			const meta = `${code.repo}/${code.path}${range}`;
 			return at && !at.known ? { kind: "code", title, label: KIND_LABEL.code, meta: `${meta}, not in this workspace`, missing: true } : { kind: "code", title, label: KIND_LABEL.code, meta };
 		}
+		case "object":
+			// Only a host that looks objects up (the Docs app) knows what it is: alone it reads as its label.
+			return { kind: "doc", title, label: KIND_LABEL.object };
+		// A run or a hosted app as a chip or a plain card, where the host draws no live card (`EditorReferences.embed`).
+		case "run":
+			return { kind: "task", title, label: KIND_LABEL.run, meta: ref.target };
+		case "app":
+			return { kind: "project", title, label: KIND_LABEL.app, meta: ref.target };
 		default:
 			return { kind: ref.kind, title, label: KIND_LABEL[ref.kind], meta: ref.target };
 	}

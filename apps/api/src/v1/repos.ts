@@ -1,9 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { type GithubRef, githubUrlOf, parseGithubUrl, RequestError } from "@yard/shared";
-import { ConnectRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, ReleaseRepoResult, Repo, WorkspaceRepo, RepoBranches, RepoIssues, RepoPulls, SetRepoBranchBody, SetRepoPullsToBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
-import { and, eq, isNull } from "drizzle-orm";
+import { ConnectRepoBody, ContributeRepoBody, CreateRepoBody, GithubPeek, GithubRepo, MountRepoBody, Ok, PublicRepoBody, ReleaseRepoResult, Repo, RepoAccessRequest, RepoAccessRequests, ResolveRepoAccessBody, SetProjectRepoBody, WorkspaceRepo, RepoBranches, RepoIssues, RepoPulls, SetRepoBranchBody, SetRepoPullsToBody, SetRepoReadOnlyBody } from "@yard/shared/contract";
+
+import { and, desc, eq, isNull, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
-import { githubInstallation, repo, workspace, workspaceRepo } from "../db/schema/index.ts";
+import { githubInstallation, repo, repoAccessRequest, user, workspace, workspaceRepo } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { listOpenIssues } from "../lib/github/issues.ts";
 import { listOpenPulls } from "../lib/github/pulls.ts";
@@ -39,6 +40,15 @@ const setBranch = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id
 const peek = createRoute({ method: "get", path: "/workspaces/{ws}/github/peek", tags, summary: "What a GitHub address of a mounted repository is about (for link cards)", request: { params: WsParam, query: z.object({ url: z.string().max(2000) }) }, responses: { 200: jsonRes(GithubPeek), ...errorResponses } });
 const setReadOnly = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/read-only", tags, summary: "Mark a repository read-only in this workspace (a reference), or allow edits again", request: { params: WsParam.extend({ id: z.string() }), body: jsonBody(SetRepoReadOnlyBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
 const release = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/release", tags, summary: "A repository left the workspace's documents: remove the workspace's copy, unless a doc or canvas still shows it or a project works in it", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(ReleaseRepoResult), ...errorResponses } });
+const RepoParam = WsParam.extend({ id: z.string() });
+const setProjectRepo = createRoute({ method: "put", path: "/workspaces/{ws}/repos/{id}/settings", tags, summary: "How the project works on a repository: edit or read-only, the connection agents push as, whether pushing needs one's own GitHub access, the main repository", request: { params: RepoParam, body: jsonBody(SetProjectRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const contribute = createRoute({ method: "post", path: "/workspaces/{ws}/repos/contribute", tags, summary: "Fork a repository to the caller's GitHub account and add the fork; its pull requests open on the original", request: { params: WsParam, body: jsonBody(ContributeRepoBody) }, responses: { 200: jsonRes(WorkspaceRepo), ...errorResponses } });
+const connectPublic = createRoute({ method: "post", path: "/orgs/{org}/repos/public", tags, summary: "Connect a public GitHub repository without a GitHub connection (read-only references, pulled daily)", request: { params: OrgParam, body: jsonBody(PublicRepoBody) }, responses: { 200: jsonRes(Repo), ...errorResponses } });
+const askAccess = createRoute({ method: "post", path: "/workspaces/{ws}/repos/{id}/access-request", tags, summary: "Ask the project's owners for write access to a repository on GitHub (after `github_no_access`)", request: { params: RepoParam }, responses: { 200: jsonRes(RepoAccessRequest), ...errorResponses } });
+const listAccess = createRoute({ method: "get", path: "/workspaces/{ws}/repo-access-requests", tags, summary: "Open requests for GitHub access: all of them for an owner, one's own for anyone else", request: { params: WsParam }, responses: { 200: jsonRes(RepoAccessRequests), ...errorResponses } });
+const AccessParam = WsParam.extend({ rid: z.string() });
+const resolveAccess = createRoute({ method: "put", path: "/workspaces/{ws}/repo-access-requests/{rid}", tags, summary: "An owner marks a request for GitHub access granted (given on GitHub) or dismissed", request: { params: AccessParam, body: jsonBody(ResolveRepoAccessBody) }, responses: { 200: jsonRes(RepoAccessRequest), ...errorResponses } });
+const remindAccess = createRoute({ method: "post", path: "/workspaces/{ws}/repo-access-requests/{rid}/remind", tags, summary: "Remind the owners of one's open request for GitHub access (once a day)", request: { params: AccessParam }, responses: { 200: jsonRes(RepoAccessRequest), ...errorResponses } });
 const unmount = createRoute({ method: "delete", path: "/workspaces/{ws}/repos/{id}", tags, summary: "Remove a repository from a workspace", request: { params: WsParam.extend({ id: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 
 /** Link cards are looked up again at most this often per person and address. */
@@ -52,8 +62,8 @@ interface GithubListedRepo extends GithubRepoInfo {
 export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 	const { db, env, githubUsers, links, repos } = deps;
 
-	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt };
-	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null };
+	const columns = { repo, status: workspaceRepo.status, error: workspaceRepo.error, head: workspaceRepo.head, branch: workspaceRepo.branch, readOnly: workspaceRepo.readOnly, syncingAt: workspaceRepo.syncingAt, checkedAt: workspaceRepo.checkedAt, errorAt: workspaceRepo.errorAt, mode: workspaceRepo.mode, connectionId: workspaceRepo.connectionId, editRequiresOwnAccess: workspaceRepo.editRequiresOwnAccess, isMain: workspaceRepo.isMain, forkFullName: workspaceRepo.forkFullName };
+	type Row = { repo: typeof repo.$inferSelect; status: "cloning" | "ready" | "error"; error: string | null; head: string | null; branch: string | null; readOnly: boolean; syncingAt: Date | null; checkedAt: Date | null; errorAt: Date | null; mode: "edit" | "read_only" | "contribute"; connectionId: string | null; editRequiresOwnAccess: boolean | null; isMain: boolean | null; forkFullName: string | null };
 	const describe = (row: Row, runnerId: string | null, workspaceId: string) => {
 		const state = repoState(row, !!runnerId && links.isOnline(runnerId));
 		const running = state === "cloning" || state === "fetching";
@@ -70,7 +80,12 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 			checkedAt: row.checkedAt?.toISOString() ?? null,
 			head: row.head,
 			branch: row.branch ?? row.repo.defaultBranch,
-			readOnly: row.readOnly,
+			readOnly: row.readOnly || row.mode === "read_only",
+			mode: row.readOnly ? ("read_only" as const) : row.mode,
+			connectionId: row.connectionId,
+			editRequiresOwnAccess: row.editRequiresOwnAccess,
+			isMain: !!row.isMain,
+			forkFullName: row.forkFullName,
 		};
 	};
 
@@ -129,6 +144,15 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const info = await githubRest<GithubRepoInfo>(env, `/repos/${fullName}`, { token: actor.token }).catch(() => {
 			throw new RequestError(404, "repo_not_found", "GitHub has no such repository, or your account cannot see it.");
 		});
+		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info, { connectionId: actor.connectionId })), 200);
+	});
+
+	v1.openapi(connectPublic, async (c) => {
+		const scope = await requireOrgEditor(c, c.req.valid("param").org);
+		const { fullName } = c.req.valid("json");
+		// No token: only what anyone can see. A private repository answers 404 to that, and so does a missing one.
+		const info = await githubRest<GithubRepoInfo>(env, `/repos/${fullName}`).catch(() => null);
+		if (!info || info.private) throw new RequestError(404, "repo_not_found", "GitHub has no public repository by that name.");
 		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
 	});
 
@@ -141,7 +165,7 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const target = installations.find((i) => i.accountLogin.toLowerCase() === owner.toLowerCase());
 		const path = target?.accountType === "Organization" ? `/orgs/${target.accountLogin}/repos` : "/user/repos";
 		const info = await githubRest<GithubRepoInfo>(env, path, { method: "POST", token: actor.token, body: { name: body.name, private: body.private, auto_init: true } });
-		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info)), 200);
+		return c.json(toRepo(await repos.connect(scope.org.id, scope.auth.user.id, info, { connectionId: actor.connectionId })), 200);
 	});
 
 	v1.openapi(setPullsTo, async (c) => {
@@ -190,9 +214,11 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
 		requireLive(scope, (id) => links.isOnline(id));
 		// The repo must belong to the workspace's own org.
-		const [row] = await db.select().from(repo).where(and(eq(repo.id, c.req.valid("json").repoId), eq(repo.orgId, scope.org.id)));
+		const body = c.req.valid("json");
+		const [row] = await db.select().from(repo).where(and(eq(repo.id, body.repoId), eq(repo.orgId, scope.org.id)));
 		if (!row) throw new RequestError(404, "repo_not_found");
-		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null, errorAt: null } });
+		const asMode = body.mode ? { mode: body.mode, readOnly: body.mode === "read_only" } : {};
+		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id, ...asMode }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: { status: "cloning", error: null, errorAt: null, ...asMode } });
 		void repos.sync(scope.workspace, row, scope.auth.user.id);
 		// A workspace without a logo takes the picture of its first repository's owner on GitHub.
 		if (!scope.workspace.logo && env.NODE_ENV !== "test") {
@@ -314,7 +340,9 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		const current = await mountedRow(scope.workspace.id, id);
 		if (!current) throw new RequestError(404, "repo_not_found");
 		const { readOnly } = c.req.valid("json");
-		await db.update(workspaceRepo).set({ readOnly }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		// `mode` says the same (DM37); allowing edits on a contribution fork keeps it one.
+		const mode = readOnly ? ("read_only" as const) : current.mode === "contribute" ? ("contribute" as const) : ("edit" as const);
+		await db.update(workspaceRepo).set({ readOnly, mode }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
 		// Everything that shows the repository (its block, the Create spec dialog, the agent's prompt) reads it again.
 		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
 		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
@@ -328,6 +356,113 @@ export function registerRepoRoutes(v1: App, deps: AppDeps): void {
 		if (!current) return c.json({ released: true, kept: null, message: null }, 200);
 		requireLive(scope, (rid) => links.isOnline(rid));
 		return c.json(await repos.release(scope.workspace, current.repo), 200);
+	});
+
+	v1.openapi(setProjectRepo, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		const current = await mountedRow(scope.workspace.id, id);
+		if (!current) throw new RequestError(404, "repo_not_found");
+		const body = c.req.valid("json");
+		const set: Partial<typeof workspaceRepo.$inferInsert> = {};
+		if (body.mode) {
+			if (current.mode === "contribute" && body.mode === "edit") set.mode = "contribute";
+			else set.mode = body.mode;
+			set.readOnly = body.mode === "read_only";
+		}
+		// Only one's own connection: nobody makes a project push as someone else's GitHub account.
+		if (body.connectionId !== undefined) set.connectionId = body.connectionId === null ? null : (await githubUsers.connection(scope.auth.user.id, body.connectionId)).id;
+		if (body.editRequiresOwnAccess !== undefined) set.editRequiresOwnAccess = body.editRequiresOwnAccess;
+		if (body.isMain !== undefined) set.isMain = body.isMain;
+		await db.transaction(async (tx) => {
+			if (body.isMain) await tx.update(workspaceRepo).set({ isMain: false }).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), ne(workspaceRepo.repoId, id)));
+			if (Object.keys(set).length) await tx.update(workspaceRepo).set(set).where(and(eq(workspaceRepo.workspaceId, scope.workspace.id), eq(workspaceRepo.repoId, id)));
+		});
+		deps.broker.publish(`ws:${scope.workspace.id}`, "git.changed", { workspaceId: scope.workspace.id, container: null, repo: current.repo.slug });
+		return c.json(describe((await mountedRow(scope.workspace.id, id))!, scope.workspace.runnerId, scope.workspace.id), 200);
+	});
+
+	v1.openapi(contribute, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws, "edit");
+		requireLive(scope, (rid) => links.isOnline(rid));
+		const body = c.req.valid("json");
+		const actor = await githubUsers.actor(scope.auth.user, body.connectionId);
+		const upstream = await githubRest<GithubRepoInfo>(env, `/repos/${body.fullName}`, { token: actor.token }).catch(() => {
+			throw new RequestError(404, "repo_not_found", "GitHub has no such repository, or your account cannot see it.");
+		});
+		// GitHub answers with the fork at once (making it may take a moment more); asking again returns the same fork.
+		const fork = await githubRest<GithubRepoInfo>(env, `/repos/${upstream.full_name}/forks`, { method: "POST", token: actor.token, body: { default_branch_only: false } });
+		const row = await repos.connect(scope.org.id, scope.auth.user.id, { ...fork, fork: true, parent: { full_name: upstream.full_name } } as GithubRepoInfo, { connectionId: actor.connectionId });
+		if (!row.parent || !row.pullsToParent) await db.update(repo).set({ parent: row.parent ?? upstream.full_name, pullsToParent: true }).where(eq(repo.id, row.id));
+		const values = { mode: "contribute" as const, readOnly: false, forkFullName: fork.full_name, connectionId: actor.connectionId ?? null };
+		await db.insert(workspaceRepo).values({ workspaceId: scope.workspace.id, repoId: row.id, ...values }).onConflictDoUpdate({ target: [workspaceRepo.workspaceId, workspaceRepo.repoId], set: values });
+		const [fresh] = await db.select().from(repo).where(eq(repo.id, row.id));
+		void repos.sync(scope.workspace, fresh!, scope.auth.user.id);
+		return c.json(describe((await mountedRow(scope.workspace.id, row.id))!, scope.workspace.runnerId, scope.workspace.id), 200);
+	});
+
+	const accessColumns = { row: repoAccessRequest, fullName: repo.fullName, userName: user.name };
+	const accessOut = (r: { row: typeof repoAccessRequest.$inferSelect; fullName: string; userName: string }) => ({
+		id: r.row.id,
+		repoId: r.row.repoId,
+		fullName: r.fullName,
+		user: { id: r.row.userId, name: r.userName },
+		state: r.row.state,
+		createdAt: r.row.createdAt.toISOString(),
+		remindedAt: r.row.remindedAt?.toISOString() ?? null,
+		resolvedAt: r.row.resolvedAt?.toISOString() ?? null,
+	});
+	const accessRow = async (workspaceId: string, rid: string) => {
+		const [found] = await db.select(accessColumns).from(repoAccessRequest).innerJoin(repo, eq(repo.id, repoAccessRequest.repoId)).innerJoin(user, eq(user.id, repoAccessRequest.userId)).where(and(eq(repoAccessRequest.id, rid), eq(repoAccessRequest.projectId, workspaceId)));
+		if (!found) throw new RequestError(404, "access_request_not_found");
+		return found;
+	};
+
+	v1.openapi(askAccess, async (c) => {
+		const { ws, id } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "edit");
+		if (!(await mountedRow(scope.workspace.id, id))) throw new RequestError(404, "repo_not_found");
+		// Asking again reopens a dismissed or granted one (access taken away since).
+		const [row] = await db
+			.insert(repoAccessRequest)
+			.values({ projectId: scope.workspace.id, repoId: id, userId: scope.auth.user.id })
+			.onConflictDoUpdate({ target: [repoAccessRequest.projectId, repoAccessRequest.repoId, repoAccessRequest.userId], set: { state: "open", resolvedAt: null, resolvedBy: null } })
+			.returning({ id: repoAccessRequest.id });
+		return c.json(accessOut(await accessRow(scope.workspace.id, row!.id)), 200);
+	});
+
+	v1.openapi(listAccess, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").ws);
+		const mine = scope.role !== "owner";
+		const rows = await db
+			.select(accessColumns)
+			.from(repoAccessRequest)
+			.innerJoin(repo, eq(repo.id, repoAccessRequest.repoId))
+			.innerJoin(user, eq(user.id, repoAccessRequest.userId))
+			.where(and(eq(repoAccessRequest.projectId, scope.workspace.id), eq(repoAccessRequest.state, "open"), mine ? eq(repoAccessRequest.userId, scope.auth.user.id) : undefined))
+			.orderBy(desc(repoAccessRequest.createdAt));
+		return c.json({ requests: rows.map(accessOut) }, 200);
+	});
+
+	v1.openapi(resolveAccess, async (c) => {
+		const { ws, rid } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws, "own");
+		await accessRow(scope.workspace.id, rid);
+		await db.update(repoAccessRequest).set({ state: c.req.valid("json").state, resolvedBy: scope.auth.user.id, resolvedAt: new Date() }).where(and(eq(repoAccessRequest.id, rid), eq(repoAccessRequest.projectId, scope.workspace.id)));
+		return c.json(accessOut(await accessRow(scope.workspace.id, rid)), 200);
+	});
+
+	v1.openapi(remindAccess, async (c) => {
+		const { ws, rid } = c.req.valid("param");
+		const scope = await requireWorkspace(c, ws);
+		const found = await accessRow(scope.workspace.id, rid);
+		// Someone else's request is not one to see: not found.
+		if (found.row.userId !== scope.auth.user.id) throw new RequestError(404, "access_request_not_found");
+		if (found.row.state !== "open") throw new RequestError(409, "access_request_closed", "This request was already answered.");
+		const last = found.row.remindedAt ?? found.row.createdAt;
+		if (Date.now() - last.getTime() < 24 * 60 * 60_000) throw new RequestError(429, "remind_too_soon", "The owners were told less than a day ago.");
+		await db.update(repoAccessRequest).set({ remindedAt: new Date() }).where(eq(repoAccessRequest.id, rid));
+		return c.json(accessOut(await accessRow(scope.workspace.id, rid)), 200);
 	});
 
 	v1.openapi(unmount, async (c) => {

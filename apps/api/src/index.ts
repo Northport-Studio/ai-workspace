@@ -10,9 +10,17 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
+import { envSourceOf, withInstanceSettings } from "./lib/instance-settings.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
+import { startWorkTimers } from "./lib/work-timers.ts";
+import { watchCounts } from "./lib/counts.ts";
+import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
+import { startPhotoPurge } from "./lib/photo-purge.ts";
+import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
 import { startModWorker } from "./lib/mods/webhooks.ts";
+import { DigestSender } from "./lib/digest.ts";
+import { retryFeedbackToYard } from "./lib/feedback-to-yard.ts";
 
 
 export interface BootOptions {
@@ -36,9 +44,12 @@ export interface RunningApi {
  * the periodic jobs) in the background. WebSocket upgrades are matched before Hono.
  */
 export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
-	const env = options.env ?? loadEnv();
-	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(env)));
+	const loaded = options.env ?? loadEnv();
+	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(loaded)));
 	await dbHandle.migrate();
+	// The admin panel's instance settings, where the environment leaves them unset (read once, here).
+	// An `env` handed in is its own source: what it sets wins over the panel, and nothing of this process's does.
+	const env = await withInstanceSettings(loaded, dbHandle.db, options.env ? envSourceOf(options.env) : process.env);
 
 	const deps = createDeps(env, dbHandle.db);
 	await deps.cluster.start(env.DATABASE_URL);
@@ -84,13 +95,28 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	});
 
 	// What can wait until the server listens. Goals were removed: their rows stay in the database unread.
+	// The email digest (O11): off where mail is not configured.
+	const digest = new DigestSender(deps);
+	let feedbackWork = Promise.resolve();
+	const retryFeedback = () => { feedbackWork = retryFeedbackToYard(deps).catch((error) => console.error(JSON.stringify({ tag: "feedback_retry_failed", error: String(error) }))); };
+	const feedbackTimer = env.NODE_ENV !== "test" ? setInterval(retryFeedback, 60_000) : null;
+	feedbackTimer?.unref();
 	const started = (async () => {
 		// After the recovery above: an item left resolving by the restart is looked at again.
 		await deps.mergeQueue.start();
 		await deps.storageMoves.resume();
 		if (env.NODE_ENV === "test") return;
 		deps.retention.start();
+		digest.start();
 		deps.vaultMigration.start();
+		deps.dataMigrations.start();
+		deps.metaMirror.start();
+		deps.layoutMoves.start();
+		deps.runMoves.startFailover();
+		// DM20: indexed automations written out as `.flow` bundles.
+		startFlowBundleWriter(deps);
+		startPhotoPurge(deps);
+		startLoginSweeper(deps);
 		deps.workspaces.startSetupSweep();
 		deps.direct.startChecks();
 		deps.hosting.start();
@@ -102,6 +128,10 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		startOutboxWorker(deps);
 		// Mod webhooks that came in, and mod systems on a schedule.
 		startModWorker(deps);
+		// Plan W: the item queue (Start work) and the inbox's time snoozes and scheduled replies.
+		startWorkTimers(deps);
+		// F38: the sidebar's counts follow item and run events (one `counts` send a second per project and app).
+		watchCounts(deps.db, deps.broker);
 	})().catch((err) => console.error(JSON.stringify({ tag: "api_start_failed", error: String(err) })));
 
 	const port = server.port ?? env.PORT;
@@ -111,6 +141,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps,
 		async stop() {
 			await started;
+			if (feedbackTimer) clearInterval(feedbackTimer);
+			await feedbackWork;
 			deps.scheduler.stop();
 			deps.containers.shutdown();
 			deps.mergeQueue.shutdown();
@@ -118,9 +150,14 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.repos.shutdown();
 			deps.chats.shutdown();
 			deps.retention.stop();
+			digest.stop();
+			deps.layoutMoves.stop();
+			deps.runMoves.stop();
+			deps.metaMirror.stop();
 			deps.status.stop();
 
 			deps.hosting.stop();
+			await deps.remoteRuns.shutdown();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);

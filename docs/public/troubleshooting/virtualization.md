@@ -4,7 +4,7 @@ slug: troubleshooting/virtualization
 description: Containers need the processor's virtualization feature, which is turned off.
 section: Reference
 order: 36
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/deps/check.ts

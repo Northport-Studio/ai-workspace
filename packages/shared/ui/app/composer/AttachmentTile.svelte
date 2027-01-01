@@ -34,12 +34,12 @@
 </script>
 
 <div
-	class={cx("relative flex-none overflow-hidden rounded-control border bg-bg", size === "md" ? "size-16" : "size-12", error ? "border-danger" : "border-line")}
+	class={cx("relative flex-none overflow-hidden rounded-(--r-2) border bg-bg", size === "md" ? "size-16" : "size-12", error ? "border-danger" : "border-line")}
 	data-attachment-tile={video ? "video" : "image"}
 	data-attachment-state={error ? "failed" : pending ? "uploading" : "ready"}
 	{...data}
 >
-	<button type="button" aria-label="Preview {name}" title={error ? `${name}: ${error}` : name} onclick={onopen} class="block size-full cursor-zoom-in border-none bg-transparent p-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
+	<button type="button" aria-label="Preview {name}" title={error ? `${name}: ${error}` : name} onclick={onopen} class="block size-full cursor-zoom-in border-none bg-transparent p-0 outline-none focus-visible:focus-ring focus-visible:-outline-offset-2">
 		<img src={thumb} alt="" draggable="false" onerror={() => onbroken?.()} class={cx("block size-full object-cover transition-opacity duration-150", (pending || error) && "opacity-60")} />
 	</button>
 	{#if video}
@@ -50,11 +50,11 @@
 			type="button"
 			aria-label="Remove {name}"
 			onclick={onremove}
-			class="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full border border-line bg-surface p-0 text-fg opacity-90 transition-opacity duration-150 hover:bg-surface-hover hover:opacity-100 focus-visible:opacity-100"
-		><Icon name="close" size={12} /></button>
+			class="absolute right-0.5 top-0.5 grid size-5 place-items-center rounded-full border border-line bg-(--panel) p-0 text-fg opacity-90 transition-opacity duration-150 hover:bg-(--hover) hover:opacity-100 focus-visible:opacity-100"
+		><Icon name="x" size={12} /></button>
 	{/if}
 	{#if error && onretry}
-		<button type="button" class="absolute inset-x-0.5 bottom-0.5 rounded-control border-none bg-danger-bg px-1 py-0 text-small font-medium text-danger-text hover:bg-surface-hover" data-attachment-retry onclick={onretry}>Retry</button>
+		<button type="button" class="absolute inset-x-0.5 bottom-0.5 rounded-(--r-2) border-none bg-danger-bg px-1 py-0 text-(length:--text-sm)/(--lh) font-medium text-danger-text hover:bg-(--hover)" data-attachment-retry onclick={onretry}>Retry</button>
 	{/if}
 	{#if pending}
 		<span class="absolute bottom-0 left-0 h-[2px] bg-info" style="width:{percent}%" role="progressbar" aria-label="Uploading {name}" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}></span>

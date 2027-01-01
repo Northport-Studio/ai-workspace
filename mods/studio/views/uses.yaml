@@ -1,5 +1,5 @@
 title: Uses from Studio
-slot: [project.tab]
+slot: [item.tab]
 data:
   clips:
     query: { kind: studio.clip, where: { Tags.tags: "{{ 'project:' + $project.id }}" } }

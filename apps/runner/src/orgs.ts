@@ -1,10 +1,12 @@
 import { readOwner, releaseOwner } from "./data-dir-owner.ts";
 import type { RunnerConfig } from "./config.ts";
-import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HostExec } from "./exec.ts";
 import { layoutMarker, PRIMARY_ORG } from "./layout.ts";
 import { log } from "./log.ts";
+import { JOURNAL, readJournal, rollbackMigration, runMigration } from "./migrate/index.ts";
+import { fileMarker } from "./migrate/marker.ts";
 import { loadPersistedConfig, type PersistedConfig, tokenHash, updatePersistedConfig } from "./persist.ts";
 
 export { PRIMARY_ORG };
@@ -126,35 +128,40 @@ export function removeOrg(dataDir: string, id: string): void {
 /** What the single-org layout keeps at the top of the data directory and the per-org layout keeps under `orgs/<id>/`. */
 const MOVED = ["state", "home", "archive", "trash", "vault.key"];
 
+const ORG_BACKUP = "backup-pre-orgs";
+const orgMarker = (dataDir: string, orgId = "") => fileMarker(dataDir, layoutMarker(dataDir).slice(dataDir.length + 1), () => orgId);
+
 /**
- * Moves the single-org layout under `orgs/<id>/` in place. State is copied to `backup-<id>/` first; `rollbackOrgLayout`
- * restores it. Idempotent: a marker file records a finished migration.
+ * Moves the single-org layout under `orgs/<id>/` in place, with the migration framework (`migrate/`): state is copied
+ * to `backup-pre-orgs/` first, the moves are journaled, and the marker `orgs/.migrated` is written last, so a crash is
+ * finished by the next start. `rollbackOrgLayout` restores it. Idempotent.
  */
 export function migrateToOrgLayout(dataDir: string, orgId: string, opts: { skip?: string[] } = {}): { migrated: boolean; backup?: string } {
 	const ns = orgNamespace(dataDir, orgId);
-	const marker = layoutMarker(dataDir);
-	if (existsSync(marker)) return { migrated: false };
-	const backup = join(dataDir, `backup-pre-orgs`);
-	mkdirSync(backup, { recursive: true });
-	const moved: string[] = [];
-	for (const name of MOVED) {
-		if (opts.skip?.includes(name)) continue;
-		const from = join(dataDir, name);
-		if (!existsSync(from)) continue;
-		cpSync(from, join(backup, name), { recursive: true });
-		moved.push(name);
-	}
-	writeFileSync(join(backup, "moved.json"), JSON.stringify({ orgId, moved }));
+	const backup = join(dataDir, ORG_BACKUP);
+	const result = runMigration({
+		name: "org-layout",
+		root: dataDir,
+		backupDir: backup,
+		marker: orgMarker(dataDir, orgId),
+		plan: () => {
+			const moved = MOVED.filter((name) => !opts.skip?.includes(name) && existsSync(join(dataDir, name)));
+			const prefix = ns.dir.slice(dataDir.length + 1);
+			return { backup: moved, ops: moved.map((name) => ({ op: "move" as const, from: name, to: `${prefix}/${name}` })), meta: { orgId, moved } };
+		},
+	});
 	mkdirSync(ns.dir, { recursive: true });
-	for (const name of moved) renameSync(join(dataDir, name), join(ns.dir, name));
-	mkdirSync(join(dataDir, "orgs"), { recursive: true });
-	writeFileSync(marker, orgId);
-	return { migrated: true, backup };
+	return result.migrated ? { migrated: true, backup } : { migrated: false };
 }
 
 /** Restores the backup taken by the migration. Stop the new version first, then start the old one. */
 export function rollbackOrgLayout(dataDir: string): void {
-	const backup = join(dataDir, "backup-pre-orgs");
+	const backup = join(dataDir, ORG_BACKUP);
+	if (existsSync(join(backup, JOURNAL)) && readJournal(backup)) {
+		rollbackMigration({ backupDir: backup, marker: orgMarker(dataDir), root: dataDir });
+		return;
+	}
+	// A backup made before the framework (runners before layout v2): `moved.json` and a copy of each moved name.
 	const info = JSON.parse(readFileSync(join(backup, "moved.json"), "utf8")) as { orgId: string; moved: string[] };
 	const ns = orgNamespace(dataDir, info.orgId);
 	for (const name of info.moved) {

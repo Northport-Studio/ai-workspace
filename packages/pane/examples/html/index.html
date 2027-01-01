@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pane - HTML examples</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<style>
+.ix { max-width: 1120px; margin: 0 auto; padding: var(--s6) var(--s5); display: flex; flex-direction: column; gap: var(--s5); }
+.ix-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4); align-items: start; }
+.ix-mark { width: 32px; height: 32px; display: block; }
+</style>
+</head>
+<body>
+<main class="ix">
+  <header class="p-hstack" style="gap:var(--s3)">
+    <img class="ix-mark" src="../../assets/logo/yard-mark.svg" alt="Yard">
+    <div class="p-vstack" style="gap:2px">
+      <h1 class="p-h1">Pane - HTML examples</h1>
+      <span class="p-c2">Static pages that use web/pane.css and web/pane.js as they are. Sample org: Northport Studio.</span>
+    </div>
+    <button class="p-btn ghost p-ml-auto" data-theme-toggle><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-moon"/></svg>Dark</button>
+  </header>
+
+  <div class="ix-cols">
+    <section class="p-card">
+      <div class="p-card-head p-section-head" style="padding:0 var(--s3)">Foundations<span class="p-count muted">2</span></div>
+      <nav class="p-list lined">
+        <a class="p-row tall" href="foundations.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-palette"/></svg><div class="p-row-main"><span class="p-row-title">Foundations</span><span class="p-row-sub">Colour, type, space, radius, icons, rows</span></div></a>
+        <a class="p-row tall" href="logo-marks.html"><img src="../../assets/logo/yard-mark.svg" alt="" width="16" height="16"><div class="p-row-main"><span class="p-row-title">Logo marks</span><span class="p-row-sub">Mark E in use, options A-D and pixel</span></div></a>
+      </nav>
+    </section>
+
+    <section class="p-card">
+      <div class="p-card-head p-section-head" style="padding:0 var(--s3)">Components<span class="p-count muted">7</span></div>
+      <nav class="p-list lined">
+        <a class="p-row tall" href="components-actions.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-mouse-pointer-click"/></svg><div class="p-row-main"><span class="p-row-title">Actions</span><span class="p-row-sub">Buttons, split, segmented, toolbars, Start work</span></div></a>
+        <a class="p-row tall" href="components-menus.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-menu"/></svg><div class="p-row-main"><span class="p-row-title">Menus</span><span class="p-row-sub">Menus, menubar, palette, model picker</span></div></a>
+        <a class="p-row tall" href="components-inputs.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-text-cursor-input"/></svg><div class="p-row-main"><span class="p-row-title">Inputs</span><span class="p-row-sub">Fields, select, choices, search, forms</span></div></a>
+        <a class="p-row tall" href="components-collections.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-list"/></svg><div class="p-row-main"><span class="p-row-title">Collections</span><span class="p-row-sub">Lists, tables, trees, selection</span></div></a>
+        <a class="p-row tall" href="components-feedback.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bell"/></svg><div class="p-row-main"><span class="p-row-title">Feedback</span><span class="p-row-sub">Alerts, toasts, dialogs, empty, loading</span></div></a>
+        <a class="p-row tall" href="components-objects.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-link"/></svg><div class="p-row-main"><span class="p-row-title">Objects and agents</span><span class="p-row-sub">Chips, previews, drag, comments, run cards</span></div></a>
+        <a class="p-row tall" href="components-dark.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-moon"/></svg><div class="p-row-main"><span class="p-row-title">Dark</span><span class="p-row-sub">The same components in the dark theme</span></div></a>
+      </nav>
+    </section>
+
+    <section class="p-card">
+      <div class="p-card-head p-section-head" style="padding:0 var(--s3)">Screens<span class="p-count muted">7</span></div>
+      <nav class="p-list lined">
+        <a class="p-row tall" href="inbox.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><div class="p-row-main"><span class="p-row-title">Inbox</span><span class="p-row-sub">App shell, list and detail, Ask panel</span></div></a>
+        <a class="p-row tall" href="issues-board.html"><svg class="p-i o-issue" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-kanban"/></svg><div class="p-row-main"><span class="p-row-title">Issues board</span><span class="p-row-sub">Board, cards, Start work, drag</span></div></a>
+        <a class="p-row tall" href="docs.html"><svg class="p-i o-doc" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><div class="p-row-main"><span class="p-row-title">Docs</span><span class="p-row-sub">A .ydoc with comments and linked objects</span></div></a>
+        <a class="p-row tall" href="files.html"><svg class="p-i o-file" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><div class="p-row-main"><span class="p-row-title">Files</span><span class="p-row-sub">Folders, bundles, sync</span></div></a>
+        <a class="p-row tall" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg><div class="p-row-main"><span class="p-row-title">Settings</span><span class="p-row-sub">Agent accounts, machines, members</span></div></a>
+        <a class="p-row tall" href="site-home.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-globe"/></svg><div class="p-row-main"><span class="p-row-title">Site home</span><span class="p-row-sub">Marketing site, product shot, plans</span></div></a>
+        <a class="p-row tall" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-smartphone"/></svg><div class="p-row-main"><span class="p-row-title">Inbox on phone</span><span class="p-row-sub">Phone shell at 390 x 844</span></div></a>
+      </nav>
+    </section>
+  </div>
+
+  <p class="p-c3 p-sm" style="margin:0">Markup reference: docs/markup.md. Component contract: docs/component-api.md.</p>
+</main>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

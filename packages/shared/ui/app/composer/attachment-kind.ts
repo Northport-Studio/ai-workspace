@@ -3,6 +3,8 @@
  * shows after the name (`CSV · 12 KB`). Shared by the composers' upload loop (which makes the preview) and the chips.
  */
 
+import { formatBytes } from "../../../src/format.ts";
+
 /** `image` has a thumbnail, `video` a first frame, `text` its first lines; `pdf` and `other` an icon. */
 export type AttachmentKind = "image" | "video" | "text" | "pdf" | "other";
 
@@ -35,19 +37,6 @@ export function attachmentKind(name: string, mime = ""): AttachmentKind {
 	if (ext === "pdf") return "pdf";
 	if (TEXT_EXT.has(ext)) return "text";
 	return "other";
-}
-
-/** A size in bytes as people read it: `812 B`, `12 KB`, `3.4 MB`. */
-export function formatBytes(bytes: number): string {
-	if (bytes < 1024) return `${bytes} B`;
-	const units = ["KB", "MB", "GB", "TB"];
-	let value = bytes / 1024;
-	let unit = 0;
-	while (value >= 1024 && unit < units.length - 1) {
-		value /= 1024;
-		unit += 1;
-	}
-	return `${value < 10 ? value.toFixed(1).replace(/\.0$/, "") : Math.round(value)} ${units[unit]}`;
 }
 
 /** What a chip says after the name: the extension and the size, `CSV · 12 KB` (either may be missing). */

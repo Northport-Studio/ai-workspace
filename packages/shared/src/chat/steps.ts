@@ -7,7 +7,7 @@
  *   ```
  *
  * Steps with no `after` run side by side, each of the others once those it names are done; `after` can only name an
- * earlier step, so there is no cycle to run into. The person edits them and starts them (`StepsCard`).
+ * earlier step, so there is no cycle to run into. The person edits them and starts them.
  *
  *   ```json chat-findings
  *   [{ "finding": "The retry drops the key", "by": "Codex", "verdict": "confirmed", "path": "src/a.ts", "line": 12 }]

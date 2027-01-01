@@ -5,3 +5,5 @@ export { createHoldTracker, HOLD_MS, type HoldTracker } from "./dnd/hold.ts";
 export { canvasBlockOf, chipOf, docNodeOf, fileEntryOf, kindLabelOf } from "./dnd/convert.ts";
 export { docReferenceOfItem, entityOfItem, itemOfEntity, type ItemRepoData } from "./dnd/entity.ts";
 export { canvasDrop, type CanvasDropOptions } from "./dnd/canvas-drop.ts";
+export { DROP_KIND_ATTR, DROP_LABEL_ATTR, DROP_TARGET_ATTR, DROP_VERB_ATTR, dropHint, dropStateOf, dropZoneAttrs, dropZoneOf, type DropSession, type DropState, type DropZoneHit, type ZoneRect } from "./dnd/zones.ts";
+export { default as DropTarget } from "./dnd/DropTarget.svelte";

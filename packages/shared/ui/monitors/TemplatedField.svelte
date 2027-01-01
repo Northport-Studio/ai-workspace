@@ -90,11 +90,11 @@
 		}
 	}
 
-	const FIELD = "w-full min-w-0 rounded-control border bg-surface px-3 font-mono text-small text-fg placeholder:text-fg-muted disabled:opacity-60";
+	const FIELD = "w-full min-w-0 rounded-(--r-2) border bg-(--panel) px-3 font-mono text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2) disabled:opacity-60";
 </script>
 
 <div class={cx("relative flex min-w-0 flex-col gap-1.5", klass)} data-templated-field>
-	<label for={id} class={hideLabel ? "sr-only" : "text-small font-medium text-fg"}>{label}</label>
+	<label for={id} class={hideLabel ? "sr-only" : "text-(length:--text-sm)/(--lh) font-medium text-fg"}>{label}</label>
 	{#if multiline}
 		<textarea
 			bind:this={field}
@@ -109,7 +109,7 @@
 			aria-controls="{id}-list"
 			aria-autocomplete="list"
 			aria-invalid={error ? true : undefined}
-			class={cx(FIELD, "resize-y py-2 leading-relaxed", error ? "border-danger" : "border-gray-9")}
+			class={cx(FIELD, "resize-y py-2 leading-relaxed", error ? "border-danger" : "border-(--line-strong)")}
 			oninput={(e) => (oninput?.(e.currentTarget.value), look())}
 			onclick={look}
 			onkeyup={(e) => (e.key === "ArrowLeft" || e.key === "ArrowRight") && look()}
@@ -130,7 +130,7 @@
 			aria-controls="{id}-list"
 			aria-autocomplete="list"
 			aria-invalid={error ? true : undefined}
-			class={cx(FIELD, "h-10", error ? "border-danger" : "border-gray-9")}
+			class={cx(FIELD, "h-10", error ? "border-danger" : "border-(--line-strong)")}
 			oninput={(e) => (oninput?.(e.currentTarget.value), look())}
 			onclick={look}
 			onkeyup={(e) => (e.key === "ArrowLeft" || e.key === "ArrowRight") && look()}
@@ -139,21 +139,21 @@
 		/>
 	{/if}
 	{#if open && matches.length}
-		<ul id="{id}-list" role="listbox" aria-label="Variables" class="absolute left-0 top-full z-30 mt-1 flex max-h-64 w-full min-w-[240px] max-w-[420px] list-none flex-col overflow-y-auto rounded-panel border border-line bg-surface p-1 shadow-overlay" data-template-list>
+		<ul id="{id}-list" role="listbox" aria-label="Variables" class="absolute left-0 top-full z-30 mt-1 flex max-h-64 w-full min-w-[240px] max-w-[420px] list-none flex-col overflow-y-auto rounded-(--r-3) border border-line bg-(--panel) p-1 shadow-overlay" data-template-list>
 			{#each matches as item, i (item.name)}
 				<li
 					role="option"
 					aria-selected={i === active}
-					class={cx("flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-control px-2.5 font-mono text-small", i === active ? "bg-surface-active text-fg" : "text-fg hover:bg-surface-hover")}
+					class={cx("flex min-h-9 cursor-pointer items-center justify-between gap-3 rounded-(--r-2) px-2.5 font-mono text-(length:--text-sm)/(--lh)", i === active ? "bg-(--press) text-fg" : "text-fg hover:bg-(--hover)")}
 					onpointerdown={(e) => (e.preventDefault(), pick(item.name))}
 					onpointerenter={() => (active = i)}
 					data-template-option={item.name}
 				>
 					<span class="truncate">{item.name}</span>
-					{#if item.hint}<span class="min-w-0 truncate text-fg-muted">{item.hint}</span>{/if}
+					{#if item.hint}<span class="min-w-0 truncate text-(--text-2)">{item.hint}</span>{/if}
 				</li>
 			{/each}
 		</ul>
 	{/if}
-	{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
+	{#if error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</span>{/if}
 </div>

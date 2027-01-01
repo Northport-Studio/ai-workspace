@@ -20,9 +20,9 @@
 	const dependents = $derived(neededBy.filter((m) => m.on));
 </script>
 
-<div class="flex flex-col gap-2 text-small" data-mod-deps>
+<div class="flex flex-col gap-2 text-(length:--text-sm)/(--lh)" data-mod-deps>
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-mod-needs>
-		<span class="w-20 flex-none font-semibold text-fg-muted">Needs</span>
+		<span class="w-20 flex-none font-semibold text-(--text-2)">Needs</span>
 		{#if needs.length}
 			{#each needs as m (m.id)}
 				<span class="inline-flex items-center gap-1">
@@ -31,11 +31,11 @@
 				</span>
 			{/each}
 		{:else}
-			<span class="text-fg-muted">no other mod</span>
+			<span class="text-(--text-2)">no other mod</span>
 		{/if}
 	</div>
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-1" data-mod-needed-by>
-		<span class="w-20 flex-none font-semibold text-fg-muted">Needed by</span>
+		<span class="w-20 flex-none font-semibold text-(--text-2)">Needed by</span>
 		{#if neededBy.length}
 			{#each neededBy as m (m.id)}
 				<span class="inline-flex items-center gap-1">
@@ -44,13 +44,13 @@
 				</span>
 			{/each}
 		{:else}
-			<span class="text-fg-muted">no mod here</span>
+			<span class="text-(--text-2)">no mod here</span>
 		{/if}
 	</div>
 	{#if off.length}
-		<p class="m-0 text-fg-muted">{nameList(off)} {off.length === 1 ? "is" : "are"} {off.some((m) => m.missing) ? "not on here" : "off"}, so what {name} uses from {off.length === 1 ? "it" : "them"} is hidden.</p>
+		<p class="m-0 text-(--text-2)">{nameList(off)} {off.length === 1 ? "is" : "are"} {off.some((m) => m.missing) ? "not on here" : "off"}, so what {name} uses from {off.length === 1 ? "it" : "them"} is hidden.</p>
 	{/if}
 	{#if dependents.length}
-		<p class="m-0 text-fg-muted">Turning {name} off asks first: {nameList(dependents)} {dependents.length === 1 ? "needs" : "need"} it.</p>
+		<p class="m-0 text-(--text-2)">Turning {name} off asks first: {nameList(dependents)} {dependents.length === 1 ? "needs" : "need"} it.</p>
 	{/if}
 </div>

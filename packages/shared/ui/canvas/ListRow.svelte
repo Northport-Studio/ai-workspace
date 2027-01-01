@@ -120,11 +120,11 @@
 		tabindex={tabbable ? 0 : -1}
 		draggable={ondragstart ? true : undefined}
 		class={[
-			"group/row relative grid min-h-10 min-w-0 cursor-default items-center gap-3 border-t border-line pr-3 pl-6 text-small sm:pr-10 transition-colors outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
+			"group/row relative grid min-h-10 min-w-0 cursor-default items-center gap-3 border-t border-line pr-3 pl-6 text-(length:--text-sm)/(--lh) sm:pr-10 transition-colors outline-offset-[-2px] focus-visible:focus-ring",
 			oncheck ? "max-sm:grid-cols-[24px_minmax(0,1fr)_auto]!" : "max-sm:grid-cols-[minmax(0,1fr)_auto]!",
 			"max-sm:min-h-14 max-sm:py-2 max-sm:pl-3",
-			selected ? "bg-accent-subtle" : "hover:bg-surface-hover",
-			dropping && "outline outline-2 -outline-offset-2 outline-dashed outline-focus",
+			selected ? "bg-(--accent-soft)" : "hover:bg-(--hover)",
+			dropping && "outline outline-2 -outline-offset-2 outline-dashed outline-accent",
 		]}
 		style="grid-template-columns:{oncheck ? '24px ' : ''}{columns}"
 		data-list-table-row={item.id}
@@ -140,13 +140,13 @@
 		{ondrop}
 	>
 		{#if ondragstart}
-			<span class="pointer-events-none absolute top-1/2 left-1 flex -translate-y-1/2 text-fg-muted opacity-0 group-hover/row:opacity-100 max-sm:hidden" aria-hidden="true" data-list-grip><Icon name="grip" size={16} /></span>
+			<span class="pointer-events-none absolute top-1/2 left-1 flex -translate-y-1/2 text-(--text-2) opacity-0 group-hover/row:opacity-100 max-sm:hidden" aria-hidden="true" data-list-grip><Icon name="grip-vertical" size={16} /></span>
 		{/if}
 		{#if oncheck}
 			<!-- The row is the option and carries the state; the box is its picture, pressed with the pointer. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<span class="group/check -mx-1 grid size-6 cursor-pointer place-items-center rounded-control" aria-hidden="true" data-list-check onclick={(event) => (event.stopPropagation(), oncheck(event))}>
-				<span class={["box-border grid size-4 place-items-center rounded-check border-[1.5px] transition-colors", selected ? "border-accent-text bg-accent-text text-bg" : "border-fg-muted bg-surface group-hover/check:border-fg"]}>
+			<span class="group/check -mx-1 grid size-6 cursor-pointer place-items-center rounded-(--r-2)" aria-hidden="true" data-list-check onclick={(event) => (event.stopPropagation(), oncheck(event))}>
+				<span class={["box-border grid size-4 place-items-center rounded-check border-[1.5px] transition-colors", selected ? "border-accent-text bg-accent-text text-bg" : "border-(--text-2) bg-(--panel) group-hover/check:border-fg"]}>
 					{#if selected}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20 6 9 17l-5-5" /></svg>{/if}
 				</span>
 			</span>
@@ -155,20 +155,20 @@
 			{#if name}
 				{@render name(item)}
 			{:else}
-				<svelte:element this={href ? "a" : "span"} {href} class="flex min-h-8 min-w-0 items-center gap-2 text-body font-medium text-fg no-underline" data-list-title>
-					{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />{/if}
+				<svelte:element this={href ? "a" : "span"} {href} class="flex min-h-8 min-w-0 items-center gap-2 text-(length:--text-md)/(--lh) font-medium text-fg no-underline" data-list-title>
+					{#if item.icon}<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />{/if}
 					<span class={["min-w-0 truncate max-sm:whitespace-normal", item.mono && "font-mono"]} title={item.title}>{item.title}</span>
 				</svelte:element>
 			{/if}
-			{#if sub}<span class="min-w-0 text-small text-fg-muted sm:hidden">{@render sub(item)}</span>{/if}
+			{#if sub}<span class="min-w-0 text-(length:--text-sm)/(--lh) text-(--text-2) sm:hidden">{@render sub(item)}</span>{/if}
 		</span>
 		{#if cells}<span role="gridcell" class="contents max-sm:hidden">{@render cells(item)}</span>{/if}
-		<span role="gridcell" class={["flex min-w-0 items-center justify-end gap-1 text-right text-fg-muted", sub && "max-sm:self-start max-sm:pt-1.5"]}>
+		<span role="gridcell" class={["flex min-w-0 items-center justify-end gap-1 text-right text-(--text-2)", sub && "max-sm:self-start max-sm:pt-1.5"]}>
 			{#if end}<span class="truncate" data-list-end>{end}</span>{/if}
 			{#if onmenu}
 				<!-- At the right edge, in the gutter every row and the head keep for it, while the row is hovered or focused (a phone keeps it beside the cell). -->
-				<button type="button" class={["grid size-6 flex-none place-items-center rounded-control border-none text-fg-muted hover:bg-surface-active hover:text-fg sm:absolute sm:top-1/2 sm:right-2 sm:-translate-y-1/2 max-sm:-my-1 max-sm:-mr-1", selected ? "sm:bg-accent-subtle" : "sm:bg-surface-hover", !menuOpen && "sm:opacity-0 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100"]} aria-label={`Actions for ${item.title}`} aria-haspopup="menu" aria-expanded={menuOpen} data-tip={`Actions for ${item.title}`} data-list-menu onclick={(event) => (event.stopPropagation(), onmenu(event.currentTarget))}>
-					<Icon name="dots" size={16} />
+				<button type="button" class={["grid size-6 flex-none place-items-center rounded-(--r-2) border-none text-(--text-2) hover:bg-(--press) hover:text-fg sm:absolute sm:top-1/2 sm:right-2 sm:-translate-y-1/2 max-sm:-my-1 max-sm:-mr-1", selected ? "sm:bg-(--accent-soft)" : "sm:bg-(--hover)", !menuOpen && "sm:opacity-0 sm:group-focus-within/row:opacity-100 sm:group-hover/row:opacity-100"]} aria-label={`Actions for ${item.title}`} aria-haspopup="menu" aria-expanded={menuOpen} data-tip={`Actions for ${item.title}`} data-list-menu onclick={(event) => (event.stopPropagation(), onmenu(event.currentTarget))}>
+					<Icon name="ellipsis" size={16} />
 				</button>
 			{/if}
 		</span>
@@ -185,9 +185,9 @@
 	tabindex={tabbable ? 0 : -1}
 	class={[
 		// A row the arrow keys moved to is not in the tab order (`tabindex="-1"`), so it draws its own ring.
-		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus",
-		compact ? "min-h-9 rounded-control px-2 max-sm:min-h-11" : "min-h-12 flex-wrap gap-y-0 px-3 py-1.5",
-		selected ? (compact ? "bg-surface-active" : "bg-accent-subtle") : "hover:bg-surface-hover",
+		"group/row relative flex min-w-0 cursor-default items-center gap-2 outline-offset-[-2px] focus-visible:focus-ring",
+		compact ? "min-h-9 rounded-(--r-2) px-2 max-sm:min-h-11" : "min-h-12 flex-wrap gap-y-0 px-3 py-1.5",
+		selected ? (compact ? "bg-(--press)" : "bg-(--accent-soft)") : "hover:bg-(--hover)",
 	]}
 	style="padding-left:{(compact ? 8 : 12) + depth * (compact ? 16 : 32)}px"
 	data-list-row={item.id}
@@ -198,22 +198,22 @@
 	ondblclick={() => onopen?.()}
 >
 	{#if expanded !== undefined}
-		<button type="button" tabindex="-1" aria-label={expanded ? `Fold ${item.title}` : `Unfold ${item.title}`} class="-ml-1 grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg max-sm:size-8" data-list-fold onclick={(event) => (event.stopPropagation(), ontoggle?.())}>
+		<button type="button" tabindex="-1" aria-label={expanded ? `Fold ${item.title}` : `Unfold ${item.title}`} class="-ml-1 grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--press) hover:text-fg max-sm:size-8" data-list-fold onclick={(event) => (event.stopPropagation(), ontoggle?.())}>
 			<Icon name={expanded ? "chevron-down" : "chevron-right"} size={16} />
 		</button>
 	{/if}
 	{#if item.kind && !compact}
-		<span class="flex-none rounded-control border border-line bg-surface px-2 py-0.5 text-small text-fg-muted" data-list-kind>{item.kind}</span>
+		<span class="flex-none rounded-(--r-2) border border-line bg-(--panel) px-2 py-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-list-kind>{item.kind}</span>
 	{:else if item.icon}
-		<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />
+		<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />
 	{/if}
-	<span class={["truncate", compact ? "min-w-0 flex-1 text-small" : "min-w-[8ch] shrink text-body font-medium max-sm:flex-1", item.mono && "font-mono", compact && selected && "font-medium"]} title={item.title} data-list-title>{item.title}</span>
+	<span class={["truncate", compact ? "min-w-0 flex-1 text-(length:--text-sm)/(--lh)" : "min-w-[8ch] shrink text-(length:--text-md)/(--lh) font-medium max-sm:flex-1", item.mono && "font-mono", compact && selected && "font-medium"]} title={item.title} data-list-title>{item.title}</span>
 	{#if compact}
-		{#if item.state}<span class="flex-none text-small text-fg-muted" data-list-state>{item.state.label}</span>{/if}
+		{#if item.state}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-list-state>{item.state.label}</span>{/if}
 	{:else}
 		{#if item.state}<span class="flex-none" data-list-state><Status label={item.state.label} tone={item.state.tone} /></span>{/if}
 		<!-- On a phone the quieter texts drop to a line of their own under the title. -->
-		<span class="flex min-w-0 flex-1 items-center justify-end gap-3 overflow-hidden text-small text-fg-muted max-sm:order-last max-sm:basis-full max-sm:justify-start max-sm:pb-1">
+		<span class="flex min-w-0 flex-1 items-center justify-end gap-3 overflow-hidden text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:order-last max-sm:basis-full max-sm:justify-start max-sm:pb-1">
 			{#if item.detail}<span class="min-w-0 shrink-[3] truncate" data-list-detail>{item.detail}</span>{/if}
 			{#if item.meta}<span class="min-w-0 truncate" data-list-meta>{item.meta}</span>{/if}
 		</span>

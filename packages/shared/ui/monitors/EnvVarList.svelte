@@ -58,17 +58,17 @@
 		adding = !compact;
 	}
 
-	const INPUT = "h-9 w-full min-w-0 rounded-control border border-gray-9 bg-surface px-2.5 font-mono text-small text-fg placeholder:text-fg-muted disabled:opacity-60";
+	const INPUT = "h-9 w-full min-w-0 rounded-(--r-2) border border-(--line-strong) bg-(--panel) px-2.5 font-mono text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2) disabled:opacity-60";
 </script>
 
 <div class="flex min-w-0 flex-col gap-1.5" data-env-vars>
 	{#each vars as v (v.name)}
 		{@const unset = v.set === false}
 		<div class={cx("grid min-w-0 items-center gap-2", panel ? (editable ? "grid-cols-[minmax(0,6rem)_minmax(0,1fr)_28px]" : "grid-cols-[minmax(0,6rem)_minmax(0,1fr)]") : compact ? "grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)]" : editable ? "grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto_auto] max-sm:grid-cols-[minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,12rem)_minmax(0,1fr)]")} data-env-var={v.name}>
-			<span class="truncate font-mono text-small text-fg" title={v.name}>{v.name}</span>
+			<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-fg" title={v.name}>{v.name}</span>
 			{#if v.secret && !unset && !replacing[v.name]}
 				<span class={cx("flex min-w-0 items-center", panel ? "gap-1" : "gap-2")}>
-					<span class="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-control border border-line bg-bg-subtle px-2.5 text-small text-fg-muted" data-secret-state>
+					<span class="flex h-9 min-w-0 flex-1 items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)" data-secret-state>
 						<Icon name="lock" size={14} class="flex-none" /><span class="truncate">Secret, set</span>
 					</span>
 					{#if editable && compact}
@@ -97,48 +97,48 @@
 				/>
 			{/if}
 			{#if editable && panel}
-				<IconButton label="Remove {v.name}" variant="bare" size={28} onclick={() => ondelete?.(v.name)}><Icon name="trash" size={16} /></IconButton>
+				<IconButton label="Remove {v.name}" variant="bare" size={28} onclick={() => ondelete?.(v.name)}><Icon name="trash-2" size={16} /></IconButton>
 			{:else if editable && !compact}
 				<!-- A secret stays one: its value never comes back to be shown again. -->
-				<span class="flex items-center gap-1 text-small text-fg-muted max-sm:hidden"><Checkbox checked={v.secret} label="Secret" disabled={v.secret} onchange={(on) => on && onset?.(v.name, v.value ?? "", true)} />Secret</span>
-				<IconButton label="Remove {v.name}" variant="bare" onclick={() => ondelete?.(v.name)}><Icon name="trash" size={16} /></IconButton>
+				<span class="flex items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden"><Checkbox checked={v.secret} label="Secret" disabled={v.secret} onchange={(on) => on && onset?.(v.name, v.value ?? "", true)} />Secret</span>
+				<IconButton label="Remove {v.name}" variant="bare" onclick={() => ondelete?.(v.name)}><Icon name="trash-2" size={16} /></IconButton>
 			{/if}
 		</div>
 		{#if needs[v.name]}
-			<p class={cx("m-0 flex items-center gap-1.5 text-small text-warn-text", panel && "pl-[calc(6rem+0.5rem)] max-sm:pl-0")} data-env-needs={v.name}><Icon name="alert" size={14} class="flex-none" />{needs[v.name]}</p>
+			<p class={cx("m-0 flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-warn-text", panel && "pl-[calc(6rem+0.5rem)] max-sm:pl-0")} data-env-needs={v.name}><Icon name="circle-alert" size={14} class="flex-none" />{needs[v.name]}</p>
 		{/if}
 	{:else}
-		<p class="m-0 text-small text-fg-muted">No variables yet. A step names one as <code class="font-mono">{"{{env.HOST}}"}</code>.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No variables yet. A step names one as <code class="font-mono">{"{{env.HOST}}"}</code>.</p>
 	{/each}
 
 	{#if editable && panel}
 		<div class="mt-2.5 flex min-w-0 flex-col gap-2 border-t border-line pt-4" data-env-add>
-			<h3 class="m-0 text-body font-bold">Add a variable</h3>
+			<h3 class="m-0 text-(length:--text-md)/(--lh) font-bold">Add a variable</h3>
 			<div class="grid min-w-0 grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-2">
 				<input class={INPUT} bind:value={name} aria-label="New variable name" placeholder="NAME" spellcheck="false" data-nodrag onkeydown={(e) => e.key === "Enter" && add()} />
 				<input class={INPUT} bind:value aria-label="New variable value" placeholder="Value" type={secret ? "password" : "text"} spellcheck="false" data-nodrag onkeydown={(e) => e.key === "Enter" && add()} />
 			</div>
 			<div class="flex min-w-0 items-center gap-2">
-				<span class="flex min-h-8 min-w-0 flex-1 items-center gap-1 text-small text-fg">
+				<span class="flex min-h-8 min-w-0 flex-1 items-center gap-1 text-(length:--text-sm)/(--lh) text-fg">
 					<Checkbox checked={secret} label="Secret: kept on your computer, never shown again" onchange={(on) => (secret = on)} />
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 					<span id="{uid}-secret" class="min-w-0 cursor-default" onclick={() => (secret = !secret)}>Secret: kept on your computer, never shown again</span>
 				</span>
 				<Button variant="secondary" size="sm" disabled={!name || !!nameError} onclick={add}>Add</Button>
 			</div>
-			{#if nameError}<span class="text-small text-danger-text" role="alert">{nameError}</span>{/if}
+			{#if nameError}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{nameError}</span>{/if}
 		</div>
 	{:else if editable}
 		{#if adding || !compact}
 			<div class={cx("grid min-w-0 items-start gap-2 pt-1", compact ? "grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)]" : "grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto_auto] max-sm:grid-cols-2")} data-env-add>
 				<input class={INPUT} bind:value={name} aria-label="New variable name" placeholder="NAME" spellcheck="false" data-nodrag onkeydown={(e) => e.key === "Enter" && add()} />
 				<input class={INPUT} bind:value aria-label="New variable value" placeholder="Value" type={secret ? "password" : "text"} spellcheck="false" data-nodrag onkeydown={(e) => e.key === "Enter" && add()} />
-				{#if !compact}<span class="flex h-9 items-center gap-1 text-small text-fg-muted"><Checkbox checked={secret} label="Secret" onchange={(on) => (secret = on)} />Secret</span>{/if}
+				{#if !compact}<span class="flex h-9 items-center gap-1 text-(length:--text-sm)/(--lh) text-(--text-2)"><Checkbox checked={secret} label="Secret" onchange={(on) => (secret = on)} />Secret</span>{/if}
 				<Button variant="secondary" size="sm" disabled={!name || !!nameError} onclick={add}>Add</Button>
 			</div>
-			{#if nameError}<span class="text-small text-danger-text" role="alert">{nameError}</span>{/if}
+			{#if nameError}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{nameError}</span>{/if}
 		{:else}
-			<button type="button" class="flex min-h-8 items-center gap-1.5 self-start rounded-control border-none bg-transparent px-1 text-small text-fg-muted hover:bg-surface-hover hover:text-fg" data-nodrag onclick={() => (adding = true)}>
+			<button type="button" class="flex min-h-8 items-center gap-1.5 self-start rounded-(--r-2) border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) text-(--text-2) hover:bg-(--hover) hover:text-fg" data-nodrag onclick={() => (adding = true)}>
 				<Icon name="plus" size={16} />Add variable
 			</button>
 		{/if}

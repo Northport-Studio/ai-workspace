@@ -48,8 +48,8 @@
 	{#each list as r (r.id)}
 		<label
 			class={[
-				"flex cursor-pointer items-center gap-1 rounded-panel border bg-surface pl-3 transition-colors duration-150",
-				value === r.id ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:bg-surface-hover",
+				"flex cursor-pointer items-center gap-1 rounded-(--r-3) border bg-(--panel) pl-3 transition-colors duration-150",
+				value === r.id ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:bg-(--hover)",
 				r.disabled && "cursor-not-allowed opacity-60",
 			]}
 			data-runner-choice={r.name}
@@ -68,7 +68,7 @@
 <div class="flex flex-col gap-2" role="radiogroup" aria-label={label} data-runner-picker>
 	{@render group(official)}
 	{#if own.length}
-		{#if official.length}<p class="m-0 mt-1 text-small font-semibold text-fg-muted">{ownLabel}</p>{/if}
+		{#if official.length}<p class="m-0 mt-1 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)">{ownLabel}</p>{/if}
 		{@render group(own)}
 	{/if}
 </div>

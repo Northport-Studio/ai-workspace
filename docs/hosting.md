@@ -639,7 +639,7 @@ an app with no URL). It is used in four places:
 - `GET /v1/workspaces/{ws}/apps/{repo}/{name}/env` and
   `GET /v1/containers/{id}/apps/{repo}/{name}/env` answer the list
   (`AppResolvedEnv`), what needs attention first, a secret's value left out
-  and a link's template in `raw`. The app's settings dialog shows it as
+  and a link's template in `raw`. The app's config dialog on the Apps page (`ConfigDialog`) shows it as
   **Environment**, grouped by source.
 - `PUT …/apps/{repo}/{name}/env/{var}` `{ value, secret }` sets one variable
   as a row of that app's own in that layer (the workspace's, or the
@@ -747,12 +747,53 @@ network `yard-net-<workspace>`, the volumes, the database credentials
   a preview at its next start: a port's own `visibility` wins, then an app
   that says `public`, then this.
 
+## Hosted app objects and their page
+
+A hosted app made from the **Apps** page (`/:org/:scope/apps`) is an object:
+a `.app` bundle in the project with an `app.yaml` (`yard/app@1`, `AppBundle`
+in `packages/shared/src/objects/app.ts`) and a row in `app`
+(`apps/api/src/v1/hosted-apps.ts`). The list's name links to the app's own
+page, `/:org/:scope/apps/<id>` (A71), with five tabs kept in `?tab=`:
+
+- **Overview**: status, project, runner, access, saves, idle stop, address,
+  uptime and the latest starts. Restart, Start and Stop are in the header,
+  and ⌘K has "Restart" and "Open its logs" while the page is open.
+- **Logs**: the app's own lines, the proxy's requests and the starts, as in
+  the list's panel (`AppLogs`).
+- **Config**: `app.yaml` as text, saved through
+  `PUT /v1/objects/{id}/file?path=app.yaml` with its `mtimeMs` as the base,
+  so a newer copy is a conflict and not overwritten. A file that does not read
+  as `yard/app@1` is refused with the schema's errors. A save takes effect at
+  the next deploy. A password is never in the file. ConfigDialog stays the
+  editor for the repository-layer `AppSpec` in the workspace apps above.
+- **Ports**: each port of `app.yaml` with its address (the first one on the
+  app's URL, the others on `<subdomain>-<name>`), who may open it and its
+  forwards.
+- **Data**: what the app keeps (`persistence`), its volumes, the seed folder
+  of a `reset_daily` app and the bundle's deploy records. The volumes' live
+  contents need a runner method that does not exist yet.
+
+The tabs read `GET /v1/apps/{id}/config` (`HostedAppConfig`, `ws.view`): the
+API reads `app.yaml` on the project's runner (`objects.read`) and parses it,
+filling in port defaults. With the runner away it answers `online: false`
+and nothing else.
+
+On a phone (under 640 px) the list is one column. Picking a row opens its
+panel in a bottom sheet with **Open page**. The app page's tabs scroll
+sideways, and Stop moves off the header. The `apps` e2e journey
+(`e2e/apps.test.ts`) covers both widths.
+
+App hosting is part of Yard: the old **App hosting** mod is folded into Apps
+(O59, `FOLDED_MODS.hosting` in `packages/shared/src/mod/fold.ts`, plan step
+DM41), and its old addresses redirect to the Apps page. Its API routes
+(environments, env values, previews) are core routes in `apps/api/src/v1`.
+
 ## Environments
 
 Named sets of instances of the workspace's apps with no project behind them
 (roadmap (149), Hosting 7), for a staging copy or a branch pushed outside
 Yard. Made, changed and deleted on the Apps page or through
-`/v1/workspaces/{ws}/app-environments` (`mods/hosting/api/app-environments.ts`,
+`/v1/workspaces/{ws}/app-environments` (`apps/api/src/v1/app-environments.ts`,
 `apps/api/src/lib/apps/environments.ts`). The routes are not under
 `…/apps/environments`: the config routes `…/apps/{repo}/{name}` would match
 that too.

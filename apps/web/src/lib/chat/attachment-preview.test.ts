@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { attachmentKind, attachmentNote, formatBytes } from "@yard/shared/ui/app/composer/attachment-kind.ts";
+import { attachmentKind, attachmentNote } from "@yard/shared/ui/app/composer/attachment-kind.ts";
 import { workspaceFileUrl } from "./composer-attachments.svelte.ts";
 import { EXCERPT_BYTES, EXCERPT_LINES, excerptOf, previewOf, releaseThumb } from "./attachment-preview.ts";
 
@@ -25,7 +25,7 @@ describe("what an attachment is", () => {
 		expect(attachmentNote("export.csv", 12_400)).toBe("CSV · 12 KB");
 		expect(attachmentNote("Makefile", 812)).toBe("812 B");
 		expect(attachmentNote("plan.md")).toBe("MD");
-		expect(formatBytes(3.4 * 1024 * 1024)).toBe("3.4 MB");
+
 	});
 });
 

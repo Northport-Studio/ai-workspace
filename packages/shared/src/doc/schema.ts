@@ -4,6 +4,7 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
+import { MathBlock, MathInline } from "./math.ts";
 
 /**
  * Attachments: a note is an ordered list of blocks, and besides text some of
@@ -153,6 +154,9 @@ import { BlockId, BlockPath, DocId } from "../canvas/model.ts";
  *
  *               The node keeps the fence's lines in its `tables` attribute.
  *               A fence that does not read stays a code block.
+ *
+ * Math (`math.ts`): `$x^2$` in a line is `mathInline`, `$$` lines around TeX
+ * are `mathBlock`. A `$` that is money stays text.
  */
 export const ATTACHMENT_TYPES = ["noteImage", "noteFile", "noteLink"] as const;
 export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
@@ -178,7 +182,7 @@ export function isWebUrl(value: unknown): value is string {
  * `project`, `prototype`, `canvas` and `research` point at a workspace object by its id; `branch` is `<repo>::<branch>`
  * and `pr` is `<repo>::<number>`: a moving reference, resolved against the repository when it is read.
  */
-export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr", "issue", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date"] as const;
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr", "issue", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date", "object", "run", "app"] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The two nodes a reference can be: a card of its own, or a chip in the text. */
 export const REFERENCE_TYPES = ["reference", "mention"] as const;
@@ -281,9 +285,15 @@ export function isReferenceTarget(kind: unknown, target: unknown): target is str
 		case "conversation":
 		case "conversation-message":
 		case "person":
+		// A run and a hosted app by their ids (wave 21): a doc shows each as a live card with its state.
+		case "run":
+		case "app":
 			return typeof target === "string" && OBJECT_ID.test(target);
 		case "date":
 			return typeof target === "string" && /^\d{4}-\d{2}-\d{2}$/.test(target);
+		case "object":
+			// Any object of the registry (an item, a run, an agent, a prototype…) by its `obj_…` id.
+			return typeof target === "string" && /^obj_[A-Za-z0-9_-]{1,124}$/.test(target);
 		default:
 			return false;
 	}
@@ -489,6 +499,35 @@ const Answered = Mark.create({
 	renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-answered": "" }), 0],
 });
 
+/** A callout's tones, GitHub's alert kinds: `> [!NOTE]`, `> [!TIP]`, … */
+export const CALLOUT_TONES = ["note", "tip", "important", "warning", "caution"] as const;
+export type CalloutTone = (typeof CALLOUT_TONES)[number];
+export const isCalloutTone = (value: unknown): value is CalloutTone => typeof value === "string" && (CALLOUT_TONES as readonly string[]).includes(value);
+
+/**
+ * A callout: text blocks on a tinted surface (Pane's `.p-doc-callout`, no side edge). Its markdown is a quote
+ * whose first line is the tone, `> [!WARNING]`.
+ */
+const Callout = Node.create({
+	name: "callout",
+	group: "block",
+	content: "block+",
+	defining: true,
+	addAttributes: () => ({
+		tone: {
+			default: "note",
+			// The element's one read here, typed without the DOM: the API (no DOM library) builds this schema too.
+			parseHTML: (element: { getAttribute(name: string): string | null }) => {
+				const tone = element.getAttribute("data-tone");
+				return isCalloutTone(tone) ? tone : "note";
+			},
+			renderHTML: (attrs: Record<string, unknown>) => ({ "data-tone": isCalloutTone(attrs.tone) ? attrs.tone : "note" }),
+		},
+	}),
+	parseHTML: () => [{ tag: "div[data-callout]" }],
+	renderHTML: ({ node, HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-callout": "", class: `doc-callout p-doc-callout ${isCalloutTone(node.attrs.tone) ? node.attrs.tone : "note"}` }), 0],
+});
+
 /** Text blocks anywhere; attachments only as blocks of the document itself. */
 const Doc = Node.create({ name: "doc", topNode: true, content: "(block | attachment)+" });
 
@@ -587,6 +626,7 @@ export const docExtensions = (): Extensions => [
 	Underline,
 	TaskList,
 	TaskItem.configure({ nested: true }),
+	Callout,
 	// The wrapper lets a table wider than its note scroll on its own.
 	Table.configure({ renderWrapper: true }),
 	TableRow,
@@ -604,6 +644,8 @@ export const docExtensions = (): Extensions => [
 	Decisions,
 	SchemaBlock,
 	ViewBlockNode,
+	MathInline,
+	MathBlock,
 ];
 
 export const docSchema = getSchema(docExtensions());

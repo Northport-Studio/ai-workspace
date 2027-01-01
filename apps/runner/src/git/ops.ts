@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import type { GitAuthor, GitCommit, GitFileChange, GitOperation, GitStatus } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
 import { log } from "../log.ts";
@@ -154,9 +154,12 @@ export class GitOps {
 		return { exists: true, text: shown.stdout.includes("\0") ? null : shown.stdout, size: bytes, truncated: false, sha: commit };
 	}
 
-	async log(spec: BoxSpec, dir: string, limit: number, range?: string): Promise<GitCommit[]> {
+	/** `path`: only the commits that touched it, as a literal path (no pathspec magic: `:(…)` and globs are read as names). */
+	async log(spec: BoxSpec, dir: string, limit: number, range?: string, path?: string): Promise<GitCommit[]> {
 		const args = ["log", `-n${Math.min(Math.max(limit, 1), 500)}`, `--format=%H${FIELD}%h${FIELD}%s${FIELD}%an${FIELD}%ae${FIELD}%aI${RECORD}`];
-		if (range) args.push(range, "--");
+		if (range) args.push(range);
+		if (range || path) args.push("--");
+		if (path) args.push(`:(literal)${path}`);
 		const res = await this.git.run(spec, dir, args, { allowFail: true });
 		if (res.code !== 0) return [];
 		return res.stdout
@@ -659,40 +662,6 @@ export class GitOps {
 	}
 
 	/**
-	 * A project that held the clone directly moves to a worktree (`lifecycle.switchToWorktree`): the commits of its
-	 * checkout go on `branch` (`ctr/<slug>`), made at the clone's HEAD unless the checkout is on it already, and the
-	 * clone goes back to `workspaceBranch` at `origin/<workspaceBranch>`, let go and locked like any reference clone.
-	 * Refused while the checkout has uncommitted changes: they would stay behind in the clone, or be thrown away.
-	 * The worktree itself is made afterwards with `addWorktree`.
-	 */
-	releaseToBranch(spec: BoxSpec, dir: string, slug: string, branch: string, workspaceBranch: string): Promise<void> {
-		return withLock(dir, async () => {
-			assertBranch(branch);
-			assertBranch(workspaceBranch);
-			const holder = this.directHolder(dir);
-			if (holder && holder !== slug) throw new RpcError("repo_held", `This repository is checked out directly by ${holder}.`);
-			const dirty = await this.git.run(spec, dir, ["status", "--porcelain", "--untracked-files=normal"]);
-			if (dirty.stdout.trim()) throw new RpcError("checkout_dirty", `Commit or discard the changes in repos/${basename(dir)} first: they would stay behind in the repository's own checkout.`);
-			const current = (await this.status(spec, dir)).branch;
-			if (current !== branch) {
-				const head = (await this.git.run(spec, dir, ["rev-parse", "HEAD"])).stdout.trim();
-				const existing = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/heads/${branch}`], { allowFail: true });
-				// A branch of that name with other work on it is not written over.
-				if (existing.code === 0 && (await this.git.run(spec, dir, ["merge-base", "--is-ancestor", existing.stdout.trim(), head], { allowFail: true })).code !== 0) {
-					throw new RpcError("branch_exists", `The branch ${branch} exists already with other commits: rename or delete it first.`);
-				}
-				await this.git.run(spec, dir, ["branch", "-f", "--no-track", branch, head]);
-			}
-			const remote = await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/remotes/origin/${workspaceBranch}`], { allowFail: true });
-			const local = remote.code === 0 ? null : await this.git.run(spec, dir, ["rev-parse", "--verify", "-q", `refs/heads/${workspaceBranch}`], { allowFail: true });
-			if (remote.code !== 0 && local?.code !== 0) throw new RpcError("unknown_branch", `The repository has no branch called ${workspaceBranch}.`);
-			await this.git.run(spec, dir, remote.code === 0 ? ["checkout", "-q", "-f", "-B", workspaceBranch, `origin/${workspaceBranch}`] : ["checkout", "-q", "-f", workspaceBranch], { timeoutMs: CHECKOUT_TIMEOUT_MS });
-			rmSync(join(dir, ".git", DIRECT_MARK), { force: true });
-			await this.lockPrimary(spec, dir, true);
-		});
-	}
-
-	/**
 	 * Git LFS files of a primary clone: when the checked-out tree uses LFS (`filter=lfs` in a `.gitattributes`) they are
 	 * downloaded with `git lfs pull`. Null when there is nothing to say; otherwise the plain-language warning for the
 	 * repository: git-lfs is missing where git runs, or the download failed. The clone itself stays usable either way.
@@ -893,6 +862,20 @@ export class GitOps {
 	moveWorktree(spec: BoxSpec, primary: string, from: string, to: string): Promise<void> {
 		return withLock(primary, async () => {
 			await this.git.run(spec, primary, ["worktree", "move", from, to]);
+		});
+	}
+
+	/**
+	 * After worktrees were moved by renaming them (layout v2, DM22): `git worktree repair` in the primary with their new
+	 * paths (as the box sees them), so both git's record in the primary and each worktree's `.git` file name the new
+	 * places. Runs in the box as the project's user. Answers whether git took it.
+	 */
+	repairWorktrees(spec: BoxSpec, primary: string, worktrees: string[]): Promise<boolean> {
+		if (!worktrees.length) return Promise.resolve(true);
+		return withLock(primary, async () => {
+			// Never `prune` here: a record whose repair failed would be dropped, and its worktree lost to git.
+			const res = await this.git.run(spec, primary, ["worktree", "repair", ...worktrees], { allowFail: true });
+			return res.code === 0;
 		});
 	}
 

@@ -7,3 +7,4 @@ export * from "./title.ts";
 export * from "./git-event.ts";
 export * from "./compact.ts";
 export * from "./mentions.ts";
+export * from "./tool-steps.ts";

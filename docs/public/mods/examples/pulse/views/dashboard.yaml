@@ -1,5 +1,5 @@
 title: Team pulse
-slot: [project.tab, doc.block]
+slot: [item.tab, doc.block]
 data:
   last: { kv: last, default: null }
   checks: { query: { kind: pulse.check, limit: 20 } }

@@ -51,6 +51,11 @@ export class WorkspaceSources {
 		this.repos = this.repos.map((mounted) => (mounted.repo.slug === p.repo ? { ...mounted, progress: { phase: p.phase, percent: p.percent } } : mounted));
 	}
 
+	/** A project the API just answered (a worktree renamed or removed): in the list at once, before the next read. */
+	putContainer(next: ContainerDto): void {
+		this.containers = this.containers.map((c) => (c.id === next.id ? next : c));
+	}
+
 	/** Loads again shortly; several events in a row make one request. */
 	refresh(): void {
 		this.#timer ??= setTimeout(() => {
@@ -61,7 +66,7 @@ export class WorkspaceSources {
 
 	async load(): Promise<void> {
 		const params = { path: { ws: this.workspaceId } };
-		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/workspaces/{ws}/repos", { params })), unwrap(api.GET("/v1/workspaces/{ws}/containers", { params }))]);
+		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/projects/{ws}/repos", { params })), unwrap(api.GET("/v1/workspaces/{ws}/containers", { params }))]);
 		if (repos.status === "fulfilled") this.repos = repos.value.repos;
 		if (containers.status === "fulfilled") this.containers = containers.value.containers;
 		const failed = repos.status === "rejected" ? repos.reason : containers.status === "rejected" ? containers.reason : null;

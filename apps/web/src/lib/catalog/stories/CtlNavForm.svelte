@@ -91,7 +91,7 @@
 {:else if kind === "CodeInput"}
 	<div class="flex flex-col gap-[8px]">
 		<CodeInput value={current} {length} error={error || null} {disabled} oninput={(v) => ((current = v), (completed = ""))} oncomplete={(v) => (completed = v)} />
-		<span class="font-mono text-small text-fg-muted">{completed ? `oncomplete("${completed}")` : `value "${current}"`}</span>
+		<span class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{completed ? `oncomplete("${completed}")` : `value "${current}"`}</span>
 	</div>
 {:else if kind === "Divider"}
 	<div class="flex max-w-[380px] flex-col gap-[18px]">

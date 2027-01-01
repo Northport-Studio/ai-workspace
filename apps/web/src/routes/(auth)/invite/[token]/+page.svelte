@@ -2,7 +2,7 @@
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, Spinner } from "@yard/shared/ui";
+	import { Alert, Button, Spinner } from "@yard/shared/ui";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { InviteState } from "#lib/state/invite.svelte.ts";
 	import { ROLE_LABEL, withEmail, withNext } from "#lib/format/nav.ts";
@@ -57,29 +57,28 @@
 <svelte:head><title>{invite.preview ? `Join ${invite.preview.orgName}` : "Invite"} · Yard</title></svelte:head>
 
 {#if invite.status === "loading" || (invite.status === "ready" && !sessionChecked)}
-	<div class="flex justify-center py-[40px]"><Spinner size={18} /></div>
+	<div class="p-hstack justify-center py-10"><Spinner size={18} /></div>
 {:else if invite.status === "ready" && invite.preview}
 	{@const preview = invite.preview}
-	<div class="flex flex-col gap-[8px]" data-page="invite">
-		<h1 class="m-0 text-balance text-h2 font-semibold">{preview.invitedBy} invited you to {preview.orgName}</h1>
-		<p class="m-0 text-body text-fg-muted">
-			You will join as {preview.role === "member" ? "a" : "an"} <span class="text-fg">{ROLE_LABEL[preview.role]}</span>{#if preview.email}. This invite was sent to <span class="break-all text-fg">{preview.email}</span>{/if}.
+	<div class="p-vstack gap-2" data-page="invite">
+		<h1>{preview.invitedBy} invited you to {preview.orgName}</h1>
+		<p class="auth-lead">
+			You will join as {preview.role === "member" ? "a" : "an"} <span class="text-(--text)">{ROLE_LABEL[preview.role]}</span>{#if preview.email}. This invite was sent to <span class="break-all text-(--text)">{preview.email}</span>{/if}.
 		</p>
 	</div>
 
 	{#if auth.status === "authed"}
 		{#if invite.domainRefused}
-			<div class="flex flex-col gap-[4px] rounded-panel border border-danger bg-danger-bg px-[13px] py-[11px]" role="alert" data-invite-refused="domain">
-				<span class="text-small font-medium text-danger-text">{auth.user?.email ?? "This address"} cannot join {preview.orgName}</span>
-				<span class="text-small text-fg-muted">{invite.error} Sign in with an address at one of those domains, or ask an admin of {preview.orgName} to allow yours.</span>
-			</div>
+			<Alert tone="danger" title="{auth.user?.email ?? 'This address'} cannot join {preview.orgName}" data-invite-refused="domain">
+				{invite.error} Sign in with an address at one of those domains, or ask an admin of {preview.orgName} to allow yours.
+			</Alert>
 			<Button size="lg" full variant="secondary" onclick={switchAccount}>Use another account</Button>
 		{:else}
-			{#if invite.error}<p class="m-0 text-small text-danger-text" role="alert">{invite.error}</p>{/if}
+			{#if invite.error}<Alert tone="danger" title={invite.error} />{/if}
 			<Button size="lg" variant="primary" full loading={invite.busy} onclick={join}>Join {preview.orgName}</Button>
-			<span class="text-center text-small text-fg-muted">
-				Signed in as <span class="break-all text-fg-muted">{auth.user?.email}</span>.
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-small text-accent-text hover:underline" onclick={switchAccount}>Use another account</button>
+			<span class="auth-small text-center">
+				Signed in as <span class="break-all">{auth.user?.email}</span>.
+				<button type="button" class="auth-linkbtn" onclick={switchAccount}>Use another account</button>
 			</span>
 		{/if}
 	{:else}
@@ -87,16 +86,17 @@
 		<Button size="lg" full variant="secondary" href={withEmail(withNext("/signin", back), invitedEmail)}>Sign in</Button>
 	{/if}
 {:else if invite.status === "invalid"}
-	<div class="flex flex-col gap-[8px]" data-page="invite-invalid">
-		<h1 class="m-0 text-h2 font-semibold">This invite is no longer valid</h1>
-		<p class="m-0 text-body text-fg-muted">It may have expired, been revoked or already been used. Ask the person who invited you for a new one.</p>
+	<!-- The expired, revoked or used invite. -->
+	<div class="p-vstack gap-2" data-page="invite-invalid">
+		<h1>This invite is no longer valid</h1>
+		<p class="auth-lead">It may have expired, been revoked or already been used. Ask the person who invited you for a new one.</p>
 	</div>
 	<Button size="lg" full variant="secondary" href="/">Go to the home page</Button>
 {:else}
-	<div class="flex flex-col gap-[8px]" data-page="invite-failed">
-		<h1 class="m-0 text-h2 font-semibold">We could not load this invite</h1>
-		<p class="m-0 text-body text-fg-muted" role="alert">{invite.error}</p>
+	<div class="p-vstack gap-2" data-page="invite-failed">
+		<h1>We could not load this invite</h1>
+		<p class="auth-lead" role="alert">{invite.error}</p>
 	</div>
 	<Button size="lg" full variant="secondary" onclick={() => invite.load(token)}>Try again</Button>
-	<span class="text-center text-small text-fg-muted"><a href="/">Go to the home page</a></span>
+	<span class="auth-small text-center"><a class="p-link" href="/">Go to the home page</a></span>
 {/if}

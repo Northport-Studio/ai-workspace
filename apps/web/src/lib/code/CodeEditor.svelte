@@ -11,10 +11,10 @@
 	 * ⌘/Ctrl+Shift+F and ⌘/Ctrl+click on an import are handed to the owner.
 	 */
 	import { onMount, untrack } from "svelte";
-	import { followAppearance } from "./code-editor-theme.svelte.ts";
+	import { followAppearance, shownTheme } from "./code-editor-theme.svelte.ts";
 	import { Spinner } from "@yard/shared/ui";
 	import { freshLoad } from "#lib/stale-reload.ts";
-	import type { Monaco, MonacoTheme } from "./monaco.ts";
+	import type { Monaco } from "./monaco.ts";
 	import type { SpecifierHit } from "./navigation.ts";
 
 	/** Lines `from`–`to`, 1-based and inclusive. */
@@ -30,7 +30,6 @@
 		/** A line to scroll to and put the caret on (1-based), and the text found there to mark. A new object scrolls again. */
 		reveal?: { line: number; query?: string } | null;
 		readOnly?: boolean;
-		theme?: MonacoTheme;
 		onchange?: (value: string) => void;
 		/** ⌘/Ctrl+S inside the editor. */
 		onsave?: () => void;
@@ -46,9 +45,27 @@
 		onquickopen?: () => void;
 		/** ⌘/Ctrl+Shift+F inside the editor, with the selected text. */
 		onsearch?: (selected: string) => void;
+		/** What Monaco found wrong in the document (syntax), each time that changes: the Problems panel's editor rows. */
+		onmarkers?: (markers: EditorMarker[]) => void;
+		/** Opt in (Raw): the minimap at the right edge. Off by default. */
+		minimap?: boolean;
+		/** Opt in (Raw): lines (1-based) edited since the file was read, marked in the gutter. */
+		changed?: number[];
+		/** Opt in (Raw): where the caret is, each time it moves. */
+		oncursor?: (at: { line: number; col: number }) => void;
+		/** Opt in (Code): ⌘/Ctrl+J, "Ask about selection", with the lines picked and their text (the caret's line when none are). */
+		onask?: (picked: LineRange & { text: string }) => void;
 	}
 
-	let { value, path, reveal = null, readOnly = false, theme = "paper", onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch }: Props = $props();
+	/** One of Monaco's markers, in the words of the Problems panel. */
+	export interface EditorMarker {
+		line: number;
+		col: number;
+		severity: "error" | "warning" | "info";
+		message: string;
+	}
+
+	let { value, path, reveal = null, readOnly = false, onchange, onsave, selection = null, onselectionchange, marked = [], onnavigate, onquickopen, onsearch, onmarkers, minimap = false, changed = [], oncursor, onask }: Props = $props();
 
 	type Editor = ReturnType<Monaco["editor"]["create"]>;
 	type Api = typeof import("./monaco.ts");
@@ -81,14 +98,14 @@
 				module.defineThemes();
 				created = module.monaco.editor.create(host, {
 					model: null,
-					theme: module.themeName(theme),
+					theme: module.themeName(shownTheme()),
 					readOnly,
 					readOnlyMessage: { value: "This file is read-only here." },
 					automaticLayout: true,
 					fontFamily: module.monoFont(),
 					fontSize: 14,
 					lineHeight: 22,
-					minimap: { enabled: false },
+					minimap: { enabled: untrack(() => minimap), renderCharacters: false, maxColumn: 80 },
 					scrollBeyondLastLine: false,
 					padding: { top: 12, bottom: 12 },
 					lineNumbersMinChars: 3,
@@ -98,6 +115,8 @@
 					hideCursorInOverviewRuler: true,
 					fixedOverflowWidgets: true,
 					tabSize: 2,
+					// TypeScript's types of variables and returns, shown inline (`monaco.ts` asks the worker for them).
+					inlayHints: { enabled: "on", fontSize: 12 },
 					scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
 					// ⌘/Ctrl+click lands on the specifier itself before it is followed: that must not open "references".
 					gotoLocation: { alternativeDefinitionCommand: "" },
@@ -110,6 +129,7 @@
 					if (selecting || event.source === "modelChange" || event.reason === module.monaco.editor.CursorChangeReason.ContentFlush) return;
 					onselectionchange?.(linesOf(event.selection));
 				});
+				created.onDidChangeCursorPosition((event) => oncursor?.({ line: event.position.lineNumber, col: event.position.column }));
 				const { KeyMod, KeyCode } = module.monaco;
 				created.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => onsave?.());
 				// Actions, not commands: an action belongs to this editor, a command to whichever editor came last.
@@ -122,6 +142,18 @@
 						const picked = current.getSelection();
 						const text = picked && !picked.isEmpty() && picked.startLineNumber === picked.endLineNumber ? (current.getModel()?.getValueInRange(picked) ?? "") : "";
 						onsearch?.(text);
+					},
+				});
+				created.addAction({
+					id: "yard.askSelection",
+					label: "Ask about Selection",
+					keybindings: [KeyMod.CtrlCmd | KeyCode.KeyJ],
+					run: (current) => {
+						const doc = current.getModel();
+						const picked = current.getSelection();
+						if (!doc || !picked || !onask) return;
+						const lines = linesOf(picked) ?? { from: picked.startLineNumber, to: picked.startLineNumber };
+						onask({ ...lines, text: doc.getValueInRange(new module.monaco.Range(lines.from, 1, lines.to, doc.getLineMaxColumn(lines.to))) });
 					},
 				});
 				// Monaco measures the font when it starts; the design's mono font may arrive after that.
@@ -175,6 +207,22 @@
 		const loaded = api;
 		if (!current || !loaded || !onnavigate) return;
 		return loaded.onNavigate(current.uri, (hit) => onnavigate?.(hit));
+	});
+
+	// The document's markers, for the Problems panel.
+	$effect(() => {
+		const current = model;
+		const loaded = api;
+		if (!current || !loaded || !onmarkers) return;
+		const { MarkerSeverity } = loaded.monaco;
+		const report = () => {
+			if (current.isDisposed()) return;
+			const found = loaded.monaco.editor.getModelMarkers({ resource: current.uri });
+			onmarkers?.(found.map((m) => ({ line: m.startLineNumber, col: m.startColumn, message: m.message, severity: m.severity === MarkerSeverity.Error ? "error" : m.severity === MarkerSeverity.Warning ? "warning" : "info" })));
+		};
+		report();
+		const sub = loaded.monaco.editor.onDidChangeMarkers((uris) => uris.some((uri) => uri.toString() === current.uri.toString()) && report());
+		return () => sub.dispose();
 	});
 
 	// After the document is set: the one it scrolls is the one just loaded.
@@ -235,18 +283,31 @@
 		marks.set(ranges.map((range) => ({ range: new loaded.monaco.Range(range.from, 1, range.to, 1), options: { isWholeLine: true, className: "yard-code-marked", linesDecorationsClassName: "yard-code-marked-gutter" } })));
 	});
 
+	// Edited lines, marked in the gutter (Raw opts in).
+	let edits: ReturnType<Editor["createDecorationsCollection"]> | null = null;
+	$effect(() => {
+		const current = editor;
+		const loaded = api;
+		const lines = changed;
+		void model;
+		if (!current || !loaded) return;
+		edits ??= current.createDecorationsCollection();
+		edits.set(lines.map((line) => ({ range: new loaded.monaco.Range(line, 1, line, 1), options: { isWholeLine: true, linesDecorationsClassName: "yard-code-changed-gutter" } })));
+	});
+
 	$effect(() => editor?.updateOptions({ readOnly }));
 	$effect(() => {
-		if (editor && api) api.monaco.editor.setTheme(api.themeName(theme));
+		const on = minimap;
+		editor?.updateOptions({ minimap: { enabled: on } });
 	});
-	// Light or dark changed: the theme is rebuilt from the new variables.
-	followAppearance(() => api, () => editor, () => theme);
+	// Light or dark changed: the editor takes Pane's other theme.
+	followAppearance(() => api, () => editor);
 </script>
 
 <div class="relative min-h-0 min-w-0 flex-1" data-code-editor data-ready={editor ? "true" : "false"}>
 	<div bind:this={host} class="absolute inset-0"></div>
 	{#if failed}
-		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-small text-danger-text">The editor could not be loaded. Check your connection and reload the page.</div>
+		<div class="absolute inset-0 grid place-items-center p-[20px] text-center text-(length:--text-sm)/(--lh) text-danger-text">The editor could not be loaded. Check your connection and reload the page.</div>
 	{:else if !editor}
 		<div class="absolute inset-0 grid place-items-center"><Spinner size={16} /></div>
 	{/if}
@@ -260,6 +321,11 @@
 	}
 	:global(.yard-code-marked) {
 		background: color-mix(in srgb, var(--accent) 12%, transparent);
+	}
+	:global(.yard-code-changed-gutter) {
+		margin-left: 3px;
+		width: 3px !important;
+		background: var(--accent);
 	}
 	:global(.yard-code-marked-gutter) {
 		margin-left: 3px;

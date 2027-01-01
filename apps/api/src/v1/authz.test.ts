@@ -9,16 +9,15 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, label, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
-import { DEFAULT_ALERT_SETTINGS, FlowStep } from "@yard/shared/contract";
+import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 import { createEntity } from "../lib/entities/store.ts";
-import { byYardMods } from "../lib/mods/catalog.ts";
-import { FEATURE_DEFS, FEATURES, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
+import { FEATURE_DEFS, FEATURES, type FeatureKey } from "@yard/shared/mod";
 import { featureOfApiRoute } from "../lib/features.ts";
-import { featuresWithModRoutes } from "../lib/mods/routes.ts";
+import { projectAliasOf } from "./project-aliases.ts";
 
 type Actor = "anon" | "outsider" | "viewer" | "member" | "admin";
 type Policy =
@@ -101,6 +100,12 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/github/me": { policy: "user" },
 	"GET /v1/github/me/disconnect-preview": { policy: "user" },
 	"PUT /v1/github/pat": { policy: "user", body: { token: "ghp_0123456789abcdefghij" }, skipAllowed: true },
+	// One's own connections only: anyone else's id is not found (asserted in github-connections.test.ts).
+	"GET /v1/github/connections": { policy: "user" },
+	"PUT /v1/github/connections/{id}/default": { policy: "user" },
+	"PATCH /v1/github/connections/{id}": { policy: "user", body: { label: "Work" } },
+	"GET /v1/github/connections/{id}/repos": { policy: "user" },
+	"DELETE /v1/github/connections/{id}": { policy: "user" },
 	"GET /v1/agent/catalog": { policy: "user" },
 	"GET /v1/agent-accounts": { policy: "user" },
 	"POST /v1/agent-accounts": { policy: "user", body: { provider: "claude" } },
@@ -111,16 +116,13 @@ const ROUTES: Record<string, Route> = {
 	// Marks only the caller's own notifications for that page.
 	"POST /v1/notifications/seen": { policy: "user", body: { path: "/" } },
 
-	"POST /v1/cli/login/start": { policy: "public" },
-	"POST /v1/cli/login/poll": { policy: "public" },
 	"GET /v1/me/api-keys": { policy: "user" },
 	"POST /v1/me/api-keys": { policy: "user", body: { name: "ci", scopes: ["read"] } },
-	// No pending sign-in has this code: a signed-in caller gets past the gate and finds nothing.
-	"GET /v1/cli/login/{code}": { policy: "user" },
-	"POST /v1/cli/login/{code}/approve": { policy: "user" },
-	"POST /v1/cli/login/{code}/deny": { policy: "user" },
 	// Revokes the calling API key; a session is told to sign out in the app instead (asserted in api-keys.test.ts).
 	"POST /v1/cli/logout": { policy: "user", skipAllowed: true },
+	// Old CLIs' `yard login` (before 0.56): 410 with what to do, for anyone.
+	"POST /v1/cli/login/start": { policy: "public" },
+	"POST /v1/cli/login/poll": { policy: "public" },
 	// Connecting a runner (runner-connect.test.ts): the machine starts and polls; a signed-in person confirms in the browser.
 	"POST /v1/runners/connect/start": { policy: "public", body: { machine: { hostname: "laptop", os: "linux", mode: "docker" } } },
 	"POST /v1/runners/connect/poll": { policy: "public", body: { deviceToken: "nope-nope-nope" }, skipAllowed: true },
@@ -140,6 +142,7 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/agent-accounts/{id}": { policy: "mine", skipAllowed: true },
 	"PATCH /v1/agent-accounts/{id}": { policy: "mine", body: { label: "Work" } },
 	"PUT /v1/agent-accounts/{id}/active": { policy: "mine" },
+	"PUT /v1/agent-accounts/{id}/cap": { policy: "mine", body: { monthlyCapCents: 5000, capAction: "fallback" } },
 	"POST /v1/agent-accounts/{id}/login": { policy: "mine", body: {} },
 	"GET /v1/agent-accounts/{id}/login": { policy: "mine" },
 	"POST /v1/agent-accounts/{id}/login/code": { policy: "mine", body: { code: "abc" } },
@@ -175,13 +178,18 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/claim": { policy: "user" },
 	"POST /v1/admin/claim/request": { policy: "user" },
 	"POST /v1/admin/claim": { policy: "user", body: { code: "0000-0000" }, skipAllowed: true },
-	"GET /v1/admin/overview": { policy: "instance.admin" },
-	"GET /v1/admin/orgs": { policy: "instance.admin" },
 	"GET /v1/admin/users": { policy: "instance.admin" },
 	"PATCH /v1/admin/users/{id}": { policy: "instance.admin", body: { isAdmin: false } },
 	"DELETE /v1/admin/users/{id}/sessions": { policy: "instance.admin" },
 	"GET /v1/admin/runners": { policy: "instance.admin" },
-	"GET /v1/admin/usage/ai": { policy: "instance.admin" },
+	"GET /v1/admin/migrations": { policy: "instance.admin" },
+	// The rollout (DM44): rollout.test.ts covers what an instance admin gets.
+	"GET /v1/admin/migrations/dry-run": { policy: "instance.admin" },
+	"GET /v1/admin/migrations/check": { policy: "instance.admin" },
+	"PUT /v1/admin/migrations/orgs/{org}/flag": { policy: "instance.admin", body: { state: "on" } },
+	"POST /v1/admin/migrations/orgs/{org}/rollback": { policy: "instance.admin", body: { reason: "authz" } },
+	"GET /v1/admin/migrations/soak": { policy: "instance.admin" },
+	"POST /v1/admin/migrations/cleanup/{step}": { policy: "instance.admin", body: { confirm: "task" } },
 	"GET /v1/admin/insights/overview": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage": { policy: "instance.admin" },
 	"GET /v1/admin/insights/usage/compare": { policy: "instance.admin", query: "a=opus&b=sonnet" },
@@ -193,6 +201,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/audit": { policy: "instance.admin" },
 	"GET /v1/admin/system": { policy: "instance.admin" },
 	"PUT /v1/admin/settings/signup": { policy: "instance.admin", body: { requiresApproval: false } },
+	"GET /v1/admin/instance-settings": { policy: "instance.admin" },
+	"PUT /v1/admin/instance-settings/{key}": { policy: "instance.admin", body: { value: "off" } },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 	"GET /v1/admin/runners/{id}/setup": { policy: "instance.admin" },
@@ -215,12 +225,18 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}": { policy: "org.admin", body: { retentionDays: 90 } },
 	"DELETE /v1/orgs/{org}": { policy: "org.owner" },
+	"POST /v1/orgs/{org}/transfer": { policy: "org.owner", body: { userId: "usr_nobody" } },
+	"GET /v1/orgs/{org}/people": { policy: "org.member" },
+	"GET /v1/orgs/{org}/agent-roster": { policy: "org.member" },
+	"GET /v1/me/notification-prefs": { policy: "user" },
+	"PUT /v1/me/notification-prefs": { policy: "user", body: { digest: "weekly" } },
 	"GET /v1/orgs/{org}/members": { policy: "org.member" },
 	"PATCH /v1/orgs/{org}/members/{userId}": { policy: "org.admin", body: { role: "member" } },
 	"DELETE /v1/orgs/{org}/members/{userId}": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/invites": { policy: "org.admin", body: { role: "member" } },
 	"GET /v1/orgs/{org}/invites": { policy: "org.admin" },
 	"DELETE /v1/orgs/{org}/invites/{id}": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/invites/{id}/resend": { policy: "org.admin", skipAllowed: true },
 	"GET /v1/orgs/{org}/api-keys": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/api-keys": { policy: "org.admin", body: { name: "deploy", scopes: ["read"] } },
 	"POST /v1/orgs/{org}/api-keys/{id}/rotate": { policy: "org.admin", body: { graceHours: 0 } },
@@ -232,6 +248,13 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/orgs/{org}/integrations": { policy: "org.member" },
 	"PUT /v1/orgs/{org}/integrations/{provider}": { policy: "org.admin", body: { apiKey: "mistral-key-123" }, skipAllowed: true },
 	"DELETE /v1/orgs/{org}/integrations/{provider}": { policy: "org.admin" },
+	// Integrations built by agents (A64): the project in the body is the gate; no runner, so building ends in 409.
+	"GET /v1/orgs/{org}/built-integrations": { policy: "org.member" },
+	"POST /v1/orgs/{org}/built-integrations": { policy: "ws.edit", body: { project: "set in beforeAll", name: "authz-built", title: "Authz built", prompt: "Read the orders." } },
+	"GET /v1/built-integrations/{id}": { policy: "ws.view" },
+	"POST /v1/built-integrations/{id}/build": { policy: "ws.edit", body: {} },
+	"POST /v1/built-integrations/{id}/test": { policy: "ws.edit" },
+	"GET /v1/built-integrations/{id}/versions": { policy: "ws.view" },
 	"GET /v1/stt/status": { policy: "user" },
 	"POST /v1/stt/transcribe": { policy: "user", body: { audio: "aGVsbG8=" } },
 	"GET /v1/me/runners": { policy: "user" },
@@ -293,6 +316,32 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/orgs/{org}/vault/grants/{runner}": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/rotate": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/vault/reset": { policy: "org.admin", body: {} },
+	// Named secrets (DM38): members list the names shared with them and ask for one; admins name, rename and set values.
+	"GET /v1/orgs/{org}/secret-names": { policy: "org.member" },
+	"POST /v1/orgs/{org}/secret-names": { policy: "org.admin", body: { name: "AUTHZ_CREATED", value: "authz-secret-value" } },
+	"PATCH /v1/orgs/{org}/secret-names/{id}": { policy: "org.admin", body: { visibility: "members" } },
+	"PUT /v1/orgs/{org}/secret-names/{id}/value": { policy: "org.admin", body: { value: "authz-secret-value" } },
+	"POST /v1/orgs/{org}/secret-names/requests": { policy: "org.member", body: { name: "AUTHZ_REQUESTED" } },
+	"GET /v1/projects/{project}/secrets": { policy: "ws.view" },
+	"PUT /v1/projects/{project}/secrets/{name}": { policy: "ws.edit", body: { sealed: { id: "sec_aaaaaaaaaaaaaaaaaaaaaaaaaa", sealed: `yv1.vlt_authzfixture.${"A".repeat(43)}.${"B".repeat(16)}.${"C".repeat(22)}` } } },
+	// O19: machines. `{id}` is the org's runner: org admins manage it (a personal one is its owner's). The body's org is filled in below.
+	"GET /v1/orgs/{org}/machines": { policy: "org.member" },
+	"PATCH /v1/runners/{id}/storage": { policy: "org.admin", body: { org: "", mode: "full" } },
+	"PUT /v1/runners/{id}/keep": { policy: "org.admin", body: { org: "", projectIds: [] } },
+	// Wake-on-LAN: the runner never said how to wake it, so an admin gets past the gate to a 409 no_wake_address.
+	"POST /v1/runners/{id}/wake": { policy: "org.admin", body: { org: "" } },
+	"PATCH /v1/orgs/{org}/machine-policy": { policy: "org.admin", body: { warnGb: 50 } },
+	// Org members (not org viewers or guests): an admin's code adds an org machine, a member's a personal one.
+	"POST /v1/orgs/{org}/machine-codes": { policy: "org.member", body: { name: "authz-box" } },
+	"POST /v1/machine-codes/redeem": { policy: "public", body: { code: "ymc_not_a_real_code", name: "authz-box" } },
+	// O26: billing. No provider here: checkout and the portal answer 404 `not_found`, turning backup on 402.
+	"GET /v1/pricing": { policy: "public" },
+	"GET /v1/orgs/{org}/billing": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/billing/checkout": { policy: "org.admin", body: { plan: "studio", interval: "month" } },
+	"POST /v1/orgs/{org}/billing/portal": { policy: "org.admin" },
+	"PUT /v1/orgs/{org}/backup": { policy: "org.admin", body: { on: false } },
+	"POST /v1/billing/webhook": { policy: "public" },
+	"GET /v1/orgs/{org}/usage/run-minutes": { policy: "org.admin" },
 	"POST /v1/orgs/{org}/runners": { policy: "org.admin", body: { name: "another-runner" } },
 	"DELETE /v1/orgs/{org}/runners/{id}": { policy: "org.admin", skipAllowed: true },
 	"POST /v1/orgs/{org}/runners/{id}/rotate-token": { policy: "org.admin" },
@@ -342,9 +391,36 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/orgs/{org}/repos/new": { policy: "org.member", body: { name: "new-repo", private: true } },
 	"DELETE /v1/orgs/{org}/repos/{id}": { policy: "org.admin" },
 	"PUT /v1/orgs/{org}/repos/{id}/pulls-to": { policy: "org.member", body: { parent: false } },
+	// Past the gate it asks GitHub without a token.
+	"POST /v1/orgs/{org}/repos/public": { policy: "org.member", body: { fullName: "northport/atlas" }, skipAllowed: true },
 
 	"GET /v1/workspaces/{ws}": { policy: "ws.view" },
 	"PATCH /v1/workspaces/{ws}": { policy: "ws.own", body: { deleteWorktreesWhenDone: true } },
+	"GET /v1/orgs/{org}/projects": { policy: "org.member" },
+	// New project (plan O, O4): no runner is connected, so an editor gets past the gate to a 409 runner_offline.
+	"POST /v1/orgs/{org}/projects": { policy: "org.member", body: { name: "New", runnerId: "rnr_none" } },
+	// The org home (plan O, O2): any member, over the projects they can open; editors reorder the cards.
+	"GET /v1/orgs/{org}/home": { policy: "org.member" },
+	"GET /v1/projects/{project}/home": { policy: "ws.view" },
+	"PATCH /v1/orgs/{org}/projects/order": { policy: "org.member", body: { order: ["ws_none"] } },
+	"GET /v1/orgs/{org}/project-templates": { policy: "org.member" },
+	"POST /v1/orgs/{org}/project-templates": { policy: "org.admin", body: { name: "Authz template", parts: ["items", "docs"] } },
+	"DELETE /v1/orgs/{org}/project-templates/{id}": { policy: "org.admin" },
+	"POST /v1/projects/{project}/save-as-template": { policy: "ws.own", body: { name: "From authz" } },
+	// Duplicate project: editors of the source; no runner is connected, so it ends at runner_not_found / runner_offline.
+	"POST /v1/projects/{project}/duplicate": { policy: "ws.edit", body: { name: "Authz copy", runnerId: "rnr_none" } },
+	"GET /v1/projects/{project}": { policy: "ws.view" },
+	"PATCH /v1/projects/{project}": { policy: "ws.own", body: { colour: "teal" } },
+	"POST /v1/projects/{project}/key-check": { policy: "ws.own", body: { key: "ASSET" } },
+	"POST /v1/projects/{project}/migrations/retry": { policy: "ws.own" },
+	"GET /v1/projects/{project}/layout": { policy: "ws.view" },
+	"POST /v1/projects/{project}/layout/migrate": { policy: "ws.own", body: { rehearse: true } },
+	"GET /v1/chats/{id}/run-location": { policy: "ws.view" },
+	"GET /v1/chats/{id}/moves": { policy: "ws.view" },
+	"POST /v1/chats/{id}/move": { policy: "ws.edit", body: { toRunnerId: "rnr_nope" } },
+	"POST /v1/chats/{id}/move/cancel": { policy: "ws.edit" },
+	"GET /v1/orgs/{org}/migrations": { policy: "org.owner" },
+	"GET /v1/orgs/{org}/resolve": { policy: "org.member", query: "kind=workspace_slug&value=asset-library" },
 	"DELETE /v1/workspaces/{ws}": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/retry": { policy: "ws.own" },
 	"POST /v1/workspaces/{ws}/reset-files": { policy: "ws.own", skipAllowed: true },
@@ -366,6 +442,12 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/repos": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/repos": { policy: "ws.edit", body: { repoId: "rpo_none" } },
 	"PUT /v1/workspaces/{ws}/repos/{id}/read-only": { policy: "ws.edit", body: { readOnly: true } },
+	"PUT /v1/workspaces/{ws}/repos/{id}/settings": { policy: "ws.edit", body: { isMain: false } },
+	"POST /v1/workspaces/{ws}/repos/contribute": { policy: "ws.edit", body: { fullName: "northport/atlas" } },
+	"POST /v1/workspaces/{ws}/repos/{id}/access-request": { policy: "ws.edit" },
+	"GET /v1/workspaces/{ws}/repo-access-requests": { policy: "ws.view" },
+	"PUT /v1/workspaces/{ws}/repo-access-requests/{rid}": { policy: "ws.own", body: { state: "dismissed" } },
+	"POST /v1/workspaces/{ws}/repo-access-requests/{rid}/remind": { policy: "ws.view" },
 	"PUT /v1/workspaces/{ws}/logo": { policy: "ws.edit", body: { source: "upload", dataUrl: "data:image/png;base64,iVBORw0KGgo=" } },
 	"DELETE /v1/workspaces/{ws}/logo": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/github/peek": { policy: "ws.view", query: "url=https%3A%2F%2Fgithub.com%2Fnorthport%2Fatlas%2Fpull%2F1", skipAllowed: true },
@@ -398,18 +480,24 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/workspaces/{ws}/git/pr": { policy: "ws.view", query: wt },
 	"POST /v1/workspaces/{ws}/git/pr": { policy: "ws.edit", query: wt, body: { title: "Bulk select" } },
 	"POST /v1/workspaces/{ws}/git/pr/merge": { policy: "ws.edit", query: wt, body: {} },
+	"GET /v1/workspaces/{ws}/code/worktrees": { policy: "ws.view", query: "container=bulk-select" },
+	"POST /v1/workspaces/{ws}/code/commit": { policy: "ws.edit", body: { container: "bulk-select", message: "Save" } },
+	"GET /v1/workspaces/{ws}/code/suggestions": { policy: "ws.view", query: wt },
+	"POST /v1/workspaces/{ws}/code/suggestions": { policy: "ws.edit", query: wt, body: { path: "a.txt", startLine: 1, endLine: 1, before: "a", after: "b" } },
+	"POST /v1/workspaces/{ws}/code/suggestions/{id}/accept": { policy: "ws.edit", query: wt },
+	"POST /v1/workspaces/{ws}/code/suggestions/{id}/reject": { policy: "ws.edit", query: wt },
 	"GET /v1/workspaces/{ws}/chat": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/doc-edits": { policy: "ws.view" },
 	"POST /v1/doc-edits/{id}/accept": { policy: "ws.edit" },
 	"POST /v1/doc-edits/{id}/undo": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/doc-edit-batches/{batch}/accept": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/chats": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/chats/all": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/containers": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/containers": { policy: "ws.edit", body: { instructions: "Add bulk select." } },
 	"GET /v1/workspaces/{ws}/containers/by-slug/{slug}": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/chat-logs": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/screenshots": { policy: "ws.edit", body: { mode: "url", url: "http://localhost:3000" } },
+	"POST /v1/workspaces/{ws}/recordings": { policy: "ws.edit", body: { mode: "url", url: "http://localhost:3000" } },
 
 	"GET /v1/chats/{id}": { policy: "ws.view" },
 	"GET /v1/chats/{id}/messages": { policy: "ws.view", query: "before=10" },
@@ -444,6 +532,7 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/children": { policy: "ws.view" },
 	"DELETE /v1/containers/{id}": { policy: "ws.edit", skipAllowed: true },
 	"POST /v1/containers/{id}/retry": { policy: "ws.edit" },
+	"POST /v1/containers/{id}/unmanaged-worktrees/remove": { policy: "ws.edit", body: { path: "repos/none" }, skipAllowed: true },
 	"POST /v1/containers/{id}/repos": { policy: "ws.edit", body: { repos: [{ repoId: "repo_none", mode: "worktree" }] } },
 	"POST /v1/containers/{id}/start": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/stop": { policy: "ws.edit" },
@@ -543,13 +632,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/monitors/environments/{id}/sources/confirm": { policy: "ws.edit" },
 	"DELETE /v1/monitors/sources/{id}": { policy: "ws.edit", skipAllowed: true },
 	// Made by this project, and its merge into the workspace (no runner here: an editor gets past the gate to a 409).
-	"GET /v1/containers/{id}/outputs": { policy: "ws.view" },
 	"POST /v1/containers/{id}/merge-outputs": { policy: "ws.edit", body: {} },
 	// A project's report, kept on the API (none written yet: a 404 past the gate).
 	"GET /v1/containers/{id}/report": { policy: "ws.view" },
 	"POST /v1/containers/{id}/follow-ups/feedback": { policy: "ws.edit" },
-	// A closed project's archived spec and blocks, to read (an open one, or no runner: a 409 past the gate).
-	"GET /v1/containers/{id}/archive": { policy: "ws.view" },
 	// Pings: the token in the URL is the credential (monitors-cron.test.ts).
 	"GET /v1/ping/{token}": { policy: "public" },
 	"POST /v1/ping/{token}": { policy: "public" },
@@ -630,15 +716,25 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/feedback-forms/{slug}": { policy: "public", body: { title: "The export is slow" } },
 	"GET /v1/admin/feedback/connection": { policy: "instance.admin" },
 	"PUT /v1/admin/feedback/connection": { policy: "instance.admin", body: { workspaceId: null } },
+	"GET /v1/admin/feedback/to-yard": { policy: "instance.admin" },
+	"PUT /v1/admin/feedback/to-yard": { policy: "instance.admin", body: { on: false } },
+	"GET /v1/feedback/destination": { policy: "user" },
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
-	"POST /v1/containers/{id}/repos/{repo}/push-direct": { policy: "ws.edit", body: { confirm: true } },
-	"POST /v1/containers/{id}/repos/{repo}/switch-to-worktree": { policy: "ws.edit" },
+	// Renaming or removing a project's worktree would change what later rows use: only the refusals are checked.
+	"POST /v1/containers/{id}/repos/{repo}/rename-branch": { policy: "ws.edit", body: { branch: "authz-renamed" }, skipAllowed: true },
+	"POST /v1/containers/{id}/repos/{repo}/remove-worktree": { policy: "ws.edit", body: {}, skipAllowed: true },
 	"POST /v1/containers/{id}/prs": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/merge": { policy: "ws.edit", body: {} },
 	"GET /v1/workspaces/{ws}/merge-queue": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/merge-queue": {
+		policy: "ws.edit",
+		get body() {
+			return { containerIds: [ids["id@containers"]] };
+		},
+	},
+	"POST /v1/workspaces/{ws}/merge-queue/order": {
 		policy: "ws.edit",
 		get body() {
 			return { containerIds: [ids["id@containers"]] };
@@ -651,18 +747,10 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/containers/{id}/links": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"DELETE /v1/containers/{id}/links/{block}": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/context/forget": { policy: "ws.edit", body: { keys: ["chart:ent_authz"] } },
-	"GET /v1/containers/{id}/attachments": { policy: "ws.view" },
-	"POST /v1/containers/{id}/attachments": { policy: "ws.edit", body: { path: ".yard/attachments/0a1b2c3d-brief.pdf" } },
-	"DELETE /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit" },
-	"PUT /v1/containers/{id}/repos/order": { policy: "ws.edit", body: { repos: ["app"] } },
 	"POST /v1/containers/{id}/follow-ups": { policy: "ws.edit", body: { linkId: "crp_none" } },
-	"PATCH /v1/containers/{id}/follow-ups/{linkId}": { policy: "ws.edit", body: { autoRebase: false } },
 	"GET /v1/workspaces/{ws}/git/show": { policy: "ws.view", query: `${fs}&ref=main&path=README.md` },
 	"POST /v1/workspaces/{ws}/git/revert": { policy: "ws.edit", query: wt, body: { sha: "abcdef1" } },
 	"POST /v1/containers/{id}/attachments/from-origin": { policy: "ws.edit", body: { origin: "uploads/brief.pdf" } },
-	"GET /v1/containers/{id}/attachments/since": { policy: "ws.view" },
-	"PATCH /v1/containers/{id}/attachments/{attachmentId}": { policy: "ws.edit", body: { keptAs: "copy" } },
-	"POST /v1/containers/{id}/attachments/{attachmentId}/update": { policy: "ws.edit", body: {} },
 	"POST /v1/containers/{id}/sync-back": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"POST /v1/containers/{id}/discard-edits": { policy: "ws.edit", body: { blockIds: ["blk_1"] } },
 	"GET /v1/workspaces/{ws}/comments": { policy: "ws.view" },
@@ -672,7 +760,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
 	"DELETE /v1/workspaces/{ws}/subscriptions/{key}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/subscriptions/{key}/seen": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/search": { policy: "ws.view", query: "q=brief" },
 	"GET /v1/workspaces/{ws}/cycles": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/cycles": { policy: "ws.edit", body: { name: "Cycle 2", startsOn: "2026-01-05", endsOn: "2026-01-30" } },
 	"POST /v1/workspaces/{ws}/cycles/import": { policy: "ws.edit", body: { name: "Imported", startsOn: "2026-01-05", endsOn: "2026-01-30", text: "area,goal\nFrontend,Ship it" } },
@@ -700,14 +787,10 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/conversation": { policy: "ws.view" },
 	"GET /v1/conversations/{id}": { policy: "mine" },
 	"GET /v1/conversations/{id}/messages": { policy: "mine" },
+	"GET /v1/conversations/{id}/pins": { policy: "mine" },
+	"GET /v1/conversations/{id}/search": { policy: "mine", query: "q=hello" },
 	"POST /v1/conversations/{id}/messages": { policy: "mine", body: { body: "Hello" } },
 	"POST /v1/conversations/{id}/read": { policy: "mine", body: { seq: 1 } },
-	"POST /v1/conversations/{id}/members": {
-		policy: "mine",
-		get body() {
-			return { members: [people.viewer.id] };
-		},
-	},
 	"GET /v1/conversation-messages/{id}": { policy: "mine" },
 	"PATCH /v1/conversation-messages/{id}": { policy: "mine", body: { pinned: true } },
 	"POST /v1/conversation-messages/{id}/reactions": { policy: "mine", body: { emoji: "👍" } },
@@ -718,12 +801,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/agent-proposals/{id}/cancel": { policy: "mine", skipAllowed: true },
 	"POST /v1/agent-proposals/{id}/decide": { policy: "mine", body: { decision: "approve", choice: "once" }, skipAllowed: true },
 	"POST /v1/agent-proposals/{id}/undo": { policy: "mine", skipAllowed: true },
-	"GET /v1/containers/{id}/approval-rules": { policy: "ws.view" },
-	"DELETE /v1/approval-rules/{id}": { policy: "mine", skipAllowed: true },
 	"GET /v1/containers/{id}/summaries": { policy: "ws.view" },
-	"PUT /v1/chats/{id}/summary": { policy: "mine", body: { summary: "What I found" } },
-	"DELETE /v1/chats/{id}/summary": { policy: "mine" },
-	"POST /v1/chats/{id}/summary/draft": { policy: "mine", skipAllowed: true },
 	"POST /v1/workspaces/{ws}/links": { policy: "ws.edit", body: { to: "doc:doc_a", thing: "file:uploads/b.pdf" } },
 	"DELETE /v1/links/{id}": { policy: "ws.edit" },
 	"POST /v1/workspaces/{ws}/comments": { policy: "ws.edit", body: { anchor: { kind: "block", blockId: "blk_none" }, body: "Looks good" } },
@@ -733,6 +811,9 @@ const ROUTES: Record<string, Route> = {
 	// Only the author changes a comment and only the author or a workspace owner deletes it (comments.test.ts): here only strangers are checked.
 	"PATCH /v1/comments/{id}": { policy: "ws.view", body: { body: "Edited" }, skipAllowed: true },
 	"DELETE /v1/comments/{id}": { policy: "ws.view", skipAllowed: true },
+	"POST /v1/comments/{id}/reactions": { policy: "ws.edit", body: { reaction: "thumbs-up" } },
+	// Muting is the reader's own: anyone who reads the thread mutes it for themselves.
+	"PUT /v1/comment-threads/{id}/mute": { policy: "ws.view", body: { muted: true } },
 	"GET /v1/workspaces/{ws}/sheets": { policy: "ws.view" },
 	// The sample sheet (a document of docs kept apart) is open to the whole workspace: renaming it takes edit rights; its access and members, and deleting, take an owner (or the creator).
 	"PATCH /v1/sheets/{id}": { policy: "ws.edit", body: { name: "Dev" } },
@@ -743,6 +824,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/docs/{doc}/share/reset": { policy: "ws.edit" },
 	"DELETE /v1/workspaces/{ws}/docs/{doc}/share": { policy: "ws.edit" },
 	"GET /v1/workspaces/{ws}/doc-shares": { policy: "ws.view" },
+	// Live docs (plan A33, A74): a download is for anyone who may read the doc; moving every doc's page, for owners.
+	"GET /v1/workspaces/{ws}/docs/{doc}/export": { policy: "ws.view", query: "format=md" },
+	"POST /v1/workspaces/{ws}/docs/move-to-live": { policy: "ws.own", body: { dryRun: true } },
 	"GET /v1/workspaces/{ws}/entities": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/entities/search": { policy: "ws.view", query: "q=brief" },
 	"POST /v1/workspaces/{ws}/entities": { policy: "ws.edit", body: { kind: "stat", components: { Title: { text: "Made in the authz test" } } } },
@@ -752,22 +836,21 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/workspaces/{ws}/entities/{entity}/embed": { policy: "ws.edit", body: { place: { key: "doc:authz", label: "Authz" }, as: "live" } },
 	"POST /v1/workspaces/{ws}/context/preview": { policy: "ws.view", body: { context: [{ kind: "doc", id: "doc_authz" }], contextPaths: ["notes/a.md"], provider: "claude", model: "opus" } },
 	"DELETE /v1/workspaces/{ws}/entities/{entity}/components/{type}": { policy: "ws.edit", skipAllowed: true },
-	"GET /v1/component-types": { policy: "user" },
 	"GET /v1/workspaces/{ws}/mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/active-mods": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/reload": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods": { policy: "ws.edit", body: { id: "authz-new", name: "Authz new" } },
 	"PUT /v1/workspaces/{ws}/mods/{mod}/enabled": { policy: "ws.edit", body: { scope: "workspace", enabled: true } },
+	// Settings › Features (spec D5): members read; org admins switch for the org (a project's owners switch for it).
+	"GET /v1/orgs/{org}/features": { policy: "org.member" },
+	"PUT /v1/orgs/{org}/features/{feature}": { policy: "org.admin", body: { enabled: true } },
+	// Undo is idempotent and leaves nothing behind here (mods-fold.test.ts folds for real).
+	"POST /v1/orgs/{org}/mods/fold": { policy: "org.admin", body: { mods: ["everything"], undo: true } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts": { policy: "ws.edit", body: { summary: "Kinder rules", files: { "rules.md": "Be kind." } } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/drafts/{draft}/decision": { policy: "ws.edit", body: { decision: "refine", feedback: "Shorter" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/restore": { policy: "ws.edit", body: { rev: 1 } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/update": { policy: "ws.edit" },
-	"GET /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.view" },
-	// The sample mod has no live files, so everyone who gets through is told `no_live_files` (mod-files.test.ts covers the rest).
-	"PUT /v1/workspaces/{ws}/mods/{mod}/live-files": { policy: "ws.edit", body: { summary: "By hand", files: {} }, skipAllowed: true },
-	"GET /v1/workspaces/{ws}/mod-settings": { policy: "ws.view" },
-	"PATCH /v1/workspaces/{ws}/mod-settings": { policy: "ws.own", body: { aiChanges: "review" } },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/run": { policy: "ws.view", body: {} },
 	"POST /v1/workspaces/{ws}/mod-actions/{action}/approvals": { policy: "ws.view", body: {} },
 	"GET /v1/workspaces/{ws}/mods/{mod}/kv/{key}": { policy: "ws.view" },
@@ -779,7 +862,6 @@ const ROUTES: Record<string, Route> = {
 	"PUT /v1/workspaces/{ws}/mods/{mod}/setup/{key}": { policy: "ws.edit", body: { value: { site: "authz" } }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/mods/{mod}/reauth": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mod-reauth": { policy: "ws.view" },
-	"GET /v1/workspaces/{ws}/agent-usage": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/setup": { policy: "ws.view" },
 	// The sample mod asks for nothing that needs consent (400 no_consent); mods-consent.test.ts allows one.
 	"PUT /v1/workspaces/{ws}/mods/{mod}/consent": { policy: "org.admin", body: { allow: true }, skipAllowed: true },
@@ -793,13 +875,12 @@ const ROUTES: Record<string, Route> = {
 	"DELETE /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}": { policy: "ws.view" },
 	"GET /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/webhooks/{hook}/events/{event}/replay": { policy: "ws.view" },
-	"POST /v1/workspaces/{ws}/mods/{mod}/systems/{system}/run": { policy: "ws.edit", body: {} },
 	"POST /v1/workspaces/{ws}/mods/{mod}/report": { policy: "ws.view", body: {} },
 	// These three ask GitHub, which the test cannot reach (mods-github.test.ts covers them against a fake).
 	"POST /v1/workspaces/{ws}/mod-repos/inspect": { policy: "ws.view", body: { repo: "northport/authz-mods" }, skipAllowed: true },
 	"POST /v1/workspaces/{ws}/mod-repos/install": { policy: "ws.view", body: { repo: "northport/authz-mods", for: "me" }, skipAllowed: true },
 	"GET /v1/workspaces/{ws}/mod-repos/search": { policy: "ws.view", skipAllowed: true },
-	"POST /v1/workspaces/{ws}/mod-repos/lock": { policy: "ws.edit" },
+
 	"DELETE /v1/workspaces/{ws}/mods/{mod}": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/mods/{mod}/publish/plan": { policy: "ws.view", body: { repo: "northport/authz-mods" } },
 	"POST /v1/workspaces/{ws}/mods/{mod}/publish": { policy: "ws.edit", body: { repo: "northport/authz-mods" } },
@@ -832,6 +913,11 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
 	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
 	"POST /v1/containers/{id}/remote-runs/{run}/cancel": { policy: "ws.edit" },
+	// Wave 21: a remote run's permission prompt. Only its approvers may answer: anyone else in the org gets 404 run_not_found.
+	"GET /v1/orgs/{org}/remote-runs/pending": { policy: "org.member" },
+	"POST /v1/orgs/{org}/remote-runs/{run}/decision": { policy: "org.member", body: { choice: "once" } },
+	"GET /v1/orgs/{org}/remote-runs/grants": { policy: "org.member" },
+	"DELETE /v1/orgs/{org}/remote-runs/grants/{grant}": { policy: "org.member" },
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
@@ -910,6 +996,9 @@ const ROUTES: Record<string, Route> = {
 	// The first editor reviews or applies the sample draft; the next is told it already was (409).
 	"POST /v1/incident-drafts/{id}/review": { policy: "ws.edit" },
 	"POST /v1/incident-drafts/{id}/apply": { policy: "ws.edit", body: { fields: ["summary"] } },
+	// The sample draft is a postmortem, so the allowed call is a 409.
+	"POST /v1/incident-drafts/{id}/accept": { policy: "ws.edit", body: {} },
+	"POST /v1/incident-drafts/{id}/discard": { policy: "ws.edit" },
 	"GET /v1/status-pages/{id}/maintenance": { policy: "ws.view" },
 	"POST /v1/status-pages/{id}/maintenance": { policy: "ws.edit", body: { title: "Upgrade", startsAt: "2030-01-01T00:00:00Z", endsAt: "2030-01-01T01:00:00Z" } },
 	"PATCH /v1/maintenance/{id}": { policy: "ws.edit", body: { title: "Database upgrade" } },
@@ -973,7 +1062,235 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/investigations/{id}/continue": { policy: "ws.edit", body: { as: "work", suggestion: "Cache the thumbnails" } },
 	// A running sign-in's CLI as a terminal: its person's own (no sign-in runs here, so the allowed call is a 409).
 	"POST /v1/agent-accounts/{id}/login/terminal": { policy: "mine" },
+	// Saved views and pins (plan W, W5): a personal view is its person's alone; pins likewise.
+	"GET /v1/orgs/{org}/views": { policy: "org.member" },
+	"POST /v1/orgs/{org}/views": { policy: "org.member", body: { name: "Mine", app: "items" } },
+	"PATCH /v1/views/{id}": { policy: "mine", body: { name: "Renamed" } },
+	"DELETE /v1/views/{id}": { policy: "mine" },
+	"GET /v1/orgs/{org}/pins": { policy: "org.member" },
+	// The shell's counts (plan F38): any member, only over the projects they can open.
+	"GET /v1/orgs/{org}/counts": { policy: "org.member", query: "scope=all" },
+	"POST /v1/orgs/{org}/pins": { policy: "org.member", body: { entityKey: "item:itm_authz" } },
+	"POST /v1/pins/reorder": { policy: "org.member" },
+	"DELETE /v1/pins/{id}": { policy: "mine" },
+	// The inbox (plan W, W27/W30): an org-wide thread filed in the project; changing it needs project edit rights.
+	"GET /v1/orgs/{org}/inbox": { policy: "org.member" },
+	"GET /v1/inbox/{thread}": { policy: "org.member" },
+	"PATCH /v1/inbox/{thread}": { policy: "ws.edit", body: { labels: ["client"] } },
+	"POST /v1/inbox/{thread}/read": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/unread": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/archive": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/unarchive": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/snooze": { policy: "org.member", body: { until: "2099-01-01T08:00:00Z" } },
+	"POST /v1/inbox/{thread}/unsnooze": { policy: "org.member" },
+	"POST /v1/inbox/{thread}/folder": { policy: "org.member", body: { folderId: null } },
+	// Threads the caller cannot see are skipped, not refused.
+	"POST /v1/inbox/bulk": { policy: "user" },
+	"POST /v1/inbox/{thread}/offers/{offer}": { policy: "ws.edit", body: {} },
+	// Not a mail thread: the allowed call is a 409.
+	"POST /v1/inbox/{thread}/reply": { policy: "ws.edit", body: { body: "Thanks!" } },
+	"POST /v1/inbox/{thread}/item": { policy: "ws.edit", body: {} },
+	"POST /v1/inbox/{thread}/links": { policy: "ws.edit", body: { add: ["run:run_x"] } },
+	"GET /v1/orgs/{org}/inbox/sources": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/inbox/sources": { policy: "org.admin", body: { name: "Support", address: "support@mail.northport.dev" } },
+	"PATCH /v1/inbox/sources/{id}": { policy: "org.admin", body: { name: "Help" } },
+	"DELETE /v1/inbox/sources/{id}": { policy: "org.admin" },
+	"GET /v1/orgs/{org}/inbox/rules": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/inbox/rules": { policy: "org.admin", body: { match: { senderDomain: "client.example" }, actions: { label: "client" } } },
+	"PATCH /v1/inbox/rules/{id}": { policy: "org.admin", body: { enabled: false } },
+	"DELETE /v1/inbox/rules/{id}": { policy: "org.admin" },
+	"POST /v1/inbox/rules/test": { policy: "org.admin" },
+	"POST /v1/inbox/rules/preview": { policy: "org.admin" },
+	"POST /v1/inbox/{thread}/chat": { policy: "ws.edit" },
+	"PATCH /v1/inbox/folders/{id}": { policy: "mine", body: { name: "Mine too" } },
+	// Ask (plan W, W39): the caller's own Ask conversation; promoting it is the owner's alone.
+	"POST /v1/orgs/{org}/ask": { policy: "org.member", body: { lookingAt: [{ ref: "item:ENG-1", title: "Fix login" }] } },
+	"POST /v1/ask/{id}/promote": { policy: "mine", body: { title: "Login questions" } },
+	"GET /v1/orgs/{org}/inbox/folders": { policy: "org.member" },
+	"POST /v1/orgs/{org}/inbox/folders": { policy: "org.member", body: { name: "Later" } },
+	"DELETE /v1/inbox/folders/{id}": { policy: "mine" },
+	// Org-scoped conversations (plan W, W34): the member's own channel; agents are one's own accounts.
+	"GET /v1/orgs/{org}/conversations": { policy: "org.member" },
+	"POST /v1/orgs/{org}/conversations": { policy: "org.member", body: { kind: "channel", name: "general" } },
+	"PATCH /v1/conversations/{id}": { policy: "mine", body: { description: "Design talk" } },
+	"GET /v1/conversations/{id}/agents": { policy: "mine" },
+	"POST /v1/conversations/{id}/agents": { policy: "mine" },
+	"DELETE /v1/conversations/{id}/agents/{account}": { policy: "mine" },
+	"PATCH /v1/conversations/{id}/me": { policy: "mine", body: { muted: false } },
+	// Leaving takes the member out of the channel later rows read.
+	"DELETE /v1/conversations/{id}/me": { policy: "mine", skipAllowed: true },
+	// Items (plan W, W2): read with the project, written by its editors; a key resolves only inside the org.
+	"GET /v1/orgs/{org}/items": { policy: "org.member" },
+	"GET /v1/projects/{project}/items": { policy: "ws.view" },
+	"POST /v1/projects/{project}/items": { policy: "ws.edit", body: { title: "Authz item" } },
+	"POST /v1/projects/{project}/items/import": { policy: "ws.edit", body: { text: "title\nAuthz imported" } },
+	"GET /v1/orgs/{org}/items/{ref}": { policy: "ws.view" },
+	"PATCH /v1/items/{id}": { policy: "ws.edit", body: { priority: "high" } },
+	"GET /v1/items/{id}/description/versions": { policy: "ws.view" },
+	// Labels (w18 F2): anyone in the org reads them; a project's label is changed by those who edit the project.
+	"GET /v1/orgs/{org}/labels": { policy: "org.member" },
+	"POST /v1/orgs/{org}/labels": { policy: "ws.edit", body: { name: "Authz label", projectId: "set in beforeAll" } },
+	"PATCH /v1/labels/{id}": { policy: "ws.edit", body: { color: 3 } },
+	"DELETE /v1/labels/{id}": { policy: "ws.edit" },
+	"POST /v1/items/{id}/move-project": { policy: "ws.edit" },
+	"DELETE /v1/items/{id}": { policy: "ws.edit" },
+	"POST /v1/items/{id}/restore": { policy: "ws.edit" },
+	// Moves, relations and work (plan W, W3/W4): a move never starts an agent; Start work is the only way to.
+	"POST /v1/items/{id}/move": { policy: "ws.edit", body: { status: null } },
+	"GET /v1/items/{id}/relations": { policy: "ws.view" },
+	// The item's people conversation (W10): everyone who can see its project.
+	"GET /v1/items/{id}/conversation": { policy: "ws.view" },
+	"POST /v1/items/{id}/relations": { policy: "ws.edit" },
+	"DELETE /v1/relations/{id}": { policy: "ws.edit" },
+	"POST /v1/items/{id}/start": { policy: "ws.edit", body: { queue: "next_free" } },
+	"POST /v1/items/{id}/stop": { policy: "ws.edit" },
+	"POST /v1/items/{id}/hand": { policy: "ws.edit" },
+	"POST /v1/items/{id}/plan/approve": { policy: "ws.edit" },
+	"POST /v1/items/{id}/plan/request-changes": { policy: "ws.edit", body: { note: "Smaller steps" } },
+	"GET /v1/projects/{project}/queue": { policy: "ws.view" },
+	"DELETE /v1/queue/{id}": { policy: "ws.edit" },
+	"POST /v1/projects/{project}/queue/reorder": { policy: "ws.edit" },
+	// The runs index (plan W, W40): org members see the runs of the projects they can open.
+	"GET /v1/orgs/{org}/runs": { policy: "org.member" },
+	"GET /v1/orgs/{org}/runs/kpis": { policy: "org.member" },
+	"GET /v1/orgs/{org}/runs/export": { policy: "org.member" },
+	"GET /v1/runs/{id}": { policy: "ws.view" },
+	"GET /v1/runs/{id}/detail": { policy: "ws.view" },
+	"GET /v1/runs/{id}/artifact": { policy: "ws.view", query: "path=out.txt" },
+	"POST /v1/runs/{id}/fix": { policy: "ws.edit", body: { kind: "retry" } },
+	"GET /v1/projects/{project}/objects": { policy: "ws.view" },
+	"POST /v1/projects/{project}/objects": { policy: "ws.edit", body: { kind: "proto", title: "Authz prototype" } },
+	"GET /v1/objects/{id}": { policy: "ws.view" },
+	"GET /v1/objects/{id}/tree": { policy: "ws.view" },
+	"GET /v1/objects/{id}/file": { policy: "ws.view", query: "path=prototype.json" },
+	"PUT /v1/objects/{id}/file": { policy: "ws.edit", query: "path=prototype.json", body: { content: "{}" } },
+	"POST /v1/objects/{id}/rename": { policy: "ws.edit", body: { name: "renamed" } },
+	"POST /v1/objects/{id}/trash": { policy: "ws.edit" },
+	"POST /v1/objects/{id}/restore": { policy: "ws.edit" },
+	// Files, history and trash (plan A6, A12): read with the project, changed by its editors. No runner: 409.
+	"GET /v1/projects/{project}/files": { policy: "ws.view", query: "path=shed&hidden=1" },
+	"GET /v1/projects/{project}/files/trash": { policy: "ws.view" },
+	"POST /v1/projects/{project}/files/trash": { policy: "ws.edit", body: { paths: ["shed/old.md"] } },
+	"POST /v1/projects/{project}/files/restore": { policy: "ws.edit", body: { ids: ["old.md-1767000000000"] } },
+	"POST /v1/projects/{project}/files/trash/purge": { policy: "ws.edit", body: { ids: ["old.md-1767000000000"] } },
+	"POST /v1/projects/{project}/files/folder": { policy: "ws.edit", body: { path: "shed/new" } },
+	"POST /v1/projects/{project}/files/move": { policy: "ws.edit", body: { moves: [{ from: "shed/old.md", to: "shed/new.md" }] } },
+	"GET /v1/projects/{project}/files/copies": { policy: "ws.view", query: "path=shed/old.md" },
+	// Keep on this Mac and Reveal: on the member's own computer (its machine id is filled in below); anyone else's is a 404. Reveal ends at 409 runner_offline.
+	"PUT /v1/projects/{project}/files/keep": { policy: "mine", body: { machineId: "", path: "shed", keep: true } },
+	"POST /v1/projects/{project}/files/reveal": { policy: "mine", body: { machineId: "", path: "shed/old.md" } },
+	"GET /v1/projects/{project}/files/versions": { policy: "ws.view", query: "path=shed/old.md" },
+	"GET /v1/projects/{project}/files/versions/content": { policy: "ws.view", query: "path=shed/old.md&version=0123456789abcdef0123456789abcdef01234567" },
+	"POST /v1/projects/{project}/files/versions/restore": { policy: "ws.edit", body: { path: "shed/old.md", version: "0123456789abcdef0123456789abcdef01234567" } },
+	"GET /v1/projects/{project}/files/thumb": { policy: "ws.view", query: "path=shed/a.png&size=256" },
+	"POST /v1/projects/{project}/files/object": { policy: "ws.view", body: { path: "shed/a.png" } },
+	"POST /v1/projects/{project}/files/attach": { policy: "ws.edit", body: { item: "itm_authz", paths: ["shed/a.png"] } },
+	"POST /v1/projects/{project}/files/detach": { policy: "ws.edit", body: { links: ["lnk_authz"] } },
+	"GET /v1/projects/{project}/history": { policy: "ws.view" },
+	"GET /v1/projects/{project}/history/{commit}/diff": { policy: "ws.view" },
+	"POST /v1/projects/{project}/history/{commit}/revert": { policy: "ws.edit", body: { mode: "revert" } },
+	// Hosted apps (plan A68, A69): the project's, the org's (only projects the caller can open), and deploys by editors.
+	"GET /v1/projects/{project}/apps": { policy: "ws.view" },
+	"POST /v1/projects/{project}/apps": { policy: "ws.edit", body: { runsOn: "set in beforeAll", subdomain: "authz-demo", access: "link", persistence: "keep" } },
+	"GET /v1/orgs/{org}/apps": { policy: "org.member" },
+	"GET /v1/apps/{id}": { policy: "ws.view" },
+	"GET /v1/apps/{id}/uptime": { policy: "ws.view" },
+	"POST /v1/apps/{id}/deploy": { policy: "ws.edit", body: { runsOn: "set in beforeAll", subdomain: "authz-app", access: "org", persistence: "none" } },
+	"POST /v1/apps/{id}/stop": { policy: "ws.edit" },
+	// Running them on their runner (A72): restart, wake, move, logs, deploys; `/open-app`'s gate and password unlock (A70).
+	"POST /v1/apps/{id}/restart": { policy: "ws.edit" },
+	"POST /v1/apps/{id}/wake": { policy: "ws.edit" },
+	"POST /v1/apps/{id}/move": { policy: "ws.edit", body: { runnerId: "set in beforeAll" }, skipAllowed: true },
+	"POST /v1/apps/{id}/move-project": { policy: "ws.edit", body: { projectId: "nope" }, skipAllowed: true },
+	"GET /v1/apps/{id}/logs": { policy: "ws.view" },
+	"GET /v1/apps/{id}/deploys": { policy: "ws.view" },
+	// The app page's Config, Ports and Data tabs (A71): its app.yaml, read on the runner.
+	"GET /v1/apps/{id}/config": { policy: "ws.view" },
+	"GET /v1/hosted/apps/gate": { policy: "public", query: "url=https%3A%2F%2Fnope.example.net%2F" },
+	// A wrong password is refused with 403 (hosted-apps.test.ts).
+	"POST /v1/hosted/apps/unlock": { policy: "public", body: { url: "https://nope.example.net/", password: "nope" }, skipAllowed: true },
+	"GET /v1/hosting/subdomains/{sub}/available": { policy: "org.member", query: "org=set-in-beforeAll" },
+	"GET /v1/projects/{project}/photos": { policy: "ws.view" },
+	"POST /v1/projects/{project}/photos/scan": { policy: "ws.edit" },
+	"GET /v1/photos/{id}": { policy: "ws.view" },
+	"GET /v1/photos/{id}/thumb": { policy: "ws.view" },
+	"POST /v1/photos/{id}/edit": { policy: "ws.edit", body: { caption: "North wall" } },
+	"POST /v1/photos/{id}/favourite": { policy: "ws.view", body: { favourite: true } },
+	"DELETE /v1/photos/{id}": { policy: "ws.edit" },
+	"POST /v1/photos/{id}/restore": { policy: "ws.edit" },
+	"GET /v1/projects/{project}/albums": { policy: "ws.view" },
+	"POST /v1/projects/{project}/albums": { policy: "ws.edit", body: { title: "Site visit" } },
+	"PATCH /v1/albums/{id}": { policy: "ws.edit", body: { smartQuery: { kind: "photo" } } },
+	"POST /v1/albums/{id}/share": { policy: "ws.edit", body: { groupId: null } },
+	// A42: an album's photos, read with the project (guests see shared ones only), changed by editors.
+	"GET /v1/albums/{id}/photos": { policy: "ws.view" },
+	"POST /v1/albums/{id}/photos": { policy: "ws.edit", body: { add: ["photos/a.jpg"] } },
+	// Wave 17: the research library. A row is reached through its home project (or a project it is shared with).
+	"GET /v1/projects/{project}/research": { policy: "ws.view" },
+	"GET /v1/orgs/{org}/research": { policy: "org.member" },
+	"POST /v1/projects/{project}/research": { policy: "ws.edit", body: { title: "Shadow maps", layer: "topic", category: "Rendering/Shadows" } },
+	"GET /v1/research/{id}": { policy: "ws.view" },
+	"PATCH /v1/research/{id}": { policy: "ws.edit", body: { tags: ["shadows"] } },
+	"PUT /v1/research/{id}/share": { policy: "ws.edit", body: { scope: "project" } },
+	"POST /v1/research/{id}/move-to-org": { policy: "ws.edit" },
+	"POST /v1/research/{id}/uses": { policy: "ws.edit", body: {} },
+	"PUT /v1/research/{id}/sources": { policy: "ws.edit", body: { sources: [{ title: "GPU Gems 3, chapter 10", url: "https://example.com/gems" }] } },
+	"POST /v1/research/{id}/examples": { policy: "ws.edit", body: { kind: "scene", title: "Cascades" } },
+	"GET /v1/research/examples/{id}": { policy: "ws.view" },
+	"GET /v1/research/examples/{id}/file": { policy: "ws.view", query: "path=example.json" },
+	"POST /v1/research/{id}/refresh": { policy: "ws.edit", body: { start: false } },
+	"POST /v1/projects/{project}/research/requests": { policy: "ws.edit", body: { topic: "Cascaded shadow maps", start: false } },
+	// A32: a doc turned into an item and its work, or an issue from a selection.
+	"POST /v1/projects/{project}/docs/{doc}/start-work": { policy: "ws.edit", body: { kind: "plan" } },
+	"POST /v1/projects/{project}/docs/{doc}/issue-from-selection": { policy: "ws.edit", body: { quote: "Record in stereo" } },
+	// A60: an agent drafts an automation; its file changes are read with the project.
+	"POST /v1/projects/{project}/automations/draft": { policy: "ws.edit", body: { prompt: "Check the site every hour" } },
+	"GET /v1/automations/{id}/changes": { policy: "ws.view" },
+	// Comments on any object (plan D, DM16): read with the object's project, written by its editors.
+	"GET /v1/objects/{id}/comments": { policy: "ws.view" },
+	"POST /v1/objects/{id}/comments": { policy: "ws.edit", body: { body: "On the prototype" } },
+	"POST /v1/objects/{id}/prototype/refine": { policy: "ws.edit", body: { prompt: "Tighten the sign-up" } },
+	"POST /v1/objects/{id}/prototype/implement": { policy: "ws.edit", body: {} },
+	"POST /v1/objects/{id}/prototype/items": { policy: "ws.edit", body: { threadIds: ["cth_missing"] }, skipAllowed: true },
+	// Automations (A54, DM20): the project's index, read with the project.
+	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
+	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
+	"GET /v1/automations/{id}": { policy: "ws.view" },
+	// A58: the flow editor makes automations and saves their flows with edit access.
+	"POST /v1/projects/{project}/automations": { policy: "ws.edit", body: { flow: { schema: "yard/flow@1", name: "authz-made", title: "Made", steps: [{ id: "a", name: "A", type: "script", run: "true" }] } } },
+	"PUT /v1/automations/{id}/flow": { policy: "ws.edit", body: { flow: { schema: "yard/flow@1", name: "authz-made", title: "Saved", steps: [{ id: "a", name: "A", type: "script", run: "true" }] } } },
+	// A55, A56, A62: runs, triggers, health and import. No runner: a call that gets through ends in runner_offline.
+	"GET /v1/projects/{project}/automations/health": { policy: "ws.view" },
+	"POST /v1/projects/{project}/automations/import": { policy: "ws.edit", body: { format: "curl", source: "curl https://example.com/health", dryRun: true } },
+	"POST /v1/automations/{id}/run": { policy: "ws.edit", body: { test: true } },
+	"GET /v1/automations/{id}/runs": { policy: "ws.view" },
+	"POST /v1/automations/{id}/enabled": { policy: "ws.edit", body: { enabled: true } },
+	"GET /v1/automations/{id}/triggers": { policy: "ws.edit" },
+	// A57, A61: the agent tools are read with the project; moving to another runner needs edit.
+	"GET /v1/projects/{project}/automations/tools": { policy: "ws.view" },
+	"POST /v1/automations/{id}/move": { policy: "ws.edit", body: { runnerId: null } },
+	"GET /v1/automation-runs/{run}": { policy: "ws.view" },
+	"POST /v1/automation-runs/{run}/stop": { policy: "ws.edit" },
+	"POST /v1/automation-runs/{run}/resume": { policy: "ws.edit" },
+	"POST /v1/hooks/automations/{token}": { policy: "public" },
+	// Search and mentions (DM15): any member; results are filtered to what each may open (object-search.test.ts).
+	"GET /v1/orgs/{org}/search": { policy: "org.member", query: "q=authz" },
+	"POST /v1/orgs/{org}/mentions/resolve": { policy: "org.member", body: { text: "@owner #NP-1" } },
+	"POST /v1/orgs/{org}/objects/resolve": { policy: "org.member", body: { ids: ["obj_authz"] } },
+	"GET /v1/orgs/{org}/backlinks": { policy: "org.member", query: "object=obj_authz" },
+	// The login vault (DM39): org admins, never with a key.
+	"GET /v1/orgs/{org}/vault/logins": { policy: "org.admin" },
+	"POST /v1/orgs/{org}/vault/logins": { policy: "org.admin", body: { domain: "app.example.com", label: "Authz login" } },
+	"POST /v1/vault/logins/{id}/session": { policy: "org.admin", body: { sealed: { id: "sec_authzsession", sealed: "not-an-envelope" } } },
+	"DELETE /v1/vault/logins/{id}": { policy: "org.admin" },
 };
+
+// A `/v1/projects/{ws}/…` alias (v1/project-aliases.ts) is the same route: it shares the row of the one it aliases.
+for (const [key, route] of Object.entries(ROUTES)) {
+	const [method, path] = key.split(" ") as [string, string];
+	const alias = projectAliasOf(path);
+	if (alias) ROUTES[`${method} ${alias}`] = route;
+}
 
 /** Not in the document and not behind a session: each authenticates its caller another way. */
 const SELF_AUTHENTICATING = [
@@ -986,7 +1303,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found", "label_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1018,6 +1335,8 @@ beforeAll(async () => {
 	// The member's own chat of the project: its summary is theirs alone to share (everyone else: 404).
 	const ch = await add(chat, { workspaceId: ws, containerId: ctr, userId: member });
 	ids["id@doc-edits"] = await add(docEdit, { workspaceId: ws, docId: "doc_none", chatId: ch, batchId: "turn_authz:doc_none", before: "a", after: "b" });
+	ids["id@suggestions"] = "sug_00000000000000000000000000000000";
+	ids["step@cleanup"] = "task";
 	ids["id@installations"] = await add(githubInstallation, { orgId, installationId: 7, accountLogin: "northport" });
 	await db.insert(fileConflict).values({ id: "cfl_0000000000000000000000000a", workspaceId: ws, container: null, path: "canvas/plan.md", kind: "text", source: "save", ours: { kind: "disk", name: "A change on disk" }, theirs: { kind: "person", name: "Member" } });
 	ids["id@notifications"] = await add(notification, { userId: member, workspaceId: ws, kind: "done", title: "Done", body: "", href: "/" });
@@ -1028,7 +1347,7 @@ beforeAll(async () => {
 	const key = (await (await people.member.post("/v1/me/api-keys", { name: "laptop", scopes: ["read"] })).json()) as { key: { id: string } };
 	const thread = await add(commentThread, { workspaceId: ws, anchor: { kind: "block", blockId: "blk_note" }, createdBy: owner.id });
 	// A channel of the member alone: everyone else is told it does not exist.
-	const cnv = await add(conversation, { workspaceId: ws, kind: "channel", name: "member-only", createdBy: member });
+	const cnv = await add(conversation, { orgId, workspaceId: ws, kind: "channel", name: "member-only", createdBy: member });
 	await db.insert(conversationMember).values({ conversationId: cnv, userId: member });
 	const cvm = await add(conversationMessage, { conversationId: cnv, seq: 1, userId: member, body: "First" });
 	// The member's agent's proposal in that channel, and the member's approval rule on the project.
@@ -1073,6 +1392,7 @@ beforeAll(async () => {
 	await db.update(action).set({ currentVersionId: acv });
 	ids["id@action-runs"] = await add(actionRun, { workspaceId: ws, actionId: act, versionId: acv, number: 1, status: "failed", triggeredBy: "manual", inputs: {} });
 	ids["id@action-secrets"] = await add(actionSecret, { orgId, workspaceId: ws, name: "STEAM_USER", scope: "workspace" });
+	ids["id@secret-names"] = await add(secretName, { id: "snm_authzfixture", orgId, name: "AUTHZ_NAMED", sealedScope: "org", sealedOwner: orgId, sealedName: "secret:snm_authzfixture" });
 	ids["id@action-toolbox-tools"] = await add(actionTool, { workspaceId: ws, name: "godot", installScript: "actions/.toolbox/godot.sh" });
 	ids["id@action-toolbox-folders"] = await add(actionFolder, { workspaceId: ws, path: "files/menus/" });
 
@@ -1080,6 +1400,7 @@ beforeAll(async () => {
 		"id@actions": act,
 		org: orgId,
 		ws,
+		"project@v1-projects": ws,
 		userId: spare.id,
 		token: invite.url.split("/invite/")[1]!,
 		sha: "abc1234",
@@ -1140,6 +1461,8 @@ beforeAll(async () => {
 		"id@runner-promotions": "rpr_none",
 		"id@invites": invite.invite.id,
 		"id@repos": rp,
+		"id@github-connections": "ghc_none",
+		rid: "rar_none",
 		"id@terminals": "trm_none",
 		"id@uploads": "upl_none",
 		"id@status-pages": stp.id,
@@ -1153,12 +1476,14 @@ beforeAll(async () => {
 		"runner@runners": "rnr_nope",
 		"mod@mods": "authz",
 		"key@kv": "ui.filters",
+		"key@instance-settings": "AUTOMATIONS_ENGINE",
 		"name@secrets": "AUTHZ_KEY",
 		"hook@webhooks": "hk_authz_missing",
 		"event@events": "1",
 		"system@systems": "inbound",
 		"provider@oauth": "github",
 		"action@mod-actions": "checklist.open",
+		"feature@features": "preview",
 	});
 	const gl = await add(goal, { workspaceId: ws, slug: "build-my-own-discord", title: "Build my own Discord", statement: "Build my own Discord" });
 	ids["id@goals"] = gl;
@@ -1170,6 +1495,64 @@ beforeAll(async () => {
 	await db.insert(modRevision).values({ orgId, modId: "authz", rev: 1, files: authzMod, message: "First" });
 	ids["draft@drafts"] = await add(modDraft, { orgId, modId: "authz", workspaceId: ws, summary: "Shorter rules", baseRev: 1, changes: { "rules.md": "Be very brief." } });
 	ids["id@investigations"] = await add(canvasSheet, { workspaceId: ws, name: "Why are thumbnails regenerated", kind: "investigation", question: "Why are thumbnails regenerated on every deploy?", state: "finished" });
+	// Plan W: the member's own view, pin and folder; an org-wide inbox thread filed in the project with one offer; a source and a rule.
+	ids["id@views"] = await add(savedView, { orgId, ownerKind: "user", userId: member, app: "items", name: "Mine", query: { q: "", group: null, sort: null, dir: "desc", columns: [], boardColumns: [] }, createdBy: member });
+	ids["id@pins"] = await add(pin, { orgId, userId: member, entityKey: "item:itm_pinned", label: "Pinned" });
+	ROUTES["POST /v1/pins/reorder"]!.body = { orgId, ids: [] };
+	ids["id@inbox-folders"] = await add(inboxFolder, { orgId, userId: member, name: "Mine" });
+	ids.thread = await add(inboxThread, { orgId, projectId: ws, source: "agent", subject: "May I merge?", audience: "org", offers: [{ id: "ofr_authz", kind: "open", label: "Open" }] });
+	ids.offer = "ofr_authz";
+	ROUTES["POST /v1/inbox/bulk"]!.body = { threadIds: [ids.thread], action: "read" };
+	ids["id@inbox-sources"] = await add(inboxSource, { orgId, kind: "mail", name: "Sales", address: "sales@mail.northport.dev", createdBy: owner.id });
+	ids["id@inbox-rules"] = await add(inboxRule, { orgId, name: "Clients", match: { senderDomain: "client.example" }, actions: { label: "client" }, createdBy: owner.id });
+	ROUTES["POST /v1/inbox/rules/test"]!.body = { orgId, sample: { from: "a@client.example" } };
+	ROUTES["POST /v1/inbox/rules/preview"]!.body = { orgId };
+	ids["id@ask"] = await add(conversation, { orgId, workspaceId: ws, kind: "channel", name: "ask", createdBy: member });
+	await db.insert(conversationMember).values({ conversationId: ids["id@ask"], userId: member });
+	ROUTES["POST /v1/conversations/{id}/agents"]!.body = { agentAccountId: account.id };
+	ids.account = account.id;
+	ids["id@items"] = await add(item, { orgId, projectId: ws, number: 900, title: "Authz item" });
+	ids.ref = ids["id@items"];
+	ids["id@labels"] = await add(label, { orgId, projectId: ws, name: "Authz fixture", createdBy: owner.id });
+	(ROUTES["POST /v1/orgs/{org}/labels"]!.body as { projectId: string }).projectId = ws;
+	const other = await add(item, { orgId, projectId: ws, number: 901, title: "Authz other item" });
+	const waiting = await add(item, { orgId, projectId: ws, number: 902, title: "Authz waiting item" });
+	ROUTES["POST /v1/items/{id}/relations"]!.body = { to: other, kind: "relates" };
+	ids["id@relations"] = await add(itemRelation, { orgId, fromItemId: waiting, toItemId: other, kind: "blocks" });
+	ids["id@queue"] = await add(itemQueue, { orgId, projectId: ws, itemId: waiting, requestedBy: owner.id });
+	ROUTES["POST /v1/projects/{project}/queue/reorder"]!.body = { ids: [ids["id@queue"]] };
+	ids["id@v1-runs"] = await add(run, { orgId, projectId: ws, number: 1, kind: "test", sourceTable: "test_run", sourceId: "authz", title: "Authz run", status: "succeeded" });
+	ROUTES["POST /v1/items/{id}/move-project"]!.body = { projectId: ws };
+	ids["id@objects"] = await add(object, { orgId, projectId: ws, kind: "prototype", refId: ".yard/prototypes/authz.yproto", path: ".yard/prototypes/authz.yproto", title: "Authz" });
+	ids["id@photos"] = await add(photo, { orgId, projectId: ws, path: "photos/site-1.jpg", sha256: "0".repeat(64) });
+	const hostedObj = await add(object, { orgId, projectId: ws, kind: "app", refId: ".yard/apps/authz-app.app", path: ".yard/apps/authz-app.app", title: "Authz app" });
+	await db.insert(hostedApp).values({ objectId: hostedObj, orgId, projectId: ws, subdomain: "authz-app", runsOn: runner.runner.id, status: "stopped" });
+	ids["id@apps"] = hostedObj;
+	ids["commit@history"] = "abc1234";
+	ids["sub@subdomains"] = "authz-free";
+	for (const key of ["POST /v1/projects/{project}/apps", "POST /v1/apps/{id}/deploy"]) (ROUTES[key]!.body as { runsOn: string }).runsOn = runner.runner.id;
+	ROUTES["GET /v1/hosting/subdomains/{sub}/available"]!.query = `org=${orgId}`;
+	ids["id@albums"] = await add(object, { orgId, projectId: ws, kind: "album", refId: ".yard/photos/albums/site.yalbum", path: ".yard/photos/albums/site.yalbum", title: "Site" });
+	ids["id@research"] = await add(research, { orgId, homeProjectId: ws, docId: "doc_research01", title: "Shadow maps", layer: "topic", category: "Rendering/Shadows" });
+	ids["id@research-examples"] = await add(researchExample, { orgId, researchId: ids["id@research"], projectId: ws, kind: "scene", title: "Cascades", path: ".yard/research/examples/cascades.yexample", status: "ready" });
+	const atm = await add(object, { orgId, projectId: ws, kind: "automation", refId: "act_authzfixture", title: "Authz automation" });
+	const atmSpec = FlowBundle.parse({ schema: "yard/flow@1", name: "authz", title: "Authz automation", kind: "workflow", triggers: [{ type: "manual" }], steps: [{ id: "run", name: "Run", type: "script", run: "run.sh" }] });
+	await db.insert(automation).values({ objectId: atm, orgId, projectId: ws, slug: "authz", kind: "workflow", trigger: atmSpec.triggers, spec: atmSpec, path: ".yard/automations/authz.flow" });
+	ids["id@automations"] = atm;
+	ids["run@automation-runs"] = await add(automationRun, { objectId: atm, projectId: ws, status: "waiting", waitingFor: "an approval" });
+	ids["token@automations"] = "whk_authzfixturenotarealtoken0000";
+	// A remote run's standing answer nobody gave: allowed actors get 404 grant_not_found past the gate.
+	ids["grant@grants"] = "rrd_authzfixture";
+	ids["id@vault-logins"] = await add(loginVaultEntry, { orgId, domain: "app.example.com", label: "Authz fixture", sealedName: "login:lgn_authzfixture" });
+	ids["id@project-templates"] = await add(projectTemplate, { orgId, slug: "authz-fixture", name: "Authz fixture", parts: ["items"] });
+	const itg = await add(object, { orgId, projectId: ws, kind: "integration", refId: ".yard/integrations/authz-fixture", path: ".yard/integrations/authz-fixture", title: "Authz fixture" });
+	await db.insert(integration).values({ objectId: itg, orgId, projectId: ws, name: "authz-fixture", title: "Authz fixture", version: 1, prompt: "Read the orders.", createdBy: owner.id });
+	ids["id@built-integrations"] = itg;
+	(ROUTES["POST /v1/orgs/{org}/built-integrations"]!.body as { project: string }).project = ws;
+	(ROUTES["PATCH /v1/runners/{id}/storage"]!.body as { org: string }).org = ids.org!;
+	(ROUTES["PUT /v1/runners/{id}/keep"]!.body as { org: string }).org = ids.org!;
+	(ROUTES["POST /v1/runners/{id}/wake"]!.body as { org: string }).org = ids.org!;
+	for (const key of ["PUT /v1/projects/{project}/files/keep", "POST /v1/projects/{project}/files/reveal"]) (ROUTES[key]!.body as { machineId: string }).machineId = ids["id@me-runners"]!;
 	// Some sixty rows and calls: a few seconds, more when every core runs a test file.
 }, 30_000);
 afterAll(() => t.close());
@@ -1261,34 +1644,29 @@ describe("authorization matrix", () => {
 });
 
 /**
- * Plan 17: a By Yard feature that is off answers 404 on every route of it, whoever calls; on again, the same calls get
- * what they got before. Which routes are whose is the mod that added them (`mods/<mod>/api/`), else
- * `FEATURE_DEFS[…].routes`; the sample requests are the ones above.
+ * Spec D5: a switchable feature turned off in Settings › Features answers 404 on every route of it, whoever calls; on
+ * again, the same calls get what they got before. Which routes are whose is `FEATURE_DEFS[…].routes`; the sample
+ * requests are the ones above.
  */
 describe("a feature that is off", () => {
 	const routesOf = (feature: FeatureKey) =>
 		Object.entries(ROUTES).filter(([key]) => {
 			const [method, path] = key.split(" ") as [string, string];
-			// The sheet in the samples is a `tab`: its routes are Docs'.
-			return (featureOfApiRoute(method, path) ?? (path.startsWith("/v1/sheets/") ? featureOfSheet("tab") : null)) === feature;
+			return featureOfApiRoute(method, path) === feature;
 		});
 	const callerOf = (route: Route): Actor | null => {
 		if (route.policy === "public") return "anon";
 		const ok = (["admin", "member", "viewer", "outsider"] as Actor[]).find((a) => EXPECT[route.policy as Exclude<Policy, "public">][a] === "ok");
 		return ok ?? null;
 	};
-	// The By Yard mod that claims the feature (its `feature` field): no table names it.
-	const modOf = (feature: FeatureKey) => [...byYardMods().values()].find((mod) => mod.checked.manifest?.feature === feature)!.id;
 	const turn = async (feature: FeatureKey, enabled: boolean) => {
-		const res = await people.admin.put(`/v1/workspaces/${ids.ws}/mods/${modOf(feature)}/enabled`, { scope: "org", enabled });
+		const res = await people.admin.put(`/v1/orgs/${ids.org}/features/${feature}`, { enabled });
 		expect(res.status).toBe(200);
 	};
 
 	test("every feature with routes has some in the table", () => {
-		const fromMods = featuresWithModRoutes();
-		// The mods' own routes went in (`mods/<mod>/api/`), each its mod's feature.
-		for (const feature of ["actions", "insights", "health", "hosting", "plan", "docs"] as const) expect(fromMods.has(feature)).toBe(true);
-		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length || fromMods.has(feature)) expect(routesOf(feature).length).toBeGreaterThan(0);
+		for (const feature of ["calendar", "insights", "feedback"] as const) expect(FEATURE_DEFS[feature].routes.length).toBeGreaterThan(0);
+		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
 	});
 
 	for (const feature of FEATURES) {

@@ -1,0 +1,24 @@
+/* Pane for the web. Link this one file; it pulls in every layer in order.
+   Order matters: tokens, then base, then components, then layout, then patterns. */
+@import "./fonts.css";
+@import "./css/tokens.css";
+@import "./css/base.css";
+@import "./css/components/actions.css";
+@import "./css/components/menus.css";
+@import "./css/components/inputs.css";
+@import "./css/components/collections.css";
+@import "./css/components/navigation.css";
+@import "./css/components/feedback.css";
+@import "./css/components/containers.css";
+@import "./css/components/objects.css";
+@import "./css/components/storage.css";
+@import "./css/components/agents.css";
+@import "./css/layout/shell.css";
+@import "./css/layout/phone.css";
+
+@import "./css/patterns/work.css";
+@import "./css/patterns/data.css";
+@import "./css/patterns/platform.css";
+@import "./css/patterns/site.css";
+@import "./css/patterns/code.css";
+@import "./css/patterns/rich.css";

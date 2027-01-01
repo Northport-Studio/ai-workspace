@@ -1,18 +1,30 @@
 <script lang="ts">
+	import { cx } from "./cx.ts";
+
 	interface Props {
-		/** Inner diameter in px; the 2px ring sits outside it, as in the design. */
-		size?: number;
-		/** `current` follows the text colour (inside buttons); `accent` is the olive accent text (lichen on stone). */
+		/** Pane's sizes (`sm` 12, `md` 16, `lg` 24, ring included), or the inner diameter in px with the 2px ring outside it. */
+		size?: "sm" | "md" | "lg" | number;
+		/** `accent` Pane's accent arc; `current` follows the text colour (inside buttons). */
 		tone?: "accent" | "current";
+		/** What a screen reader hears. */
+		label?: string;
 		class?: string;
 	}
 
-	let { size = 11, tone = "accent", class: klass = "" }: Props = $props();
+	let { size = "md", tone = "accent", label = "Working", class: klass = "" }: Props = $props();
+	const px = $derived(typeof size === "number" ? size + 4 : null);
 </script>
 
 <span
-	class="box-content inline-block flex-none animate-spin-fast rounded-full border-2 {tone === 'accent' ? 'border-line-strong border-t-accent-text' : 'border-current/30 border-t-current'} {klass}"
-	style="width:{size}px;height:{size}px"
+	class={cx("p-spinner", typeof size === "string" && size !== "md" && size, tone === "current" && "p-spinner-current", klass)}
+	style={px ? `width:${px}px;height:${px}px` : undefined}
 	role="status"
-	aria-label="Working"
+	aria-label={label}
 ></span>
+
+<style>
+	:global(.p-spinner.p-spinner-current) {
+		border-color: color-mix(in srgb, currentColor 30%, transparent);
+		border-top-color: currentColor;
+	}
+</style>

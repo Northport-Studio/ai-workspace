@@ -2,7 +2,7 @@ import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from "driz
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * Status pages, incidents and postmortems (docs/public/features/status-pages.md),
@@ -48,6 +48,8 @@ export const statusComponent = pgTable(
 		position: integer("position").notNull().default(0),
 		flowIds: jsonb("flow_ids").$type<string[]>().notNull().default([]),
 		cronIds: jsonb("cron_ids").$type<string[]>().notNull().default([]),
+		/** Automations (object ids) whose `health` block this component shows (A63). */
+		automationIds: jsonb("automation_ids").$type<string[]>().notNull().default([]),
 		createdAt: createdAt(),
 	},
 	(t) => [index("status_component_page_idx").on(t.pageId)],
@@ -227,8 +229,10 @@ export const incidentDraft = pgTable(
 		evidenceId: text("evidence_id")
 			.notNull()
 			.references(() => incidentEvidence.id, { onDelete: "cascade" }),
-		kind: text("kind", { enum: ["brief", "postmortem"] }).notNull(),
-		status: text("status", { enum: ["pending", "ready", "error", "reviewed", "applied"] }).notNull().default("pending"),
+		/** `update`: a public update message (and next status) from the health blocks' states; Accept posts it. */
+		kind: text("kind", { enum: ["brief", "postmortem", "update"] }).notNull(),
+		/** `discarded`: a person threw the draft away. */
+		status: text("status", { enum: ["pending", "ready", "error", "reviewed", "applied", "discarded"] }).notNull().default("pending"),
 		/** The validated draft (claims with citations; observations apart from hypotheses). */
 		draft: jsonb("draft"),
 		/** Claims dropped because they cited no valid evidence. */

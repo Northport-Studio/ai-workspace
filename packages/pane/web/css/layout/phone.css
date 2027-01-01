@@ -1,0 +1,77 @@
+/* ---------- 11 - phone shell ---------------------------------------------- */
+/* <div class="p-phone"> .p-topbar - .p-phone-body (scroll) - .p-tabbar - optional .p-sheet - .p-push for list->detail */
+.p-phone { --row-list: 48px; --row: 36px; height: 100vh; width: 100%; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
+  position: relative; overflow: hidden; font-size: 15px; }
+.p-phone .p-statusline { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 22px 0 28px;
+  font-size: 15px; font-weight: 600; background: var(--panel); }
+.p-phone .p-statusline .p-hstack { gap: 5px; } .p-phone .p-statusline .p-i { width: 16px; height: 16px; stroke-width: 2.2; }
+.p-topbar { height: 48px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; }
+.p-topbar .p-topbar-title { flex: 1; min-width: 0; text-align: center; font-weight: 600; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-topbar .p-topbar-title small { display: block; font-size: 12px; font-weight: 400; color: var(--text-3); margin-top: -2px; }
+.p-topbar .p-ib { width: 40px; height: 40px; } .p-topbar .p-ib .p-i { width: 20px; height: 20px; }
+.p-topbar .p-back { display: inline-flex; align-items: center; height: 40px; padding: 0 8px 0 2px; color: var(--accent-text); border-radius: var(--r-2); font-size: 15px; gap: 0; }
+.p-topbar .p-back .p-i { width: 22px; height: 22px; }
+.p-topbar .p-back:active { background: var(--press); }
+.p-largetitle { padding: 10px 16px 6px; font-size: 26px; font-weight: 600; letter-spacing: -.01em; background: var(--panel); flex: none; }
+.p-phone-body { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.p-phone .p-row { padding: 0 16px; gap: 12px; font-size: 15px; }
+.p-phone .p-row .p-row-sub { font-size: 13px; }
+.p-phone .p-row.tall { height: 64px; }
+.p-phone .p-list.lined > .p-row::after { content: ""; position: absolute; left: 16px; right: 0; bottom: 0; height: 1px; background: var(--line); }
+.p-phone .p-list.lined > .p-row { border-bottom: 0; }
+.p-phone .p-row:active { background: var(--press); }
+.p-phone .p-group-head { height: 34px; font-size: 13px; color: var(--text-2); font-weight: 500; padding: 0 16px; background: var(--bg); border-bottom: 0; }
+.p-phone .p-btn { height: var(--row-touch); font-size: 15px; padding: 0 16px; }
+.p-phone .p-btn.primary, .p-phone .p-split > .p-btn { height: var(--row-touch); font-size: 15px; }
+.p-phone .p-input { height: var(--row-touch); font-size: 15px; } .p-phone .p-input input { font-size: 15px; }
+.p-phone .p-search { height: 40px; font-size: 15px; margin: 8px 16px; }
+/* touch targets: every control a thumb uses is at least --row-touch (44px). Rows that can grow do (tabs, nav, selects);
+   small controls that sit inside dense rows keep their look and get an invisible 44px hit area around them instead. */
+.p-phone .p-tab, .p-phone .p-nav-item, .p-phone .p-select:not(.sm) { height: var(--row-touch); }
+.p-phone .p-btn.sm, .p-phone .p-btn.xs { height: 32px; padding: 0 12px; }
+/* an icon-only button stays square on a phone: the touch padding above would leave its icon no room (a blank button) */
+.p-phone .p-btn.icon { width: var(--row-touch); padding: 0; } .p-phone .p-btn.icon.sm, .p-phone .p-btn.icon.xs { width: 32px; padding: 0; }
+/* the one primary of a phone view is a thumb's main target: 44px whatever size it was drawn at, also in a sheet or
+   dialog moved to the body (below the phone breakpoint, 640px); min-height so a page's own height does not undo it. */
+.p-phone .p-btn.primary, .p-phone .p-split > .p-btn.primary { min-height: var(--row-touch); }
+@media (max-width: 639.98px) { .p-btn.primary, .p-split > .p-btn.primary { min-height: var(--row-touch); } }
+.p-phone .p-seg > button, .p-phone .p-seg > .p-seg-item, .p-phone .p-select.sm { position: relative; }
+.p-phone .p-btn.sm::before, .p-phone .p-btn.xs::before, .p-phone .p-ib::before, .p-phone .p-seg > button::before, .p-phone .p-seg > .p-seg-item::before,
+.p-phone .p-select.sm::before, .p-phone .p-check::before, .p-phone .p-radio::before, .p-phone .p-switch::before {
+  content: ""; position: absolute; pointer-events: auto;
+  top: min(0px, calc((100% - var(--row-touch)) / 2)); bottom: min(0px, calc((100% - var(--row-touch)) / 2));
+  left: min(0px, calc((100% - var(--row-touch)) / 2)); right: min(0px, calc((100% - var(--row-touch)) / 2)); }
+.p-phone .p-chip { height: 26px; font-size: 13px; }
+.p-tabbar { flex: none; display: flex; height: 82px; padding: 6px 4px 28px; background: var(--panel); border-top: 1px solid var(--line); }
+.p-tabbar-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text-3); position: relative; border-radius: var(--r-2); }
+.p-tabbar-item .p-i { width: 22px; height: 22px; stroke-width: 1.6; }
+.p-tabbar-item[aria-current="page"], .p-tabbar-item.is-current { color: var(--accent-text); font-weight: 500; }
+.p-tabbar-item:active { background: var(--press); }
+.p-tabbar-item .p-count { position: absolute; top: 0; left: calc(50% + 6px); height: 15px; min-width: 15px; font-size: 10px; }
+.p-sheet-scrim { position: absolute; inset: 0; z-index: 70; background: var(--scrim); display: none; }
+.p-sheet-scrim.is-open { display: block; animation: p-fade var(--t); }
+.p-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 71; background: var(--raised); border-radius: var(--r-3) var(--r-3) 0 0; box-shadow: var(--shadow-3);
+  padding: 6px 8px 30px; display: none; }
+.p-sheet.is-open { display: block; animation: p-sheet-in 200ms var(--ease); }
+@keyframes p-sheet-in { from { transform: translateY(40px); opacity: 0; } }
+.p-sheet-grab { width: 36px; height: 5px; border-radius: var(--r-2); background: var(--line-strong); margin: 2px auto 8px; }
+.p-sheet-head { display: flex; align-items: center; gap: 10px; padding: 4px 8px 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.p-sheet-head .p-sheet-title { font-weight: 600; font-size: 15px; }
+.p-sheet .p-mi { height: 46px; font-size: 16px; padding: 0 10px; gap: 12px; border-radius: var(--r-2); }
+.p-sheet .p-mi > .p-i { width: 20px; height: 20px; }
+.p-sheet .p-mi:hover:not(:active), .p-sheet .p-mi:focus:not(:active) { background: transparent; color: var(--text); }
+.p-sheet .p-mi:hover:not(:active) > *, .p-sheet .p-mi:focus:not(:active) > * { color: inherit !important; }
+.p-sheet .p-mi:hover:not(:active) > .p-i { color: var(--text-2) !important; }
+.p-sheet .p-mi.danger:hover:not(:active), .p-sheet .p-mi.danger:hover:not(:active) > * { color: var(--danger-text) !important; }
+.p-sheet .p-mi:active, .p-sheet .p-mi.is-press { background: var(--press); color: var(--text); }
+.p-sheet .p-msep { margin: 4px 0; }
+.p-sheet .p-btn.block { height: 46px; font-size: 16px; margin-top: 8px; }
+.p-push { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.p-push > .p-view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform 240ms var(--ease); }
+.p-push > .p-view.detail { transform: translateX(100%); box-shadow: none; transition: transform 240ms var(--ease), box-shadow 0s 240ms; }   /* no shadow while parked off-screen: it bled in as a line at the right edge */
+.p-push.show-detail > .p-view.list { transform: translateX(-28%); }
+.p-push.show-detail > .p-view.detail { transform: none; box-shadow: -8px 0 24px color-mix(in srgb, var(--black) 8%, transparent); transition: transform 240ms var(--ease); }
+.p-fab { position: absolute; right: 16px; bottom: 96px; width: 52px; height: 52px; border-radius: var(--r-3); background: var(--accent); color: var(--on-accent); display: grid; place-items: center;
+  box-shadow: var(--shadow-2), inset 0 1px 0 color-mix(in srgb, var(--white) 18%, transparent); z-index: 5; }
+.p-fab .p-i { width: 22px; height: 22px; stroke-width: 2; }
+

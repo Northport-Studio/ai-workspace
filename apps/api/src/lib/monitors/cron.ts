@@ -1,4 +1,4 @@
-import { cronHref, newId, randomToken, RequestError } from "@yard/shared";
+import { cronHref, formatDuration, newId, randomToken, RequestError } from "@yard/shared";
 import type { CreateCronMonitorBody, CronExecution, CronMonitor, CronPing, CronPingKind, MonitorAlertEvent, MonitorSource } from "@yard/shared/contract";
 import { DEFAULT_ALERT_SETTINGS } from "@yard/shared/contract";
 import { nextFireAt, scheduleProblem } from "@yard/monitors";
@@ -315,12 +315,11 @@ export class CronMonitors {
 		if (!send) return;
 		const [ws] = await db.select({ slug: workspace.slug, orgSlug: sql<string>`(select slug from org where org.id = ${workspace.orgId})` }).from(workspace).where(eq(workspace.id, row.workspaceId));
 		const href = ws ? cronHref(ws.orgSlug, ws.slug, row.id) : "/";
-		const seconds = (ms: number | null | undefined) => (ms == null ? "" : ms < 1000 ? `${ms} ms` : `${Math.round(ms / 100) / 10} s`);
 		const copy: Record<MonitorAlertEvent, { title: string; message: string }> = {
 			late: { title: `${fresh.name} is late`, message: `No ping arrived by its schedule (${fresh.schedule}) plus ${row.graceSeconds} s of grace.` },
 			failed: { title: `${fresh.name} failed`, message: "The job reported a failure (a ping to /fail)." },
 			stuck: { title: `${fresh.name} is stuck`, message: `A run started and has not finished within ${row.maxRuntimeSeconds} s.` },
-			slow: { title: `${fresh.name} ran slow`, message: `This run took ${seconds(exec?.durationMs)}, more than twice the usual.` },
+			slow: { title: `${fresh.name} ran slow`, message: `This run took ${formatDuration(exec?.durationMs, { units: "spaced", from: "ms", empty: "" })}, more than twice the usual.` },
 			recovered: { title: `${fresh.name} recovered`, message: "The job pinged successfully again." },
 			failing: { title: "", message: "" },
 			runner_offline: { title: "", message: "" },

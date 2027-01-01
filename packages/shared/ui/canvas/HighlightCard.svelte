@@ -24,16 +24,16 @@
 	const KIND: Record<HighlightKind, string> = { dir: "Folder", file: "File", lines: "Lines" };
 </script>
 
-<div class="flex flex-col gap-1.5 rounded-panel border border-line bg-surface px-2.5 py-2">
-	<div class="flex items-center gap-2 font-mono text-small">
+<div class="flex flex-col gap-1.5 rounded-(--r-3) border border-line bg-(--panel) px-2.5 py-2">
+	<div class="flex items-center gap-2 font-mono text-(length:--text-sm)/(--lh)">
 		<Tag class="font-sans">{KIND[kind]}</Tag>
 		{#if onopen}
-			<button type="button" class="min-h-6 min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left font-mono text-small text-fg underline-offset-2 hover:underline" title={label} onclick={() => onopen()}>{label}</button>
+			<button type="button" class="min-h-6 min-w-0 flex-1 truncate border-none bg-transparent p-0 text-left font-mono text-(length:--text-sm)/(--lh) text-fg underline-offset-2 hover:underline" title={label} onclick={() => onopen()}>{label}</button>
 		{:else}
 			<span class="min-w-0 flex-1 truncate" title={label}>{label}</span>
 		{/if}
 		{#if !readonly}
-			<button type="button" aria-label="Remove highlight" class="grid size-6 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onremove()}><Icon name="close" size={16} /></button>
+			<button type="button" aria-label="Remove highlight" class="grid size-6 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg" onclick={() => onremove()}><Icon name="x" size={16} /></button>
 		{/if}
 	</div>
 	<input
@@ -41,7 +41,7 @@
 		placeholder={readonly ? "No note" : "Add a note"}
 		aria-label="Note for {label}"
 		{readonly}
-		class="h-8 rounded-control border border-line-strong bg-surface px-2 text-small text-fg placeholder:text-fg-muted"
+		class="h-8 rounded-(--r-2) border border-line-strong bg-(--panel) px-2 text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2)"
 		oninput={(e) => onnote(e.currentTarget.value)}
 	/>
 </div>

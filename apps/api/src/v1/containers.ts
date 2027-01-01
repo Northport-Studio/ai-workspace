@@ -1,10 +1,10 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
-import { ContainerRepoOrderBody, CreateFollowUpBody, CreateSubProjectsBody, SubProjects, UpdateFollowUpBody, AttachContainerFileBody, AttachmentsSince, AttachOriginBody, RefreshAttachmentBody, UpdateAttachmentBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerArchive, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerOutputs, PushDirectBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, UnmanagedWorktreeBody, UnmanagedWorktreeCheck, UpdateContainerBody } from "@yard/shared/contract";
+import { CreateFollowUpBody, CreateSubProjectsBody, SubProjects, AttachOriginBody, AttachContainerReposBody, Container, ContainerAttachments, ContainerFollowUpEntries, ContainerReport, ContainerBlocksBody, ContainerMergeBody, ContainerPrsBody, CreateContainerBody, RestoreCriterionBody, SkipCriterionBody, FileConflict, MergeOutputsBody, MergeOutputsResult, Ok, StartContainerBody, TestRun, RemoveWorktreeBody, RenameWorktreeBranchBody, UnmanagedWorktreeBody, UpdateContainerBody } from "@yard/shared/contract";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { attachFile, attachmentsSince, attachOrigin, detachFile, listAttachments, setKeptAs, updateFromOrigin } from "../lib/container-attachments.ts";
+import { attachOrigin } from "../lib/container-attachments.ts";
 import { addFollowUps } from "../lib/feedback-inbox.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { LIMITS } from "../lib/rate-limit.ts";
@@ -35,31 +35,21 @@ const acceptCriteria = one("post", "/containers/{id}/accept-criteria", "Accept a
 const skipCriterion = withBody("post", "/containers/{id}/criteria/skip", "Skip one acceptance criterion: it counts as skipped, not met, and no longer holds up merging", SkipCriterionBody);
 const restoreCriterion = withBody("post", "/containers/{id}/criteria/restore", "Take back the skip of an acceptance criterion: it is open again", RestoreCriterionBody);
 const push = one("post", "/containers/{id}/push", "Push every worktree branch with the caller's GitHub token");
-const pushDirect = createRoute({
+const renameWorktreeBranch = createRoute({
 	method: "post",
-	path: "/containers/{id}/repos/{repo}/push-direct",
+	path: "/containers/{id}/repos/{repo}/rename-branch",
 	tags,
-	summary:
-		"Push to main: push a direct checkout's workspace branch to origin, as the signed-in person (never with an API key). Yard never pushes it by itself. 409 `ask_before` when the workspace asks before merging to main and `confirm` is not true; 409 `push_refused` when the remote refuses it (branch protection): move the commits to a branch and open a pull request; 409 `not_direct` for any other checkout.",
-	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(PushDirectBody) },
+	summary: "Rename the branch of one of the project's worktrees, before it is pushed. 400 `invalid_branch`; 409 `not_worktree`, `worktree_removed`, `branch_pushed` (it has a pull request or an upstream) or `branch_exists`.",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(RenameWorktreeBranchBody) },
 	responses: { 200: jsonRes(Container), ...errorResponses },
 });
-const switchToWorktree = createRoute({
+const removeWorktree = createRoute({
 	method: "post",
-	path: "/containers/{id}/repos/{repo}/switch-to-worktree",
+	path: "/containers/{id}/repos/{repo}/remove-worktree",
 	tags,
-	summary:
-		"Switch a direct checkout to a worktree: the commits made in the repository's own checkout move to the project's own branch in a new worktree of the project, and the checkout goes back to the workspace branch and is let go. 409 `checkout_dirty` while the checkout has uncommitted changes (commit or discard them first); 409 `not_direct` for a checkout that is not direct (a worktree is never switched back to direct).",
-	request: { params: IdParam.extend({ repo: z.string().max(64) }) },
+	summary: "Remove the checkout of one of the project's worktrees; its branch is kept, and working on the project checks it out again. 409 `worktree_dirty` while it has uncommitted files, unless `force` (they are lost); 409 `not_worktree` or `worktree_removed`.",
+	request: { params: IdParam.extend({ repo: z.string().max(64) }), body: jsonBody(RemoveWorktreeBody) },
 	responses: { 200: jsonRes(Container), ...errorResponses },
-});
-const checkUnmanaged = createRoute({
-	method: "post",
-	path: "/containers/{id}/unmanaged-worktrees/check",
-	tags,
-	summary: "What removing a checkout the project lists as unmanaged would leave behind: commits on its branch that the project's branch has not, and uncommitted files. Changes nothing. 404 `worktree_not_found` for a path the project does not list.",
-	request: { params: IdParam, body: jsonBody(UnmanagedWorktreeBody) },
-	responses: { 200: jsonRes(UnmanagedWorktreeCheck), ...errorResponses },
 });
 const removeUnmanaged = withBody(
 	"post",
@@ -79,25 +69,8 @@ const forget = createRoute({
 	request: { params: IdParam, body: jsonBody(z.object({ keys: z.array(z.string().max(700)).min(1).max(100) })) },
 	responses: { 200: jsonRes(z.object({ removed: z.number().int() })), ...errorResponses },
 });
-const attachments = createRoute({ method: "get", path: "/containers/{id}/attachments", tags, summary: "The files attached to the project after it was made", request: { params: IdParam }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
-const attach = createRoute({
-	method: "post",
-	path: "/containers/{id}/attachments",
-	tags,
-	summary: "Attach an uploaded file to the project: it is listed under Context, and the project's agent is told at its next step",
-	description: "Upload the bytes first with `POST /v1/workspaces/{ws}/uploads` (`container`: the project's directory name, `purpose: \"attachments\"`), then send the ticket's `path` here.",
-	request: { params: IdParam, body: jsonBody(AttachContainerFileBody) },
-	responses: { 200: jsonRes(ContainerAttachments), ...errorResponses },
-});
-const repoOrder = createRoute({ method: "put", path: "/containers/{id}/repos/order", tags, summary: "The order the project's worktrees deploy and merge in", request: { params: IdParam, body: jsonBody(ContainerRepoOrderBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const addFollowUp = withBody("post", "/containers/{id}/follow-ups", "A follow-up worktree: a new branch on top of one of the project's, whose pull request goes into it", CreateFollowUpBody);
-const patchFollowUp = createRoute({ method: "patch", path: "/containers/{id}/follow-ups/{linkId}", tags, summary: "Whether a follow-up moves by itself when what it follows changes", request: { params: IdParam.extend({ linkId: z.string() }), body: jsonBody(UpdateFollowUpBody) }, responses: { 200: jsonRes(Container), ...errorResponses } });
-const AttachmentParam = IdParam.extend({ attachmentId: z.string() });
 const attachOriginRoute = createRoute({ method: "post", path: "/containers/{id}/attachments/from-origin", tags, summary: "Attach a file of the workspace, kept live, as a copy, as a link or at a commit", request: { params: IdParam, body: jsonBody(AttachOriginBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
-const since = createRoute({ method: "get", path: "/containers/{id}/attachments/since", tags, summary: "Since then: which attachments' origins changed, and which copies were edited", request: { params: IdParam }, responses: { 200: jsonRes(AttachmentsSince), ...errorResponses } });
-const patchAttachment = createRoute({ method: "patch", path: "/containers/{id}/attachments/{attachmentId}", tags, summary: "Change how an attachment is kept", request: { params: AttachmentParam, body: jsonBody(UpdateAttachmentBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
-const refreshAttachment = createRoute({ method: "post", path: "/containers/{id}/attachments/{attachmentId}/update", tags, summary: "Update: copy the origin again. Local edits are refused unless `force`", request: { params: AttachmentParam, body: jsonBody(RefreshAttachmentBody) }, responses: { 200: jsonRes(ContainerAttachments), ...errorResponses } });
-const detach = createRoute({ method: "delete", path: "/containers/{id}/attachments/{attachmentId}", tags, summary: "Take an attached file off the project", request: { params: IdParam.extend({ attachmentId: z.string() }) }, responses: { 200: jsonRes(Ok), ...errorResponses } });
 const SyncBackResult = z.object({ copied: z.number().int(), merged: z.number().int(), conflicts: z.array(FileConflict) }).meta({ id: "SyncBackResult" });
 const syncBack = createRoute({
 	method: "post",
@@ -113,8 +86,6 @@ const OutputsChoice = z.enum(["merge", "delete"]).optional();
 const close = createRoute({ method: "post", path: "/containers/{id}/close", tags, summary: "Close a container: it is archived and can be reopened. With unmerged monitors it needs `outputs=merge|delete` (409 `unmerged_outputs` without). Its open sub-projects are closed too with `children=close`, or move up a level (`keep`, the default)", request: { params: IdParam, query: z.object({ force: z.enum(["true", "false"]).optional(), outputs: OutputsChoice, children: z.enum(["close", "keep"]).optional() }) }, responses: { 200: jsonRes(Container), ...errorResponses } });
 const followUpsToFeedback = createRoute({ method: "post", path: "/containers/{id}/follow-ups/feedback", tags, summary: "Add the follow-ups of the project's report to the workspace's feedback, one entry each linking back to the project. Closing a project does it; adding them again adds nothing", request: { params: IdParam }, responses: { 200: jsonRes(ContainerFollowUpEntries), ...errorResponses } });
 const report = createRoute({ method: "get", path: "/containers/{id}/report", tags, summary: "The project's report: what the agent wrote up when the work was done, as Markdown (404 `report_not_found` without one). A closed project keeps it", request: { params: IdParam }, responses: { 200: jsonRes(ContainerReport), ...errorResponses } });
-const archive = createRoute({ method: "get", path: "/containers/{id}/archive", tags, summary: "What a closed project keeps in the archive, to read: its spec as it was when it was closed and the blocks of its document (409 `not_closed` for an open project)", request: { params: IdParam }, responses: { 200: jsonRes(ContainerArchive), ...errorResponses } });
-const outputs = createRoute({ method: "get", path: "/containers/{id}/outputs", tags, summary: "Made by this project: the monitors its agent made that are not merged into the workspace yet, with their linked files and what each still needs, and the document a merge would use", request: { params: IdParam }, responses: { 200: jsonRes(ContainerOutputs), ...errorResponses } });
 const mergeOutputs = createRoute({ method: "post", path: "/containers/{id}/merge-outputs", tags, summary: "Merge into the workspace: the project's ready monitors (or the ready ones among `ids`) are turned on and get a block in a document of the workspace; the others stay in the project", request: { params: IdParam, body: jsonBody(MergeOutputsBody) }, responses: { 200: jsonRes(MergeOutputsResult), ...errorResponses } });
 const purgeClosed = createRoute({ method: "post", path: "/workspaces/{ws}/containers/purge-closed", tags, summary: "Delete every closed container of the workspace for good", request: { params: WsParam }, responses: { 200: jsonRes(z.object({ deleted: z.number().int() })), ...errorResponses } });
 const checkOnBase = createRoute({
@@ -220,11 +191,6 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ containers: await containers.toDtos(rows) }, 200);
 	});
 
-	v1.openapi(outputs, async (c) => {
-		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
-		return c.json(await deps.monitors.drafts.outputsOf(row, scope.auth.user.id), 200);
-	});
-
 	v1.openapi(mergeOutputs, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit", true, { closed: true });
 		return c.json(await deps.monitors.drafts.merge(row, scope.auth.user.id, c.req.valid("json")), 200);
@@ -312,28 +278,21 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		return c.json(await containers.toDto(await containers.push(row, scope.auth.user)), 200);
 	});
 
-	v1.openapi(pushDirect, async (c) => {
-		const { id, repo } = c.req.valid("param");
-		const { row, scope } = await open(c, id, "edit");
-		// A person's button: an API key (the CLI, an agent with one) cannot push the workspace branch.
-		if (scope.auth.apiKey || !scope.auth.sessionId) throw new RequestError(403, "people_only", "Only a person signed in to Yard pushes to main, from the project's Changes tab.");
-		return c.json(await containers.toDto(await containers.pushDirect(row, scope.auth.user, repo, c.req.valid("json").confirm)), 200);
-	});
-
-	v1.openapi(switchToWorktree, async (c) => {
+	v1.openapi(renameWorktreeBranch, async (c) => {
 		const { id, repo } = c.req.valid("param");
 		const { row } = await open(c, id, "edit");
-		return c.json(await containers.toDto(await containers.switchToWorktree(row, repo)), 200);
+		return c.json(await containers.toDto(await containers.renameWorktreeBranch(row, repo, c.req.valid("json").branch)), 200);
 	});
 
-	v1.openapi(checkUnmanaged, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json(await containers.removeUnmanagedWorktree(row, c.req.valid("json").path, true), 200);
+	v1.openapi(removeWorktree, async (c) => {
+		const { id, repo } = c.req.valid("param");
+		const { row } = await open(c, id, "edit");
+		return c.json(await containers.toDto(await containers.removeOwnWorktree(row, repo, c.req.valid("json").force ?? false)), 200);
 	});
 
 	v1.openapi(removeUnmanaged, async (c) => {
 		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json(await containers.toDto(await containers.removeUnmanagedWorktree(row, c.req.valid("json").path, false)), 200);
+		return c.json(await containers.toDto(await containers.removeUnmanagedWorktree(row, c.req.valid("json").path)), 200);
 	});
 
 	v1.openapi(prs, async (c) => {
@@ -366,25 +325,10 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		return c.json({ ok: true as const }, 200);
 	});
 
-	v1.openapi(attachments, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
-		return c.json({ attachments: await listAttachments(deps.db, row.id) }, 200);
-	});
-
-	v1.openapi(repoOrder, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json(await containers.toDto(await containers.setRepoOrder(row, c.req.valid("json").repos)), 200);
-	});
-
 	v1.openapi(addFollowUp, async (c) => {
 		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
 		requireLive(scope, (rid) => links.isOnline(rid));
 		return c.json(await containers.toDto(await containers.addFollowUp(row, scope.auth.user, c.req.valid("json").linkId)), 200);
-	});
-
-	v1.openapi(patchFollowUp, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		return c.json(await containers.toDto(await containers.setFollowUpRebase(row, c.req.valid("param").linkId, c.req.valid("json").autoRebase)), 200);
 	});
 
 	v1.openapi(attachOriginRoute, async (c) => {
@@ -392,41 +336,6 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		const listed = await attachOrigin(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), scope.auth.user, c.req.valid("json"));
 		containers.announceRow(row);
 		return c.json({ attachments: listed }, 200);
-	});
-
-	v1.openapi(since, async (c) => {
-		const { row, scope } = await open(c, c.req.valid("param").id, "view", false, { closed: true });
-		return c.json(await attachmentsSince(deps, row, scope.workspace.runnerId), 200);
-	});
-
-	v1.openapi(patchAttachment, async (c) => {
-		const { row } = await open(c, c.req.valid("param").id, "edit");
-		const listed = await setKeptAs(deps, row, c.req.valid("param").attachmentId, c.req.valid("json"));
-		containers.announceRow(row);
-		return c.json({ attachments: listed }, 200);
-	});
-
-	v1.openapi(refreshAttachment, async (c) => {
-		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		const listed = await updateFromOrigin(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), c.req.valid("param").attachmentId, !!c.req.valid("json").force);
-		containers.announceRow(row);
-		return c.json({ attachments: listed }, 200);
-	});
-
-	v1.openapi(attach, async (c) => {
-		const { row, scope } = await open(c, c.req.valid("param").id, "edit");
-		const listed = await attachFile(deps, row, requireLive(scope, (rid) => links.isOnline(rid)), scope.auth.user, c.req.valid("json"));
-		// Everyone on the project's page reads it again, and sees the file under Context.
-		containers.announceRow(row);
-		return c.json({ attachments: listed }, 200);
-	});
-
-	v1.openapi(detach, async (c) => {
-		const { id, attachmentId } = c.req.valid("param");
-		const { row, scope } = await open(c, id, "edit", false);
-		await detachFile(deps, row, scope.workspace.runnerId, attachmentId);
-		containers.announceRow(row);
-		return c.json({ ok: true as const }, 200);
 	});
 
 	v1.openapi(syncBack, async (c) => {
@@ -449,12 +358,6 @@ export function registerContainerRoutes(v1: App, deps: AppDeps): void {
 		// Kept on the API too: a closed project's follow-ups reach the workspace's feedback without its runner.
 		const { row } = await open(c, c.req.valid("param").id, "edit", false, { closed: true });
 		return c.json({ entries: await addFollowUps(deps, row) }, 200);
-	});
-
-	v1.openapi(archive, async (c) => {
-		// Read from the runner's archive directory, so it needs the runner; anyone who may open the workspace may read it.
-		const { row } = await open(c, c.req.valid("param").id, "view", true, { closed: true });
-		return c.json(await containers.archive(row), 200);
 	});
 
 	v1.openapi(remove, async (c) => {

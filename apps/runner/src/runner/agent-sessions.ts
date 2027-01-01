@@ -11,6 +11,7 @@ import { paths } from "../config.ts";
 import { ensureAgentTmp, ensureScratch, ensureSharedDependencies } from "../container/lifecycle.ts";
 import { gitToolingEnv } from "../git/tooling-env.ts";
 import { log } from "../log.ts";
+import { PTY_CD_ENV } from "../pty/session.ts";
 import { REMOTE_SESSIONS_WORKSPACE } from "../remote/run.ts";
 import { remoteSessionNote, sessionRel } from "../remote/session.ts";
 import { RpcError, type StreamContext } from "../rpc.ts";
@@ -158,7 +159,9 @@ export function registerAgentHandlers(this: Runner): void {
 		// A new shell with a box session: the `yard` command in it is answered for as long as the shell lives.
 		const releaseCli = fresh && p.boxSession ? this.boxWatch.hold(spec) : undefined;
 		// GitHub for `git` and `gh` in the shell, as of when it starts: its environment only.
-		const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, ...boxCliEnv(this.driver, spec) } : {}), ...gitToolingEnv(this.driver, p.github) } : undefined;
+		// The folder it starts in is changed into by the shell inside the box (`PtySession.start`): the runner never
+		// opens it, and one that is not there leaves the shell in the box's working folder.
+		const env = fresh ? { ...(p.boxSession ? { YARD_BOX_SESSION: p.boxSession, ...boxCliEnv(this.driver, spec) } : {}), ...gitToolingEnv(this.driver, p.github), ...(p.cwd ? { [PTY_CD_ENV]: p.cwd } : {}) } : undefined;
 		const session = this.ptys.open(p.terminalId, this.driver, spec, spec.workdir, p.cols, p.rows, () => releaseCli?.(), p.user || p.host ? { user: p.user ?? spec.user, host: p.host ?? spec.hostname ?? "yard" } : undefined, env);
 		const detach = session.attach((chunk) => {
 			stream.write(chunk);

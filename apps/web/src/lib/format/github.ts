@@ -1,10 +1,3 @@
-import type { components } from "@yard/shared/client";
-
-/** `GitHub App` / `Token`: how an identity is connected. */
-export function githubKindLabel(me: components["schemas"]["GithubIdentity"] | null): string | undefined {
-	return me?.kind === "app" ? "GitHub App" : me?.kind === "pat" ? "Token" : undefined;
-}
-
 /** `?github=` results GitHub's redirects come back with, in plain words. */
 export function githubResultText(result: string | null): { text: string; tone: "default" | "error" } | null {
 	switch (result) {

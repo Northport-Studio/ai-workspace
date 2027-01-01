@@ -1,9 +1,7 @@
 import { defineStory } from "../story.ts";
-import DrawerStory from "./DrawerStory.svelte";
 import ExpandShellStory from "./ExpandShellStory.svelte";
 import LightboxStory from "./LightboxStory.svelte";
 import RunnersPanelStory from "./RunnersPanelStory.svelte";
-import SidebarCustomizeStory from "./SidebarCustomizeStory.svelte";
 
 export default [
 	defineStory({
@@ -25,27 +23,6 @@ export default [
 		render: RunnersPanelStory,
 		argTypes: {},
 		args: { kind: "RunnerPicker" },
-	}),
-	defineStory({
-		component: "SidebarCustomizeDialog",
-		title: "SidebarCustomizeDialog",
-		section: "app",
-		note: "choose which sections the sidebar shows, in which order, and whether each mod's page is in the sidebar or under More",
-		render: SidebarCustomizeStory,
-		argTypes: { open: { control: "action", target: "open", label: "Open" }, hideFirst: { control: "boolean", label: "First row hidden" }, movePlan: { control: "boolean", label: "Plan moved to the sidebar" } },
-		args: { open: false, hideFirst: false, movePlan: false },
-		presets: { "All shown": {}, "One hidden": { hideFirst: true }, "A page moved": { movePlan: true } },
-	}),
-	defineStory({
-		component: "Drawer",
-		title: "Drawer",
-		section: "app",
-		note: "a phone's navigation panel from the left; the scrim, Escape or a pick closes it",
-		render: DrawerStory,
-		argTypes: { open: { control: "action", target: "open", label: "Open" }, label: { control: "text" } },
-		args: { open: false, label: "Projects" },
-		presets: { Projects: {}, Chats: { label: "Chats" } },
-		frame: { height: 420 },
 	}),
 	defineStory({
 		component: "ImageLightbox",

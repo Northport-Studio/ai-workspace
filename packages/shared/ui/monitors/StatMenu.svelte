@@ -34,24 +34,24 @@
 <Menu {anchor} {point} placement="bottom-end" width={336} label={title} {onclose}>
 	<div class="flex min-w-0 flex-col" data-stat-menu>
 		<MenuItem disabled={!canEdit || !hasQuery} onselect={onedit}>
-			{#snippet leading()}<Icon name="pencil" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="pencil" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-stat-menu-item="edit">Edit the query</span>
 		</MenuItem>
 		<MenuDivider />
 		<div class="flex min-w-0 flex-col gap-1 px-2.5 pb-1 pt-1">
-			<h3 class="m-0 text-small font-semibold text-fg">What the AI may read</h3>
-			<p class="m-0 text-small text-fg-muted">Per column of this stat. “Only people” shows the values here and gives the model the column name only.</p>
+			<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">What the AI may read</h3>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Per column of this stat. “Only people” shows the values here and gives the model the column name only.</p>
 			{#if columns.length}
 				<div class="max-h-[min(300px,36vh)] min-w-0 overflow-y-auto">
 					<ColumnAccessList {columns} label="Columns of {title}" disabled={!canEdit} onchange={onaccess} />
 				</div>
 			{:else}
-				<p class="m-0 py-1 text-small text-fg" data-stat-menu-empty>This stat has no result yet. Its columns are listed here after its first run.</p>
+				<p class="m-0 py-1 text-(length:--text-sm)/(--lh) text-fg" data-stat-menu-empty>This stat has no result yet. Its columns are listed here after its first run.</p>
 			{/if}
 		</div>
 		<MenuDivider />
 		<MenuItem onselect={onsettings}>
-			{#snippet leading()}<Icon name="gear" size={16} class="flex-none text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-stat-menu-item="settings">All tables in Settings</span>
 		</MenuItem>
 	</div>

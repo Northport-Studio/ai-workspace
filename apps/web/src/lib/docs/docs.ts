@@ -9,6 +9,7 @@ import { createMarkdown } from "@yard/shared/markdown";
 import { parseFrontMatter } from "#lib/marketing/markdown.ts";
 import type { IconName } from "@yard/shared/ui";
 import { fullSlug } from "@yard/shared";
+import { backlinkIndex, type Backlink } from "./backlinks.ts";
 import { DEMO_IDS } from "./demos/index.ts";
 import { TOPICS, topicOf, type DocTopic } from "./topics.ts";
 
@@ -47,6 +48,8 @@ export interface DocPage {
 	text: string;
 	/** Minutes to read it, at about 200 words a minute; at least one. */
 	minutes: number;
+	/** The pages it links to (slugs), for "Linked to this page" on theirs (`docBacklinks`). */
+	links: string[];
 }
 
 const ROOT = "../../../../../docs/public/";
@@ -71,6 +74,8 @@ interface Env {
 	file: string;
 	slug: string;
 	headings: DocHeading[];
+	/** The pages this one links to, for "Linked to this page" on theirs. */
+	links: string[];
 }
 
 const md = createMarkdown({ headingIds: true });
@@ -110,12 +115,13 @@ md.core.ruler.push("page_links", (state) => {
 			if (!match) throw new Error(`${env.file}: a link to another page must end in .md: ${href}`);
 			const target = resolve(env.slug, match[1]!);
 			if (!slugs.has(target)) throw new Error(`${env.file}: link to a page that does not exist: ${href}`);
+			env.links.push(target);
 			token.attrSet("href", docHref(target) + (match[2] ?? ""));
 		}
 	}
 });
 
-// `> **Note** …` and `> **Warning** …` become admonitions: a bordered block with its word as the label.
+// `> **Note** …` and `> **Warning** …` become admonitions: a tinted callout (no side edge) with its word as the label.
 md.core.ruler.push("admonitions", (state) => {
 	const tokens = state.tokens;
 	for (let i = 0; i < tokens.length; i++) {
@@ -126,16 +132,50 @@ md.core.ruler.push("admonitions", (state) => {
 	}
 });
 
-// A code block gets a head with its language and a "Copy" button (DocsArticle copies the text). Its body is stone, as
-// in the docs design, with the dark syntax colours.
+// Code tabs: fences next to each other that each name a tab (```` ```sh tab="Windows" ````) are one block with a
+// segmented control in its head, the first tab showing (DocsArticle switches them).
+const TAB = /\btab="([^"]+)"/;
+interface TabMeta {
+	tabs: string[];
+	tab: number;
+}
+md.core.ruler.push("code_tabs", (state) => {
+	const tokens = state.tokens;
+	const tabbed = (token: Token | undefined) => token?.type === "fence" && TAB.test(token.info);
+	for (let i = 0; i < tokens.length; i++) {
+		if (!tabbed(tokens[i])) continue;
+		let end = i;
+		while (tabbed(tokens[end + 1])) end++;
+		const run = tokens.slice(i, end + 1);
+		const tabs = run.map((token) => token.info.match(TAB)![1]!);
+		run.forEach((token, tab) => (token.meta = { tabs, tab } satisfies TabMeta));
+		i = end;
+	}
+});
+
+// A code block (Pane's `.p-site-code`) gets a head with its language, or its tabs, and a "Copy" button (DocsArticle
+// copies the text of the tab showing).
 const LANGUAGES: Record<string, string> = { sh: "Shell", bash: "Shell", shell: "Shell", ts: "TypeScript", typescript: "TypeScript", js: "JavaScript", json: "JSON", yaml: "YAML", yml: "YAML", md: "Markdown", markdown: "Markdown", text: "Text", toml: "TOML", dockerfile: "Dockerfile", svelte: "Svelte", html: "HTML", css: "CSS", sql: "SQL", http: "HTTP" };
+const COPY = '<button type="button" class="p-btn sm ghost code-copy" data-copy>Copy</button>';
 const fence = md.renderer.rules.fence!;
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-	const lang = tokens[idx]!.info.trim().split(/\s+/)[0] ?? "";
-	const label = LANGUAGES[lang.toLowerCase()] ?? (lang ? lang : "Code");
+	const token = tokens[idx]!;
+	const lang = token.info.trim().split(/\s+/)[0] ?? "";
+	const label = md.utils.escapeHtml(LANGUAGES[lang.toLowerCase()] ?? (lang ? lang : "Code"));
+	const meta = token.meta as TabMeta | null;
+	const tabs = meta && meta.tabs.length > 1 ? meta : null;
 	// The block scrolls sideways when a line is long: it takes focus, so the keyboard can scroll it too.
-	const block = fence(tokens, idx, options, env, self).replace("<pre>", `<pre class="frame-stone" tabindex="0" aria-label="${md.utils.escapeHtml(label)} code">`);
-	return `<div class="code-block"><div class="code-head"><span>${md.utils.escapeHtml(label)}</span><button type="button" class="copy" data-copy>Copy</button></div>${block}</div>`;
+	const name = tabs ? `${md.utils.escapeHtml(tabs.tabs[tabs.tab]!)} ${label}` : label;
+	const pane = tabs ? ` data-code-pane="${tabs.tab}"${tabs.tab ? " hidden" : ""}` : "";
+	const block = fence(tokens, idx, options, env, self).replace("<pre>", `<pre tabindex="0" aria-label="${name} code"${pane}>`);
+	if (!tabs) return `<div class="p-site-code"><div class="p-site-code-head"><span>${meta ? md.utils.escapeHtml(meta.tabs[0]!) : label}</span>${COPY}</div>${block}</div>`;
+	const head =
+		tabs.tab === 0
+			? `<div class="p-site-code" data-code-tabs><div class="p-site-code-head"><span>${label}</span><div class="p-seg sm" role="group" aria-label="Choose one">${tabs.tabs
+					.map((tab, n) => `<button type="button" aria-pressed="${n === 0}" data-code-tab="${n}">${md.utils.escapeHtml(tab)}</button>`)
+					.join("")}</div>${COPY}</div>`
+			: "";
+	return `${head}${block}${tabs.tab === tabs.tabs.length - 1 ? "</div>" : ""}`;
 };
 
 // A wide table scrolls sideways inside its own box: it takes focus, so the keyboard can scroll it too.
@@ -194,11 +234,11 @@ function read(path: string, source: string): DocPage {
 	if (!/^\d{4}-\d{2}-\d{2}$/.test(updated)) throw new Error(`${file}: updated must be YYYY-MM-DD`);
 	const covers = data.covers;
 	if (!Array.isArray(covers) || covers.length === 0) throw new Error(`${file}: front matter needs a \`covers\` list`);
-	const env: Env = { file, slug, headings: [] };
+	const env: Env = { file, slug, headings: [], links: [] };
 	// The page shows its title as its heading: a body that starts with `# Title` too would say it twice.
 	const parts = render(body.replace(/^\s*# [^\n]*\n/, ""), env);
 	const words = plain(parts);
-	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: words, minutes: Math.max(1, Math.round(words.split(" ").length / 200)) };
+	return { slug, title: text("title"), description: text("description"), section, group, order, updated, covers, parts, headings: env.headings, text: words, minutes: Math.max(1, Math.round(words.split(" ").length / 200)), links: env.links };
 }
 
 /** The rendered HTML as plain words: tags dropped, entities read, space collapsed. */
@@ -242,6 +282,11 @@ const pages: DocPage[] = Object.entries(sources)
 for (const t of TOPICS) for (const slug of t.slugs) if (!slugs.has(slug)) throw new Error(`apps/web/src/lib/docs/topics.ts: ${t.label} lists ${slug}, which is not a page of docs/public`);
 
 export const docPages = (): DocPage[] => pages;
+
+const backlinks = backlinkIndex(pages);
+
+/** "Linked to this page": the pages that link to this one, in reading order. */
+export const docBacklinks = (slug: string): Backlink[] => backlinks.get(slug) ?? [];
 
 export function docPage(slug: string): DocPage | undefined {
 	return pages.find((p) => p.slug === slug);

@@ -5,7 +5,7 @@ import CtlNavForm from "./CtlNavForm.svelte";
 import CtlNavList from "./CtlNavList.svelte";
 import CtlNavMenu from "./CtlNavMenu.svelte";
 import CtlNavOverlay from "./CtlNavOverlay.svelte";
-import CtlNavPane from "./CtlNavPane.svelte";
+import MenuSheetStory from "./MenuSheetStory.svelte";
 
 const controls = "controls";
 const navigation = "navigation";
@@ -130,11 +130,11 @@ const stories: Story[] = [
 		argTypes: {
 			sample: { control: "boolean", label: "Sample line (font)" },
 			icon: { control: "select", options: ["", "none"], label: "Icons (none hides them)" },
-			picked: { control: "select", options: ["workspace", "selected", "none", "default", "dyslexic"], label: "Selected" },
+			picked: { control: "select", options: ["workspace", "selected", "none", "geist", "atkinson", "opendyslexic"], label: "Selected" },
 			disabled: { control: "boolean", label: "Disable all" },
 		},
 		args: { kind: "RadioCard", sample: false, icon: "", picked: "selected", disabled: false },
-		presets: { "With icons": {}, "Without icons": { icon: "none" }, "With sample": { sample: true, picked: "default" }, Disabled: { disabled: true } },
+		presets: { "With icons": {}, "Without icons": { icon: "none" }, "With sample": { sample: true, picked: "geist" }, Disabled: { disabled: true } },
 	}),
 	defineStory({
 		component: "Segmented",
@@ -182,30 +182,35 @@ const stories: Story[] = [
 		component: "MenuItem",
 		title: "MenuItem",
 		section: controls,
-		note: "default, checked, danger, disabled, leading snippet",
-		render: CtlNavMenu,
+		note: "Pane .p-mi rows in a static .p-menu: the first row takes the controls; radio dot, toggle check, shortcut, meta, a submenu (Move to project ›: hover, Enter or → opens it, ← closes), danger, disabled",
+		render: MenuSheetStory,
 		argTypes: {
 			itemLabel: { control: "text", label: "Label" },
 			tone: { control: "select", options: ["default", "danger"] },
 			checked: { control: "boolean" },
 			disabled: { control: "boolean" },
 			withIcon: { control: "boolean", label: "Leading avatar" },
+			show: { control: "select", options: ["", "hover", "pressed", "focus"], label: "State" },
+			shortcut: { control: "text" },
 		},
-		args: { kind: "MenuItem", itemLabel: "Open project", tone: "default", checked: false, disabled: false, withIcon: false },
+		args: { itemLabel: "Open project", tone: "default", checked: false, disabled: false, withIcon: false, show: "", shortcut: "⌘O" },
 		presets: {
 			Default: {},
-			Checked: { checked: true, itemLabel: "Northport", withIcon: true },
-			Danger: { tone: "danger", itemLabel: "Delete…" },
-			Disabled: { disabled: true, itemLabel: "Open pull requests (nothing pushed)" },
+			Hover: { show: "hover" },
+			Pressed: { show: "pressed" },
+			Checked: { checked: true, itemLabel: "Northport", withIcon: true, shortcut: "" },
+			Danger: { tone: "danger", itemLabel: "Delete…", shortcut: "⌫" },
+			Disabled: { disabled: true, itemLabel: "Open pull requests (nothing pushed)", shortcut: "" },
 		},
 	}),
 	defineStory({
 		component: "MenuDivider",
 		title: "MenuDivider",
 		section: controls,
-		render: CtlNavMenu,
+		note: "Pane .p-msep between groups",
+		render: MenuSheetStory,
 		argTypes: {},
-		args: { kind: "MenuDivider" },
+		args: {},
 	}),
 	defineStory({
 		component: "Tooltip",
@@ -246,23 +251,6 @@ const stories: Story[] = [
 			"Undo after a bulk delete": { text: "4 files deleted", withUndo: true, show: true },
 			Error: { text: "Computer northport-gpu-01 is offline. Changes were not saved.", toastTone: "error" },
 		},
-	}),
-	// Panes
-	defineStory({
-		component: "ResizeHandle",
-		title: "ResizeHandle",
-		section: controls,
-		note: "drag, or focus and use the arrow keys (16px steps)",
-		render: CtlNavPane,
-		argTypes: {
-			direction: { control: "select", options: ["horizontal", "vertical"] },
-			size: { control: "range", min: 60, max: 520, step: 10, label: "Start size" },
-			min: { control: "number", min: 0, max: 400, step: 10 },
-			max: { control: "number", min: 100, max: 800, step: 10 },
-			strong: { control: "boolean" },
-		},
-		args: { kind: "ResizeHandle", direction: "horizontal", size: 250, min: 180, max: 520, strong: false },
-		presets: { Horizontal: {}, Vertical: { direction: "vertical", size: 90, min: 50, max: 140 }, Strong: { strong: true } },
 	}),
 	// Navigation and lists
 	defineStory({
@@ -305,17 +293,6 @@ const stories: Story[] = [
 		presets: { Open: {}, Folded: { open: false }, Empty: { label: "Monitors", count: 0, open: false } },
 	}),
 	defineStory({
-		component: "InvestigationBar",
-		title: "InvestigationBar",
-		section: navigation,
-		note: "the bar over an investigation's tab: Investigating with the agent's last step; Finished with the number of blocks posted and what they can be used for; stopped with what happened and Ask again",
-		render: CtlNavList,
-		surface: "deep",
-		argTypes: { barState: { control: "select", options: ["running", "finished", "failed"], label: "State" }, step: { control: "text" }, blocks: { control: "number", min: 0, max: 50, step: 1 }, error: { control: "text" } },
-		args: { kind: "InvestigationBar", barState: "running", step: "Reading apps/api/src/auth/session.ts", blocks: 6, error: "The computer went offline while the agent was reading the repository." },
-		presets: { Running: {}, Finished: { barState: "finished" }, Stopped: { barState: "failed" } },
-	}),
-	defineStory({
 		component: "ProjectStateCard",
 		title: "ProjectStateCard",
 		section: navigation,
@@ -325,18 +302,6 @@ const stories: Story[] = [
 		argTypes: { projectState: { control: "select", options: ["Working", "Needs input", "Done"], label: "Status" } },
 		args: { kind: "ProjectStateCard", projectState: "Working" },
 		presets: { Working: {}, "Needs input": { projectState: "Needs input" }, Done: { projectState: "Done" } },
-	}),
-	defineStory({
-		component: "SectionOverview",
-		title: "SectionOverview",
-		section: navigation,
-		note: "the overview page of a sidebar section (Docs, Prototypes, Projects, Investigate): its items as cards, a search field once there is more than one, a New button and an empty state",
-		render: CtlNavList,
-		surface: "deep",
-		frame: { height: 460 },
-		argTypes: { sectionTitle: { control: "text", label: "Title" }, items: { control: "range", min: 0, max: 3, step: 1 }, loading: { control: "boolean" } },
-		args: { kind: "SectionOverview", sectionTitle: "Docs", items: 2, loading: false },
-		presets: { Items: {}, One: { items: 1 }, Empty: { items: 0 }, Loading: { loading: true } },
 	}),
 	// Overlays
 	defineStory({

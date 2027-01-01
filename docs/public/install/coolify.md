@@ -4,7 +4,7 @@ slug: install/coolify
 description: Deploy a Yard computer as a Docker Compose resource on a Coolify server, and host apps on it next to Coolify's own proxy.
 section: Install
 order: 3
-updated: 2026-12-08
+updated: 2026-12-30
 covers:
   - compose.yml
   - apps/api/src/lib/install-scripts.ts
@@ -47,20 +47,23 @@ self-hosted Yard at its own address). It needs no token.
 4. Deploy, and open the resource's log. The first start prints a code and a
    link (`Code K7QM-4P2X`, `Open https://useyard.app/connect?code=…`).
 5. Open the link where you are signed in to Yard, check the code, choose
-   **Run workspaces on it** (your organization, or only you) and confirm.
-   The computer keeps its token in `/var/lib/yard` and shows as **Online** in
-   Yard within a minute.
+   **Run workspaces and agents' commands on it**, pick **Who can use it**
+   (your organization, or **Only me**) and confirm. The machine keeps its
+   token in `/var/lib/yard` and shows under **Settings**, **Machines** within
+   a minute.
 
-A computer registered with a token instead (**Register computer → Docker
-Compose**) works the same: set `YARD_SERVER` and `RUNNER_TOKEN` under
-**Environment Variables** to the values Yard showed.
+A machine that already has a token works the same: set `YARD_SERVER` and
+`RUNNER_TOKEN` under **Environment Variables** to its values.
 
 If Yard shows a red notice about the data directory, see
 [When the data directory is wrong](runner.md#when-the-data-directory-is-wrong).
 
 ## 3. Turn on hosting
 
-Open the computer's **Settings** in Yard and turn **Hosting** on.
+Hosting is turned on in the machine's Hosting settings, which are not on the
+new **Settings**, **Machines** page yet: see
+[where the Hosting settings are](behind-proxy.md#settings) for what you can set
+on the machine itself.
 
 ### Why it shows "Down" on Coolify {#why-down}
 

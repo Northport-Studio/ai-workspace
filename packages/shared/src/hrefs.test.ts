@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref,conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
+import { type RedirectLookups, resolveRedirect } from "./redirects.ts";
+import { ADMIN_RUNNERS_HREF, APP_HOME_HREF, orgRunnersHref, orgSettingsHref, conflictHref, cronHref, docHref, flowHref, feedbackHref, planHref, projectHref, workspaceHref } from "./hrefs.ts";
 
 describe("hrefs", () => {
 	test("every address has the shape of its route", () => {
@@ -18,23 +19,37 @@ describe("hrefs", () => {
 		expect(cronHref("acme", "site", "c1")).toBe("/acme/w/site/monitors/cron/c1");
 	});
 
-	test("every address goes to a route that exists", () => {
+	test("every address goes to a route that exists, or redirects to one", async () => {
 		const routes = join(import.meta.dir, "../../../apps/web/src/routes");
 		const app = join(routes, "(app)");
 		const page = (dir: string) => existsSync(join(dir, "+page.svelte"));
-		expect(orgRunnersHref("acme")).toBe("/acme?runners");
-		expect(page(join(app, "[org]"))).toBe(true);
-		// Older links to the Runners page still land on the panel.
-		expect(existsSync(join(app, "[org]/runners/+page.ts"))).toBe(true);
 		expect(orgSettingsHref("acme", "billing")).toBe("/acme/settings/billing");
-		expect(page(join(app, "[org]/settings/[[section]]")) || existsSync(join(app, "[org]/[[section]]"))).toBe(true);
+		expect(page(join(app, "[org]/(shell)/settings/[[section]]"))).toBe(true);
 		expect(page(join(routes, APP_HOME_HREF.slice(1)))).toBe(true);
 		expect(page(join(app, ADMIN_RUNNERS_HREF.slice(1)))).toBe(true);
-		for (const dir of ["c/[container]", "conflicts", "canvases/[sheet]"]) expect(existsSync(join(app, "[org]/w/[workspace]", dir))).toBe(true);
-		// A mod's pages are its own: they are files in its folder, drawn by the workspace's catch-all route.
-		expect(existsSync(join(app, "[org]/w/[workspace]/[...path]/+page.svelte"))).toBe(true);
-		const mods = join(import.meta.dir, "../../../mods");
-		const modPage = (route: string) => readdirSync(mods).some((mod) => existsSync(join(mods, mod, "pages", `${route}.svelte`)));
-		for (const route of ["plan", "feedback", "monitors/flows/[id]", "monitors/cron/[id]", "docs/[doc]", "actions/[action]/runs/[run]"]) expect(modPage(route), route).toBe(true);
+		// The old addresses (F54): the org's layout redirects them (`/acme?runners`, everything under `/w/`).
+		expect(existsSync(join(app, "[org]/+layout.ts"))).toBe(true);
+		expect(existsSync(join(app, "[org]/w/[workspace]/[...rest]/+page.ts"))).toBe(true);
+		const lookups: RedirectLookups = { projectKey: async () => "SITE", itemRef: async () => "SITE-1" };
+		const lands = async (href: string) => {
+			const url = new URL(href, "http://x");
+			return (await resolveRedirect("acme", url.pathname, url.search, lookups))?.href ?? null;
+		};
+		expect(await lands(orgRunnersHref("acme"))).toBe("/acme/settings/machines");
+		for (const href of [workspaceHref("acme", "site"), projectHref("acme", "site", "bulk"), conflictHref("acme", "site", "c1"), docHref("acme", "site", "d1")]) expect({ href, to: await lands(href) }).not.toEqual({ href, to: null });
+		// A mod's pages are its own: files in its folder, drawn by the project's mod route.
+		expect(existsSync(join(app, "[org]/[scope]/[app]/[...rest]/+page.svelte"))).toBe(true);
+		// Plan, Feedback, Monitors and Actions are core now (spec D5): their old addresses land on the project's own pages.
+		const scope = join(app, "[org]/[scope]");
+		const landsOn = [
+			[planHref("acme", "site"), "/acme/SITE/items", "items"],
+			[feedbackHref("acme", "site"), "/acme/SITE/feedback", "feedback"],
+			[flowHref("acme", "site", "f1"), "/acme/SITE/automations/f1", "automations/[automation]"],
+			[cronHref("acme", "site", "c1"), "/acme/SITE/automations/c1", "automations/[automation]"],
+		] as const;
+		for (const [href, to, route] of landsOn) {
+			expect({ href, to: await lands(href) }).toEqual({ href, to });
+			expect(page(join(scope, route)) || existsSync(join(scope, route, "+page.ts")), route).toBe(true);
+		}
 	});
 });

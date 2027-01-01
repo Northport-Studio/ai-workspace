@@ -1,4 +1,4 @@
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { SettingsForm } from "./form.svelte.ts";
 import { ProcessesState } from "./processes.svelte.ts";
 import { ProjectsSettings } from "./projects.svelte.ts";
@@ -18,14 +18,14 @@ export class WorkspaceSettings {
 	/** This workspace's agent turns on its runner: running, waiting, held for AI usage, failed. */
 	readonly queue: RunnerQueueState | null;
 
-	constructor(readonly session: WorkspaceSession) {
+	constructor(readonly session: ProjectContext) {
 		this.form = new SettingsForm(session);
 		this.runner = new RunnerSettings(session);
 		this.resources = new ResourcesState(session, this.runner);
 		this.processes = new ProcessesState(session);
 		this.projects = new ProjectsSettings(session, this.resources);
 		this.actions = new ActionsSettingsState(session, this.runner);
-		const ws = session.workspace?.id;
+		const ws = session.project?.id;
 		this.queue = ws ? new RunnerQueueState({ kind: "workspace", ws }) : null;
 	}
 }

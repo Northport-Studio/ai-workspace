@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
-	import type { ControlState } from "./Button.svelte";
+	import { SHOW_CLASS, type ControlState } from "./Button.svelte";
 	import { cx } from "./cx.ts";
 
 	interface Props {
@@ -8,12 +8,12 @@
 		label: string;
 		/** Shown in the tooltip after the name ("⌘B"). */
 		shortcut?: string;
-		/** 32px by default (dense toolbars); 24px is the floor, for a button inline in a row. */
+		/** Pane's flat `.p-ib` is a row high (28px); 24 is `sm`, 20 `xs` (inline in a row). Any other size is set as is. */
 		size?: number;
 		active?: boolean;
 		disabled?: boolean;
-		/** `bare` drops the border (close buttons inside panels). */
-		variant?: "outline" | "bare";
+		/** `bare` is Pane's flat `.p-ib` (toolbars, heads, close buttons); `outline` a raised square `.p-btn.icon`; `danger` a flat one in the danger colour. */
+		variant?: "outline" | "bare" | "danger";
 		/** Marks a toggle: `aria-pressed` follows `active`. */
 		toggle?: boolean;
 		/** It opens a menu, listbox or dialog: `aria-haspopup`. */
@@ -28,8 +28,12 @@
 		[attr: `data-${string}`]: unknown;
 	}
 
-	let { label, shortcut, size = 32, active = false, disabled = false, variant = "bare", toggle = false, haspopup, expanded, show, class: klass = "", onclick, children, ...rest }: Props = $props();
-	const px = $derived(Math.max(24, size));
+	let { label, shortcut, size = 28, active = false, disabled = false, variant = "bare", toggle = false, haspopup, expanded, show, class: klass = "", onclick, children, ...rest }: Props = $props();
+
+	const px = $derived(Math.max(20, size));
+	/** Pane's own steps take its class; another size is drawn as asked. */
+	const step = $derived(px <= 20 ? "xs" : px <= 24 ? "sm" : px <= 32 ? "" : null);
+	const outline = $derived(variant === "outline");
 	const on = $derived(active || !!expanded);
 </script>
 
@@ -45,12 +49,12 @@
 	data-show-state={show}
 	{disabled}
 	{onclick}
-	style="width:{px}px;height:{px}px"
+	style={step === null ? `width:${px}px;height:${px}px` : undefined}
 	class={cx(
-		"inline-grid flex-none place-items-center rounded-control border transition-colors",
-		variant === "outline" ? "border-line-strong pressed:border-gray-9" : "border-transparent",
-		on ? "bg-surface-active text-fg" : cx(variant === "outline" && "bg-surface", "text-fg-muted hovered:bg-surface-hover hovered:text-fg pressed:bg-surface-active pressed:text-fg"),
-		disabled && "opacity-50",
+		outline ? cx("p-btn icon", step === "xs" || step === "sm" ? "sm" : "") : cx("p-ib", step),
+		variant === "danger" && "danger",
+		on && (outline ? "is-press" : "on"),
+		show && SHOW_CLASS[show],
 		klass,
 	)}
 >

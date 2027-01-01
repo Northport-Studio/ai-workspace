@@ -117,3 +117,66 @@ export const REMOTE_RUNS_PER_PROJECT = 2;
 export const RemoteRunState = z.enum(["queued", "running", "passed", "failed", "cancelled", "error"]);
 export type RemoteRunState = z.infer<typeof RemoteRunState>;
 export const isRemoteRunDone = (state: RemoteRunState): boolean => state !== "queued" && state !== "running";
+
+/**
+ * What the person deciding on a remote run may answer (docs/runner.md → Remote runs, "Asking first"): run it this
+ * once, let this project's runs on that computer go without asking, let every project of the workspace do so there
+ * (what "allowed once per computer" used to mean), or refuse it.
+ */
+export const RemoteRunChoice = z.enum(["once", "project", "computer", "deny"]);
+export type RemoteRunChoice = z.infer<typeof RemoteRunChoice>;
+export const REMOTE_RUN_CHOICE_LABEL: Record<RemoteRunChoice, string> = { once: "Run once", project: "Always for this project", computer: "Always on this computer", deny: "Deny" };
+/** How long a run waits for its answer before it is cancelled. */
+export const REMOTE_APPROVAL_MINUTES = 30;
+/** A preview lists at most this many of the files sent (the count and size cover them all). */
+export const REMOTE_PREVIEW_FILES = 200;
+
+/** A run as the permission prompt shows it before anything reaches the other computer. */
+export const RemoteRunPreview = z.object({
+	runId: z.string(),
+	computer: z.object({ id: z.string(), name: z.string() }),
+	project: z.object({ id: z.string(), title: z.string() }),
+	workspace: z.object({ id: z.string(), name: z.string() }),
+	requestedBy: z.object({ id: z.string().nullable(), name: z.string() }).nullable(),
+	/** The command(s) it runs, one per line as written; empty for a probe. */
+	commands: z.array(z.string().max(4096)).max(50),
+	probe: z.boolean(),
+	/** The files sent: every worktree of the project as it is now, uncommitted changes included. */
+	files: z.object({
+		count: z.number().int().min(0),
+		bytes: z.number().int().min(0),
+		/** The first `REMOTE_PREVIEW_FILES`, as `<repo>/<path>`. */
+		list: z.array(z.object({ path: z.string().max(1100), size: z.number().int().min(0) })).max(REMOTE_PREVIEW_FILES),
+		truncated: z.boolean(),
+		repos: z.array(z.object({ repo: z.string(), sha: z.string(), count: z.number().int().min(0), bytes: z.number().int().min(0) })).max(20),
+	}),
+	/** What comes back, in words, and the most it may weigh. */
+	returns: z.string().max(400),
+	maxOutputBytes: z.number().int().positive(),
+	timeoutMinutes: z.number().int().positive(),
+	/** Unanswered by then: the run is cancelled. */
+	expiresAt: z.string(),
+	/**
+	 * Set when this asks for a live agent session (`yard agent call --computer`) rather than a command: the agent that
+	 * works on the computer, its model, the task it is given and the child chat it works in. `commands` is then empty.
+	 */
+	session: z.object({ chatId: z.string(), agentId: z.string(), agent: z.string().max(200), model: z.string().max(200).nullable(), task: z.string().max(4000) }).optional(),
+});
+export type RemoteRunPreview = z.infer<typeof RemoteRunPreview>;
+
+/**
+ * Where a run stands with its permission: `waiting` for an answer; `approved` by a person (`choice`, `by`); `standing`:
+ * an earlier "Always" covered it; `denied`; `expired` unanswered. Null on runs from before the prompt.
+ */
+export const RemoteRunApproval = z.object({
+	state: z.enum(["waiting", "approved", "standing", "denied", "expired"]),
+	choice: RemoteRunChoice.nullable(),
+	by: z.string().nullable(),
+	/** Where it was answered: the web app, its Inbox, the desktop app on that computer, or an earlier standing answer. */
+	via: z.enum(["web", "inbox", "desktop", "standing"]).nullable(),
+	at: z.string().nullable(),
+	/** Who may answer (the computer's owner and whoever allowed it in the workspace), by user id. */
+	approvers: z.array(z.string()).max(20),
+	preview: RemoteRunPreview,
+});
+export type RemoteRunApproval = z.infer<typeof RemoteRunApproval>;

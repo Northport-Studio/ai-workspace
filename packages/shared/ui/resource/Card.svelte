@@ -90,9 +90,9 @@
 </script>
 
 {#if onselect}
-	<button type="button" role="radio" aria-checked={selected} {disabled} onclick={() => onselect()} class={cx("flex flex-col gap-1 rounded-panel border p-3.5 text-left text-fg transition-colors duration-150", selected ? "border-accent-text bg-accent-subtle" : "border-line-strong bg-surface hover:bg-surface-hover", disabled && "opacity-50", klass)}>
-		<span class="flex items-center gap-2 text-body font-medium">{#if icon}<Icon name={icon} size={16} class={selected ? "flex-none text-accent-text" : "flex-none text-fg-muted"} />{/if}{title}</span>
-		{#if description}<span class="text-small text-fg-muted">{description}</span>{/if}
+	<button type="button" role="radio" aria-checked={selected} {disabled} onclick={() => onselect()} class={cx("flex flex-col gap-1 rounded-(--r-3) border p-3.5 text-left text-fg transition-colors duration-150", selected ? "border-accent-text bg-accent-subtle" : "border-line-strong bg-(--panel) hover:bg-(--hover)", disabled && "opacity-50", klass)}>
+		<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-medium">{#if icon}<Icon name={icon} size={16} class={selected ? "flex-none text-accent-text" : "flex-none text-(--text-2)"} />{/if}{title}</span>
+		{#if description}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{description}</span>{/if}
 	</button>
 {:else if layout === "item"}
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -101,7 +101,7 @@
 		tabindex={onopen ? -1 : undefined}
 		title={hover}
 		aria-busy={busy || undefined}
-		class={cx("flex flex-col overflow-hidden rounded-panel border", missing ? "border-dashed border-line-strong bg-transparent" : "border-line bg-surface", onopen && "cursor-pointer transition-colors duration-150 hover:border-line-strong", klass)}
+		class={cx("flex flex-col overflow-hidden rounded-(--r-3) border", missing ? "border-dashed border-line-strong bg-transparent" : "border-line bg-(--panel)", onopen && "cursor-pointer transition-colors duration-150 hover:border-line-strong", klass)}
 		onclick={onopen}
 		onkeydown={openKey}
 		data-card-item
@@ -111,14 +111,14 @@
 		<div class={cx("flex flex-wrap gap-x-3 gap-y-2", compact ? "items-center gap-x-2 px-2 py-1.5" : "items-start px-3.5 py-3")}>
 			{#if leading}{@render leading()}{/if}
 			<div class="flex min-w-[160px] flex-1 flex-col gap-[3px]">
-				{#if eyebrow}<span class="text-small font-medium text-fg-muted">{eyebrow}</span>{/if}
+				{#if eyebrow}<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{eyebrow}</span>{/if}
 				{#if title || badges}
 					<div class="flex min-w-0 flex-wrap items-center gap-2">
-						{#if title}<span class={cx("min-w-0 break-words font-medium", compact ? "truncate text-small" : "text-body", missing ? "text-fg-muted" : "text-fg")}>{title}</span>{/if}
+						{#if title}<span class={cx("min-w-0 break-words font-medium", compact ? "truncate text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)", missing ? "text-(--text-2)" : "text-fg")}>{title}</span>{/if}
 						{#if badges}{@render badges()}{/if}
 					</div>
 				{/if}
-				{#if description}<span class={cx("whitespace-pre-line break-words", compact ? "truncate text-small" : "text-body", missing ? "text-danger-text" : "text-fg-muted")}>{description}</span>{/if}
+				{#if description}<span class={cx("whitespace-pre-line break-words", compact ? "truncate text-(length:--text-sm)/(--lh)" : "text-(length:--text-md)/(--lh)", missing ? "text-danger-text" : "text-(--text-2)")}>{description}</span>{/if}
 				{#if details}{@render details()}{/if}
 			</div>
 			{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}
@@ -126,22 +126,22 @@
 		{#if children}<div class="flex flex-col gap-2.5 px-3.5 pb-3">{@render children()}</div>{/if}
 	</div>
 {:else}
-<section bind:this={root} {id} class={cx("min-w-0 flex-none overflow-hidden rounded-panel border bg-surface", page ? "scroll-mt-4 border-line" : "border-line-strong", klass)} aria-label={page ? title : undefined} data-card={tone} data-resource={view?.key} {...data}>
+<section bind:this={root} {id} class={cx("min-w-0 flex-none overflow-hidden rounded-(--r-3) border bg-(--panel)", page ? "scroll-mt-4 border-line" : "border-line-strong", klass)} aria-label={page ? title : undefined} data-card={tone} data-resource={view?.key} {...data}>
 	{#if hasHead}
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<header class={cx("group flex items-center gap-2 border-b border-line px-3.5 py-2.5 text-small font-medium", page ? "bg-surface text-fg" : TONE[tone], canDrag && "cursor-grab active:cursor-grabbing")} draggable={canDrag} ondragstart={dragstart}>
+		<header class={cx("group flex items-center gap-2 border-b border-line px-3.5 py-2.5 text-(length:--text-sm)/(--lh) font-medium", page ? "bg-(--panel) text-fg" : TONE[tone], canDrag && "cursor-grab active:cursor-grabbing")} draggable={canDrag} ondragstart={dragstart}>
 			{#if canDrag}
 				<DragIcon icon={shownIcon} size={16} draggable />
 			{:else if shownIcon}
 				<Icon name={shownIcon} size={16} class="flex-none" />
 			{/if}
 			<div class="min-w-0 flex-1 truncate">
-				{#if head}{@render head()}{:else if page}<h2 class="m-0 truncate text-body font-bold text-fg">{title}</h2>{:else}{title}{/if}
+				{#if head}{@render head()}{:else if page}<h2 class="m-0 truncate text-(length:--text-md)/(--lh) font-bold text-fg">{title}</h2>{:else}{title}{/if}
 			</div>
-			{#if actions}<div class={cx("flex flex-none items-center gap-1.5", page && "flex-wrap font-normal text-fg-muted")} data-card-actions>{@render actions()}</div>{/if}
+			{#if actions}<div class={cx("flex flex-none items-center gap-1.5", page && "flex-wrap font-normal text-(--text-2)")} data-card-actions>{@render actions()}</div>{/if}
 		</header>
 	{/if}
-	{#if children}<div class={cx("text-small text-fg", padded ? (page ? "flex min-w-0 flex-col gap-3 p-4" : "flex flex-col gap-2 px-3.5 py-3") : page && "flex min-w-0 flex-col py-1")}>{@render children()}</div>{/if}
-	{#if footer}<footer class="flex items-center gap-2 border-t border-line px-3.5 py-2.5 text-small">{@render footer()}</footer>{/if}
+	{#if children}<div class={cx("text-(length:--text-sm)/(--lh) text-fg", padded ? (page ? "flex min-w-0 flex-col gap-3 p-4" : "flex flex-col gap-2 px-3.5 py-3") : page && "flex min-w-0 flex-col py-1")}>{@render children()}</div>{/if}
+	{#if footer}<footer class="flex items-center gap-2 border-t border-line px-3.5 py-2.5 text-(length:--text-sm)/(--lh)">{@render footer()}</footer>{/if}
 </section>
 {/if}

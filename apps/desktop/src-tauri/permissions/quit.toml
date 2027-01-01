@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-quit"
+description = "⌘Q in the window quits the app; workspaces keep running."
+commands.allow = ["quit"]

@@ -4,11 +4,14 @@ slug: install/cli
 description: Install the yard command-line tool on macOS, Linux or Windows, connect it to Yard with one code, and keep it up to date.
 section: Install
 order: 1
-updated: 2026-12-10
+updated: 2026-12-30
 covers:
   - apps/api/src/lib/install-scripts.ts
   - apps/api/src/app.ts
   - apps/runner/src/cli/login.ts
+  - apps/runner/src/cli/machines.ts
+  - apps/runner/src/cli/status.ts
+  - apps/web/src/routes/(app)/connect/+page.svelte
   - apps/runner/src/cli/credentials.ts
   - apps/runner/src/cli/api.ts
   - apps/runner/src/update.ts
@@ -16,13 +19,17 @@ covers:
   - apps/runner/src/cli.ts
 ---
 
-`yard` is one command-line tool for two jobs: working with your workspaces
-from a terminal, and turning a machine into a Yard computer. Getting it takes
-three steps: **install** it (the script asks for nothing), **connect** with
-`yard connect` (one code confirmed in the browser), and **choose** there
-what the machine may do. To host workspaces on a machine, see also
-[Connect a computer](runner.md). Every command is listed in the
-[CLI reference](../reference/cli.md).
+`yard` is one command-line tool for two jobs: working with your projects
+from a terminal, and turning a computer or server into one of your
+organization's machines. Getting it takes three steps: **install** it (the
+script asks for nothing), **connect** with `yard connect` (one code
+confirmed in the browser), and **choose** there what the machine may do. To
+run projects on a machine, see also [Connect a machine](runner.md). Every
+command is listed in the [CLI reference](../reference/cli.md).
+
+The CLI is older than some of Yard's names: its commands still say
+`runner` and `workspace` (`yard runner up`, `yard workspace list`) where the
+app now says machine and project.
 
 The examples use the official Yard, `https://api.useyard.app`, which is also
 what `yard` talks to by default. If your organization runs its own Yard,
@@ -75,7 +82,7 @@ curl -fsSL https://api.useyard.app/install.sh | sh -s -- --dir ~/bin
 | --- | --- |
 | `--dir <path>` | Where to put `yard`. |
 | `--server <url>` | Download from another Yard than the one the script came from (or `YARD_SERVER`). |
-| `--data-dir <path>` | Passed on to `yard connect`, for a computer's data directory (or `YARD_DATA_DIR`). |
+| `--data-dir <path>` | Passed on to `yard connect`, for a machine's data directory (or `YARD_DATA_DIR`). |
 | `--yes` | Add the folder to `PATH` without asking. |
 
 The script only installs: it asks for no token and no account. It ends
@@ -99,8 +106,8 @@ support is experimental.
 
 From **Git Bash**, `curl -fsSL https://api.useyard.app/install.sh | sh` hands
 over to this PowerShell installer by itself. Run the same line again later to
-update `yard.exe`, also while a computer is using it: the installer moves the
-running file aside and restarts the computer.
+update `yard.exe`, also while Yard is running on the machine: the installer
+moves the running file aside and restarts it.
 
 Check the install:
 
@@ -128,20 +135,21 @@ Open     https://useyard.app/connect?code=K7QM-4P2X  (opened in your browser)
 Check that the browser shows the same code, then choose what this machine
 may do:
 
-- **Use Yard from the terminal.** Always: `yard` commands act as you.
-- **Run workspaces on it.** Only if you want: **only me** (a personal
-  computer for your own workspaces), and organizations you are an owner or
-  admin of. **Allow it in workspaces** lets the workspaces you pick send
-  it remote runs. See [Connect a computer](runner.md#connect).
+- **Use Yard from its terminal.** Always on: `yard` commands act as you.
+- **Run workspaces and agents' commands on it.** Only if you want. Under
+  **Who can use it**: **Only me** (your own computer, for your own
+  projects), and **Share with** an organization you are an owner or admin
+  of. **Allow it in** lets the projects you pick send it remote runs. See
+  [Connect a machine](runner.md#connect).
 
 If you refuse in the browser, nothing is connected. The code expires after
 15 minutes; run `yard connect` again if it does. `yard login` does the
 same as `yard connect`.
 
 Connecting creates a personal API key named after your computer. You can
-see and revoke it under **Account settings**, **API keys**, like any other
-[API key](../features/api-keys.md). It may read, write and manage computers
-([scopes](../api.md#scopes)).
+see and revoke it under **Settings → API keys** (in the **You** group),
+like any other [API key](../features/api-keys.md). It may read, write and
+manage machines ([scopes](../api.md#scopes)).
 
 | Flag | What it does |
 | --- | --- |
@@ -161,10 +169,23 @@ You      Alex Kim <alex@example.com>
 Computer not set up on this machine (yard connect, and choose to run workspaces on it)
 ```
 
+### Add a machine with a code {#machines-add}
+
+An admin can also make a one-time code under **Settings → Machines → Add a
+machine**. On the machine, the command it shows adds it to the organization
+without a browser:
+
+```sh
+yard machines add render-01 --code <code>
+```
+
+The code works once, for 15 minutes. See
+[Connect a machine](runner.md#add-a-machine).
+
 ### Sign in with an existing key
 
 On a server or in CI, where there is no browser, pass a key you created
-under **Account settings**, **API keys**, either on standard input or in `YARD_API_KEY`:
+under **Settings → API keys**, either on standard input or in `YARD_API_KEY`:
 
 ```sh
 echo "$KEY" | yard login --with-key
@@ -228,8 +249,8 @@ keeps your sign-in:
 curl -fsSL https://api.useyard.app/install.sh | sh
 ```
 
-On a machine that is also a computer, `yard update` does the same and
-restarts every computer on it; see [Connect a computer](runner.md#updating).
+On a machine that runs projects, `yard update` does the same and restarts
+Yard's services on it; see [Connect a machine](runner.md#updating).
 
 ## yard update: the downloaded build does not run on this machine
 
@@ -264,11 +285,11 @@ first on `PATH`, and its header line shows which `yard` runs.
 
 In a Yard project's terminal `yard`, `yard-canvas`, `yard-shot` and
 `yard-display` are always found: they are part of the box. If one is
-missing there, the computer's box image is older than the computer; it is
-rebuilt when the computer updates (or with `yard runner setup --rebuild`).
+missing there, the machine's box image is older than its Yard; it is
+rebuilt when the machine updates (or with `yard runner setup --rebuild`).
 
 ## Next steps
 
-- [Work with workspaces from a terminal](../reference/cli.md#workspaces).
+- [Work with projects from a terminal](../reference/cli.md#workspaces).
 - Mods, agents, context, search and entities from a terminal: [what the CLI and the app cover](../reference/cli.md#coverage).
-- [Connect a computer](runner.md) to host workspaces on this machine.
+- [Connect a machine](runner.md) to run projects on this machine.

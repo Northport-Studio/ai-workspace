@@ -1,149 +1,269 @@
 <script lang="ts">
 	/*
-	 * Publish a mod, as a page (prototype "mod-publish"): a bar with Mods › <mod> › Publish; on the left where it goes,
-	 * who can install it, the version as fix / feature / breaking, what's new and its files; on the right the checks
-	 * before it goes out, what happens, the same from a terminal, Preview the release and Publish. Logic:
-	 * `publish-page.svelte.ts` (and `publish-mod.svelte.ts` for the form).
+	 * Publish a mod, as a page in Pane (prototype "mod-publish"): the head bar with Mods › <mod> › Publish; on the left a
+	 * card with where it goes (a GitHub target Select and its repo), who can install it, the version as fix / feature /
+	 * breaking, what's new and its files; on the right the checklist before it goes out, what happens, the same from a
+	 * terminal, Preview the release and Publish. Logic: `publish-page.svelte.ts` (and `publish-mod.svelte.ts` for the
+	 * form).
 	 */
-	import { Button, Icon, RadioCard, Segmented, TextArea, TextField } from "@yard/shared/ui";
+	import { Button, Icon, Segmented, Select, TextArea, TextField } from "@yard/shared/ui";
 	import { fileTree, type PublishPageState } from "./publish-page.svelte.ts";
 	import PublishChecks from "./PublishChecks.svelte";
 
 	interface Props {
 		model: PublishPageState;
 		modsHref: string;
+		/** The mod's editor (Copy and change for a By Yard mod); else `${modsHref}/<id>/edit`. */
+		editHref?: string;
 		/** After publishing: back to the mod's page. */
 		ondone: () => void;
 	}
-	let { model, modsHref, ondone }: Props = $props();
+	let { model, modsHref, editHref, ondone }: Props = $props();
 
 	const mod = $derived(model.mod);
 	const form = $derived(model.form);
 	const plan = $derived(form?.plan ?? null);
 	const tree = $derived(fileTree(model.files));
 	const chosen = $derived(form?.version || plan?.version || "");
+	const targets = $derived([
+		{ value: "beside", label: mod?.origin ? `Back to ${mod.origin.repo}` : "Next to our other mods", hint: `in ${form?.folder || `mods/${model.modId}`}/ of a repo` },
+		{ value: "new", label: "A new repo", hint: "one mod, one repo, at its root" },
+	]);
 
 	async function publish(): Promise<void> {
 		if (await form?.publish()) ondone();
 	}
 </script>
 
-<div class="flex min-h-0 min-w-0 flex-1 flex-col" data-view="mod-publish">
-	<header class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-6 py-3 max-sm:px-4">
-		<nav aria-label="Breadcrumb" class="flex min-w-0 items-center gap-2 text-body">
-			<a href={modsHref} class="text-fg-muted no-underline hover:text-fg">Mods</a>
-			<Icon name="chevron-right" size={14} class="text-fg-muted" />
-			<a href={`${modsHref}/${model.modId}`} class="truncate text-fg-muted no-underline hover:text-fg">{mod?.name ?? model.modId}</a>
-			<Icon name="chevron-right" size={14} class="text-fg-muted" />
-			<span class="font-semibold" aria-current="page">Publish</span>
+<div class="publish" data-view="mod-publish">
+	<div class="p-main-head">
+		<nav class="p-main-title p-crumbs" aria-label="Breadcrumb">
+			<a href={modsHref}>Mods</a>
+			<Icon name="chevron-right" class="p-i" />
+			<a href={`${modsHref}/${model.modId}`} class="p-ell">{mod?.name ?? model.modId}</a>
+			<Icon name="chevron-right" class="p-i" />
+			<span aria-current="page">Publish</span>
 		</nav>
-		{#if mod}<span class="text-small text-fg-muted">by {mod.by} · v{mod.version}{mod.origin ? ` · from ${mod.origin.repo}` : ""}</span>{/if}
-	</header>
+		{#if mod}<span class="p-sm p-c3 p-ell">by {mod.by} · v{mod.version}{mod.origin ? ` · from ${mod.origin.repo}` : ""}</span>{/if}
+		{#if mod && form && mod.source !== "byyard"}
+			<div class="p-main-actions">
+				<Button variant="secondary" size="sm" disabled={!form.valid} loading={form.busy === "plan"} onclick={() => void form.check()}>Preview the release</Button>
+				<Button variant="primary" size="sm" disabled={!form.valid || !plan || plan.problems.length > 0} loading={form.busy === "publish"} onclick={() => void publish()}><Icon name="github" size={16} />Publish v{chosen || "…"}</Button>
+			</div>
+		{/if}
+	</div>
 
-	<div class="min-h-0 flex-1 overflow-y-auto" data-scroll>
+	<div class="p-main-body" data-scroll>
 		{#if model.error}
-			<p class="m-0 px-6 pt-6 text-body text-danger" role="alert">{model.error}</p>
+			<div class="p-pg"><p class="p-banner danger" role="alert">{model.error}</p></div>
 		{:else if !mod || !form}
-			<p class="m-0 px-6 pt-6 text-body text-fg-muted">Loading…</p>
+			<div class="p-pg"><p class="p-c2 p-sm">Loading…</p></div>
 		{:else if mod.source === "byyard"}
-			<div class="flex flex-col items-start gap-3 px-6 pt-6" data-publish-byyard>
-				<p class="m-0 text-body">By Yard's mods are published by Yard. Copy and change it, then publish your copy.</p>
-				<Button variant="primary" size="sm" href={`${modsHref}/${mod.id}/edit`} data-publish-copy><Icon name="copy" size={16} />Copy and change</Button>
+			<div class="p-pg" data-publish-byyard>
+				<div class="p-card p-card-body p-vstack byyard">
+					<p>By Yard's mods are published by Yard. Copy and change it, then publish your copy.</p>
+					<Button variant="primary" size="sm" href={editHref ?? `${modsHref}/${mod.id}/edit`} data-publish-copy><Icon name="copy" size={16} />Copy and change</Button>
+				</div>
 			</div>
 		{:else}
-			<div class="grid gap-8 px-6 pb-16 pt-4 max-sm:px-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]" data-publish>
-				<section class="flex min-w-0 flex-col gap-6" aria-label="What goes out">
-					<fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
-						<legend class="mb-2 p-0 text-small font-semibold text-fg-muted">Where it goes</legend>
-						<RadioCard name="where" value="new" label="A new repo" description="One mod, one repo, at its root. Yard makes it with your GitHub." checked={model.where === "new"} onselect={() => model.setWhere("new")} />
-						{#if model.where === "new"}
-							<div class="pl-7"><TextField ariaLabel="New repo" placeholder={`owner/yard-${mod.id}`} mono value={model.newRepo} oninput={(v) => model.setRepo("new", v)} /></div>
-						{/if}
-						<RadioCard name="where" value="beside" label={mod.origin ? "Back where it came from" : "Next to our other mods"} description={`In ${form.folder || `mods/${mod.id}`}/ of the repo. People pick it from the repo with the mods already there.`} checked={model.where === "beside"} onselect={() => model.setWhere("beside")} />
-						{#if model.where === "beside"}
-							<div class="pl-7"><TextField ariaLabel="Repo" placeholder="owner/yard-mods" mono value={model.besideRepo} oninput={(v) => model.setRepo("beside", v)} /></div>
-						{/if}
-					</fieldset>
+			<div class="p-pg publish-cols" data-publish>
+				<section class="p-card" aria-labelledby="publish-out">
+					<h3 class="p-card-head" id="publish-out"><Icon name="github" size="sm" class="p-i" />What goes out</h3>
+					<div class="p-card-body p-vstack publish-form">
+						<div class="field">
+							<span class="field-label">Where it goes</span>
+							<div class="p-hstack target">
+								<Select value={model.where} options={targets} label="GitHub target" hideLabel onchange={(v) => model.setWhere(v as "new" | "beside")} />
+								{#if model.where === "new"}
+									<TextField ariaLabel="New repo" placeholder={`owner/yard-${mod.id}`} mono value={model.newRepo} oninput={(v) => model.setRepo("new", v)} />
+								{:else}
+									<TextField ariaLabel="Repo" placeholder="owner/yard-mods" mono value={model.besideRepo} oninput={(v) => model.setRepo("beside", v)} />
+								{/if}
+							</div>
+							<span class="p-sm p-c2">{model.where === "new" ? "Yard makes the repo with your GitHub, the mod at its root." : `In ${form.folder || `mods/${mod.id}`}/ of the repo. People pick it from the repo with the mods already there.`}</span>
+						</div>
 
-					<div class="flex flex-col gap-2">
-						<h3 class="m-0 text-small font-semibold text-fg-muted">Who can install it</h3>
-						<div class="flex flex-wrap items-center gap-3">
-							<Segmented
-								items={[{ value: "public", label: "Anyone · public" }, { value: "private", label: "Your org · private repo" }]}
-								value={form.private ? "private" : "public"}
-								role="radio"
-								size="sm"
-								label="Who can install it"
-								disabled={!form.create}
-								onchange={(v) => model.setPrivate(v === "private")}
-							/>
-							<span class="text-small text-fg-muted">{form.create ? (form.private ? "people need access to the repo" : "anyone can read and install it") : "whoever can read the repo: it keeps its own setting"}</span>
+						<div class="field">
+							<span class="field-label">Who can install it</span>
+							<div class="p-hstack wrap">
+								<Segmented
+									items={[{ value: "public", label: "Anyone · public" }, { value: "private", label: "Your org · private repo" }]}
+									value={form.private ? "private" : "public"}
+									role="radio"
+									size="sm"
+									label="Who can install it"
+									disabled={!form.create}
+									onchange={(v) => model.setPrivate(v === "private")}
+								/>
+								<span class="p-sm p-c2">{form.create ? (form.private ? "people need access to the repo" : "anyone can read and install it") : "whoever can read the repo: it keeps its own setting"}</span>
+							</div>
 						</div>
-					</div>
 
-					<div class="flex flex-col gap-2">
-						<div class="flex items-baseline justify-between gap-2 text-small">
-							<h3 class="m-0 font-semibold text-fg-muted">Version</h3>
-							<span class="text-fg-muted">people who have it get an update</span>
+						<div class="field">
+							<span class="field-label">Version <span class="p-c3">· people who have it get an update</span></span>
+							<div class="p-hstack wrap" role="radiogroup" aria-label="Version">
+								{#each model.choices as c (c.version)}
+									{@const on = chosen === c.version}
+									<button type="button" role="radio" aria-checked={on} class={["version", on && "on"]} onclick={() => model.pickVersion(c.version)}>
+										<span class="p-mono"><b>{c.version}</b> <span class="version-label">{c.label}</span></span>
+										{#if model.suggested === c.bump}<span class="p-sm version-hint">suggested</span>{/if}
+									</button>
+								{/each}
+								<div class="version-other"><TextField ariaLabel="Another version" placeholder="x.y.z" mono value={form.version} oninput={(v) => (form.version = v)} /></div>
+							</div>
+							{#if plan}<span class="p-sm p-c2">Yard suggests {plan.version} ({plan.bump === "patch" ? "a fix" : plan.bump === "minor" ? "a feature" : "a breaking change"}), from what changed since the last release.</span>{/if}
 						</div>
-						<div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Version">
-							{#each model.choices as c (c.version)}
-								{@const on = chosen === c.version}
-								<button type="button" role="radio" aria-checked={on} class={["flex flex-col items-start rounded-control border px-3 py-1.5 text-left", on ? "border-fg bg-fg text-bg" : "border-line hover:bg-surface-hover"]} onclick={() => model.pickVersion(c.version)}>
-									<span class="font-mono text-small font-semibold">{c.version} <span class="font-sans font-normal">{c.label}</span></span>
-									{#if model.suggested === c.bump}<span class={["text-small", on ? "text-bg" : "text-accent-text"]}>suggested</span>{/if}
-								</button>
-							{/each}
-							<div class="w-28"><TextField ariaLabel="Another version" placeholder="x.y.z" mono value={form.version} oninput={(v) => (form.version = v)} /></div>
-						</div>
-						{#if plan}<p class="m-0 text-small text-fg-muted">Yard suggests {plan.version} ({plan.bump === "patch" ? "a fix" : plan.bump === "minor" ? "a feature" : "a breaking change"}), from what changed since the last release.</p>{/if}
-					</div>
 
-					<div class="flex flex-col gap-2">
-						<div class="flex items-baseline justify-between gap-2 text-small">
-							<h3 class="m-0 font-semibold text-fg-muted">What's new</h3>
-							<span class="text-fg-muted">{plan ? "written from the changes, edit it" : "Preview the release to have it written"}</span>
+						<div class="field">
+							<span class="field-label">What's new <span class="p-c3">· {plan ? "written from the changes, edit it" : "Preview the release to have it written"}</span></span>
+							<TextArea ariaLabel="What's new" value={form.changelog} rows={4} oninput={(v) => (form.changelog = v)} />
 						</div>
-						<TextArea ariaLabel="What's new" value={form.changelog} rows={4} oninput={(v) => (form.changelog = v)} />
-					</div>
 
-					<div class="flex flex-col gap-2">
-						<div class="flex items-baseline justify-between gap-2 text-small">
-							<h3 class="m-0 font-semibold text-fg-muted">Files</h3>
-							<span class="text-fg-muted">{model.files.length} files, sent as they are in Yard</span>
+						<div class="field">
+							<span class="field-label">Files <span class="p-c3">· {model.files.length} files, sent as they are in Yard</span></span>
+							<ul class="p-codeblock files p-mono" data-publish-files>
+								<li><b>{form.folder ? `${form.folder}/` : `${form.repo || "repo"} /`}</b></li>
+								{#each tree as row (row.path)}
+									<li class={row.folder || row.path === "mod.json" ? "strong" : "p-c2"} style={`padding-left: ${(row.depth + 1) * 14}px`}>{row.name}{row.folder ? "/" : ""}</li>
+								{/each}
+							</ul>
 						</div>
-						<ul class="m-0 list-none rounded-card border border-line px-3 py-2.5 font-mono text-small" data-publish-files>
-							<li class="font-semibold">{form.folder ? `${form.folder}/` : `${form.repo || "repo"} /`}</li>
-							{#each tree as row (row.path)}
-								<li class={row.folder || row.path === "mod.json" ? "font-semibold" : "text-fg-muted"} style={`padding-left: ${(row.depth + 1) * 14}px`}>{row.name}{row.folder ? "/" : ""}</li>
-							{/each}
-						</ul>
 					</div>
 				</section>
 
-				<section class="flex min-w-0 flex-col gap-6" aria-label="Before it goes out">
+				<div class="p-vstack publish-side">
 					<PublishChecks checks={model.checks} ran={!!plan} />
-
-					<div class="flex flex-col gap-2">
-						<h3 class="m-0 text-small font-semibold text-fg-muted">What happens</h3>
-						<p class="m-0 text-body">
-							Yard commits the folder to <code>{form.repo || "the repo"}</code>{form.create ? ", made first," : ""} tags <code>{plan?.tag ?? `${mod.id}-v${chosen || "…"}`}</code> and makes a release. Anyone who installed it sees <strong>v{chosen || "…"} out</strong> under Mods.
-						</p>
-					</div>
-
-					<div class="flex flex-col gap-2">
-						<h3 class="m-0 text-small font-semibold text-fg-muted">Or from a terminal</h3>
-						<pre class="m-0 overflow-x-auto rounded-control bg-fg px-3 py-2.5 font-mono text-small text-bg" data-publish-command>{model.command}</pre>
-					</div>
-
-					<div class="flex flex-wrap items-center gap-2">
+					<section class="p-card" aria-labelledby="publish-what">
+						<h3 class="p-card-head" id="publish-what">What happens</h3>
+						<div class="p-card-body p-vstack">
+							<p>
+								Yard commits the folder to <code>{form.repo || "the repo"}</code>{form.create ? ", made first," : ""} tags <code>{plan?.tag ?? `${mod.id}-v${chosen || "…"}`}</code> and makes a release. Anyone who installed it sees <b>v{chosen || "…"} out</b> under Mods.
+							</p>
+							<span class="field-label">Or from a terminal</span>
+							<pre class="p-codeblock command" data-publish-command>{model.command}</pre>
+						</div>
+					</section>
+					<div class="p-hstack">
 						<Button variant="secondary" size="sm" disabled={!form.valid} loading={form.busy === "plan"} onclick={() => void form.check()}>Preview the release</Button>
-						<span class="flex-1"></span>
+						<span class="p-grow"></span>
 						<Button variant="primary" size="sm" disabled={!form.valid || !plan || plan.problems.length > 0} loading={form.busy === "publish"} onclick={() => void publish()}>Publish v{chosen || "…"}</Button>
 					</div>
-					{#if !plan}<p class="m-0 text-small text-fg-muted">Preview the release first: it runs the checks and writes what's new. Nothing is sent.</p>{/if}
-				</section>
+					{#if !plan}<p class="p-sm p-c2">Preview the release first: it runs the checks and writes what's new. Nothing is sent.</p>{/if}
+				</div>
 			</div>
 		{/if}
 	</div>
 </div>
+
+<style>
+	.publish {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-width: 0;
+		min-height: 0;
+	}
+	/* At phone width the buttons go to a line of their own under the crumbs. */
+	.publish .p-main-head {
+		flex-wrap: wrap;
+		height: auto;
+		min-height: 44px;
+		padding-block: 6px;
+		row-gap: 4px;
+	}
+	.publish .p-main-actions {
+		flex-wrap: wrap;
+	}
+	p {
+		margin: 0;
+	}
+	h3 {
+		margin: 0;
+		font-size: var(--text-md);
+	}
+	.byyard {
+		align-items: flex-start;
+		max-width: 40rem;
+	}
+	.publish-cols {
+		display: grid;
+		gap: var(--s4);
+		max-width: 1280px;
+		padding-bottom: var(--s6);
+	}
+	@media (min-width: 1024px) {
+		.publish-cols {
+			grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+			align-items: start;
+		}
+	}
+	.publish-form {
+		gap: var(--s5);
+	}
+	.publish-side {
+		gap: var(--s4);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		min-width: 0;
+	}
+	.field-label {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--text-2);
+	}
+	.field-label .p-c3 {
+		font-weight: 400;
+	}
+	.target > :global(:last-child) {
+		flex: 1;
+		min-width: 0;
+	}
+	.wrap {
+		flex-wrap: wrap;
+	}
+	.version {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		padding: var(--s1) var(--s3);
+		border-radius: var(--r-2);
+		box-shadow: inset 0 0 0 1px var(--line);
+		background: var(--bg);
+		color: var(--text);
+		text-align: left;
+	}
+	.version:hover {
+		background: var(--hover);
+	}
+	.version.on {
+		background: var(--accent-soft);
+		box-shadow: inset 0 0 0 1px var(--accent);
+		color: var(--accent-text);
+	}
+	.version-label {
+		font-family: var(--font-ui);
+	}
+	.version-hint {
+		color: var(--accent-text);
+	}
+	.version-other {
+		width: 7rem;
+	}
+	.files {
+		margin: 0;
+		list-style: none;
+		font-size: var(--text-sm);
+		line-height: 20px;
+	}
+	.files .strong {
+		font-weight: 600;
+	}
+	.command {
+		margin: 0;
+		overflow-x: auto;
+		white-space: pre;
+	}
+</style>

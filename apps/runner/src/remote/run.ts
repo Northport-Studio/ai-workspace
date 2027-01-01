@@ -11,6 +11,8 @@
  * written into the project's `.yard/remote/<run>/`, through the path jail (`unpackArtifacts`).
  */
 import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileAtomic } from "../persist.ts";
 import type { RemoteRunParams, RemoteRunStatus } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -25,6 +27,34 @@ export const REMOTE_RUNS_WORKSPACE = "ws_remoteruns";
 export const isInternalWorkspace = (workspaceId: string): boolean => workspaceId === "ws_agentlogin" || workspaceId === REMOTE_RUNS_WORKSPACE || workspaceId === REMOTE_SESSIONS_WORKSPACE;
 /** The account remote agent sessions run as (`remote/session.ts`): apart from remote runs, so a run's command never sees a session's folder. */
 export const REMOTE_SESSIONS_WORKSPACE = "ws_remotesessions";
+
+/**
+ * `git ls-tree -r -l -z` output as the permission prompt shows it: every blob counted and summed, the first `keep`
+ * listed (submodules and symlinks count as files of size 0 or their own size, as git reports them).
+ */
+export function listTree(out: string, keep: number): { fileCount: number; fileBytes: number; files: { path: string; size: number }[] } {
+	const files: { path: string; size: number }[] = [];
+	let fileCount = 0;
+	let fileBytes = 0;
+	for (const entry of out.split("\0")) {
+		const tab = entry.indexOf("\t");
+		if (tab < 0) continue;
+		const [, type, , sizeText] = entry.slice(0, tab).split(/\s+/);
+		if (type !== "blob" && type !== "commit") continue;
+		const size = Number(sizeText) || 0;
+		fileCount++;
+		fileBytes += size;
+		if (files.length < keep) files.push({ path: entry.slice(tab + 1), size });
+	}
+	return { fileCount, fileBytes, files };
+}
+
+/** The run's first log line: who let it run here, and how. */
+export function approvalLine(a: NonNullable<RemoteRunParams["approval"]>): string {
+	const how = a.choice === "once" ? "for this run" : a.choice === "project" ? "always for this project" : "always on this computer";
+	const who = a.by ?? "someone";
+	return a.via === "standing" ? `allowed without asking: ${who} said ${how}` : `allowed by ${who} ${how}${a.via === "desktop" ? " (on this computer)" : ""}`;
+}
 
 /** One packed worktree may be this large. */
 const MAX_SOURCE_BYTES = 512 * 1024 * 1024;
@@ -50,6 +80,8 @@ export const PROBE_SCRIPT = [
 
 export interface RemoteRunDeps {
 	driver: BoxDriver;
+	/** Runner-owned state, outside every box mount: durable dispatch deduplication. */
+	journalDir?: string;
 	/** The box remote runs go in, started, with a GPU or KVM when the need asks; `release` lets it idle again. */
 	box(options: { gpu: boolean; kvm: boolean }): Promise<{ spec: BoxSpec; release: () => void }>;
 	/** Gives a path the runner wrote (as root) to the box's account. */
@@ -79,11 +111,29 @@ export class RemoteRunner {
 		if (this.runs.has(p.runId)) return { accepted: true };
 		if (this.runs.size >= MAX_REMOTE_RUNS) throw new RpcError("runner_busy", `This computer already has ${MAX_REMOTE_RUNS} remote runs going; try again when one has ended.`);
 		if (!p.probe && !p.command.trim()) throw new RpcError("invalid_params", "a command to run");
+		let journal: string | null = null;
+		if (this.deps.journalDir) {
+			if (!/^rrn_[A-Za-z0-9_-]+$/.test(p.runId)) throw new RpcError("invalid_params", "a remote run id");
+			mkdirSync(this.deps.journalDir, { recursive: true, mode: 0o700 });
+			journal = join(this.deps.journalDir, `${p.runId}.json`);
+			try {
+				writeFileSync(journal, JSON.stringify({ started: true }), { flag: "wx", mode: 0o600 });
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+				const saved = JSON.parse(readFileSync(journal, "utf8")) as RemoteRunStatus & { started?: boolean };
+				this.deps.emit("remote.status", saved.started ? { runId: p.runId, state: "error", exitCode: null, error: "This run was already dispatched before the runner restarted. It will not be executed twice; inspect its output and start a new run if needed.", outputBytes: null } : saved);
+				return { accepted: true };
+			}
+		}
+		const report = (status: RemoteRunStatus) => {
+			if (journal) writeFileAtomic(journal, JSON.stringify(status));
+			this.deps.emit("remote.status", status);
+		};
 		const state: Running = { handle: null, cancelled: false, timedOut: false };
 		this.runs.set(p.runId, state);
 		void this.run(p, state)
-			.then((status) => this.deps.emit("remote.status", status))
-			.catch((err) => this.deps.emit("remote.status", { runId: p.runId, state: "error", exitCode: null, error: String(err instanceof Error ? err.message : err).slice(0, 2000), outputBytes: null }))
+			.then(report)
+			.catch((err) => report({ runId: p.runId, state: "error", exitCode: null, error: String(err instanceof Error ? err.message : err).slice(0, 2000), outputBytes: null }))
 			.finally(() => this.runs.delete(p.runId));
 		return { accepted: true };
 	}
@@ -100,6 +150,7 @@ export class RemoteRunner {
 	private async run(p: RemoteRunParams, state: Running): Promise<RemoteRunStatus> {
 		const { driver } = this.deps;
 		const say = (text: string) => this.deps.emit("remote.log", { runId: p.runId, lines: [{ stream: "yard", text }] });
+		if (p.approval) say(approvalLine(p.approval));
 		const { spec, release } = await this.deps.box({ gpu: !!p.need.gpu, kvm: !!p.need.kvm });
 		const rel = join("runs", p.runId);
 		const dir = safeMkdir(spec.home, rel);

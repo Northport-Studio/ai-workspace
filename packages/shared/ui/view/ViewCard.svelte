@@ -25,9 +25,9 @@
 	const host: ViewHost = $derived({ onaction: (action) => onaction?.(action.action), markdown, theme });
 </script>
 
-<figure class="m-0 flex min-w-0 flex-col gap-2 rounded-panel border border-line bg-bg p-3" data-chat-view={view.title}>
+<figure class="m-0 flex min-w-0 flex-col gap-2 rounded-(--r-3) border border-line bg-bg p-3" data-chat-view={view.title}>
 	<figcaption class="flex min-w-0 items-center gap-2">
-		<span class="min-w-0 flex-1 truncate text-small font-medium">{view.title}</span>
+		<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium">{view.title}</span>
 		{#if onsave}<Button size="sm" variant="secondary" onclick={onsave} data-chat-view-save>Save to mod</Button>{/if}
 	</figcaption>
 	<ViewRenderer {view} {scope} {host} />

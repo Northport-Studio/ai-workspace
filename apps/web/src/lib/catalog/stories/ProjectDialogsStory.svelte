@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { Button, CloseProjectsDialog, QueueMergeDialog } from "@yard/shared/ui";
+	import { Button, QueueMergeDialog } from "@yard/shared/ui";
 
 	let {
-		kind = "QueueMergeDialog",
 		open = false,
 		count = 3,
 		skipped = 0,
@@ -23,22 +22,18 @@
 </script>
 
 <div class="flex flex-col items-start gap-3">
-	<Button variant="secondary" onclick={() => (shown = true)}>{kind === "CloseProjectsDialog" ? "Close the selected projects" : "Queue the selected projects for merge"}</Button>
-	{#if last}<span class="text-small text-fg-muted">{last}</span>{/if}
+	<Button variant="secondary" onclick={() => (shown = true)}>Queue the selected projects for merge</Button>
+	{#if last}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{last}</span>{/if}
 </div>
 {#if shown}
-	{#if kind === "CloseProjectsDialog"}
-		<CloseProjectsDialog {titles} {busy} onconfirm={() => ((last = `close ${titles.length}`), (shown = false))} oncancel={() => (shown = false)} />
-	{:else}
-		<QueueMergeDialog
-			{titles}
-			{skipped}
-			{held}
-			{waitForChecks}
-			{busy}
-			onconfirm={({ method, closeAfter }) => ((last = `queue ${titles.length}, ${method}${closeAfter ? ", then close" : ""}`), (shown = false))}
-			oncancel={() => (shown = false)}
-			onsettings={() => (last = "open the workspace settings")}
-		/>
-	{/if}
+	<QueueMergeDialog
+		{titles}
+		{skipped}
+		{held}
+		{waitForChecks}
+		{busy}
+		onconfirm={({ method, closeAfter }) => ((last = `queue ${titles.length}, ${method}${closeAfter ? ", then close" : ""}`), (shown = false))}
+		oncancel={() => (shown = false)}
+		onsettings={() => (last = "open the workspace settings")}
+	/>
 {/if}

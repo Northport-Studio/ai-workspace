@@ -109,6 +109,11 @@ The rule is the one of a `team` app: anyone who can see the project
 - **The Ports view** of a project (`?tab=ports`, beside Apps): every port
   with its process, **Show here** (a frame under the list, sandboxed, on the
   port's own origin) and **Open in tab**.
+- **Not the app page's Ports tab.** A hosted app's page
+  (`/:org/:scope/apps/<id>?tab=ports`, [hosting.md](hosting.md#hosted-app-objects-and-their-page))
+  lists the ports its `app.yaml` declares and their public addresses. Those
+  are hosting, not previews. A project's own box ports stay in the project's
+  Ports view.
 - **The agent.** `yard preview` lists the ports with their addresses and
   `yard preview <port>` prints one; the project prompt says so, and says
   never to open a public tunnel.

@@ -1,7 +1,7 @@
 import { boolean, index, pgTable, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * A person's calendar entry. Private to its owner unless shared with the workspace (`visibility = workspace`).

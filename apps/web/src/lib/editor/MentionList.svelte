@@ -33,7 +33,7 @@
 	bind:this={panel}
 	data-nodrag="1"
 	data-reference-menu="any"
-	class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-hidden rounded-panel border border-line-strong bg-surface text-fg shadow-overlay"
+	class="fixed z-[60] w-[300px] max-w-[calc(100vw-16px)] overflow-hidden rounded-(--r-3) border border-line-strong bg-(--panel) text-fg shadow-overlay"
 	style="left:{Math.max(8, Math.min(at.left, window.innerWidth - 308))}px;{at.top + 300 > window.innerHeight && at.top > 320 ? `bottom:${window.innerHeight - at.top + 28}px` : `top:${at.top + 6}px`}"
 	role="presentation"
 	onmousedown={(event) => event.preventDefault()}

@@ -154,7 +154,7 @@ browser ──POST /v1/chats/{id}/messages──▶ API ──agent.turn stream�
   with captured output in `__fixtures__/`.
 - The API relays text and tool steps to everyone on the workspace channel as
   they arrive, and stores the finished reply. Anything that looks like a
-  credential is removed before it is stored (`apps/api/src/lib/redact.ts`).
+  credential is removed before it is stored (`packages/shared/src/redact.ts`).
 - **Stop** sends SIGTERM to the CLI and SIGKILL two seconds later.
 - Each turn's prompt carries the recent conversation, so a turn works even
   when its CLI session is gone (another runner, a wiped box, another agent).
@@ -350,9 +350,9 @@ and the pictures in `media` (`{ option, kind, path }`), so an answer is
 still the value. The card draws pictures and SVGs as `<img>` from the
 file route; an SVG drawn as an image runs no script and fetches nothing.
 The API refuses to be framed and serves HTML as a download, so the web app
-reads an HTML preview itself (`apps/web/src/lib/chat/option-pictures.svelte.ts`,
-256 KB), inlines its relative stylesheets and images, strips scripts,
-handlers and links, adds a Content-Security-Policy that loads nothing, and
+reads an HTML preview itself, inlines its relative stylesheets and images,
+strips scripts, handlers and links, and adds a Content-Security-Policy that
+loads nothing. The card (`packages/shared/ui/app/QuestionsCard.svelte`)
 shows it as the `srcdoc` of an iframe with an empty `sandbox` (no scripts,
 no origin).
 
@@ -425,10 +425,8 @@ and `done → ready | draft`; anything else is refused
 - **The progress file.** The agent keeps its steps in `.yard/progress.md`
   in the task directory (frontmatter `state`, `current_phase`, `updated`,
   `last_action`, and optionally `next_step`, the step the agent suggests a
-  person takes next, which the project header offers as its main button when
-  the done bar would only offer Close project (`OPEN_ENDED` in
-  `apps/web/src/lib/project/next-step.ts`) and no chat message went to the
-  agent after `updated` (`freshSuggestion`); steps `- [ ]`, `[~]`, `[x]`, `[!]` with indented `Note:`
+  person takes next, parsed by `packages/shared/src/progress.ts` (`nextStep`, at most
+  `PROGRESS_MAX_NEXT_STEP` characters, as it is a button's label); steps `- [ ]`, `[~]`, `[x]`, `[!]` with indented `Note:`
   lines, optionally under `## Phase N: <title>`). The implement prompt tells
   it to read and reconcile the file against `git log` / `git status` first,
   to update it per step, to use phases for bigger work and to commit once

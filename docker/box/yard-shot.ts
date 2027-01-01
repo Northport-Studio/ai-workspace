@@ -7,6 +7,12 @@
  *   yard-shot file <file.html> [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
  *   yard-shot dir <folder> [--path /index.html] [--viewport …] [--full-page] [--wait <ms>] -o <file.png>
  *   yard-shot screen [--window <title>] [--monitor <n>] -o <file.png>
+ *   yard-shot url|file|dir|screen … --record <seconds> -o <file.webm>
+ *
+ * `--record <seconds>` (1–120) makes a video instead of a picture: the page as it
+ * loads and runs for that long (Chromium's own recorder, WebM), or the virtual
+ * display (`ffmpeg` x11grab, when the box has it). `--wait` still waits before
+ * the recording ends. The JSON line adds `seconds` and `video: true`.
  *
  * `url` renders the page in headless Chromium (http and https only: never
  * `file://`). `file` and `dir` serve a local file's folder, or a folder, on
@@ -43,6 +49,9 @@ const flag = (name: string) => {
 	return i > -1 ? args[i + 1] : undefined;
 };
 const out = flag("-o") ?? flag("--out");
+/** `--record <seconds>`: a video of that many seconds instead of a picture. */
+const recordFlag = flag("--record");
+const record = recordFlag === undefined ? null : Math.round(Number(recordFlag));
 
 function fail(message: string): never {
 	console.log(JSON.stringify({ ok: false, error: message }));
@@ -58,6 +67,8 @@ function pngSize(file: string): { width: number; height: number } {
 
 if (!["url", "file", "dir", "screen"].includes(mode) || !out)
 	fail("usage: yard-shot url <url> | file <file.html> | dir <folder> [--path /index.html]  [--viewport WxH] [--full-page] [--wait ms] -o <file.png> | yard-shot screen [--window <title>] [--monitor <n>] -o <file.png>");
+if (record !== null && (!Number.isFinite(record) || record < 1 || record > 120)) fail("--record takes the seconds to record, 1 to 120");
+if (record !== null && extname(out).toLowerCase() !== ".webm") fail("a recording is saved as WebM: -o <file.webm>");
 const target = resolve(out);
 mkdirSync(dirname(target), { recursive: true });
 const warnings: string[] = [];
@@ -156,8 +167,11 @@ async function shoot(url: string, ticketed: boolean, label = url) {
 	const browser = CDP
 		? await launchOverCdp(chromium, executablePath).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`))
 		: await chromium.launch({ headless: true, executablePath, args: [...(smallShm() ? ["--disable-dev-shm-usage"] : []), "--no-sandbox"] }).catch((err: Error) => fail(`could not start the browser: ${err.message.split("\n")[0]}`));
+	// A recording: the browser writes the video into its own folder while the page runs; it is saved as `target` once the page closes.
+	const videoDir = record !== null ? join(tmpdir(), `yard-shot-video-${process.pid}-${Date.now()}`) : null;
 	try {
-		const page = await browser.newPage({ viewport: { width: w!, height: h! } });
+		const context = await browser.newContext({ viewport: { width: w!, height: h! }, ...(videoDir ? { recordVideo: { dir: videoDir, size: { width: w!, height: h! } } } : {}) });
+		const page = await context.newPage();
 		// A `team` app of this project needs a Yard sign-in: in a Yard box, `yard app ticket` gives a short-lived one,
 		// sent to that app's host only. Anything else (a public app, a page that is not an app) loads as it is.
 		if (ticketed && process.env.YARD_BOX_SESSION) {
@@ -196,14 +210,30 @@ async function shoot(url: string, ticketed: boolean, label = url) {
 		}));
 		if (signals.text === 0 && signals.media === 0) warnings.push("The page rendered blank: no visible text or images.");
 		if (signals.scrollWidth > signals.clientWidth + 1) warnings.push(`Content is ${signals.scrollWidth - signals.clientWidth}px wider than the viewport.`);
-		for (const err of consoleErrors.slice(0, 5)) warnings.push(`Console error: ${err.slice(0, 300)}`);
-		await page.screenshot({ path: target, type: "png", fullPage: args.includes("--full-page") });
+		if (record !== null) {
+			await page.waitForTimeout(record * 1000);
+			for (const err of consoleErrors.slice(0, 5)) warnings.push(`Console error: ${err.slice(0, 300)}`);
+			const video = page.video();
+			await page.close();
+			await context.close();
+			if (!video) throw new Error("the browser made no video");
+			await video.saveAs(target);
+		} else {
+			for (const err of consoleErrors.slice(0, 5)) warnings.push(`Console error: ${err.slice(0, 300)}`);
+			await page.screenshot({ path: target, type: "png", fullPage: args.includes("--full-page") });
+		}
 	} catch (err) {
 		await browser.close();
-		fail(`could not capture ${label}: ${(err as Error).message.split("\n")[0]}`);
+		fail(`could not ${record !== null ? "record" : "capture"} ${label}: ${(err as Error).message.split("\n")[0]}`);
+	} finally {
+		if (videoDir) (await import("node:fs")).rmSync(videoDir, { recursive: true, force: true });
 	}
 	await browser.close();
+	if (record !== null) recorded = { width: w!, height: h! };
 }
+
+/** A recording's size (a WebM has no PNG header to read it from). */
+let recorded: { width: number; height: number } | null = null;
 
 if (mode === "url") {
 	const url = args[1] ?? "";
@@ -226,6 +256,20 @@ if (mode === "url") {
 	} finally {
 		server.stop(true);
 	}
+} else if (record !== null) {
+	// The virtual display as a video: ffmpeg's x11grab, when the box has ffmpeg (a Windows PC's desktop is not recorded).
+	if (WINDOWS) fail("recording the screen is not supported on Windows: record a URL instead");
+	const display = Bun.spawnSync(["sh", `${import.meta.dir}/yard-display.sh`]);
+	const name = display.stdout.toString().trim();
+	if (display.exitCode !== 0 || !name) fail(display.stderr.toString().trim() || "no display is available in this box");
+	if (!Bun.which("ffmpeg")) fail("recording the display needs ffmpeg in the box (apt-get install ffmpeg); a URL can be recorded without it");
+	const probe = Bun.spawnSync(["xdpyinfo", "-display", name], { env: { ...process.env, DISPLAY: name } });
+	const dims = probe.stdout.toString().match(/dimensions:\s+(\d+)x(\d+)/);
+	const width = Number(dims?.[1] ?? 1280);
+	const height = Number(dims?.[2] ?? 720);
+	const grab = Bun.spawnSync(["ffmpeg", "-loglevel", "error", "-y", "-f", "x11grab", "-video_size", `${width}x${height}`, "-i", name, "-t", String(record), "-c:v", "libvpx-vp9", "-b:v", "1M", target], { env: { ...process.env, DISPLAY: name } });
+	if (grab.exitCode !== 0) fail(`could not record the display: ${grab.stderr.toString().trim().slice(0, 200)}`);
+	recorded = { width, height };
 } else if (WINDOWS) {
 	// The PC's own desktop: PowerShell with System.Drawing (`yard-shot-windows.ps1`), as the person running the runner.
 	const script = readFileSync(join(import.meta.dir, "yard-shot-windows.ps1"), "utf8");
@@ -304,7 +348,7 @@ function keepCopy(file: string): string | null {
 	return null;
 }
 
-const size = pngSize(target);
-const view = viewCopy(size);
+const size = recorded ?? pngSize(target);
+const view = recorded ? undefined : viewCopy(size);
 const copy = keepCopy(target);
-console.log(JSON.stringify({ ok: true, path: target, ...size, ...(view ? { view } : {}), warnings, ...(copy ? { copy } : {}) }));
+console.log(JSON.stringify({ ok: true, path: target, ...size, ...(view ? { view } : {}), ...(recorded ? { video: true, seconds: record } : {}), warnings, ...(copy ? { copy } : {}) }));

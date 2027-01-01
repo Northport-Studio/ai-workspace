@@ -4,7 +4,7 @@ slug: install/behind-nginx
 description: Run Yard hosting behind nginx that holds ports 80 and 443.
 section: Install
 order: 5
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - apps/runner/src/hosting/doctor.ts
   - packages/shared/src/protocol/behind-proxy.ts
@@ -17,7 +17,7 @@ what to change.
 
 ## Steps
 
-1. In the computer's Hosting settings choose **TLS: Behind another proxy**. The
+1. In the machine's Hosting settings ([where they are](behind-proxy.md#settings)) choose **TLS: Behind another proxy**. The
    computer listens on `127.0.0.1:8443`.
 2. Open the **nginx** tab of the generated config and copy it into a file in
    nginx's `conf.d` (or `sites-enabled`). It proxies `*.apps.example.com` and

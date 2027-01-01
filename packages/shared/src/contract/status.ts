@@ -36,6 +36,8 @@ export const StatusComponent = z
 		position: z.number().int(),
 		flowIds: z.array(z.string()),
 		cronIds: z.array(z.string()),
+		/** Automations (object ids) whose `health` block it shows (A63). */
+		automationIds: z.array(z.string()),
 		/** What the public page shows for it now. */
 		state: ComponentState,
 		createdAt: z.string(),
@@ -56,6 +58,9 @@ export const StatusPage = z
 		/** `<PUBLIC_API_URL>/status/<slug>`: where the page is read, and what emails, the feed and the badge link to. */
 		publicUrl: z.string(),
 		components: z.array(StatusComponent),
+		/** The worst of what its components collect (`statusPageHealth`), and the message under it: null when all is up. */
+		health: z.enum(["up", "degraded", "down", "unknown"]),
+		message: z.string().nullable(),
 		/** Confirmed subscribers. */
 		subscribers: z.number().int(),
 		openIncidents: z.number().int(),
@@ -100,6 +105,8 @@ export const CreateStatusComponentBody = z
 		/** Flows and cron monitors of the page's own workspace. */
 		flowIds: Ids.optional(),
 		cronIds: Ids.optional(),
+		/** Automations of the page's own project with a `health` block, or heartbeats (object ids). */
+		automationIds: Ids.optional(),
 	})
 	.meta({ id: "CreateStatusComponentBody" });
 export type CreateStatusComponentBody = z.infer<typeof CreateStatusComponentBody>;
@@ -291,12 +298,16 @@ export const IncidentDraftContent = z
 		resolution: z.string().optional(),
 		lessons: z.string().optional(),
 		actionItems: z.array(z.object({ title: z.string(), owner: z.string().nullable(), dueDate: z.string().nullable(), done: z.boolean() })).optional(),
+		/** An `update` draft: the public update message, and the status it moves the incident to. */
+		update: z.string().optional(),
+		nextStatus: IncidentStatus.optional(),
 	})
 	.meta({ id: "IncidentDraftContent" });
 export type IncidentDraftContent = z.infer<typeof IncidentDraftContent>;
 
-export const IncidentDraftKind = z.enum(["brief", "postmortem"]).meta({ id: "IncidentDraftKind" });
-export const IncidentDraftStatus = z.enum(["pending", "ready", "error", "reviewed", "applied"]).meta({ id: "IncidentDraftStatus" });
+export const IncidentDraftKind = z.enum(["brief", "postmortem", "update"]).meta({ id: "IncidentDraftKind" });
+export type IncidentDraftKind = z.infer<typeof IncidentDraftKind>;
+export const IncidentDraftStatus = z.enum(["pending", "ready", "error", "reviewed", "applied", "discarded"]).meta({ id: "IncidentDraftStatus" });
 
 export const IncidentDraft = z
 	.object({
@@ -329,6 +340,9 @@ export const CreateIncidentDraftBody = z.object({ kind: IncidentDraftKind }).met
 export const DraftField = z.enum(["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons", "actionItems"]).meta({ id: "IncidentDraftField" });
 export type DraftField = z.infer<typeof DraftField>;
 export const ApplyIncidentDraftBody = z.object({ fields: z.array(DraftField).min(1) }).meta({ id: "ApplyIncidentDraftBody" });
+/** Accept an `update` draft: posts it as an incident update, with the person's edits when they made any. */
+export const AcceptIncidentDraftBody = z.object({ status: IncidentStatus.optional(), body: Text(10_000).min(1).optional() }).meta({ id: "AcceptIncidentDraftBody" });
+export type AcceptIncidentDraftBody = z.infer<typeof AcceptIncidentDraftBody>;
 
 // ---------------------------------------------------------------------------
 // Public answers: nothing about monitors beyond a component's name
@@ -392,6 +406,8 @@ export const PublicStatusPage = z
 	.object({
 		page: PublicPageInfo,
 		state: ComponentState,
+		/** What is wrong, said by component name ("API is down."); null when nothing is. */
+		message: z.string().nullable().default(null),
 		updatedAt: z.string(),
 		components: z.array(PublicComponent),
 		/** Published incidents not resolved yet. */

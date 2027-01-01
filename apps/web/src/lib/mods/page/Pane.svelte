@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
-	 * One box of the mod page's columns, as the prototype's `.pane`: a title with a quiet note on its right, and what
-	 * it holds under it.
+	 * One box of the mod page's columns, as Pane's card (`.p-card`): a head with the title and a quiet note on its
+	 * right, and what it holds under it.
 	 */
 	import type { Snippet } from "svelte";
 
@@ -17,11 +17,25 @@
 	let { title, note, badge, children, ...data }: Props = $props();
 </script>
 
-<section class="flex min-w-0 flex-col gap-3 rounded-card border border-line bg-bg p-4" {...data}>
-	<h3 class="m-0 flex flex-wrap items-center gap-2 text-body font-semibold">
-		<span>{title}</span>
+<section class="p-card mod-pane" {...data}>
+	<h3 class="p-card-head">
+		<span class="p-ell">{title}</span>
 		{#if badge}{@render badge()}{/if}
-		{#if note}<span class="ml-auto text-small font-normal text-fg-muted">{note}</span>{/if}
+		{#if note}<span class="p-c3 p-sm mod-pane-note p-ell">{note}</span>{/if}
 	</h3>
-	{@render children()}
+	<div class="p-card-body p-vstack mod-pane-body">{@render children()}</div>
 </section>
+
+<style>
+	.mod-pane-note {
+		margin-left: auto;
+		font-weight: 400;
+	}
+	.mod-pane-body {
+		gap: var(--s3);
+	}
+	h3 {
+		margin: 0;
+		font-size: var(--text-md);
+	}
+</style>

@@ -6,7 +6,7 @@
  */
 import { goto } from "$app/navigation";
 import { API_URL } from "#lib/env.ts";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import type { RunnerReleases } from "#lib/state/runners.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { desktopDownloads } from "./register-steps.ts";
@@ -14,9 +14,9 @@ import { connectPageUrl } from "./settings-param.ts";
 
 export type InstallWay = "desktop" | "unix" | "windows" | "docker";
 
-export const INSTALL_WAYS: { value: InstallWay; label: string; icon: "monitor" | "terminal" | "code" | "layers" }[] = [
+export const INSTALL_WAYS: { value: InstallWay; label: string; icon: "monitor" | "square-terminal" | "code" | "layers" }[] = [
 	{ value: "desktop", label: "Desktop app", icon: "monitor" },
-	{ value: "unix", label: "macOS, Linux", icon: "terminal" },
+	{ value: "unix", label: "macOS, Linux", icon: "square-terminal" },
 	{ value: "windows", label: "Windows", icon: "code" },
 	{ value: "docker", label: "Docker", icon: "layers" },
 ];

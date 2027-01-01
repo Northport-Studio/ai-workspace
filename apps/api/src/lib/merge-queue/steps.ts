@@ -7,6 +7,7 @@ import type { ContainerRow } from "../containers.ts";
 import { ensureBranch, type Mergeable, pullChecks, pullState, type PullState, updatePull } from "../github/pulls.ts";
 import { budgetOf, GithubRateLimitError } from "../github/rate-limit.ts";
 import { GithubError } from "../github/rest.ts";
+import { containerMergeBlockers, mergeBlockedLine } from "../items/relations.ts";
 import { pullsRepo } from "../repos.ts";
 import { MergeQueueBase } from "./base.ts";
 import { type ItemRow, MAX_ATTEMPTS, MAX_ERRORS, MAX_LIMIT_WAIT_MS, MAX_SECONDARY_LIMITS, renumberedLine, RESERVE, type Step, type UserRef } from "./helpers.ts";
@@ -181,6 +182,14 @@ export abstract class MergeQueueSteps extends MergeQueueBase {
 		if (row.status !== "done") {
 			await this.finish(item, row, "removed", "Merge queue: the project is no longer done, so it left the queue.");
 			return "next";
+		}
+		// Blocking items (W16): an open item that `blocks` this one's merge, in any project, holds it in the queue
+		// (nothing is pushed or merged meanwhile) until it is done; a merge by hand answers `merge_blocked`.
+		const blockers = await containerMergeBlockers(db, row.id);
+		if (blockers.length) {
+			item = await this.move(item, row, "waiting", `Merge queue: ${mergeBlockedLine(blockers)}`);
+			this.doing.set(item.id, `Waiting for ${blockers.map((b) => b.key).join(", ")}`);
+			return this.wait(item);
 		}
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		// The runner comes back by itself, and its return wakes the queue.

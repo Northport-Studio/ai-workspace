@@ -1,0 +1,90 @@
+/* ---------- 5 - collections ----------------------------------------------- */
+/* .p-list[data-selectable][tabindex=0] > .p-row  -  row: .is-selected  .is-hover  .is-checked  .is-disabled  .is-dragging
+   Selection rule: solid accent ONLY in the focused list (:focus-within or .is-focus); otherwise --select-soft with normal text. */
+.p-list { display: flex; flex-direction: column; min-width: 0; outline: none; position: relative; }
+.p-list:focus-visible { box-shadow: none; }
+.p-row { display: flex; align-items: center; gap: var(--s2); height: var(--row-list); padding: 0 var(--s3); min-width: 0; white-space: nowrap;
+  color: var(--text); position: relative; user-select: none; flex: none; }
+.p-row.tall { height: 44px; } .p-row.xtall { height: 56px; align-items: flex-start; padding-top: 8px; }
+.p-row > .p-i { color: var(--text-2); }
+.p-row .p-row-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-row .p-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.p-row .p-row-main > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-row .p-row-sub { font-size: var(--text-sm); color: var(--text-3); }
+.p-row .p-row-meta { color: var(--text-3); font-size: var(--text-sm); font-variant-numeric: tabular-nums; flex: none; }
+.p-row .p-row-actions { display: none; gap: 2px; margin-right: -6px; }
+.p-row:hover .p-row-actions, .p-row.is-hover .p-row-actions { display: flex; }
+.p-row.unread .p-row-title { font-weight: 600; }
+.p-list.lined > .p-row { border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.p-row:hover, .p-row.is-hover { background: var(--hover); }
+.p-row.is-checked { background: var(--select-soft); }
+.p-row.is-selected { background: var(--select-soft); color: var(--text); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected { background: var(--select); color: var(--select-text); }
+/* Icons may step back on the accent; text may not (a tint of white on it falls under 4.5:1). */
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected :is(.p-i, .p-tw) { color: color-mix(in srgb, var(--select-text) 82%, transparent); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected :is(.p-c2, .p-c3, .p-row-meta, .p-row-sub, .p-shortcut) { color: var(--select-text); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-badge { background: color-mix(in srgb, var(--white) 20%, transparent); color: var(--on-accent); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-box { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--white) 75%, transparent); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected input:checked + .p-box { background: var(--on-accent); box-shadow: none; }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected input:checked + .p-box::after { border-color: var(--select); }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-chip { background: color-mix(in srgb, var(--white) 16%, transparent); color: var(--on-accent); box-shadow: none; }
+:is(.p-list, .p-tree):is(:focus-within, .is-focus) .p-row.is-selected .p-chip .p-i { color: var(--on-accent); }
+.p-row.is-cursor { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+.p-row.is-disabled { color: var(--text-3); pointer-events: none; } .p-row.is-disabled .p-i { opacity: .55; }
+.p-row.is-dragging { opacity: .45; }
+.p-row.danger, .p-row.danger > .p-i { color: var(--danger-text); }
+.p-row .p-grip { position: absolute; left: 0; color: var(--text-3); opacity: 0; cursor: grab; width: 12px; height: 14px; }
+.p-row:hover .p-grip, .p-row.is-hover .p-grip { opacity: 1; }
+.p-group-head { display: flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s3); background: var(--panel);
+  font-weight: 500; white-space: nowrap; flex: none; border-bottom: 1px solid var(--line); }
+.p-group-head .p-c3 { font-weight: 400; }
+.p-list-head { display: flex; align-items: center; gap: var(--s2); height: 28px; padding: 0 var(--s3); color: var(--text-2); font-size: var(--text-sm);
+  border-bottom: 1px solid var(--line); white-space: nowrap; flex: none; }
+
+/* bulk bar: appears when >1 row selected (pane.js toggles [hidden]; ties via data-bulk="bulkbar-id" on the list) */
+.p-bulkbar { display: flex; align-items: center; gap: var(--s1); height: 40px; padding: 0 var(--s2) 0 var(--s3); background: var(--raised);
+  border-radius: var(--r-3); box-shadow: var(--shadow-2), var(--pop-ring); white-space: nowrap; animation: p-pop var(--t) var(--ease); }
+.p-bulkbar .p-bulk-count { font-weight: 500; margin-right: var(--s2); font-variant-numeric: tabular-nums; }
+.p-bulkbar.inline { box-shadow: none; border-radius: 0; background: var(--select-soft); animation: none; }
+.p-bulkbar.float { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 20; }
+
+/* data table - <table class="p-table" data-selectable tabindex=0> - th[data-sort][aria-sort] - tr.is-selected */
+.p-table { width: 100%; border-collapse: collapse; font-size: var(--text-md); table-layout: fixed; outline: none; }
+.p-table:focus-visible { box-shadow: none; }
+.p-table th { text-align: left; font-weight: 500; color: var(--text-2); font-size: var(--text-sm); height: 28px; padding: 0 10px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--bg); position: sticky; top: 0; z-index: 1; user-select: none; }
+.p-table th[data-sort] { cursor: default; }
+.p-table th[data-sort]:hover { color: var(--text); background: color-mix(in srgb, var(--bg) 94%, var(--text)); }
+.p-table th .p-sort { width: 12px; height: 12px; color: var(--text-3); margin-left: 3px; vertical-align: -1px; visibility: hidden; }
+.p-table th[aria-sort] { color: var(--text); }
+.p-table th[aria-sort] .p-sort { visibility: visible; color: var(--text-2); }
+.p-table th[aria-sort="descending"] .p-sort { transform: rotate(180deg); }
+.p-table td { height: var(--row-list); padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.p-table td.chk, .p-table th.chk { width: 34px; padding: 0 0 0 12px; text-overflow: clip; }
+.p-table td.r, .p-table th.r { text-align: right; font-variant-numeric: tabular-nums; }
+.p-table td .p-check, .p-table th .p-check { min-height: 0; vertical-align: middle; }
+.p-table td > .p-i { color: var(--text-2); margin-right: 6px; }
+.p-table tbody tr:hover td, .p-table tbody tr.is-hover td { background: var(--hover); }
+.p-table tbody tr.is-selected td { background: var(--select-soft); }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected td { background: var(--select); color: var(--select-text); border-color: transparent; }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected td .p-i { color: color-mix(in srgb, var(--on-accent) 82%, transparent); }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected td :is(.p-c2, .p-c3) { color: var(--on-accent); }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected .p-badge { background: color-mix(in srgb, var(--white) 20%, transparent); color: var(--on-accent); }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected .p-box { background: var(--on-accent); box-shadow: none; }
+.p-table:is(:focus-within, .is-focus) tbody tr.is-selected .p-box::after { border-color: var(--select); }
+.p-table.zebra tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--panel) 55%, transparent); }
+.p-table.lined td { border-bottom-color: var(--line); }
+
+/* tree - .p-tree > .p-row[aria-expanded] + .p-tree-group - indent with style="--lvl:N" */
+.p-tree { display: flex; flex-direction: column; outline: none; min-width: 0; }
+.p-tree .p-row { padding-left: calc(6px + var(--lvl, 0) * 14px); gap: 6px; height: var(--row-list); border-radius: 0; }
+.p-tree.rounded .p-row { border-radius: var(--r-2); }
+.p-tw { width: 14px; height: 14px; display: inline-grid; place-items: center; color: var(--text-3); flex: none; transition: transform var(--t-fast); }
+.p-tw .p-i { width: 12px; height: 12px; stroke-width: 2.2; }
+.p-row[aria-expanded="true"] > .p-tw { transform: rotate(90deg); }
+.p-row:not([aria-expanded]) > .p-tw { visibility: hidden; }
+.p-row[aria-expanded="false"] + .p-tree-group { display: none; }
+.p-tree-group { display: flex; flex-direction: column; }
+.p-tree .p-row > .p-i.folder { color: var(--folder); fill: var(--folder-fill); }
+

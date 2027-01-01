@@ -4,7 +4,7 @@ import { AGENT_CATALOG, AdminInsightsOverview, AdminOrgsInsights, AdminPeopleIns
 import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { App } from "../app.ts";
-import { agentUsage, emailEvent, feedback, org, orgMember, runner, runnerDeviceChange, runnerPromotion, user, workspace } from "../db/schema/index.ts";
+import { agentUsage, emailEvent, feedback, org, orgMember, runMinuteUsage, runner, runnerDeviceChange, runnerPromotion, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 
@@ -296,6 +296,33 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 			.groupBy(agentUsage.provider)
 			.orderBy(desc(count()));
 
+		// Run minutes are metered per calendar month: this one (UTC) and the one before.
+		const month = new Date().toISOString().slice(0, 7);
+		const [y, m] = month.split("-").map(Number) as [number, number];
+		const lastMonth = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+		const minuteRows = await db
+			.select({ orgId: runMinuteUsage.orgId, name: org.name, period: runMinuteUsage.period, minutes: runMinuteUsage.minutes, boxMinutes: runMinuteUsage.boxMinutes })
+			.from(runMinuteUsage)
+			.innerJoin(org, eq(org.id, runMinuteUsage.orgId))
+			.where(inArray(runMinuteUsage.period, [month, lastMonth]));
+		const runMinutes = { period: month, minutes: 0, boxMinutes: 0, previous: { period: lastMonth, minutes: 0, boxMinutes: 0 }, orgs: [] as { id: string; name: string; minutes: number; boxMinutes: number; previousMinutes: number }[] };
+		const byOrg = new Map<string, (typeof runMinutes.orgs)[number]>();
+		for (const r of minuteRows) {
+			const o = byOrg.get(r.orgId) ?? { id: r.orgId, name: r.name, minutes: 0, boxMinutes: 0, previousMinutes: 0 };
+			if (r.period === month) {
+				runMinutes.minutes += r.minutes;
+				runMinutes.boxMinutes += r.boxMinutes;
+				o.minutes += r.minutes;
+				o.boxMinutes += r.boxMinutes;
+			} else {
+				runMinutes.previous.minutes += r.minutes;
+				runMinutes.previous.boxMinutes += r.boxMinutes;
+				o.previousMinutes += r.minutes;
+			}
+			byOrg.set(r.orgId, o);
+		}
+		runMinutes.orgs = [...byOrg.values()].sort((a, b) => b.minutes - a.minutes || b.previousMinutes - a.previousMinutes || a.name.localeCompare(b.name)).slice(0, 10);
+
 		return c.json(
 			{
 				range: rangeDto(w),
@@ -303,6 +330,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 				rows: list.map((r) => ({ key: r.key, label: r.label, detail: r.detail, current: r.current, previous: r.previous, uncostedTurns: r.uncostedTurns })),
 				series: { keys: stackKeys, ...stacked, all: seriesOf(w, allRows, ["costUsd", "turns", "tokens", "cacheHitRate"]) },
 				uncosted: uncosted.map((r) => ({ provider: r.provider, label: agentName(r.provider), turns: num(r.n) })),
+				runMinutes,
 			},
 			200,
 		);
@@ -432,7 +460,7 @@ export function registerAdminInsightRoutes(v1: App, deps: AppDeps): void {
 			.select({
 				cur: s.inPeriod,
 				signedUp: count(),
-				inWorkspace: sql<number>`count(*) filter (where exists (select 1 from workspace_member m where m.user_id = ${who}) or exists (select 1 from workspace w where w.created_by = ${who}))`,
+				inWorkspace: sql<number>`count(*) filter (where exists (select 1 from project_member m where m.user_id = ${who}) or exists (select 1 from project w where w.created_by = ${who}))`,
 				ranAgent: sql<number>`count(*) filter (where ${turnBetween(0, 14)})`,
 				ranWeek1: sql<number>`count(*) filter (where ${turnBetween(0, 7)})`,
 				cameBack: sql<number>`count(*) filter (where ${turnBetween(7, 14)})`,

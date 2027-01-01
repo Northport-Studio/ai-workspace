@@ -2,19 +2,8 @@ import { defineStory } from "../story.ts";
 import StatusStory from "./StatusStory.svelte";
 
 const section = "status";
-const states = ["operational", "degraded", "down", "maintenance", "unknown"];
 
 export default [
-	defineStory({
-		component: "StatusComponentRow",
-		title: "StatusComponentRow",
-		section,
-		note: "a component with its state and 90 days of checks; days before the run retention have no data",
-		render: StatusStory,
-		argTypes: { state: { control: "select", options: states } },
-		args: { kind: "StatusComponentRow", state: "operational" },
-		presets: Object.fromEntries(states.map((s) => [s, { state: s }])),
-	}),
 	defineStory({
 		component: "IncidentCard",
 		title: "IncidentCard",

@@ -9,7 +9,7 @@
 	import { highlightFences, renderMarkdown } from "#lib/chat/markdown.ts";
 	import { useFiles } from "#lib/files/context.ts";
 	import { markdownPath, workspaceUrlFor } from "#lib/files/preview-kind.ts";
-	import CodeEditor from "./CodeEditor.svelte";
+	import CodeEditor, { type EditorMarker, type LineRange } from "./CodeEditor.svelte";
 	import { rawFileUrl, type CodeRoot } from "./roots.ts";
 	import { formatBytes } from "@yard/shared";
 	import { isMarkdownPath, type WorkbenchState } from "./workbench.svelte.ts";
@@ -26,9 +26,16 @@
 		idle?: string;
 		onquickopen?: () => void;
 		onsearch?: (selected: string) => void;
+		/** The open file's Monaco markers, for the Problems panel. */
+		onmarkers?: (path: string, markers: EditorMarker[]) => void;
+		/** The Code app opts in: the minimap, where the caret is, the lines picked, and ⌘/Ctrl+J. */
+		minimap?: boolean;
+		oncursor?: (at: { line: number; col: number }) => void;
+		onselectionchange?: (range: LineRange | null) => void;
+		onask?: (picked: LineRange & { text: string }) => void;
 	}
 
-	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch }: Props = $props();
+	let { bench, workspaceId, root, locked, view, idle = "Nothing to open.", onquickopen, onsearch, onmarkers, minimap = false, oncursor, onselectionchange, onask }: Props = $props();
 
 	const files = useFiles();
 	const file = $derived(bench.file);
@@ -53,16 +60,16 @@
 	});
 </script>
 
-<div class="relative flex min-h-0 flex-1 flex-col bg-surface" data-file-editor>
+<div class="relative flex min-h-0 flex-1 flex-col bg-(--panel)" data-file-editor>
 	{#if bench.fileError}
-		<p class="m-0 px-[14px] py-[12px] text-small text-danger-text">{bench.fileError}</p>
+		<p class="m-0 px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-danger-text">{bench.fileError}</p>
 	{:else if !file}
 		{#if bench.loading || bench.listing}
 			<div class="flex flex-col gap-[9px] px-[14px] py-[14px]" aria-busy="true">
 				{#each [58, 44, 67, 36] as size (size)}<Skeleton tone="paper" width="{size}%" />{/each}
 			</div>
 		{:else}
-			<p class="m-0 px-[14px] py-[12px] text-small text-fg-muted">{idle}</p>
+			<p class="m-0 px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)">{idle}</p>
 		{/if}
 	{:else if file.kind === "text" && markdown && view === "preview"}
 		<div class="flex min-h-0 flex-1 flex-col overflow-auto" data-workbench-md-preview>
@@ -75,17 +82,21 @@
 			path={opened}
 			reveal={bench.reveal?.path === opened ? bench.reveal : null}
 			readOnly={locked}
-			theme="paper"
 			onchange={(text) => bench.edit(text)}
 			onsave={() => !locked && void bench.save()}
 			onnavigate={(found) => void bench.navigate(found, opened)}
 			{onquickopen}
 			{onsearch}
+			onmarkers={onmarkers ? (found) => onmarkers(opened, found) : undefined}
+			{minimap}
+			{oncursor}
+			{onselectionchange}
+			{onask}
 		/>
 	{:else if file.kind === "image"}
 		<ImageViewer src={rawFileUrl(workspaceId, root, file.path)} name={file.path.split("/").pop() ?? file.path} zoom={1} />
 	{:else}
-		<div class="px-[14px] py-[12px] text-small text-fg-muted" data-workbench-notice={file.kind}>
+		<div class="px-[14px] py-[12px] text-(length:--text-sm)/(--lh) text-(--text-2)" data-workbench-notice={file.kind}>
 			{#if file.kind === "binary"}
 				This is a binary file ({formatBytes(file.size)}). There is no text to edit.
 			{:else}

@@ -108,7 +108,12 @@ export function reorderDocs(doc: Y.Doc, ids: readonly string[], origin?: unknown
 
 /** Archives a doc (it leaves the board's list of docs, its page kept) or brings it back. */
 export function archiveDoc(doc: Y.Doc, id: string, archived: boolean, origin?: unknown): DocMeta | null {
-	return patchDoc(doc, id, { archived: archived || undefined }, origin);
+	return patchDoc(doc, id, archived ? { archived: true } : { archived: undefined, movedTo: undefined }, origin);
+}
+
+/** Archives a doc that was made again elsewhere (research moved to the org), saying where it went. */
+export function archiveMovedDoc(doc: Y.Doc, id: string, movedTo: { id: string; projectId: string }, origin?: unknown): DocMeta | null {
+	return patchDoc(doc, id, { archived: true, movedTo }, origin);
 }
 
 /** How agents' edits to the doc land: ask first, apply directly, or (null) as the workspace says. */

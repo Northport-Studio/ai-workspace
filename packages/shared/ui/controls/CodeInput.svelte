@@ -95,12 +95,12 @@
 				onpaste={paste}
 				onfocus={(e) => e.currentTarget.select()}
 				class={cx(
-					"h-12 w-11 rounded-control border bg-surface p-0 text-center font-mono text-h3 font-semibold text-fg transition-colors duration-150 focus:border-focus",
-					error ? "border-danger" : "border-gray-9",
+					"h-12 w-11 rounded-(--r-2) border bg-(--panel) p-0 text-center font-mono text-h3 font-semibold text-fg transition-colors duration-150 focus:border-accent",
+					error ? "border-danger" : "border-(--text-3)",
 					disabled && "opacity-60",
 				)}
 			/>
 		{/each}
 	</div>
-	{#if error}<span class="text-small text-danger-text" role="alert">{error}</span>{/if}
+	{#if error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{error}</span>{/if}
 </div>

@@ -252,11 +252,6 @@ export function onWorkspaceBranch(link: { mode: string; directBranch: string | n
 	return link.mode === "direct" && link.directBranch !== "new";
 }
 
-/** A push the remote refused (branch protection, newer commits there), as git words it, rather than a broken one. */
-export function pushRefused(message: string): boolean {
-	return /\[(remote )?rejected\]|protected branch|GH0\d\d|declined|pre-receive hook/i.test(message);
-}
-
 /** The line of git's output that says what went wrong: the last `fatal:` or `error:` line, else the last line. */
 export function gitLine(output: string | undefined): string | null {
 	const lines = (output ?? "")

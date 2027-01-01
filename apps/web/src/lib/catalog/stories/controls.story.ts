@@ -109,16 +109,6 @@ export default [
 		presets: { Mine: {}, "Someone else's": { mine: false, files: false } },
 	}),
 	defineStory({
-		component: "MessageReactions",
-		title: "MessageReactions",
-		section,
-		note: "under a message: one chip per emoji with its count; pressing one adds or takes back the reader's",
-		render: MessageActionsStory,
-		argTypes: { mine: { control: "boolean", label: "My message" } },
-		args: { mine: true, files: false, shown: false },
-		presets: { Default: {} },
-	}),
-	defineStory({
 		component: "Popover",
 		title: "Popover",
 		section,

@@ -39,7 +39,7 @@
 	<div class="flex min-h-0 flex-1 flex-col" data-dialog="app-config" data-layer={editor.layer}>
 		<DialogHeader title={editor.isNew ? "New app" : `Edit ${editor.name}`} description="From {editor.repo}, {LAYER[editor.layer]}" />
 		<DialogBody class="flex-1 gap-[10px] pt-1.5 pb-[14px]">
-			{#if editor.note}<p class="m-0 text-small text-fg-muted">{editor.note}</p>{/if}
+			{#if editor.note}<p class="m-0 text-(length:--text-sm) text-(--text-2)">{editor.note}</p>{/if}
 			{#if editor.isNew}
 				<div class="flex flex-wrap gap-[10px]">
 					{#if editor.repos.length > 1}
@@ -70,13 +70,13 @@
 					{/if}
 				</div>
 			{:else}
-				<p class="m-0 text-small text-fg-muted" data-app-form-waiting>The form comes back once the JSON below is valid again.</p>
+				<p class="m-0 text-(length:--text-sm) text-(--text-2)" data-app-form-waiting>The form comes back once the JSON below is valid again.</p>
 			{/if}
 			<!-- With the Environment below, the JSON keeps its height and the dialog scrolls; alone, it fills the dialog. -->
 			<label class={env ? "flex flex-none flex-col gap-[6px]" : "flex min-h-0 flex-1 flex-col gap-[6px]"}>
-				<span class="text-small text-fg-muted">Everything, as JSON</span>
+				<span class="text-(length:--text-sm) text-(--text-2)">Everything, as JSON</span>
 				<textarea
-					class="min-h-[180px] flex-1 resize-y rounded-panel border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-small text-fg outline-none focus:border-accent-text"
+					class="min-h-[180px] flex-1 resize-y rounded-(--r-3) border border-line-strong bg-bg px-[12px] py-[10px] font-mono text-(length:--text-sm) text-fg outline-none focus:border-accent-text"
 					spellcheck="false"
 					value={editor.text}
 					oninput={(event) => {
@@ -86,20 +86,20 @@
 					data-app-spec
 				></textarea>
 			</label>
-			<p class="m-0 text-small text-fg-muted">
+			<p class="m-0 text-(length:--text-sm) text-(--text-2)">
 				The form writes into this. Commands run on the computer that hosts the apps. <code class="font-mono">{"{{secret:NAME}}"}</code> and <code class="font-mono">{"{{app.<name>.url}}"}</code> are filled in at start.
 			</p>
 			{#if editor.error}<Banner tone="red">{editor.error}</Banner>{/if}
 			{#if env}
 				<section bind:this={envSection} class="flex flex-none flex-col gap-[8px] border-t border-line pt-[12px]" data-app-config-env>
 					<div class="flex flex-wrap items-baseline gap-x-[8px]">
-						<h3 class="m-0 text-body font-semibold">Environment</h3>
-						<span class="text-small text-fg-muted">{env.issues ? `${env.issues} ${env.issues === 1 ? "needs" : "need"} attention` : "Everything this app runs with, and where each value comes from"}</span>
+						<h3 class="m-0 text-(length:--text-md) font-semibold">Environment</h3>
+						<span class="text-(length:--text-sm) text-(--text-2)">{env.issues ? `${env.issues} ${env.issues === 1 ? "needs" : "need"} attention` : "Everything this app runs with, and where each value comes from"}</span>
 					</div>
 					{#if !env.loaded && env.error}
 						<Banner tone="red">{env.error}</Banner>
 					{:else if !env.loaded}
-						<div class="flex items-center gap-[8px] text-small text-fg-muted"><Spinner />Reading the env…</div>
+						<div class="flex items-center gap-[8px] text-(length:--text-sm) text-(--text-2)"><Spinner />Reading the env…</div>
 					{:else}
 						<AppEnvList
 							vars={env.vars}
@@ -115,7 +115,7 @@
 							oncancel={() => env.cancel()}
 							onremove={(name) => void env.remove(name)}
 						/>
-						<p class="m-0 text-small text-fg-muted">Values are saved as you set them, apart from the form above. Values for all apps are under Environment on the Apps page.</p>
+						<p class="m-0 text-(length:--text-sm) text-(--text-2)">Values are saved as you set them, apart from the form above. Values for all apps are under Environment on the Apps page.</p>
 					{/if}
 				</section>
 			{/if}

@@ -5,6 +5,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { fileConflict, org, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { notify, settle, subjects } from "./notify.ts";
+import { isSyncPeer } from "./sync-peers.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
 
 export type ConflictRow = typeof fileConflict.$inferSelect;
@@ -152,7 +153,9 @@ export class Conflicts {
 	install(): void {
 		const { links, workspaces, db } = this.deps;
 		links.on("conflict.opened", async (runnerId, p) => {
-			if (!(await workspaces.hostedBy(runnerId, p.workspaceId)) || p.conflict.workspaceId !== p.workspaceId) return;
+			// The home runner, or (a sync conflict) any Primary machine that keeps the project.
+			if (!(await isSyncPeer(this.deps, runnerId, p.workspaceId)) || p.conflict.workspaceId !== p.workspaceId) return;
+			if (p.conflict.source !== "sync" && !(await workspaces.hostedBy(runnerId, p.workspaceId))) return;
 			await this.record(p.conflict);
 		});
 		links.on("conflict.resolved", async (runnerId, p) => {

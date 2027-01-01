@@ -1,0 +1,19 @@
+{
+  "id": "hover-video",
+  "title": "Video",
+  "slot": "entity.hover",
+  "data": { "e": { "entity": "$entity" } },
+  "body": [
+    {
+      "stack": { "gap": "sm", "children": [
+        { "row": { "gap": "sm", "align": "between", "children": [
+
+          { "status": { "value": "{{ e.Status.state }}" } }
+        ] } },
+        { "text": { "text": "{{ len(e.Files.paths) }} files", "style": "small", "tone": "muted" } },
+        { "text": { "text": "Click to open it in Studio", "style": "small", "tone": "muted" } }
+      ] },
+      "when": "$entity.kind == 'studio.video'"
+    }
+  ]
+}

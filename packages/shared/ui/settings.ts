@@ -1,6 +1,5 @@
 export { default as ApiKeySecret } from "./settings/ApiKeySecret.svelte";
 export { default as ChartLegend, type LegendItem } from "./settings/ChartLegend.svelte";
-export { default as ChipListField } from "./settings/ChipListField.svelte";
 export { default as ColumnChart, type ColumnSeries } from "./settings/ColumnChart.svelte";
 export { default as ContainerUsageTable, type ContainerUsageRow } from "./settings/ContainerUsageTable.svelte";
 export { default as DeltaBadge } from "./settings/DeltaBadge.svelte";
@@ -9,9 +8,7 @@ export { default as Meter } from "./settings/Meter.svelte";
 export { default as ProcessTable, type ProcessRow } from "./settings/ProcessTable.svelte";
 export { default as QrCode } from "./settings/QrCode.svelte";
 export { default as RecoveryCodes } from "./settings/RecoveryCodes.svelte";
-export { default as SettingsDialogShell } from "./settings/SettingsDialogShell.svelte";
 export { default as SettingsHeading } from "./settings/SettingsHeading.svelte";
-export { default as SettingsLayout, type SettingsNavItem } from "./settings/SettingsLayout.svelte";
 export { default as SettingsPanel } from "./settings/SettingsPanel.svelte";
 export { default as SettingsSection } from "./settings/SettingsSection.svelte";
 export { default as Sparkline } from "./settings/Sparkline.svelte";
@@ -20,3 +17,8 @@ export { default as StatTile } from "./settings/StatTile.svelte";
 export { default as TrendChart, type TrendSeries } from "./settings/TrendChart.svelte";
 export { type ChartTone } from "./settings/chart-tones.ts";
 export { default as UsageRow } from "./settings/UsageRow.svelte";
+// O8: the settings page's grouped nav, the unsaved-changes actions and the danger zone, plus the draft logic they read.
+export { default as SettingsNav, type SettingsNavGroup, type SettingsNavLink } from "./settings/SettingsNav.svelte";
+export { default as UnsavedBar } from "./settings/UnsavedBar.svelte";
+export { default as DangerZone, type DangerAction } from "./settings/DangerZone.svelte";
+export { SettingsForm, changedKeys, same as sameSetting } from "./settings/settings-form.svelte.ts";

@@ -21,7 +21,7 @@
 	role="status"
 	title={detail}
 	class={cx(
-		"flex h-8 cursor-default items-center gap-2 whitespace-nowrap rounded-control border px-3 text-small font-medium shadow-overlay",
+		"flex h-8 cursor-default items-center gap-2 whitespace-nowrap rounded-(--r-2) border px-3 text-(length:--text-sm)/(--lh) font-medium shadow-overlay",
 		tone === "warn" ? "border-warn bg-warn-bg text-warn-text" : "border-danger bg-danger-bg text-danger-text",
 		klass,
 	)}

@@ -59,8 +59,8 @@
 	{#each POSTMORTEM_SECTIONS as section (section.key)}
 		{#if disabled}
 			<div class="flex flex-col gap-1">
-				<h3 class="m-0 text-body font-semibold">{section.label}</h3>
-				<p class="m-0 whitespace-pre-line break-words text-body {value[section.key] ? 'text-fg' : 'text-fg-muted'}">{value[section.key] || "None"}</p>
+				<h3 class="m-0 text-(length:--text-md)/(--lh) font-semibold">{section.label}</h3>
+				<p class="m-0 whitespace-pre-line break-words text-(length:--text-md)/(--lh) {value[section.key] ? 'text-fg' : 'text-(--text-2)'}">{value[section.key] || "None"}</p>
 			</div>
 		{:else}
 			<div class="flex flex-col gap-1" data-postmortem-field={section.key}>
@@ -70,29 +70,29 @@
 	{/each}
 
 	<div class="flex flex-col gap-2" data-postmortem-actions>
-		<h3 class="m-0 text-small font-medium text-fg">Action items</h3>
+		<h3 class="m-0 text-(length:--text-sm)/(--lh) font-medium text-fg">Action items</h3>
 		{#if value.actionItems.length}
 			<ul class="m-0 flex list-none flex-col gap-2 p-0">
 				{#each value.actionItems as item, i (i)}
-					<li class="flex min-w-0 flex-wrap items-center gap-2 rounded-control border border-line p-2" data-action-item={i}>
+					<li class="flex min-w-0 flex-wrap items-center gap-2 rounded-(--r-2) border border-line p-2" data-action-item={i}>
 						<Checkbox checked={item.done} label={`Done: ${item.title || "action item"}`} {disabled} onchange={(done) => setItem(i, { done })} />
 						{#if disabled}
-							<span class="min-w-0 flex-1 break-words text-body {item.done ? 'text-fg-muted line-through' : 'text-fg'}">{item.title}</span>
-							<span class="text-small text-fg-muted">{[item.owner, item.dueDate ? `due ${item.dueDate}` : ""].filter(Boolean).join(", ") || "No owner"}</span>
+							<span class="min-w-0 flex-1 break-words text-(length:--text-md)/(--lh) {item.done ? 'text-(--text-2) line-through' : 'text-fg'}">{item.title}</span>
+							<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{[item.owner, item.dueDate ? `due ${item.dueDate}` : ""].filter(Boolean).join(", ") || "No owner"}</span>
 						{:else}
 							<TextField class="min-w-[180px] flex-[3_1_220px]" size="sm" value={item.title} placeholder="What will be done" oninput={(title) => setItem(i, { title })} />
 							<TextField class="min-w-[120px] flex-[1_1_140px]" size="sm" value={item.owner ?? ""} placeholder="Owner" oninput={(owner) => setItem(i, { owner: owner.trim() ? owner : null })} />
-							<label class="flex h-8 min-w-[140px] flex-[1_1_150px] items-center rounded-control border border-gray-9 bg-surface">
+							<label class="flex h-8 min-w-[140px] flex-[1_1_150px] items-center rounded-(--r-2) border border-(--line-strong) bg-(--panel)">
 								<span class="sr-only">Due date</span>
-								<input type="date" class="h-full min-w-0 flex-1 rounded-control border-none bg-transparent px-2.5 text-small text-fg" value={item.dueDate ?? ""} oninput={(e) => setItem(i, { dueDate: e.currentTarget.value || null })} />
+								<input type="date" class="h-full min-w-0 flex-1 rounded-(--r-2) border-none bg-transparent px-2.5 text-(length:--text-sm)/(--lh) text-fg" value={item.dueDate ?? ""} oninput={(e) => setItem(i, { dueDate: e.currentTarget.value || null })} />
 							</label>
-							<IconButton label="Remove action item" size={32} variant="bare" onclick={() => removeItem(i)}><Icon name="trash" size={16} /></IconButton>
+							<IconButton label="Remove action item" size={32} variant="bare" onclick={() => removeItem(i)}><Icon name="trash-2" size={16} /></IconButton>
 						{/if}
 					</li>
 				{/each}
 			</ul>
 		{:else}
-			<p class="m-0 text-small text-fg-muted">None yet.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None yet.</p>
 		{/if}
 		{#if !disabled}
 			<span><Button variant="ghost" size="sm" onclick={addItem}><Icon name="plus" size={16} />Add action item</Button></span>

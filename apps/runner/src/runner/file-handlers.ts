@@ -7,7 +7,7 @@ import { forgetOrigin, originOf, recordOrigin, updateOriginBase } from "../confl
 import { decide, digest } from "../conflicts/reconcile.ts";
 import { assertChildOfRoot, assertEntryUnderRoot } from "../fs/jail.ts";
 import { safeRead, safeWriteStream } from "../fs/safe.ts";
-import { ARCHIVED_DIR, archivedSheetPath, resolveRoot, sheetPath, USER_HOME_DIR } from "../fs/layout.ts";
+import { ARCHIVED_DIR, archivedSheetPath, layoutVersion, resolveRoot, RUNTIME_DIR, sheetPath, USER_HOME_DIR } from "../fs/layout.ts";
 import { readFileStream, writeFileStream } from "../fs/stream.ts";
 import { ensureDir, listDir, listFiles, movePath, readFile, removePath, statPath, transferPath, writeFile } from "../fs/ops.ts";
 import { isRepoPath } from "../git/blobs.ts";
@@ -147,7 +147,7 @@ export function registerFileHandlers(this: Runner): void {
 	});
 	r.method("git.log", async (p) => {
 		const { root, spec } = await this.rooted(p.root);
-		return { commits: await this.gitOps.log(spec, root, p.limit, p.range) };
+		return { commits: await this.gitOps.log(spec, root, p.limit, p.range, p.path) };
 	});
 	r.method("git.files", async (p) => {
 		// A workspace's or container's own directory is listed as it is on disk: its history repo tracks only the
@@ -155,7 +155,7 @@ export function registerFileHandlers(this: Runner): void {
 		// for that either. Clones and worktrees are listed by git, which knows what they ignore.
 		if (p.root.scope === "workspace" || p.root.scope === "container") {
 			const root = resolveRoot(this.account(p.root.workspaceId), p.root);
-			return listFiles(root, { skip: [".yard/docs", ".yard/run", ".yard/snapshot.json", ".yard/conflicts", ".yard/bases", USER_HOME_DIR, ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
+			return listFiles(root, { skip: [...(layoutVersion(root) === 2 ? [RUNTIME_DIR, ".yard/repos", ".yard/worktrees"] : [".yard/docs", ".yard/snapshot.json", ".yard/conflicts", USER_HOME_DIR]), ".yard/run", ".yard/bases", ...(p.root.scope === "workspace" ? ["repos", ARCHIVED_DIR] : [])] });
 		}
 		const { root, spec } = await this.rooted(p.root);
 		// A repository whose clone has not landed yet has no files, which is no failure: git could not even start in it.

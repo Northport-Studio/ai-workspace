@@ -6,17 +6,17 @@
 
 	const FILE_COLUMNS = "minmax(0,1fr) 140px 150px 112px";
 	const files: (ListItem & { kindWord: string; by: string; at: string })[] = [
-		{ id: "a", title: "Main spec", icon: "note", kindWord: "Doc", by: "Hannah", at: "2 min ago" },
+		{ id: "a", title: "Main spec", icon: "sticky-note", kindWord: "Doc", by: "Hannah", at: "2 min ago" },
 		{ id: "b", title: "Bulk bar", icon: "monitor", kindWord: "Prototype", by: "Claude Code", at: "1 h ago" },
 		{ id: "c", title: "Launch board", icon: "sheet", kindWord: "Sheet", by: "Alex", at: "3 h ago" },
-		{ id: "d", title: "atlas", icon: "repo", kindWord: "Repository", by: "Alex", at: "today" },
+		{ id: "d", title: "atlas", icon: "book-marked", kindWord: "Repository", by: "Alex", at: "today" },
 		{ id: "e", title: "upload-flow.png", icon: "image", kindWord: "Upload", by: "Hannah", at: "3 days ago" },
 	];
 	const PROJECT_COLUMNS = "minmax(0,1fr) 170px 150px 96px";
 	type ProjectRow = { id: string; title: string; state: string; tone: StatusTone; agent: string; at: string };
 	const groups: { id: string; label: string; tone: StatusTone; icon: IconName; rows: ProjectRow[] }[] = [
-		{ id: "needs", label: "Needs you", tone: "warn", icon: "alert", rows: [{ id: "p1", title: "Bulk select for assets", state: "Needs input", tone: "warn", agent: "Claude Code", at: "4 min ago" }] },
-		{ id: "ready", label: "Ready to review", tone: "ok", icon: "check-circle", rows: [{ id: "p2", title: "Search across sheets", state: "Done", tone: "ok", agent: "Codex", at: "20 min ago" }, { id: "p3", title: "Keyboard shortcuts sheet", state: "Done", tone: "ok", agent: "Claude Code", at: "2 h ago" }] },
+		{ id: "needs", label: "Needs you", tone: "warn", icon: "circle-alert", rows: [{ id: "p1", title: "Bulk select for assets", state: "Needs input", tone: "warn", agent: "Claude Code", at: "4 min ago" }] },
+		{ id: "ready", label: "Ready to review", tone: "ok", icon: "circle-check", rows: [{ id: "p2", title: "Search across sheets", state: "Done", tone: "ok", agent: "Codex", at: "20 min ago" }, { id: "p3", title: "Keyboard shortcuts sheet", state: "Done", tone: "ok", agent: "Claude Code", at: "2 h ago" }] },
 	];
 
 	let chosen = $state<string[]>([]);
@@ -25,15 +25,15 @@
 	});
 	const toggle = (id: string) => (chosen = chosen.includes(id) ? chosen.filter((other) => other !== id) : [...chosen, id]);
 	const fileActions: SelectionAction[] = [
-		{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at", keep: true },
+		{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at-sign", keep: true },
 		{ id: "project", label: "Add to a project…", short: "Project…", icon: "layers", menu: true },
 		{ id: "pin", label: "Pin", icon: "pin" },
 		{ id: "move", label: "Move", icon: "folder", menu: true },
-		{ id: "delete", label: "Delete", icon: "trash", danger: true, keep: true },
+		{ id: "delete", label: "Delete", icon: "trash-2", danger: true, keep: true },
 		{ id: "archive", label: "Archive", more: true },
 	];
 	const projectActions = $derived<SelectionAction[]>([
-		{ id: "queue", label: `Merge ${chosen.length}`, short: "Merge", icon: "merge", keep: true },
+		{ id: "queue", label: `Merge ${chosen.length}`, short: "Merge", icon: "git-merge", keep: true },
 		{ id: "close", label: `Close ${chosen.length}`, short: "Close", icon: "archive", danger: true, keep: true },
 		{ id: "push", label: "Push", more: true },
 	]);
@@ -43,13 +43,13 @@
 </script>
 
 {#snippet fileCells(item: ListItem)}
-	<span class="truncate text-fg-muted">{fileById.get(item.id)?.kindWord}</span>
-	<span class="truncate text-fg-muted">{fileById.get(item.id)?.by}</span>
+	<span class="truncate text-(--text-2)">{fileById.get(item.id)?.kindWord}</span>
+	<span class="truncate text-(--text-2)">{fileById.get(item.id)?.by}</span>
 {/snippet}
 
 {#snippet projectCells(item: ListItem)}
 	<Status variant="plain" label={byId.get(item.id)?.state ?? ""} tone={byId.get(item.id)?.tone} />
-	<span class="truncate text-fg-muted">{byId.get(item.id)?.agent}</span>
+	<span class="truncate text-(--text-2)">{byId.get(item.id)?.agent}</span>
 {/snippet}
 
 <div class="relative flex min-h-[420px] w-full max-w-[900px] flex-col pb-20">

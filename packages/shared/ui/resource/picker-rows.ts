@@ -50,7 +50,7 @@ export function repoRows(rows: readonly RepoOptionRow[]): PickerItem[] {
 		wrap: true,
 		mark: true,
 		icon: row.private ? "lock" : "github",
-		facts: [...(row.onCanvas ? [{ text: "On the board", icon: "check" as const }] : []), ...(row.private !== undefined ? [{ text: row.private ? "Private" : "Public", tag: true }] : []), ...(row.description && row.branch ? [{ text: row.branch, icon: "branch" as const, mono: true }] : [])],
+		facts: [...(row.onCanvas ? [{ text: "On the board", icon: "check" as const }] : []), ...(row.private !== undefined ? [{ text: row.private ? "Private" : "Public", tag: true }] : []), ...(row.description && row.branch ? [{ text: row.branch, icon: "git-branch" as const, mono: true }] : [])],
 		hint: row.description || (row.branch ? `Default branch ${row.branch}` : "No description"),
 		data: { "data-repo-option": row.name },
 	}));
@@ -79,7 +79,7 @@ export function branchRows(branches: readonly string[], options: BranchRowOption
 		value: branch,
 		label: branch,
 		mono: true,
-		...(options.icon ? { icon: "branch" as const } : {}),
+		...(options.icon ? { icon: "git-branch" as const } : {}),
 		...(options.details?.[branch] ? { hint: options.details[branch] } : {}),
 		...(options.tags?.[branch]?.length ? { tags: options.tags[branch] } : {}),
 		data: { "data-branch": branch },

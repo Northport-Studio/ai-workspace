@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { defineMethod } from "./link.ts";
-import { Need, RemoteRunState } from "../needs.ts";
+import { Need, RemoteRunChoice, RemoteRunPreview, RemoteRunState } from "../needs.ts";
 
 const Ok = z.object({ ok: z.literal(true) });
 const RunId = z.string().regex(/^rrn_[A-Za-z0-9_-]{4,60}$/, "a remote run id");
@@ -25,6 +25,8 @@ export const RemoteRunParams = z.object({
 	maxOutputBytes: z.number().int().positive(),
 	/** A probe (`Run probe` on the card): no source and no command; the runner checks the OS and takes a screenshot. */
 	probe: z.boolean().default(false),
+	/** Who let it run, and how (the permission prompt): said in the run's log. Left out by APIs from before it. */
+	approval: z.object({ by: z.string().max(120).nullable(), choice: RemoteRunChoice.exclude(["deny"]), via: z.enum(["web", "inbox", "desktop", "standing"]) }).optional(),
 });
 export type RemoteRunParams = z.infer<typeof RemoteRunParams>;
 
@@ -67,6 +69,14 @@ export const remoteMethods = {
 	/** Stops a run (its command is killed; the status event says `cancelled`). Ok for a run that is not there. */
 	"remote.cancel": defineMethod(z.object({ runId: RunId }), Ok),
 	/**
+	 * On the target runner, before anything is sent there (since 0.76.0): a run waits for permission. The desktop app
+	 * on that computer shows the prompt; the owner's answer comes back as a `remote.decision` event. Nothing runs
+	 * from this call: `remote.run` still follows once someone says yes.
+	 */
+	"remote.ask": defineMethod(z.object({ preview: RemoteRunPreview }), z.object({ shown: z.boolean() })),
+	/** The run was answered elsewhere, or cancelled: the prompt on this computer goes away. Ok for one it never showed. */
+	"remote.settled": defineMethod(z.object({ runId: RunId }), Ok),
+	/**
 	 * On the workspace's runner: fetches a run's output and unpacks its regular files into the project's
 	 * `.yard/remote/<runId>/` through the path jail, copying PNGs to `.yard/screenshots/remote-<runId>-<name>.png`.
 	 */
@@ -80,4 +90,6 @@ export const remoteMethods = {
 export const remoteEvents = {
 	"remote.log": z.object({ runId: RunId, lines: z.array(RemoteLogLine).max(500) }),
 	"remote.status": RemoteRunStatus,
+	/** The owner answered a `remote.ask` on this computer (the desktop app). The API applies it as the runner's owner. */
+	"remote.decision": z.object({ runId: RunId, choice: RemoteRunChoice }),
 } as const;

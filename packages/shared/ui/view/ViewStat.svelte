@@ -26,18 +26,18 @@
 	const fmt = (v: unknown) => (typeof v === "number" && format !== "text" ? formatValue(v, format) : v === undefined || v === null || v === "" ? "None" : String(v));
 	const deltaText = $derived(typeof delta === "number" ? `${delta > 0 ? "↑" : delta < 0 ? "↓" : "→"} ${fmt(Math.abs(delta))}` : delta === undefined || delta === null || delta === "" ? "" : String(delta));
 	const direction = $derived(typeof delta === "number" ? Math.sign(delta) : /^\s*[+↑]/.test(String(delta ?? "")) ? 1 : /^\s*[-−↓]/.test(String(delta ?? "")) ? -1 : 0);
-	const tone = $derived(direction === 0 ? "text-fg-muted" : direction > 0 === (good === "up") ? "text-ok-text" : "text-danger-text");
+	const tone = $derived(direction === 0 ? "text-(--text-2)" : direction > 0 === (good === "up") ? "text-ok-text" : "text-danger-text");
 	const points = $derived(trend.length > 1 ? sparkPoints(trend, 120, 28) : "");
 </script>
 
-<svelte:element this={href ? "a" : "div"} {href} class={cx("flex min-w-0 flex-col gap-1 rounded-panel border border-line bg-surface p-3", href && "hover:bg-surface-hover")} data-view-stat>
-	<span class="truncate text-small text-fg-muted">{label}</span>
+<svelte:element this={href ? "a" : "div"} {href} class={cx("flex min-w-0 flex-col gap-1 rounded-(--r-3) border border-line bg-(--panel) p-3", href && "hover:bg-(--hover)")} data-view-stat>
+	<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{label}</span>
 	<span class="flex min-w-0 flex-wrap items-baseline gap-x-2">
 		<span class="text-h2 font-semibold tabular-nums">{fmt(value)}</span>
-		{#if deltaText}<span class={cx("text-small tabular-nums", tone)}>{deltaText}</span>{/if}
+		{#if deltaText}<span class={cx("text-(length:--text-sm)/(--lh) tabular-nums", tone)}>{deltaText}</span>{/if}
 	</span>
 	{#if points}
 		<svg class="h-7 w-full text-accent" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"><polyline points={points} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg>
 	{/if}
-	{#if caption}<span class="text-small text-fg-muted">{caption}</span>{/if}
+	{#if caption}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{caption}</span>{/if}
 </svelte:element>

@@ -20,10 +20,10 @@
 <div class="flex flex-col gap-2" data-desktop-downloads-live={live.phase}>
 	{#if live.phase === "ready" && live.downloads}
 		<DesktopDownloadButtons downloads={live.downloads} />
-		{#if live.release}<p class="m-0 text-small text-fg-muted" data-desktop-release={live.release.version}>{desktopReleaseLine(live.release)}</p>{/if}
+		{#if live.release}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-desktop-release={live.release.version}>{desktopReleaseLine(live.release)}</p>{/if}
 	{:else if live.phase === "none"}
-		<p class="m-0 text-small text-fg-muted">This Yard does not publish Yard for desktop.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">This Yard does not publish Yard for desktop.</p>
 	{:else}
-		<p class="m-0 text-small text-fg-muted">The downloads for your system appear here.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">The downloads for your system appear here.</p>
 	{/if}
 </div>

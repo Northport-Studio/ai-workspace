@@ -1,0 +1,125 @@
+/* ---------- 9 - linked objects -------------------------------------------- */
+/* object chip: <a class="p-chip" data-type="issue|doc|file|message|prototype|person|run|test" draggable="true" data-preview="card-id">
+   icon + .p-chip-id + .p-chip-title - .inline (in running text) - states hover/focus/.is-selected/.is-dragging/.is-ghost */
+.p-chip { --_t: var(--text-2); display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px 0 5px; max-width: 280px;
+  border-radius: var(--r-2); background: var(--sunken); color: var(--text); font-size: var(--text-sm); white-space: nowrap; vertical-align: middle;
+  text-decoration: none; cursor: default; user-select: none; flex: none; min-width: 0;
+  transition: background var(--t-fast), box-shadow var(--t-fast); }
+.p-chip:hover { text-decoration: none; }
+.p-chip > .p-i { width: 14px; height: 14px; color: var(--_t); }
+.p-chip > .p-avatar { width: 16px; height: 16px; font-size: 8px; }
+.p-chip .p-chip-id { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-2); }
+.p-chip .p-chip-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.p-chip .p-chip-id + .p-chip-title { margin-left: 1px; }
+.p-chip .p-status { width: 6px; height: 6px; }
+.p-chip[data-type="issue"] { --_t: var(--o-issue); } .p-chip[data-type="doc"] { --_t: var(--o-doc); }
+.p-chip[data-type="file"] { --_t: var(--o-file); } .p-chip[data-type="message"] { --_t: var(--o-message); }
+.p-chip[data-type="prototype"] { --_t: var(--o-prototype); } .p-chip[data-type="person"] { --_t: var(--o-person); padding-left: 3px; }
+.p-chip[data-type="run"] { --_t: var(--o-run); } .p-chip[data-type="test"] { --_t: var(--o-test); }
+.p-chip[data-type="canvas"] { --_t: var(--o-canvas); } .p-chip[data-type="flow"] { --_t: var(--o-flow); }
+.p-chip[data-type="app"] { --_t: var(--o-app); } .p-chip[data-type="photo"] { --_t: var(--o-photo); }
+.p-chip[data-type="folder"] { --_t: var(--o-folder); } .p-chip[data-type="agent"] { --_t: var(--accent); }
+.p-chip[data-type="channel"] { --_t: var(--o-message); } .p-chip[data-type="branch"] { --_t: var(--o-run); }
+.p-chip[data-type="paragraph"] { --_t: var(--o-doc); } .p-chip[data-type="screen"] { --_t: var(--o-prototype); }
+.p-chip:hover, .p-chip.is-hover { background: color-mix(in srgb, var(--sunken) 94%, var(--text)); }
+.p-chip:focus-visible, .p-chip.is-focus { box-shadow: var(--focus); }
+.p-chip:active, .p-chip.is-press { background: color-mix(in srgb, var(--sunken) 88%, var(--text)); }
+.p-chip.is-selected { background: var(--select-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.p-chip.is-dragging { opacity: .4; }
+.p-chip.is-ghost { background: var(--raised); box-shadow: var(--shadow-2), 0 0 0 1px var(--line-strong); cursor: grabbing; }
+.p-chip.is-broken { color: var(--text-3); text-decoration: line-through; }
+.p-chip.inline { height: 20px; padding: 0 5px 0 3px; margin: 0 1px; vertical-align: -4px; }
+.p-chip.lg { height: 28px; font-size: var(--text-md); padding: 0 9px 0 7px; gap: 6px; }
+.p-chip.lg > .p-i { width: 16px; height: 16px; }
+.p-chip .p-chip-x { width: 16px; height: 16px; margin-right: -4px; display: inline-grid; place-items: center; border-radius: var(--r-1); color: var(--text-3); }
+.p-chip .p-chip-x:hover { background: var(--hover); color: var(--text); }
+.p-chip .p-chip-x .p-i { width: 12px; height: 12px; stroke-width: 2; }
+.p-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+/* cross-project mention: an item from another project keeps its key and gains that project dot -
+   <a class="p-chip xproj" data-type="issue">{i:circle-dot}<span class="p-chip-id"><span class="p-pdot p-hue6"></span>YARD-142</span><span class="p-chip-title">...</span></a>
+   items of the current project show the key only; the dot says "this lives in another project" */
+.p-chip .p-chip-id { display: inline-flex; align-items: center; }
+.p-chip .p-chip-id > .p-pdot { width: 7px; height: 7px; margin-right: 4px; }
+.p-chip.xproj .p-chip-id { color: var(--text); }
+.p-chip.xproj .p-chip-id:not(:has(> .p-pdot))::before { content: ""; width: 7px; height: 7px; margin-right: 4px; border-radius: var(--r-1); background: var(--_t); }
+
+/* chip state (ObjectChip state): data-state="missing|no-access|archived|loading"; no attribute = ok.
+   The title stays readable; the icon swaps in markup (missing: circle-slash, no-access: lock, archived: archive). */
+.p-chip[data-state="missing"] { --_t: var(--text-3); color: var(--text-3); text-decoration: line-through; }
+.p-chip[data-state="no-access"] { --_t: var(--text-3); color: var(--text-2); }
+.p-chip[data-state="no-access"] .p-chip-title { font-style: italic; }
+.p-chip[data-state="archived"] { --_t: var(--text-3); color: var(--text-2); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.p-chip[data-state="loading"] .p-chip-title { width: 72px; height: 8px; border-radius: var(--r-1); background: var(--skel); color: transparent; }
+.p-chip[data-state="loading"] > .p-i { color: var(--text-3); }
+
+/* hover preview card (.p-preview, positioned by pane.js like a menu; static with .static) */
+.p-preview { position: fixed; z-index: 70; width: 320px; background: var(--raised); border-radius: var(--r-3); box-shadow: var(--shadow-2), var(--pop-ring);
+  display: none; overflow: hidden; font-size: var(--text-md); }
+.p-preview.is-open { display: block; animation: p-pop var(--t) var(--ease); }
+.p-preview.static { position: relative; display: block; z-index: auto; animation: none; }
+.p-preview-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; color: var(--text-3); font-size: var(--text-sm); }
+.p-preview-head .p-i { width: 14px; height: 14px; }
+.p-preview-title { padding: 4px 12px 0; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.p-preview-body { padding: 6px 12px 10px; color: var(--text-2); }
+.p-preview-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-top: 1px solid var(--line); background: var(--panel);
+  font-size: var(--text-sm); color: var(--text-2); }
+.p-preview .p-scene { height: 120px; border-radius: 0; }
+
+/* drop target - [data-drop="Target name"] - states: .is-armed (a drag is in progress anywhere) - .is-over (pointer above it) */
+.p-drop { position: relative; border-radius: var(--r-3); transition: background var(--t-fast), box-shadow var(--t-fast); }
+.p-drop.is-armed { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.p-drop.is-over { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); box-shadow: inset 0 0 0 2px var(--accent); }
+.p-drop-hint { display: none; position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px; border-radius: var(--r-2); background: var(--accent); color: var(--on-accent); font-weight: 500; white-space: nowrap; box-shadow: var(--shadow-2); }
+.p-drop-hint .p-i { color: var(--on-accent); }
+.p-drop.is-over > .p-drop-hint { display: inline-flex; }
+.p-drop-hint.top { top: 8px; bottom: auto; } .p-drop-hint.mid { top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+.p-dropzone { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--r-3);
+  color: var(--text-3); font-size: var(--text-sm); background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--text) 3%, transparent) 6px 12px);
+  box-shadow: inset 0 0 0 1px var(--line-strong); }
+.p-dropzone.is-over, .p-drop.is-over .p-dropzone { color: var(--accent-text); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.p-drag-ghost { position: absolute; z-index: 50; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; }
+.p-drag-ghost .p-drag-cursor { width: 18px; height: 18px; color: var(--text); margin: 14px 0 0 -10px; filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--black) 30%, transparent)); }
+.p-drag-badge { position: absolute; right: -8px; top: -8px; }
+
+/* comments thread */
+.p-thread { display: flex; flex-direction: column; min-width: 0; }
+.p-thread-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); font-weight: 500; white-space: nowrap; min-width: 0; }
+.p-comment { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 2px 8px; padding: 10px 12px; position: relative; }
+.p-comment + .p-comment { padding-top: 2px; }
+.p-comment > .p-avatar { grid-row: span 2; margin-top: 1px; }
+.p-comment-meta { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; min-width: 0; }
+.p-comment-meta b { font-weight: 500; } .p-comment-meta .p-c3 { font-size: var(--text-sm); }
+.p-comment-body { color: var(--text); line-height: 1.5; }
+.p-comment-body p { margin: 0 0 4px; }
+.p-comment-quote { margin: 2px 0 4px; padding: 2px 8px; box-shadow: inset 2px 0 0 var(--line-strong); color: var(--text-2); font-size: var(--text-sm); }
+.p-comment-actions { display: flex; gap: 2px; margin: 2px 0 0 -6px; }
+.p-comment-actions .p-tbtn { height: 22px; padding: 0 6px; font-size: var(--text-sm); color: var(--text-3); }
+.p-react { height: 22px; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: var(--r-2); font-size: var(--text-sm);
+  background: var(--sunken); color: var(--text-2); }
+.p-react.on { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+.p-comment.is-resolved { opacity: .6; }
+.p-comment.is-agent > .p-avatar { border-radius: var(--r-2); }
+.p-composer { margin: 8px 12px 12px; border-radius: var(--r-2); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.p-composer:focus-within, .p-composer.is-focus { box-shadow: var(--focus-in); }
+.p-composer textarea, .p-composer [contenteditable] { display: block; width: 100%; min-height: 40px; border: 0; outline: none; resize: none;
+  background: transparent; padding: 8px 10px 4px; line-height: 1.45; }
+.p-composer [contenteditable]:empty::before { content: attr(data-placeholder); color: var(--text-3); }
+.p-composer-bar { display: flex; align-items: center; gap: 2px; padding: 4px; }
+.p-composer-bar .p-btn { margin-left: auto; }
+/* attachments: every composer takes files, images and linked objects (paperclip, paste, drop) */
+.p-composer-files { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 6px 0; }
+.p-attach { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 220px; padding: 0 4px 0 6px; border-radius: var(--r-1);
+  background: var(--panel); font-size: var(--text-sm); color: var(--text); }
+.p-attach > .p-i { width: 14px; height: 14px; color: var(--text-2); flex: none; }
+.p-attach > img, .p-attach > .p-attach-thumb { width: 20px; height: 20px; border-radius: var(--r-1); object-fit: cover; flex: none; background: var(--line); }
+.p-attach-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-attach-size { color: var(--text-3); font-size: var(--text-xs, 11px); flex: none; }
+.p-attach .p-ib { width: 18px; height: 18px; flex: none; }
+.p-attach.is-uploading .p-attach-size { color: var(--accent-text); }
+.p-composer.is-drop { box-shadow: var(--focus-in); background: var(--accent-soft, var(--raised)); }
+.p-composer-drop { display: none; align-items: center; justify-content: center; gap: 6px; height: 40px; color: var(--accent-text); font-size: var(--text-sm); }
+.p-composer.is-drop .p-composer-drop { display: flex; }
+.p-pin { position: absolute; width: 22px; height: 22px; border-radius: 50% 50% 50% var(--r-1); background: var(--accent); color: var(--on-accent); font-size: 11px;
+  font-weight: 600; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--white), var(--shadow-2); }
+

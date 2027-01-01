@@ -34,6 +34,18 @@ export interface FileDiff {
 export type GitAction = "finish" | "commit" | "push" | "resolve" | "pr" | "merge" | "none";
 type Mergeable = NonNullable<components["schemas"]["PullRequestState"]["mergeable"]>;
 
+/** A branch or pull request to make an item from (`gitItemRequest`). */
+export interface GitItemSource {
+	repoId: string;
+	/** `owner/name`. */
+	repo: string;
+	branch: string;
+	base: string;
+	pull: { number: number; title: string; url: string } | null;
+	/** The first lines of its commits, newest first. */
+	commits: string[];
+}
+
 export interface WorktreeOptions {
 	workspaceId: string;
 	container: { slug: string; title: string };
@@ -144,8 +156,8 @@ export class WorktreeGit {
 		if (this.operation === "merge") return;
 		this.busy = "manual";
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/merge/start", { params: this.#params }));
+			await unwrap(api.POST("/v1/projects/{ws}/git/fetch", { params: this.#params }));
+			const result = await unwrap(api.POST("/v1/projects/{ws}/git/merge/start", { params: this.#params }));
 			if (result.result === "conflict") this.#toast(`${plural(result.files.length, "file")} conflict with ${this.baseLabel}. Pick what to keep for each conflict, then commit the merge.`);
 			else this.#toast(result.result === "merged" ? `Merged ${this.baseLabel} into the branch without conflicts` : `Already up to date with ${this.baseLabel}`);
 			this.#reset();
@@ -172,6 +184,19 @@ export class WorktreeGit {
 
 	get base(): string {
 		return this.options.repo.base;
+	}
+
+	/** What Make item starts from: the repository at this branch, or its pull request once there is one, and its commits. */
+	get source(): GitItemSource {
+		const repo = this.options.repo;
+		return {
+			repoId: repo.repoId,
+			repo: repo.fullName || repo.slug,
+			branch: this.status?.branch ?? repo.branch,
+			base: this.baseLabel,
+			pull: this.pr ? { number: this.pr.number, title: this.pr.title, url: this.pr.url } : null,
+			commits: this.commits.map((commit) => commit.message.split("\n")[0]!),
+		};
 	}
 
 	start(): () => void {
@@ -312,11 +337,11 @@ export class WorktreeGit {
 			this.selected = this.options.repo.dirty > 0 ? "uncommitted" : "all";
 		}
 		const target = this.#target;
-		const status = unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params }));
-		const commits = unwrap(api.GET("/v1/workspaces/{ws}/git/commits", { params: { path: params.path, query: { ...params.query, base: this.base } } }));
-		const all = unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: params.path, query: { ...params.query, target: `base:${this.base}` } } })).then((result) => result.files);
-		const pr = unwrap(api.GET("/v1/workspaces/{ws}/git/pr", { params }));
-		const preview = first ? unwrap(api.GET("/v1/workspaces/{ws}/git/diff", { params: { path: params.path, query: { ...params.query, target } } })).catch(() => null) : null;
+		const status = unwrap(api.GET("/v1/projects/{ws}/git/status", { params }));
+		const commits = unwrap(api.GET("/v1/projects/{ws}/git/commits", { params: { path: params.path, query: { ...params.query, base: this.base } } }));
+		const all = unwrap(api.GET("/v1/projects/{ws}/git/diff-files", { params: { path: params.path, query: { ...params.query, target: `base:${this.base}` } } })).then((result) => result.files);
+		const pr = unwrap(api.GET("/v1/projects/{ws}/git/pr", { params }));
+		const preview = first ? unwrap(api.GET("/v1/projects/{ws}/git/diff", { params: { path: params.path, query: { ...params.query, target } } })).catch(() => null) : null;
 		const files = this.loadFiles(undefined, preview);
 
 		void all.then((list) => (this.totals = { additions: list.reduce((sum, file) => sum + file.additions, 0), deletions: list.reduce((sum, file) => sum + file.deletions, 0) })).catch(() => {});
@@ -390,7 +415,7 @@ export class WorktreeGit {
 		const target = this.#target;
 		this.filesLoading = this.files.length === 0;
 		try {
-			const files = await (known ?? unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target } } })).then((result) => result.files));
+			const files = await (known ?? unwrap(api.GET("/v1/projects/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target } } })).then((result) => result.files));
 			if (request !== this.#filesRequest) return;
 			const first = this.files.length === 0 && this.open.size === 0;
 			this.files = files;
@@ -448,7 +473,7 @@ export class WorktreeGit {
 		const before = this.diffs.get(path);
 		if (!before) this.diffs.set(path, { lines: [], truncated: false, loading: true, error: null });
 		try {
-			const result = await unwrap(api.GET("/v1/workspaces/{ws}/git/diff", { params: { path: this.#params.path, query: { ...this.#params.query, target, path } } }));
+			const result = await unwrap(api.GET("/v1/projects/{ws}/git/diff", { params: { path: this.#params.path, query: { ...this.#params.query, target, path } } }));
 			const lines = await highlightDiff(parseDiff(result.diff), path);
 			if (target !== this.#target) return;
 			this.diffs.set(path, { lines, raw: result.diff, truncated: result.truncated, loading: false, error: null });
@@ -470,7 +495,7 @@ export class WorktreeGit {
 		if (this.commitRefused) return this.#toast(this.commitRefused, "error");
 		this.busy = "commit";
 		try {
-			const { sha } = await unwrap(api.POST("/v1/workspaces/{ws}/git/commit", { params: this.#params, body: { message } }));
+			const { sha } = await unwrap(api.POST("/v1/projects/{ws}/git/commit", { params: this.#params, body: { message } }));
 			this.message = "";
 			this.#reset();
 			await this.load();
@@ -488,7 +513,7 @@ export class WorktreeGit {
 		if (this.commitRefused) return this.#toast(this.commitRefused, "error");
 		this.busy = "discard";
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/git/discard", { params: this.#params, body: { paths: [path] } }));
+			await unwrap(api.POST("/v1/projects/{ws}/git/discard", { params: this.#params, body: { paths: [path] } }));
 			await this.load();
 		} catch (err) {
 			this.#toast(failure(err, "Could not discard the change."), "error");
@@ -516,7 +541,7 @@ export class WorktreeGit {
 		this.busy = "revert-hunk";
 		this.revertingHunk = `${path}:${hunk}`;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/git/revert-hunk", { params: this.#params, body: { path, hunk: text } }));
+			await unwrap(api.POST("/v1/projects/{ws}/git/revert-hunk", { params: this.#params, body: { path, hunk: text } }));
 			this.#toast("Change reverted. It is uncommitted.");
 			return true;
 		} catch (err) {
@@ -538,7 +563,7 @@ export class WorktreeGit {
 		}
 		this.busy = "revert";
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/git/revert", { params: this.#params, body: { sha } }));
+			await unwrap(api.POST("/v1/projects/{ws}/git/revert", { params: this.#params, body: { sha } }));
 			this.#reset();
 			this.selected = "all";
 			await this.load();
@@ -556,7 +581,7 @@ export class WorktreeGit {
 	async loadConflicts(): Promise<string[]> {
 		this.conflicts = { files: this.conflicts?.files ?? [], loading: true };
 		try {
-			const found = await unwrap(api.GET("/v1/workspaces/{ws}/git/conflicts", { params: this.#params }));
+			const found = await unwrap(api.GET("/v1/projects/{ws}/git/conflicts", { params: this.#params }));
 			this.conflicts = { files: found.files, loading: false };
 			return found.files;
 		} catch {
@@ -571,7 +596,7 @@ export class WorktreeGit {
 		this.busy = "fetch";
 		try {
 			const before = this.behindBase;
-			this.status = await unwrap(api.POST("/v1/workspaces/{ws}/git/fetch", { params: this.#params }));
+			this.status = await unwrap(api.POST("/v1/projects/{ws}/git/fetch", { params: this.#params }));
 			if (!quiet) this.#toast(this.behindBase > before ? `${this.baseLabel} has ${this.behindBase} new commit(s)` : `Fetched, ${this.behindBase ? `${this.behindBase} behind ${this.baseLabel}` : `up to date with ${this.baseLabel}`}`);
 			this.conflicts = null;
 			await this.load();
@@ -589,7 +614,7 @@ export class WorktreeGit {
 		if (this.busy) return;
 		this.busy = "pull";
 		try {
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/pull", { params: this.#params }));
+			const result = await unwrap(api.POST("/v1/projects/{ws}/git/pull", { params: this.#params }));
 			this.#toast(result.updated ? "Pulled" : "Already up to date");
 			await this.load();
 		} catch (err) {
@@ -605,7 +630,7 @@ export class WorktreeGit {
 		if (this.busy) return;
 		this.busy = "update";
 		try {
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/git/update", { params: this.#params }));
+			const result = await unwrap(api.POST("/v1/projects/{ws}/git/update", { params: this.#params }));
 			if (result.result === "conflict") {
 				this.conflicts = { files: result.files, loading: false };
 				this.#toast(`${this.baseLabel} conflicts with this branch in ${result.files.length} file(s). Nothing was changed.`, "error");
@@ -624,7 +649,7 @@ export class WorktreeGit {
 		if (this.busy) return false;
 		this.busy = "abort";
 		try {
-			const { aborted } = await unwrap(api.POST("/v1/workspaces/{ws}/git/abort", { params: this.#params }));
+			const { aborted } = await unwrap(api.POST("/v1/projects/{ws}/git/abort", { params: this.#params }));
 			this.#toast(`Aborted the ${operationName(aborted)}`);
 			this.#reset();
 			await this.load();
@@ -647,7 +672,7 @@ export class WorktreeGit {
 		if (this.busy) return;
 		this.busy = "push";
 		try {
-			const { branch } = await unwrap(api.POST("/v1/workspaces/{ws}/git/push", { params: this.#params }));
+			const { branch } = await unwrap(api.POST("/v1/projects/{ws}/git/push", { params: this.#params }));
 			this.#toast(`Pushed ${branch}`);
 			await this.load();
 		} catch (err) {
@@ -663,7 +688,7 @@ export class WorktreeGit {
 		if (this.busy) return;
 		this.busy = "pr";
 		try {
-			const pr = await unwrap(api.POST("/v1/workspaces/{ws}/git/pr", { params: this.#params, body: { title: this.options.container.title, body: "" } }));
+			const pr = await unwrap(api.POST("/v1/projects/{ws}/git/pr", { params: this.#params, body: { title: this.options.container.title, body: "" } }));
 			this.pr = pr;
 			this.#toast(pr ? `Opened pull request #${pr.number}` : "Opened the pull request");
 			// Whether it merges is GitHub's to say: asked now, and again until it has an answer.
@@ -679,7 +704,7 @@ export class WorktreeGit {
 		if (this.busy) return;
 		this.busy = "merge";
 		try {
-			const merged = await unwrap(api.POST("/v1/workspaces/{ws}/git/pr/merge", { params: this.#params, body: { method: "squash" } }));
+			const merged = await unwrap(api.POST("/v1/projects/{ws}/git/pr/merge", { params: this.#params, body: { method: "squash" } }));
 			this.pr = merged;
 			this.#toast(merged ? `Merged pull request #${merged.number}` : "Merged the pull request");
 		} catch (err) {

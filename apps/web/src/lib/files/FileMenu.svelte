@@ -36,6 +36,8 @@
 	const movable = $derived(files.canMoveFrom(root));
 	const source = $derived({ root, path: node.path, dir: node.dir });
 	/** Why this row cannot be deleted from here; null when it can. */
+	/** The project worktree this folder is (its own checkout at the top of the project), offering branch rename and removal. */
+	const worktree = $derived(node.dir && files.canEdit ? files.worktreeAt(root, node.path) : null);
 	const undeletable = $derived(files.removeRefusal(root) ?? (files.isProtected(root, node.path) ? "Kept by Yard." : null));
 
 	function step(next: typeof pick) {
@@ -67,7 +69,7 @@
 {#key pick}
 	<Menu {anchor} placement="bottom-start" label={pick ? "Choose a project" : `Actions for ${node.path.split("/").pop()}`} onclose={close}>
 		{#if pick}
-			<span class="px-[8px] pb-[4px] pt-[6px] text-small font-medium text-fg-muted">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
+			<span class="px-[8px] pb-[4px] pt-[6px] text-(length:--text-sm) font-medium text-(--text-2)">{pick === "copy" ? "Copy to project" : pick === "move" ? "Move to project" : "Add to the canvas of"}</span>
 			{#each projects as project (project.id)}
 				<MenuItem onselect={() => toProject(project.slug)}>{project.title}</MenuItem>
 			{/each}
@@ -86,14 +88,14 @@
 						<MenuItem onselect={() => void files.addToCanvas(source)}>Add to canvas</MenuItem>
 					{/if}
 					{#if isImagePath(node.path)}
-						<MenuItem onselect={() => void files.useAsLogo(root, node.path)}>Use as workspace logo</MenuItem>
+						<MenuItem onselect={() => void files.useAsLogo(root, node.path)}>Use as project logo</MenuItem>
 					{/if}
 					{#if ownCanvas !== null}
 						<MenuItem onselect={() => void files.addToCanvas(source, { canvas: null })}>Add to workspace canvas</MenuItem>
 					{:else if projects.length === 1}
 						<MenuItem onselect={() => void files.addToCanvas(source, { canvas: projects[0]!.slug })}>Add to canvas of {projects[0]!.title}</MenuItem>
 					{:else if projects.length > 1}
-						<MenuItem onselect={() => step("canvas")}><span class="flex items-center justify-between gap-2">Add to project canvas<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
+						<MenuItem onselect={() => step("canvas")}><span class="flex items-center justify-between gap-2">Add to project canvas<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" /></span></MenuItem>
 					{/if}
 					<MenuDivider />
 				{/if}
@@ -104,7 +106,7 @@
 					{/if}
 					<!-- A choice for the two rows above, not an action: the menu stays open. Remembered on this browser. -->
 					<span class="contents" data-menu-to-canvas>
-						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-small text-fg-muted">Add to the workspace canvas</span></MenuItem>
+						<MenuItem checked={files.copiesToCanvas} onselect={toggleToCanvas}><span class="text-(length:--text-sm) text-(--text-2)">Add to the workspace canvas</span></MenuItem>
 					</span>
 				{/if}
 				{#if !inProject}
@@ -114,9 +116,9 @@
 							<MenuItem onselect={() => void files.transfer(source, { scope: "container", container: projects[0]!.slug }, true)}>Move to {projects[0]!.title}</MenuItem>
 						{/if}
 					{:else if projects.length > 1}
-						<MenuItem onselect={() => step("copy")}><span class="flex items-center justify-between gap-2">Copy to project<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
+						<MenuItem onselect={() => step("copy")}><span class="flex items-center justify-between gap-2">Copy to project<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" /></span></MenuItem>
 						{#if movable}
-							<MenuItem onselect={() => step("move")}><span class="flex items-center justify-between gap-2">Move to project<Icon name="chevron-right" size={16} class="flex-none text-fg-muted" /></span></MenuItem>
+							<MenuItem onselect={() => step("move")}><span class="flex items-center justify-between gap-2">Move to project<Icon name="chevron-right" size={16} class="flex-none text-(--text-2)" /></span></MenuItem>
 						{/if}
 					{:else if root.scope === "workspace"}
 						<MenuItem disabled onselect={() => {}}>No project to copy to yet</MenuItem>
@@ -125,14 +127,21 @@
 			{/if}
 			<MenuDivider />
 			{#if !node.dir}
-				<MenuItem onselect={() => files.download(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download</MenuItem>
+				<MenuItem onselect={() => files.download(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-(--text-2)" />{/snippet}Download</MenuItem>
 			{:else}
-				<MenuItem onselect={() => void files.downloadFolder(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-fg-muted" />{/snippet}Download as zip</MenuItem>
+				<MenuItem onselect={() => void files.downloadFolder(root, node.path)}>{#snippet leading()}<Icon name="download" size={16} class="flex-none text-(--text-2)" />{/snippet}Download as zip</MenuItem>
 			{/if}
-			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-fg-muted" />{/snippet}Copy path</MenuItem>
+			<MenuItem onselect={() => void files.copyPath(root, node.path)}>{#snippet leading()}<Icon name="copy" size={16} class="flex-none text-(--text-2)" />{/snippet}Copy path</MenuItem>
+			{#if worktree}
+				<MenuDivider />
+				<span class="contents" data-menu-worktree>
+					<MenuItem icon="pencil" disabled={worktree.pushed} hint={worktree.pushed ? "Pushed" : undefined} onselect={() => files.worktrees.start("rename", worktree)}>Rename branch…</MenuItem>
+					<MenuItem icon="trash-2" tone="danger" onselect={() => files.worktrees.start("remove", worktree)}>Remove worktree…</MenuItem>
+				</span>
+			{/if}
 			{#if files.canEdit && !undeletable}
 				<span class="contents" data-menu-delete>
-					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>
+					<MenuItem tone="danger" onselect={() => files.askRemove(root, [node.path])}>{#snippet leading()}<Icon name="trash-2" size={16} class="flex-none" />{/snippet}{node.dir ? "Delete folder…" : "Delete…"}</MenuItem>
 				</span>
 			{/if}
 		{/if}

@@ -3,7 +3,7 @@
 	/* Resources: what the containers use right now, where the disk goes, and the limits each container gets. */
 	import { tick, untrack } from "svelte";
 	import { Banner, Button, EmptyState, LimitField, Meter, SettingsSection, Sparkline, StackedBar, StatTile, UsageRow, type LimitPreset } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes, cores, percent } from "./format.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
@@ -13,7 +13,7 @@
 	import RunnerQueueList from "#lib/runners/RunnerQueueList.svelte";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		resources: ResourcesState;
 		runner: RunnerSettings;
 		/** This workspace's agent turns on its runner. */
@@ -76,9 +76,9 @@
 	const CHECK_PRESETS = $derived<LimitPreset[]>([{ value: null, label: "Off" }, ...[4, 8, 16, 32, 64].filter((n) => n <= maxGb && n > (resources.memoryGb ?? Infinity)).map((n) => ({ value: n, label: `${n} GB` }))]);
 </script>
 
-<SettingsSection title="Usage" description="What this workspace's containers use right now, measured on its computer.">
+<SettingsSection title="Usage" description="What this project's containers use right now, measured on the machine it runs on.">
 	{#snippet aside()}
-		{#if usage}<span class="text-small text-fg-muted" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
+		{#if usage}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-usage-measured>{stale ? `Last measured ${relativeTime(usage.measuredAt)}` : usage.supported ? "Live" : "Disk only"}</span>{/if}
 	{/snippet}
 
 	{#if !resources.live}
@@ -102,7 +102,7 @@
 				<div data-usage-kills={kills.count}>
 					<StatTile label="Memory kills (24 h)" value={String(kills.count)} detail={kills.last ? `Last: ${kills.last.command ?? "a process outside a command"} in ${kills.last.box}, ${relativeTime(kills.last.at)}` : "No command was stopped for memory"} {stale}>
 						{#if kills.count > 0 && session.isOwner}
-							<button type="button" class="min-h-6 cursor-pointer self-start border-0 bg-transparent p-0 text-small text-accent-text underline underline-offset-2" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
+							<button type="button" class="min-h-6 cursor-pointer self-start border-0 bg-transparent p-0 text-(length:--text-sm)/(--lh) text-accent-text underline underline-offset-2" data-kills-limit onclick={showLimits}>Raise the memory limit</button>
 						{/if}
 					</StatTile>
 				</div>
@@ -122,20 +122,20 @@
 				</div>
 			{:else}
 				<EmptyState title="CPU, memory and network are not measured here">
-					<span data-usage-unsupported>This computer works in direct mode: the workspace runs on the machine itself, without containers around it, so there is nothing to measure or cap per workspace. Storage is still reported below.</span>
+					<span data-usage-unsupported>This machine runs the project straight on itself, without a container around it (direct mode). Yard can only measure and cap work inside a container, so there is nothing to show here. Storage is still reported below.</span>
 				</EmptyState>
 			{/if}
 		</div>
 	{:else if resources.loading}
 		<div class="flex min-w-0 flex-col gap-[8px]">
-			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-panel border border-line bg-surface" aria-hidden="true"></div>{/each}
+			{#each { length: 4 }, i (i)}<div class="h-[78px] rounded-(--r-3) border border-line bg-(--panel)" aria-hidden="true"></div>{/each}
 		</div>
 	{/if}
 </SettingsSection>
 
 {#if usage}
-	<SettingsSection title="Storage" description="Where this workspace's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
-		{#snippet aside()}<span class="text-small text-fg-muted" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
+	<SettingsSection title="Storage" description="Where this project's disk space goes. Storage is reported, not limited: it cannot be capped yet.">
+		{#snippet aside()}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-storage-total>{bytes(usage.disk.totalBytes)}</span>{/snippet}
 		<div data-storage>
 			<StackedBar label="Storage by owner" segments={resources.storage} {stale} />
 		</div>
@@ -146,14 +146,14 @@
 	title="Limits"
 	description="Each container of this workspace gets at most this much; work beyond it slows down or is stopped by the kernel, the rest of the machine is unaffected. Containers restart to apply it."
 >
-	<div class="flex min-w-0 flex-col gap-[12px] rounded-panel border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
+	<div class="flex min-w-0 flex-col gap-[12px] rounded-(--r-3) border border-line px-[12px] py-[12px]" data-limits bind:this={limits}>
 		<LimitField label="CPU" unit="cores" step={0.5} min={0.5} max={maxCpus} value={resources.cpus} presets={CPU_PRESETS} hint={machine ? `Beyond its share a container is slowed down, not stopped. This computer has ${cores(machine.cpus)}.` : "Beyond its share a container is slowed down, not stopped."} disabled={!resources.canLimit} onchange={(value) => (resources.cpus = value)} />
 		<div data-limit-memory>
 		<LimitField label="Memory" unit="GB" step={0.5} min={0.5} max={maxGb} value={resources.memoryGb} presets={MEMORY_PRESETS} hint={memoryHint} disabled={!resources.canLimit} onchange={(value) => (resources.memoryGb = value)} />
 		</div>
 		<div data-limit-check>
 			<LimitField
-				label="Check runs may use up to"
+				label="Check run limit"
 				unit="GB"
 				step={0.5}
 				min={resources.memoryGb ?? 0.5}
@@ -168,9 +168,9 @@
 		<div data-limit-shm>
 			<LimitField label="/dev/shm" unit="MB" step={64} min={64} max={16384} value={resources.shmMb} emptyLabel="Default" presets={SHM_PRESETS} hint={shmHint} disabled={!resources.canLimit} onchange={(value) => (resources.shmMb = value)} />
 		</div>
-		<p class="m-0 text-small text-fg-muted" data-limits-note>
-			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: switch it on the Computers tab.
-			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the computer is online.{:else if usage && !usage.supported}This computer works without containers, so limits have no effect on it.{/if}
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-limits-note>
+			Storage cannot be capped yet: it is reported above, not limited. The GPU is all or nothing: a container gets the whole GPU or none of it. Each machine's GPU and disk are in the org's <a class="p-link" href={`/${session.orgSlug}/settings/machines`}>Machines settings</a>.
+			{#if !session.isOwner}Organization owners and admins set limits.{:else if !resources.live}Limits can be changed when the computer is online.{:else if usage && !usage.supported}This machine runs projects without containers (direct mode), so limits have no effect on it.{/if}
 		</p>
 		{#if resources.limitsError}<Banner tone="red">{resources.limitsError}</Banner>{/if}
 		{#if session.isOwner}
@@ -184,13 +184,13 @@
 
 {#if resources.projects.length}
 	<SettingsSection title="Projects" description="What each project's container gets: the workspace's limits above, or its own where a project needs more (or less). A project's container restarts to apply it.">
-		<div class="flex min-w-0 flex-col divide-y divide-line rounded-panel border border-line" data-projects-limits bind:this={projectsList}>
+		<div class="flex min-w-0 flex-col divide-y divide-line rounded-(--r-3) border border-line" data-projects-limits bind:this={projectsList}>
 			{#each resources.projects as project (project.id)}
 				<div class="flex min-w-0 flex-col gap-[10px] px-[12px] py-[10px]" data-project-limits={project.slug} data-overridden={project.overridden || undefined}>
 					<div class="flex min-w-0 items-center gap-[8px]">
 						<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-							<span class="truncate text-body text-fg">{project.title}</span>
-							<span class="truncate text-small text-fg-muted">{project.text} ({project.overridden ? "its own" : "the workspace's"})</span>
+							<span class="truncate text-(length:--text-md)/(--lh) text-fg">{project.title}</span>
+							<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">{project.text} ({project.overridden ? "its own" : "the workspace's"})</span>
 						</div>
 						{#if session.isOwner && resources.editing !== project.slug}
 							<Button variant="ghost" size="sm" disabled={!resources.live} onclick={() => resources.editProject(project.slug)}>{project.overridden ? "Change" : "Override"}</Button>

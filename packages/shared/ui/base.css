@@ -3,6 +3,9 @@
  * on a component always win over these.
  */
 
+/* highlight.js token colours for every code view (`.hljs-*` spans), on Pane's `--syn-*` tokens: light and dark alike. */
+@import "@yard/pane/themes/hljs.css" layer(components);
+
 /*
  * Control states (docs/design/tokens.md, States). `hovered:` and `pressed:` are hover and press of an enabled
  * control only, so a disabled one never takes a hover or pressed fill. `data-show-state` draws a state still, for
@@ -50,9 +53,9 @@
 		background: var(--bg);
 		color: var(--text);
 		font-family: var(--font-sans);
-		/* App text is 16px; nothing is smaller than 14px. */
-		font-size: 1rem;
-		line-height: 1.5rem;
+		/* App text is Pane's body size: 13px, 14px at the Comfortable scale (`data-scale`). */
+		font-size: var(--text-md);
+		line-height: var(--lh);
 		-webkit-font-smoothing: antialiased;
 		text-rendering: optimizeLegibility;
 	}
@@ -105,7 +108,7 @@
 	 */
 	:focus-visible:not([tabindex="-1"]),
 	[data-show-state="focus"] {
-		outline: 2px solid var(--focus) !important;
+		outline: var(--focus-ring) !important;
 		outline-offset: 2px;
 	}
 
@@ -127,7 +130,7 @@
 	}
 
 	[data-field]:has(:is(input, textarea):focus-visible) {
-		outline: 2px solid var(--focus);
+		outline: var(--focus-ring);
 		outline-offset: 0;
 	}
 
@@ -257,7 +260,7 @@
 		border-color: var(--info);
 	}
 	.mention-chip:focus-visible {
-		outline: 2px solid var(--focus);
+		outline: var(--focus-ring);
 		outline-offset: 1px;
 	}
 	.mention-chip > svg {
@@ -331,11 +334,6 @@
 	.canvas-dots {
 		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
 		background-size: 20px 20px;
-	}
-
-	.canvas-dots-inner {
-		background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px); /* tokens-allow: the board's dot grid */
-		background-size: 14px 14px;
 	}
 
 	/* An empty media box: a flat subtle fill. */
@@ -435,7 +433,7 @@
 	.paper-doc blockquote {
 		margin: 0;
 		padding-left: 12px;
-		border-left: 3px solid var(--line-strong);
+		border-left: 2px solid var(--line-strong);
 		color: var(--text-muted);
 	}
 
@@ -674,46 +672,6 @@
 		color: inherit;
 		font: inherit;
 	}
-
-	/* Highlighted code (highlight.js token classes) */
-	.hljs-host .hljs-comment,
-	.hljs-host .hljs-quote {
-		color: var(--code-comment);
-		font-style: italic;
-	}
-
-	.hljs-host .hljs-keyword,
-	.hljs-host .hljs-selector-tag,
-	.hljs-host .hljs-literal,
-	.hljs-host .hljs-built_in {
-		color: var(--code-keyword);
-	}
-
-	.hljs-host .hljs-string,
-	.hljs-host .hljs-attr,
-	.hljs-host .hljs-template-string {
-		color: var(--code-string);
-	}
-
-	.hljs-host .hljs-number,
-	.hljs-host .hljs-symbol,
-	.hljs-host .hljs-variable {
-		color: var(--code-number);
-	}
-
-	.hljs-host .hljs-title,
-	.hljs-host .hljs-function,
-	.hljs-host .hljs-class,
-	.hljs-host .hljs-type {
-		color: var(--code-title);
-	}
-
-	.hljs-host .hljs-tag,
-	.hljs-host .hljs-name,
-	.hljs-host .hljs-deletion {
-		color: var(--code-tag);
-	}
-
 }
 
 @layer components {
@@ -731,6 +689,11 @@
 		font-weight: 500;
 		pointer-events: none;
 		box-shadow: var(--overlay-shadow);
+	}
+	/* Its shortcut (`data-tip-kbd`), dimmed after the name. */
+	.yard-tooltip .p-shortcut {
+		margin-left: 8px;
+		opacity: 0.7;
 	}
 }
 

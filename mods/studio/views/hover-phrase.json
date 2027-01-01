@@ -1,0 +1,19 @@
+{
+  "id": "hover-phrase",
+  "title": "Voice line",
+  "slot": "entity.hover",
+  "data": { "e": { "entity": "$entity" } },
+  "body": [
+    {
+      "stack": { "gap": "sm", "children": [
+
+        { "keyvalue": { "items": [
+          { "label": "Takes", "value": "{{ len(e.Files.paths) }}", "as": "number" },
+          { "label": "Used", "value": "{{ len(e.UsedIn.places) }}", "as": "number" },
+          { "label": "Until", "value": "{{ e.Due.on }}", "as": "date" }
+        ] } }
+      ] },
+      "when": "$entity.kind == 'studio.phrase'"
+    }
+  ]
+}

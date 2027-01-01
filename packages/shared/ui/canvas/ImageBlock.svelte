@@ -21,8 +21,8 @@
 	const showImage = $derived(!!src && !uploading);
 </script>
 
-<div class="flex h-full flex-col gap-[7px] rounded-panel border border-line bg-surface p-[8px]">
-	<div class={cx("relative overflow-hidden rounded-control", fill && "min-h-0 flex-1", !showImage && "placeholder-stripes")} style={fill ? undefined : `height:${height}px`}>
+<div class="flex h-full flex-col gap-[7px] rounded-(--r-3) border border-line bg-(--panel) p-[8px]">
+	<div class={cx("relative overflow-hidden rounded-(--r-2)", fill && "min-h-0 flex-1", !showImage && "placeholder-stripes")} style={fill ? undefined : `height:${height}px`}>
 		{#if showImage}
 			<img {src} alt={name} draggable="false" class={cx("h-full w-full select-none", fill ? "object-contain" : "object-cover")} />
 		{/if}
@@ -33,14 +33,14 @@
 				aria-valuemin={0}
 				aria-valuemax={100}
 				aria-valuenow={percent}
-				class="absolute inset-x-[8px] bottom-[8px] h-[3px] overflow-hidden rounded-control bg-line-strong"
+				class="absolute inset-x-[8px] bottom-[8px] h-[3px] overflow-hidden rounded-(--r-2) bg-line-strong"
 			>
-				<div class="h-full rounded-control bg-accent-text transition-[width] duration-150" style="width:{percent}%"></div>
+				<div class="h-full rounded-(--r-2) bg-accent-text transition-[width] duration-150" style="width:{percent}%"></div>
 			</div>
 		{/if}
 	</div>
-	<span class="flex flex-none gap-2 text-small text-fg-muted">
+	<span class="flex flex-none gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span class="min-w-0 flex-1 truncate">{name}</span>
-		{#if uploading}<span class="flex-none text-fg-muted">{percent}%</span>{/if}
+		{#if uploading}<span class="flex-none text-(--text-2)">{percent}%</span>{/if}
 	</span>
 </div>

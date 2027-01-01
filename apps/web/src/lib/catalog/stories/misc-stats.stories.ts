@@ -1,21 +1,9 @@
 import { defineStory } from "../story.ts";
-import FirstRunStory from "./FirstRunStory.svelte";
 import MiscStats from "./MiscStats.svelte";
 
 const section = "stats";
 
 export default [
-	defineStory({
-		component: "FirstRun",
-		title: "FirstRun",
-		section,
-		note: "a workspace's first run, on Home: a machine, an agent, repositories; a done row says what it is, and only the next one has the primary button",
-		render: FirstRunStory,
-		surface: "paper",
-		argTypes: { done: { control: "number", min: 0, max: 3 }, later: { control: "boolean", label: "Not now" } },
-		args: { done: 2, later: true },
-		presets: { "Nothing yet": { done: 0 }, "One to go": {}, Done: { done: 3 } },
-	}),
 	defineStory({
 		component: "ColumnAccessList",
 		title: "ColumnAccessList",

@@ -14,7 +14,7 @@
 	import FrameComposeSheet from "./FrameComposeSheet.svelte";
 	import { FrameTicket } from "./frame-ticket.svelte.ts";
 	import FrameTicketLayer from "./FrameTicketLayer.svelte";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { inWorkspace, moduleRef, type ModContext } from "#lib/mods/modules.ts";
 	import { MODULES } from "#lib/mods/shipped.ts";
@@ -43,7 +43,7 @@
 		/** A custom element's script URL from the mod's files (plan 3); without it, frames say the file is missing. */
 		frameScript?: (mod: string, src: string) => { url: string; origin: string | null } | null;
 		/** The workspace, for what frames open in the app (the picker, the start box, a ticket's doc); none in a slot alone. */
-		session?: WorkspaceSession | null;
+		session?: ProjectContext | null;
 		/** List rows drag out as their entities (a sidebar peek's, onto a ticket). */
 		dragRows?: boolean;
 	}
@@ -91,7 +91,7 @@
 		});
 		// A mod's view keeps the person's picks in the mod's cache, so they follow them; Yard's own keep them here.
 		const store =
-			entry.mod === "core"
+			entry.mod === "core" || entry.core
 				? undefined
 				: {
 						read: () => readModPrefs(workspaceId, entry.mod, entry.key, context.project),
@@ -153,7 +153,7 @@
 			// Yard's own pages, by dynamic import; the part for the address the person is at.
 			module: (src, args) => moduleRef(MODULES, src, page.url.pathname, it.mod, args),
 			// Yard's own views keep nothing in a mod's cache: they have none.
-			kv: entry.mod === "core" ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
+			kv: entry.mod === "core" || entry.core ? undefined : { get: (key, scope) => it.mod.kv.get(key, scope), set: (key, value, scope) => it.mod.kv.set(key, value, scope) },
 			theme,
 			get busy() {
 				return it.actions.busy;

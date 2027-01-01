@@ -42,7 +42,7 @@ function draft(id: string, changes: Record<string, string | null>, status: ModDr
 	return { id, modId: "payouts", status, summary: id, by: "agent:claude", byName: "claude", baseRev: 0, changes: Object.entries(changes).map(([path, after]) => ({ path, before: null, after })), newNeeds: [], problems: [], feedback: null, createdAt: "2026-12-07T10:00:00Z", decidedAt: null };
 }
 function detail(over: Partial<ModDetail> = {}): ModDetail {
-	return { id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest: null, files: {}, rev: 0, history: [], drafts: [], canEdit: true, canAdmin: true, ...over };
+	return { id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest: null, files: {}, rev: 0, history: [], drafts: [], canEdit: true, canAdmin: true, ...over };
 }
 
 describe("a mod's id and what the agent is asked", () => {

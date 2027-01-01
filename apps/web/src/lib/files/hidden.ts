@@ -16,3 +16,19 @@ export const INTERNAL = { test: (path: string): boolean => /^\.yard(?:$|\/)/.tes
 
 /** A dotfile, or anything inside a dot-folder (the report and the agent's work folders are not: they are meant to be seen). */
 export const isHidden = (path: string): boolean => !isWorkPath(path) && path.split("/").some((part) => part.startsWith("."));
+
+/** What a folder's row needs for the toggle: its path in the project. */
+interface Pathed {
+	path: string;
+}
+
+/**
+ * The rows a Files folder shows (A6): every entry with Show hidden on, else the ones `isHidden` keeps. The listing is
+ * read with its hidden entries, so the toggle is instant and does not read the folder again.
+ */
+export function visibleEntries<T extends Pathed>(entries: readonly T[], showHidden: boolean): T[] {
+	return showHidden ? [...entries] : entries.filter((entry) => !isHidden(entry.path));
+}
+
+/** How many entries Show hidden would add: the "3 hidden" next to the toggle. */
+export const hiddenCount = (entries: readonly Pathed[]): number => entries.filter((entry) => isHidden(entry.path)).length;

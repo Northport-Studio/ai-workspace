@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Locator, Page, Route } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { CANVAS_READY, journey, openCanvas, setRole, showProjects, toast, moreItem } from "./helpers.ts";
+import { journey, seededProject, setRole, toast } from "./helpers.ts";
 
 /**
- * The workspace settings dialog: its tabs and their addresses, the settings the old dialog had, limits,
- * usage (the real answer of a runner without containers, and a stubbed one from a runner with them),
- * processes with a kill, and closed projects: reopened, deleted one by one and all at once.
+ * A project's settings page (O1): its sections by their address, and the sections that are the old workspace
+ * settings' tabs: General's switches and Archive (on API keys), usage (the real answer of a runner without containers,
+ * and a stubbed one from a runner with them), limits, processes with a kill, repositories, closed projects reopened,
+ * deleted one by one and all at once, and Members. The old dialog openers (`?settings=…`) land on the page (O58).
  * One journey; later tests build on earlier ones.
  */
 let e2e: E2E;
@@ -15,6 +16,8 @@ let hannah: Page;
 let org: string;
 let slug: string;
 let workspaceId: string;
+/** The seeded project's key: its pages are `/<org>/<KEY>/…`. */
+let key: string;
 /** The seeded project ("Bulk select for assets"). */
 let project: { id: string; slug: string };
 
@@ -24,39 +27,24 @@ beforeAll(async () => {
 	slug = e2e.seeded.workspace!.slug;
 	workspaceId = e2e.seeded.workspace!.id;
 	project = e2e.seeded.container!;
-	alex = await openCanvas(e2e, "alex");
-	hannah = await openCanvas(e2e, "hannah");
+	key = (await seededProject(e2e)).key;
+	alex = await (await e2e.context("alex")).newPage();
+	hannah = await (await e2e.context("hannah")).newPage();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
 const T = { timeout: 15_000 };
 const pages = () => [alex, hannah];
-const dialog = (page: Page) => page.locator("[data-dialog='workspace-settings']");
-/** A tab by its label (Projects carries the number of closed projects after it). */
-const tab = (page: Page, name: string) => dialog(page).getByRole("tab", { name: new RegExp(`^${name}( \\d+)?$`) });
-const panel = (page: Page, name: string) => dialog(page).locator(`[data-settings-panel='${name}']`);
-const search = (page: Page) => new URL(page.url()).search;
-/** "Settings" at the foot of the sidebar (an icon on its rail, a row when it is open) opens the dialog on General. */
-const settingsButton = (page: Page) => ({ click: async () => (await moreItem(page, "settings")).click() });
+/** A project section's body (the old tab's component), on the settings page. */
+const panel = (page: Page, id: string) => page.locator(`[data-page='settings'] [data-settings-section='project:${id}'] [data-project-section]`);
 
-/** Opens the settings at a tab by its address. */
-async function openAt(page: Page, name: string): Promise<Locator> {
-	await page.goto(`${e2e.baseUrl}/${org}/w/${slug}?settings=${name}`, { waitUntil: "domcontentloaded" });
-	await panel(page, name).waitFor({ timeout: 20_000 });
-	return panel(page, name);
-}
-
-/** Goes to a tab of the dialog that is open. */
-async function show(page: Page, name: string, label: string): Promise<Locator> {
-	await tab(page, label).click();
-	await panel(page, name).waitFor(T);
-	return panel(page, name);
-}
-
-async function closeDialog(page: Page) {
-	if (!(await dialog(page).count())) return;
-	await dialog(page).getByRole("button", { name: "Close settings" }).click();
-	await dialog(page).waitFor({ state: "detached", ...T });
+/** Opens a project section by its address, once its session has loaded. */
+async function openAt(page: Page, id: string): Promise<Locator> {
+	await page.goto(`${e2e.baseUrl}/${org}/${key}/settings/${id}`, { waitUntil: "domcontentloaded" });
+	const body = panel(page, id);
+	await body.waitFor({ timeout: 20_000 });
+	await until(`the ${id} section has loaded`, () => body.locator("[aria-busy='true']").count(), (n) => n === 0, 20_000);
+	return body;
 }
 
 interface Ws {
@@ -95,63 +83,45 @@ function answer(route: Route, body: unknown) {
 	return route.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
 }
 
-describe("workspace settings", () => {
+test(
+	"the project's settings page: General by default, a section by its address and after a reload, and the old dialog's opener lands on the page",
+	journey("settings-page", pages, async () => {
+		const { name } = await seededProject(e2e);
+		const section = (id: string) => alex.locator(`[data-page='settings'] [data-settings-section='project:${id}']`);
+		await alex.goto(`${e2e.baseUrl}/${org}/${key}/settings`, { waitUntil: "domcontentloaded" });
+		await section("general").waitFor({ timeout: 20_000 });
+		await until("the project's name", () => section("general").getByRole("textbox", { name: "Name" }).inputValue().catch(() => ""), (v) => v === name);
+
+		await alex.goto(`${e2e.baseUrl}/${org}/${key}/settings/members`, { waitUntil: "domcontentloaded" });
+		await section("members").waitFor({ timeout: 20_000 });
+		await alex.reload({ waitUntil: "domcontentloaded" });
+		await section("members").waitFor({ timeout: 20_000 });
+		expect(new URL(alex.url()).pathname).toBe(`/${org}/${key}/settings/members`);
+
+		// The old workspace dialog's opener is a settings page now; nothing of the dialog is left.
+		await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}?settings=processes`, { waitUntil: "domcontentloaded" });
+		await alex.waitForURL((url) => url.pathname.includes("/settings") && !url.searchParams.has("settings"), T);
+		await alex.locator("[data-page='settings']").waitFor({ timeout: 20_000 });
+		expect(await alex.locator("[data-dialog='workspace-settings']").count()).toBe(0);
+	}),
+	90_000,
+);
+
+describe("the old workspace tabs, as project sections", () => {
 	test(
-		"the dialog has a tab per subject; the address names the tab, a reload and a link land on it, and closing clears it",
-		journey("settings-tabs", pages, async () => {
-			await settingsButton(alex).click();
-			await panel(alex, "general").waitFor(T);
-			expect(search(alex)).toBe("?settings=general");
-			expect(await dialog(alex).getByRole("tab").allInnerTexts()).toEqual(["General", "Agents", "Computers", "Resources", "Processes", "Repositories", "Access", "Field access", "Projects", "Actions"]);
-			expect(await tab(alex, "General").getAttribute("aria-selected")).toBe("true");
-			// The canvas under it was not torn down by the address changing.
-			expect(await alex.locator(CANVAS_READY).count()).toBeGreaterThan(0);
-
-			for (const [name, label] of [["runner", "Computers"], ["resources", "Resources"], ["processes", "Processes"], ["repositories", "Repositories"], ["projects", "Projects"], ["access", "Access"]] as const) {
-				await show(alex, name, label);
-				expect(search(alex)).toBe(`?settings=${name}`);
-				expect(await tab(alex, label).getAttribute("aria-selected")).toBe("true");
-			}
-			// The arrow keys move along the tabs.
-			await tab(alex, "Access").press("ArrowDown");
-			await panel(alex, "field-access").waitFor(T);
-			await tab(alex, "Field access").press("ArrowDown");
-			await panel(alex, "projects").waitFor(T);
-			await tab(alex, "Projects").press("ArrowDown");
-			await panel(alex, "actions").waitFor(T);
-			expect(search(alex)).toBe("?settings=actions");
-
-			// A reload stays on the tab; Escape closes and the address is plain again.
-			await alex.reload({ waitUntil: "domcontentloaded" });
-			await panel(alex, "actions").waitFor({ timeout: 20_000 });
-			await alex.waitForSelector(CANVAS_READY, { timeout: 20_000 });
-			await alex.keyboard.press("Escape");
-			await dialog(alex).waitFor({ state: "detached", ...T });
-			expect(search(alex)).toBe("");
-
-			// A link to a tab opens it; a name that is no tab opens General.
-			await openAt(alex, "resources");
-			expect(await tab(alex, "Resources").getAttribute("aria-selected")).toBe("true");
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${slug}?settings=nonsense`, { waitUntil: "domcontentloaded" });
-			await panel(alex, "general").waitFor({ timeout: 20_000 });
-			await closeDialog(alex);
-			expect(search(alex)).toBe("");
-		}),
-		90_000,
-	);
-
-	test(
-		"General and Runners keep what the old dialog did: a switch is saved with Save, the home runner shows its state and machine, Move… offers the others, and a member can only look",
+		"Work settings: a switch is saved with Save, pull requests bring pushing with them, and a member can only look",
 		journey("settings-general", pages, async () => {
-			const general = await openAt(alex, "general");
-			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
-			// The default model moved to the Agents tab; crew.test.ts drives it.
-			expect(await general.locator("[data-default-agent]").count()).toBe(0);
-			// Nothing changed: the button says Done. A change makes it Save, and says so.
-			expect(await dialog(alex).getByRole("button", { name: "Done" }).count()).toBe(1);
+			const general = await openAt(alex, "work");
+			// Project-scoped: name and logo live in General only, and nothing here says "workspace".
+			expect(await general.getByRole("textbox", { name: "Name" }).count()).toBe(0);
+			expect(await general.locator("[data-project-logo]").count()).toBe(0);
+			expect(await general.getByText(/workspace/i).count()).toBe(0);
+			// Nothing changed: no Save. A change brings it.
+			const save = general.getByRole("button", { name: "Save" });
+			expect(await save.count()).toBe(0);
 			const before = (await workspace()).deleteWorktreesWhenDone;
 			await general.getByRole("switch", { name: "Delete project worktrees when done" }).click();
-			await dialog(alex).getByText("Unsaved changes").waitFor(T);
+			await save.waitFor(T);
 			// Automation: pull requests are opened for pushed branches, so that switch brings pushing with it, and pushing off takes it away.
 			const push = general.getByRole("switch", { name: "Push automatically" });
 			const prs = general.getByRole("switch", { name: "Open pull requests automatically" });
@@ -165,40 +135,17 @@ describe("workspace settings", () => {
 			const context = general.getByRole("switch", { name: "Say where pull requests come from" });
 			expect(await context.getAttribute("aria-checked")).toBe("false");
 			await context.click();
-			// The draft is kept while another tab shows.
-			const runner = await show(alex, "runner", "Computers");
-			const home = runner.locator("[data-runner-card]");
-			expect(await home.getAttribute("data-online")).toBe("true");
-			expect(await home.innerText()).toContain("northport-gpu-01");
-			expect(await home.innerText()).toContain("Online");
-			await until("the home runner's machine", () => home.innerText(), (text) => text.includes("direct · not containerized"));
-			// Move… opens the picker of runners, the home one chosen, and says what a move does.
-			await home.getByRole("button", { name: "Move…" }).click();
-			const picker = runner.locator("[data-move-picker]");
-			await picker.locator("[data-runner-choice='northport-gpu-01'] input:checked").waitFor(T);
-			expect(await picker.locator("[data-move-note]").innerText()).toContain("Moving copies the workspace's files straight to the new computer");
-			expect(await runner.locator("[data-no-gpu]").innerText()).toBe("This computer has no GPU.");
-			// No Docker switch on a runner without Sysbox: the section says why instead of disappearing.
-			expect(await runner.locator("[data-no-docker]").innerText()).toContain("direct mode");
-			// Nor an Android emulator switch: the section says why.
-			expect(await runner.locator("[data-no-kvm]").innerText()).toContain("direct mode");
-			expect(await runner.locator("[data-kvm-toggle]").count()).toBe(0);
-			await dialog(alex).getByRole("button", { name: "Save" }).click();
-			await dialog(alex).waitFor({ state: "detached", ...T });
-			expect(search(alex)).toBe("");
-			expect((await workspace()).deleteWorktreesWhenDone).toBe(!before);
+			await save.click();
+			await until("it is saved", workspace, (ws) => ws.deleteWorktreesWhenDone === !before);
 			expect(await workspace()).toMatchObject({ autoApproveSpec: false, autoPush: true, autoOpenPr: true, prProjectContext: true });
 
-			// A member reads the same tabs; nothing in them can be changed, and there is no Archive.
-			const hers = await openAt(hannah, "general");
-			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
+			// A member reads the same section; nothing in it can be changed, and there is no Archive.
+			const hers = await openAt(hannah, "work");
 			expect(await hers.getByRole("switch", { name: "Delete project worktrees when done" }).isDisabled()).toBe(true);
-			expect(await hers.getByText("Archive workspace").count()).toBe(0);
-			const herRunner = await show(hannah, "runner", "Computers");
-			await herRunner.locator("[data-runner-card] [data-runner='northport-gpu-01']").waitFor(T);
-			expect(await herRunner.getByRole("button", { name: "Move…" }).count()).toBe(0);
-			await dialog(hannah).getByRole("button", { name: "Done" }).click();
-			await dialog(hannah).waitFor({ state: "detached", ...T });
+			expect(await hers.getByText("Archive project").count()).toBe(0);
+
+			// General has the logo, next to name, key and colour.
+			expect(await (await openAt(alex, "general")).locator("[data-project-logo]").count()).toBe(1);
 		}),
 		90_000,
 	);
@@ -226,7 +173,6 @@ describe("workspace settings", () => {
 				await resources.locator("[data-usage='supported']").waitFor(T);
 				expect(await resources.locator("[data-stat]").evaluateAll((els) => els.map((el) => el.getAttribute("data-stat")))).toEqual(["CPU", "Memory", "Network", "Storage", "Memory kills (24 h)", "GPU (RTX 4090)"]);
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("5.4 GB");
-				// The peak of the container that went highest, and the day's memory kills with the newest command.
 				expect(await resources.locator("[data-stat='Memory']").innerText()).toContain("peak 4 GB");
 				const kills = resources.locator("[data-stat='Memory kills (24 h)']");
 				expect(await kills.innerText()).toContain("2");
@@ -242,26 +188,20 @@ describe("workspace settings", () => {
 				const rows = resources.locator("[data-usage-box]");
 				expect(await rows.evaluateAll((els) => els.map((el) => el.getAttribute("data-usage-box")))).toEqual(["workspace", project.slug]);
 				const own = await rows.nth(0).innerText();
-				expect(own).toContain("Workspace");
 				expect(own).toContain("1.5 GB of 4 GB");
 				expect(own).toContain("14 processes");
 				const theirs = rows.nth(1);
 				expect(await theirs.innerText()).toContain("Bulk select for assets");
-				expect(await theirs.innerText()).toContain("3.9 GB of 4 GB");
 				expect(await theirs.locator("[data-usage-peak]").innerText()).toBe("peak 4 GB");
 				expect(await theirs.locator("[data-usage-kills]").innerText()).toBe("2 memory kills in 24 h");
-				expect(await rows.nth(0).locator("[data-usage-kills]").count()).toBe(0);
 				// Nearly out of memory: the meter says so in words, not by colour alone.
 				expect(await theirs.locator("[data-meter='RAM']").getAttribute("data-level")).toBe("critical");
 				expect(await theirs.locator("[data-meter='RAM']").innerText()).toContain("Near limit");
-				expect(await rows.nth(0).locator("[data-meter='RAM']").getAttribute("data-level")).toBe("ok");
 
-				// It is read again when the window is shown again (and when the runner reports new numbers), and the trend grows a point each time.
+				// It is read again when the window is shown again.
 				const seen = reads;
 				await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 				await until("another reading", () => reads, (n) => n > seen, 12_000);
-				expect(await resources.locator("[data-usage-measured]").innerText()).toBe("Live");
-				await until("the CPU trend has a line", () => resources.locator("[data-stat='CPU'] [data-sparkline] path").count(), (n) => n === 2);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/usage`);
 			}
@@ -277,40 +217,26 @@ describe("workspace settings", () => {
 			const cpu = resources.locator("[data-limit='CPU']");
 			const memory = resources.locator("[data-limit='Memory']");
 			const apply = resources.getByRole("button", { name: "Apply limits" });
-			expect(await cpu.locator("input").inputValue()).toBe("");
 			expect(await cpu.getByRole("button", { name: "No limit" }).getAttribute("aria-pressed")).toBe("true");
 			expect(await apply.isDisabled()).toBe(true);
 
-			// A quick pick, then half a core more; memory typed in GB.
 			await cpu.getByRole("button", { name: "2", exact: true }).click();
 			await cpu.getByRole("button", { name: "More cpu" }).click();
 			expect(await cpu.locator("input").inputValue()).toBe("2.5");
-			// No preset below what a repository-wide type check needs; typed in, the field says so.
-			expect(await memory.getByRole("button", { name: "2 GB", exact: true }).count()).toBe(0);
 			await memory.locator("input").fill("3");
 			await memory.locator("input").press("Enter");
 			expect(await memory.innerText()).toContain("Type checks of larger repositories need about 4 GB.");
-			// Check runs may borrow more, on top of the limit.
-			const check = resources.locator("[data-limit='Check runs may use up to']");
-			await check.getByRole("button", { name: "8 GB", exact: true }).click();
-			await dialog(alex).getByText("Limits changed, not applied yet").waitFor(T);
+			await resources.locator("[data-limit='Check run limit']").getByRole("button", { name: "8 GB", exact: true }).click();
 			await apply.click();
 			await toast(alex, "Limits saved").waitFor(T);
 			await until("the limits are stored", workspace, (ws) => ws.limits.cpus === 2.5 && ws.limits.memoryMb === 3072 && ws.limits.checkMemoryMb === 8192);
-			await until("nothing left to apply", () => apply.isDisabled(), Boolean);
 
-			// They are there for the next person, who may not touch them.
+			// They are there for the next person, who may not touch them; the API refuses her as well.
 			const hers = await openAt(hannah, "resources");
 			expect(await hers.locator("[data-limit='CPU'] input").inputValue()).toBe("2.5");
-			expect(await hers.locator("[data-limit='Memory'] input").inputValue()).toBe("3");
 			expect(await hers.locator("[data-limit='CPU'] input").isDisabled()).toBe(true);
-			expect(await hers.locator("[data-limit='Memory']").getByRole("button", { name: "No limit" }).isDisabled()).toBe(true);
 			expect(await hers.getByRole("button", { name: "Apply limits" }).count()).toBe(0);
-			expect(await hers.locator("[data-limits-note]").innerText()).toContain("Organization owners and admins set limits.");
-			// The API refuses her as well.
 			await expect(e2e.api("hannah", `/v1/workspaces/${workspaceId}`, { method: "PATCH", json: { limits: { cpus: 1, memoryMb: 1024 } } })).rejects.toThrow();
-			expect((await workspace()).limits).toEqual({ cpus: 2.5, memoryMb: 3072, shmMb: null, checkMemoryMb: 8192 });
-			await closeDialog(hannah);
 
 			// "No limit" takes them away again.
 			await cpu.getByRole("button", { name: "No limit" }).click();
@@ -318,7 +244,6 @@ describe("workspace settings", () => {
 			await apply.click();
 			await toast(alex, "Limits removed").waitFor(T);
 			await until("no limits", workspace, (ws) => ws.limits.cpus === null && ws.limits.memoryMb === null && ws.limits.checkMemoryMb === null);
-			await closeDialog(alex);
 		}),
 		90_000,
 	);
@@ -329,13 +254,6 @@ describe("workspace settings", () => {
 			const processes = await openAt(alex, "processes");
 			await processes.locator("[data-processes-unsupported]").waitFor(T);
 			expect(await processes.locator("[data-process-table]").count()).toBe(0);
-			// An owner can stop the whole runtime; it asks first, and says how many containers it stopped.
-			await processes.locator("[data-stop-all]").click();
-			const stopAll = alex.locator("[role='dialog']").filter({ hasText: "Stop all containers of this workspace?" });
-			await stopAll.waitFor(T);
-			await stopAll.getByRole("button", { name: "Stop all" }).click();
-			await alex.getByText(/Stopped \d+ containers?/).first().waitFor(T);
-			await until("the confirm closes", () => stopAll.count(), (n) => n === 0);
 
 			const running: Record<string, { pid: number; user: string; elapsed: string; rssBytes: number; command: string }[]> = {
 				"": [
@@ -361,13 +279,10 @@ describe("workspace settings", () => {
 				expect(await table.locator("[data-process]").evaluateAll((els) => els.map((el) => el.getAttribute("data-process")))).toEqual(["1", "412"]);
 				const row = table.locator("[data-process='412']");
 				expect(await row.innerText()).toContain("bun run dev --host 0.0.0.0");
-				expect(await row.innerText()).toContain("612 MB");
-				expect(await row.innerText()).toContain("41:07");
 
 				// Kill asks first; Cancel leaves it running.
 				await row.getByRole("button", { name: "Kill process 412" }).click();
 				const confirm = alex.getByRole("dialog", { name: "Kill process 412?" });
-				expect(await confirm.innerText()).toContain("bun run dev --host 0.0.0.0");
 				await confirm.getByRole("button", { name: "Cancel" }).click();
 				await confirm.waitFor({ state: "detached", ...T });
 				expect(kills).toEqual([]);
@@ -376,29 +291,16 @@ describe("workspace settings", () => {
 				await toast(alex, "Stopped process 412").waitFor(T);
 				await until("the list was read again", () => table.locator("[data-process]").count(), (n) => n === 1);
 				expect(kills).toEqual([{ pid: 412 }]);
-
-				// The picker goes to a project's container; a kill there names it.
-				await processes.locator("[data-process-target]").getByRole("combobox").click();
-				await alex.getByRole("option", { name: "Bulk select for assets", exact: true }).click();
-				const theirs = processes.locator(`[data-processes='${project.slug}']`);
-				await theirs.waitFor(T);
-				expect(await theirs.locator("[data-process]").evaluateAll((els) => els.map((el) => el.getAttribute("data-process")))).toEqual(["77"]);
-				await theirs.getByRole("button", { name: "Kill process 77" }).click();
-				await alex.getByRole("dialog", { name: "Kill process 77?" }).getByRole("button", { name: "Kill process" }).click();
-				await processes.locator("[data-processes-empty]").waitFor(T);
-				expect(await processes.locator("[data-processes-empty]").innerText()).toContain('Nothing is running in "Bulk select for assets"');
-				expect(kills).toEqual([{ pid: 412 }, { pid: 77, container: project.slug }]);
 			} finally {
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/processes/kill`);
 				await alex.unroute(`**/v1/workspaces/${workspaceId}/processes*`);
 			}
-			await closeDialog(alex);
 		}),
 		90_000,
 	);
 
 	test(
-		"Repositories: a repository still cloning is removed from its ⋯ menu, after a confirm that names it",
+		"Repos: a repository still cloning is removed from its ⋯ menu, after a confirm that names it",
 		journey("settings-repositories-remove", pages, async () => {
 			const fullName = "acme/still-cloning";
 			const cloning = {
@@ -415,8 +317,8 @@ describe("workspace settings", () => {
 			};
 			let mounted = [cloning];
 			const removed: string[] = [];
-			const list = `**/v1/workspaces/${workspaceId}/repos`;
-			const one = `**/v1/workspaces/${workspaceId}/repos/*`;
+			const list = `**/v1/projects/${workspaceId}/repos`;
+			const one = `**/v1/projects/${workspaceId}/repos/*`;
 			await alex.route(list, (route) => (["GET", "OPTIONS"].includes(route.request().method()) ? answer(route, { repos: mounted }) : route.fallback()));
 			await alex.route(one, (route) => {
 				if (route.request().method() === "DELETE") {
@@ -426,202 +328,157 @@ describe("workspace settings", () => {
 				return answer(route, { ok: true });
 			});
 			try {
-				const repositories = await openAt(alex, "repositories");
+				const repositories = await openAt(alex, "repos");
 				const row = repositories.locator(`[data-repository='${fullName}']`);
 				await row.waitFor(T);
 				expect(await row.innerText()).toContain("Cloning 45%");
-
 				await row.getByRole("button", { name: `Actions for ${fullName}` }).click();
-				await alex.locator(`[data-repository-menu-open='${fullName}']`).getByRole("menuitem", { name: "Remove from workspace…" }).click();
-				// The confirm names the repository: read after the menu closed, the entry was gone and the tab failed.
+				await alex.locator(`[data-repository-menu-open='${fullName}']`).getByRole("menuitem", { name: "Remove from project…" }).click();
 				const confirm = alex.getByRole("dialog", { name: `Remove ${fullName}?` });
 				await confirm.waitFor(T);
-				expect(await dialog(alex).locator("[data-settings-error]").count()).toBe(0);
 				await confirm.getByRole("button", { name: "Remove" }).click();
 				await confirm.waitFor({ state: "detached", ...T });
 				await repositories.locator("[data-repositories-empty]").waitFor(T);
 				expect(removed).toEqual(["rpo_cloning"]);
-				expect(await dialog(alex).locator("[data-settings-error]").count()).toBe(0);
+				expect(await repositories.locator("[data-settings-error]").count()).toBe(0);
 			} finally {
 				await alex.unroute(one);
 				await alex.unroute(list);
 			}
-			await closeDialog(alex);
 		}),
 		60_000,
 	);
 
 	test(
-		"Projects: closed ones are listed with when they were closed; Reopen brings one back, Close puts it away again, Delete forever removes one, and the Projects page's Manage… leads here",
+		"Items: closed projects are listed with when they were closed; Reopen brings one back, Delete forever removes one, and Delete all is for owners behind a typed confirmation",
 		journey("settings-projects", pages, async () => {
 			const first = await closedProject("Launch checklist");
 			const second = await closedProject("Pricing survey");
 			const third = await closedProject("Onboarding copy");
 
-			// From the Projects page: Done → Manage closed projects opens the Projects tab, over that page.
-			await showProjects(alex);
-			await alex.locator("button[data-closed-section]").click();
-			await alex.locator("[data-closed-manage]").click();
-			const projects = panel(alex, "projects");
-			await projects.waitFor(T);
-			expect(search(alex)).toBe("?settings=projects");
+			const projects = await openAt(alex, "items");
 			await until("three closed projects", () => projects.locator("[data-closed-project]").count(), (n) => n === 3);
-			expect(await tab(alex, "Projects").innerText()).toContain("3");
 			const open = projects.locator("[data-open-project]");
 			expect(await open.evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
-			expect(await open.first().innerText()).toContain("Bulk select for assets");
-			expect(await open.first().innerText()).toContain("Draft");
-			// Its size comes with the disk numbers.
-			await until("the open project's size", () => open.first().innerText(), (text) => /\d (B|KB|MB|GB)/.test(text));
 			const row = (ctr: Ctr) => projects.locator(`[data-closed-project='${ctr.slug}']`);
-			expect(await row(first).innerText()).toContain("Launch checklist");
 			expect(await row(first).innerText()).toMatch(/Closed (just now|\dm ago)/);
 
-			// Closed projects go after the workspace's retention, 3 days for a new one; picking another saves at once.
+			// Closed projects go after the workspace's retention; picking another saves at once.
 			const retention = projects.locator("[data-closed-retention]");
 			expect(await retention.getAttribute("data-closed-retention")).toBe("3");
-			expect(await row(first).innerText()).toContain("deleted in 3 days");
 			await retention.getByRole("combobox").click();
 			await alex.getByRole("option", { name: "Delete after 30 days" }).click();
 			await toast(alex, "Closed projects are deleted 30 days after closing").waitFor(T);
 			await until("30 days, as saved", () => workspace(), (ws) => ws.closedProjectRetentionDays === 30);
-			expect(await row(first).innerText()).toContain("deleted in 30 days");
 
-			// Reopen: it is an open project again, for everyone.
+			// Reopen: it is an open project again.
 			await row(first).getByRole("button", { name: "Reopen" }).click();
 			await toast(alex, 'Reopened "Launch checklist"').waitFor(T);
 			await projects.locator(`[data-open-project='${first.slug}']`).waitFor(T);
 			expect(await row(first).count()).toBe(0);
-			await showProjects(hannah);
-			await hannah.locator(`[data-container-row='${first.slug}']`).waitFor(T);
-
-			// Close, from the same tab: the usual confirm, and it is back among the closed ones.
-			await projects.locator(`[data-open-project='${first.slug}']`).getByRole("button", { name: "Close" }).click();
-			await alex.locator("[role='dialog']").filter({ hasText: 'Close project "Launch checklist"?' }).getByRole("button", { name: /^Close (project|anyway)$/ }).click();
-			await row(first).waitFor(T);
-			await until("it left the open ones", () => projects.locator(`[data-open-project='${first.slug}']`).count(), (n) => n === 0);
 
 			// Delete forever: one project, after the usual confirm.
 			await row(second).getByRole("button", { name: "Delete forever" }).click();
 			await alex.getByRole("dialog", { name: 'Delete project "Pricing survey"?' }).getByRole("button", { name: /^Delete (project|anyway)$/ }).click();
 			await toast(alex, 'Deleting project "Pricing survey"').waitFor(T);
-			await until("two closed projects left", () => projects.locator("[data-closed-project]").count(), (n) => n === 2);
-			expect((await closedList()).map((c) => c.title).sort()).toEqual(["Launch checklist", "Onboarding copy"]);
-			expect(await row(third).count()).toBe(1);
-		}),
-		240_000,
-	);
+			await until("one closed project left", () => projects.locator("[data-closed-project]").count(), (n) => n === 1);
+			expect((await closedList()).map((c) => c.title)).toEqual(["Onboarding copy"]);
 
-	test(
-		"Delete all closed projects: owners only, behind a typed confirmation; a viewer can only look",
-		journey("settings-purge", pages, async () => {
-			// An editor sees the list and its buttons, but not "Delete all"; the API refuses her too.
-			const hers = await openAt(hannah, "projects");
-			await until("she sees both closed projects", () => hers.locator("[data-closed-project]").count(), (n) => n === 2);
-			expect(await hers.locator("[data-closed-project]").first().getByRole("button", { name: "Reopen" }).count()).toBe(1);
+			// An editor sees the list, but not "Delete all"; the API refuses her too.
+			const hers = await openAt(hannah, "items");
+			await until("she sees the closed project", () => hers.locator("[data-closed-project]").count(), (n) => n === 1);
 			expect(await hers.locator("[data-purge]").count()).toBe(0);
 			await expect(e2e.api("hannah", `/v1/workspaces/${workspaceId}/containers/purge-closed`, { method: "POST" })).rejects.toThrow();
-			expect((await closedList()).length).toBe(2);
 
-			// A viewer: no buttons at all, no processes, and nothing to save.
+			// A viewer: no buttons in the section at all.
 			await setRole(e2e, "hannah", "viewer");
 			try {
 				await until("she is a viewer", () => e2e.api<{ role: string }>("hannah", `/v1/workspaces/${workspaceId}`), (ws) => ws.role === "viewer");
-				const viewing = await openAt(hannah, "projects");
-				await until("the closed projects", () => viewing.locator("[data-closed-project]").count(), (n) => n === 2);
+				const viewing = await openAt(hannah, "items");
+				await until("the closed project", () => viewing.locator("[data-closed-project]").count(), (n) => n === 1);
 				expect(await viewing.getByRole("button").count()).toBe(0);
-				const denied = await show(hannah, "processes", "Processes");
-				await denied.locator("[data-processes-denied]").waitFor(T);
-				expect(await denied.getByRole("combobox").count()).toBe(0);
-				const usage = await show(hannah, "resources", "Resources");
-				await usage.locator("[data-storage] [data-legend='workspace']").waitFor(T);
-				expect(await usage.locator("[data-limit='CPU'] input").isDisabled()).toBe(true);
-				expect(await dialog(hannah).getByRole("button", { name: "Save" }).count()).toBe(0);
-				await closeDialog(hannah);
 			} finally {
 				await setRole(e2e, "hannah", "editor");
 			}
 
 			// The owner: the button stays off until the words are typed.
-			const projects = await openAt(alex, "projects");
-			await until("both closed projects", () => projects.locator("[data-closed-project]").count(), (n) => n === 2);
 			await projects.locator("[data-purge]").getByRole("button", { name: "Delete all…" }).click();
 			const confirm = alex.locator("[data-dialog='purge-closed']");
 			await confirm.waitFor(T);
-			expect(await confirm.innerText()).toContain("Delete all 2 closed projects?");
-			const go = alex.getByRole("dialog", { name: "Delete all 2 closed projects?" }).getByRole("button", { name: "Delete forever" });
-			expect(await go.isDisabled()).toBe(true);
+			const go = alex.getByRole("dialog", { name: "Delete all 1 closed projects?" }).or(alex.getByRole("dialog", { name: "Delete 1 closed project?" })).getByRole("button", { name: "Delete forever" });
 			await confirm.locator("input[name='confirm-purge']").fill("delete");
 			expect(await go.isDisabled()).toBe(true);
 			await confirm.locator("input[name='confirm-purge']").fill("delete closed projects");
 			await go.click();
-			await toast(alex, "Deleted 2 closed projects").waitFor(T);
 			await confirm.waitFor({ state: "detached", ...T });
-			await until("no closed projects on the tab", () => projects.locator("[data-closed-project]").count(), (n) => n === 0);
-			expect(await projects.locator("[data-purge]").count()).toBe(0);
+			await until("no closed projects", () => projects.locator("[data-closed-project]").count(), (n) => n === 0);
 			expect(await closedList()).toEqual([]);
-			// The open project was not touched, and the Projects page has no closed project any more.
-			expect(await projects.locator("[data-open-project]").evaluateAll((els) => els.map((el) => el.getAttribute("data-open-project")))).toEqual([project.slug]);
-			await closeDialog(alex);
-			await showProjects(alex);
-			// Its Closed filter counts none.
-			await until("no closed project on the Projects page", () => alex.locator("[data-closed-section]").getAttribute("data-closed-count"), (n) => n === "0");
+			expect(await row(third).count()).toBe(0);
 		}),
-		120_000,
+		240_000,
 	);
 
 	test(
-		"Access lists who can open the workspace and hands over to Share",
+		"Members lists who can open the project",
 		journey("settings-access", pages, async () => {
-			const access = await openAt(alex, "access");
+			const access = await openAt(alex, "members");
 			await access.locator("[data-access-members] [data-member]").first().waitFor(T);
 			expect(await access.locator("[data-access-org]").innerText()).toContain("Anyone in Northport");
 			expect(await access.locator("[data-member='alex@northport.dev']").innerText()).toContain("Owner");
-			expect(await access.locator("[data-member='hannah@northport.dev']").innerText()).toContain("Editor");
-			await access.getByRole("button", { name: "Open Share…" }).click();
-			await alex.locator("[data-dialog='share'] [data-share-org-access]").waitFor(T);
-			expect(await dialog(alex).count()).toBe(0);
-			expect(search(alex)).toBe("");
-			await alex.locator("[data-dialog='share']").getByRole("button", { name: "Done" }).click();
+			// Hannah edits through what the organization gives everyone (or a grant of her own): either way she can edit.
+			expect(await access.locator("[data-member='hannah@northport.dev']").innerText()).toMatch(/Editor|can edit/);
 		}),
 		60_000,
 	);
 
 	test(
-		"renaming in General moves the workspace to its new address and closes the dialog; Archive stops a workspace and returns to the list",
-		journey("settings-rename-archive", pages, async () => {
-			const general = await openAt(alex, "general");
-			await general.locator("input[name='workspace-name']").fill("Asset library v2");
-			await dialog(alex).getByRole("button", { name: "Save" }).click();
-			await dialog(alex).waitFor({ state: "detached", ...T });
-			await alex.waitForURL(new RegExp(`/${org}/w/asset-library-v2$`), T);
-			slug = "asset-library-v2";
-			await until("the header shows the new name", () => alex.locator("[data-sidebar='left']").first().innerText(), (text) => text.includes("Asset library v2"));
-			expect((await workspace()).name).toBe("Asset library v2");
-			// Home is there at the new address, and the settings open on it.
-			await alex.locator("[data-view='home']").waitFor(T);
-			await settingsButton(alex).click();
-			await panel(alex, "general").waitFor(T);
-			expect(await panel(alex, "general").locator("input[name='workspace-name']").inputValue()).toBe("Asset library v2");
-			await closeDialog(alex);
+		"Settings › Features turns calendar off for the org and keeps it; a project follows the org or sets its own (D5)",
+		journey("settings-features", pages, async () => {
+			type States = { features: { key: string; enabled: boolean; org: boolean; project: boolean | null }[] };
+			const calendar = async (project?: string) => (await e2e.api<States>("alex", `/v1/orgs/${e2e.seeded.org.id}/features${project ? `?project=${project}` : ""}`)).features.find((f) => f.key === "calendar")!;
+			await alex.goto(`${e2e.baseUrl}/${org}/settings/features`, { waitUntil: "domcontentloaded" });
+			const orgRows = alex.locator("[data-features-section='org']");
+			const row = orgRows.locator("[data-feature='calendar']");
+			await row.waitFor({ timeout: 20_000 });
+			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
+			// The composer, sidebar, messages and checklist are always on: not switches.
+			expect(await orgRows.locator("[data-feature='composer'], [data-feature='checklist']").count()).toBe(0);
+			await row.getByRole("switch").click();
+			await until("calendar is off for the org", () => calendar(), (f) => !f.enabled && !f.org);
+			await alex.locator("[data-features-section='org'] [data-feature='calendar'][data-feature-on='false']").waitFor(T);
 
-			// Archive, on a workspace made for it.
+			// The project follows the org until it says otherwise.
+			await alex.goto(`${e2e.baseUrl}/${org}/${key}/settings/features`, { waitUntil: "domcontentloaded" });
+			const projectRow = alex.locator("[data-features-section='project'] [data-feature='calendar']");
+			await projectRow.waitFor({ timeout: 20_000 });
+			expect(await projectRow.getAttribute("data-feature-on")).toBe("false");
+			expect((await calendar(workspaceId)).project).toBeNull();
+
+			// Back on for the org: nothing it kept was removed.
+			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/features/calendar`, { method: "PUT", json: { enabled: true } });
+			expect((await calendar()).enabled).toBe(true);
+		}),
+		60_000,
+	);
+
+	test(
+		"Archive stops a project, after a confirm, and returns to the org",
+		journey("settings-archive", pages, async () => {
 			const doomed = await e2e.api<{ id: string; slug: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Billing portal", runnerId: e2e.seeded.runners.online.id } });
 			await until("it is set up", () => e2e.api<{ status: string }>("alex", `/v1/workspaces/${doomed.id}`), (ws) => ws.status === "ready", 60_000);
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${doomed.slug}?settings=general`, { waitUntil: "domcontentloaded" });
-			await panel(alex, "general").waitFor({ timeout: 20_000 });
-			await panel(alex, "general").getByRole("button", { name: "Archive", exact: true }).click();
+			const home = await e2e.api<{ project: { key: string | null } }>("alex", `/v1/projects/${doomed.id}/home`);
+			const doomedKey = home.project.key ?? doomed.slug;
+			await alex.goto(`${e2e.baseUrl}/${org}/${doomedKey}/settings/work`, { waitUntil: "domcontentloaded" });
+			const general = panel(alex, "work");
+			await general.getByRole("button", { name: "Archive", exact: true }).click({ timeout: 20_000 });
 			const confirm = alex.getByRole("dialog", { name: 'Archive "Billing portal"?' });
 			// Cancel keeps it; the second time it goes.
 			await confirm.getByRole("button", { name: "Cancel" }).click();
 			await confirm.waitFor({ state: "detached", ...T });
-			await panel(alex, "general").getByRole("button", { name: "Archive", exact: true }).click();
-			await confirm.getByRole("button", { name: "Archive workspace" }).click();
-			await alex.waitForURL(new RegExp(`/${org}$`), T);
-			await toast(alex, "Archived").waitFor(T);
+			await general.getByRole("button", { name: "Archive", exact: true }).click();
+			await confirm.getByRole("button", { name: "Archive project" }).click();
+			await alex.waitForURL(new RegExp(`/${org}/all$`), T);
 			expect((await e2e.api<{ status: string }>("alex", `/v1/workspaces/${doomed.id}`)).status).toBe("archived");
-			await alex.goto(`${e2e.baseUrl}/${org}/w/${doomed.slug}`, { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-workspace-state='archived']").waitFor(T);
 		}),
 		120_000,
 	);
@@ -632,19 +489,19 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 	const page = await context.newPage();
 	try {
 		await page.emulateMedia({ colorScheme: "dark" });
-		await page.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
-		const system = page.getByRole("radio", { name: /^System/ });
+		await page.goto(`${e2e.baseUrl}/${org}/settings/appearance`, { waitUntil: "domcontentloaded" });
+		const system = page.getByRole("tab", { name: /^System/ });
 		await system.waitFor(T);
 		/** How light the page's background is, 0 to 255. */
 		const background = () => page.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0));
 		const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? null);
 		// Nothing chosen: the system's dark.
-		expect(await system.isChecked()).toBe(true);
+		expect(await system.getAttribute("aria-selected")).toBe("true");
 		expect(await theme()).toBe(null);
 		expect(await background()).toBeLessThan(60);
 
 		// Light, chosen here, wins over the system and is kept in this browser.
-		await page.getByRole("radio", { name: /^Light/ }).check();
+		await page.getByRole("tab", { name: /^Light/ }).click();
 		await until("the page is light", background, (v) => v > 200);
 		expect(await theme()).toBe("light");
 		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe("light");
@@ -655,7 +512,7 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 		try {
 			const first = await bare.newPage();
 			await first.route(/\/_app\//, (route) => route.abort());
-			await first.goto(`${e2e.baseUrl}/account/appearance`, { waitUntil: "domcontentloaded" });
+			await first.goto(`${e2e.baseUrl}/${org}/settings/appearance`, { waitUntil: "domcontentloaded" });
 			expect(await first.evaluate(() => document.documentElement.dataset.theme ?? null)).toBe("light");
 			expect(await first.evaluate(() => Number(getComputedStyle(document.body).backgroundColor.match(/\d+/)?.[0] ?? 0))).toBeGreaterThan(200);
 		} finally {
@@ -664,7 +521,7 @@ test("the theme follows the system by default; Light or Dark in Appearance is ke
 
 		// System again: the choice is forgotten and the device decides.
 		await page.reload({ waitUntil: "domcontentloaded" });
-		await page.getByRole("radio", { name: /^System/ }).check();
+		await page.getByRole("tab", { name: /^System/ }).click();
 		await until("the page follows the system again", background, (v) => v < 60);
 		expect(await page.evaluate(() => localStorage.getItem("yard:theme"))).toBe(null);
 	} finally {

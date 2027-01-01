@@ -33,6 +33,7 @@
     "check:source": "bun run scripts/check-source.ts",
     "check:tokens": "bun run scripts/check-tokens.ts",
     "check:stateless": "bun run scripts/check-stateless.ts",
+    "check:pane": "bun run scripts/check-pane.ts",
     "check:licenses": "bun run scripts/licenses.ts --check",
     "licenses": "bun run scripts/licenses.ts",
     "check:env": "bun run scripts/release/env.ts --check",

@@ -3,7 +3,6 @@ import { ApiRequestError, settle, unwrap } from "@yard/shared/client";
 import { beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { ModReauthDto, ModSetupDto } from "@yard/shared/contract";
 import "#lib/testing/runes.ts";
-import { needsYouRows } from "#lib/workspace/home-lists.ts";
 import type * as ReauthModule from "./reauth.svelte.ts";
 import type * as SetupModule from "./mod-setup.svelte.ts";
 
@@ -82,23 +81,5 @@ describe("re-authorise: setup", () => {
 		await model.saveSecret("STRIPE_KEY", "person");
 		expect(calls.filter((c) => c.path.endsWith("/reauth"))).toHaveLength(2);
 		expect(model.reauth?.mine).toEqual(["atlassian"]);
-	});
-});
-
-describe("re-authorise: Home", () => {
-	test("a list that cannot be read is empty; one that loads makes each mod a Needs you row to its Keys tab", async () => {
-		const unread = new R.ModReauthListState();
-		await unread.load("ws_1");
-		expect(unread.items).toEqual([]);
-
-		answers["GET /v1/workspaces/{ws}/mod-reauth"] = { items: [{ modId: "payouts", name: "Stripe payouts", asks: ["STRIPE_KEY"], since: "2026-12-07T10:00:00Z" }] };
-		const list = new R.ModReauthListState();
-		await list.load("ws_1");
-		const opened: string[] = [];
-		const rows = needsYouRows([], { project: (s) => `/o/w/x/c/${s}`, mod: (id) => `/o/w/x/mods/${id}` }, (href) => opened.push(href), [], list.items);
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ label: "Stripe payouts", href: "/o/w/x/mods/payouts?tab=keys", status: { label: "Sign in again", tone: "warn" }, action: { label: "Re-authorise" } });
-		rows[0]!.action!.onclick();
-		expect(opened).toEqual(["/o/w/x/mods/payouts?tab=keys"]);
 	});
 });

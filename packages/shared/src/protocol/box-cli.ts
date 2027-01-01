@@ -11,6 +11,7 @@ import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
 import { Need } from "../needs.ts";
+import { ExampleKind, ExampleViewerChoice, ResearchDepth, ResearchLayer, ResearchSourceKind } from "../contract/research.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -36,6 +37,11 @@ export function taskNumber(ref: string): number {
 }
 /** A comment thread's id (`cth_…`), as `yard comments list` prints it. */
 const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a comment thread id (yard comments list shows them)");
+
+/** A research doc as `yard research` names it: its `res_…` id, or (part of) its title. */
+const ResearchRef = z.string().trim().min(1).max(200);
+/** `--source "<title> <url>"`. */
+const BoxResearchSource = z.object({ title: z.string().trim().min(1).max(300), url: z.string().trim().max(2000).optional(), kind: ResearchSourceKind.optional() });
 
 /** `<repo>/<app>`. */
 const AppRef = z.object({ repo: RepoSlug, name: AppName });
@@ -163,6 +169,13 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("task.update"), task: TaskRef, status: z.enum(["todo", "doing", "review", "done", "dropped"]).optional(), note: z.string().trim().min(1).max(8000).optional() }),
 	/** `yard task comment <T-42> "<text>"`: a comment on the task, as the turn's agent (the person, in a terminal). Not for a viewer. */
 	z.object({ op: z.literal("task.comment"), task: TaskRef, text: z.string().trim().min(1).max(8000) }),
+	/** `yard item show <KEY-n>`: an item of the org the person may open, with its description (wave 21). Answered as `BoxItem`. */
+	z.object({ op: z.literal("item.show"), item: z.string().trim().min(1).max(64) }),
+	/**
+	 * `yard item describe <KEY-n> (--file <md>|-) [--base <version>]`: saves `markdown` as the item's next description
+	 * version; with `base`, refused when someone saved a newer one since. Not for a viewer. Answered as `BoxItem`.
+	 */
+	z.object({ op: z.literal("item.describe"), item: z.string().trim().min(1).max(64), markdown: z.string().max(100_000), base: z.number().int().min(0).optional() }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -425,6 +438,43 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("remote.run"), command: z.string().trim().min(1).max(4096), timeoutMinutes: z.number().int().min(1).max(120).optional() }),
 	z.object({ op: z.literal("remote.status"), run: z.string().max(64).optional(), since: z.number().int().min(0).optional() }),
 	z.object({ op: z.literal("remote.cancel"), run: z.string().max(64) }),
+	/**
+	 * The research library (`yard research …`, wave 17): own, shared and org research the box's project sees. `show`
+	 * records a use with the turn's run; `example.add` has the runner copy a folder of the box's home (relative to it)
+	 * into a `.yexample` bundle. Markdown is capped below the 64 KiB a request file may be.
+	 */
+	z.object({ op: z.literal("research.search"), query: z.string().trim().min(1).max(200), layer: ResearchLayer.optional(), category: z.string().trim().max(200).optional() }),
+	z.object({ op: z.literal("research.list"), layer: ResearchLayer.optional(), category: z.string().trim().max(200).optional(), scope: z.enum(["mine", "shared", "org"]).optional() }),
+	z.object({ op: z.literal("research.show"), ref: ResearchRef, depth: ResearchDepth.optional() }),
+	z.object({
+		op: z.literal("research.new"),
+		title: z.string().trim().min(1).max(200),
+		layer: ResearchLayer,
+		category: z.string().trim().min(1).max(200),
+		tags: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+		scope: z.enum(["project", "org"]).optional(),
+		summary: z.string().trim().max(2000).optional(),
+		markdown: z.string().max(60_000),
+		sources: z.array(BoxResearchSource).max(200).optional(),
+		refreshDays: z.number().int().min(1).max(3650).optional(),
+	}),
+	z.object({ op: z.literal("research.update"), ref: ResearchRef, markdown: z.string().max(60_000), sources: z.array(BoxResearchSource).max(200).optional(), summary: z.string().trim().max(2000).optional() }),
+	z.object({ op: z.literal("research.cite"), ref: ResearchRef, item: z.string().trim().max(40).optional(), file: ChatMessagePath.optional() }),
+	z.object({ op: z.literal("research.share"), ref: ResearchRef, scope: z.enum(["project", "projects", "org"]), projects: z.array(z.string().trim().min(1).max(64)).max(50).optional(), pinned: z.boolean().optional() }),
+	z.object({
+		op: z.literal("research.example.add"),
+		ref: ResearchRef,
+		kind: ExampleKind,
+		title: z.string().trim().min(1).max(200),
+		/** The folder, relative to the box's home (`~/workspace`). */
+		dir: ChatMessagePath,
+		entry: z.string().trim().max(400).optional(),
+		/** From the folder's own `example.json`, when it has one. */
+		viewer: ExampleViewerChoice.optional(),
+		params: z.record(z.string().max(60), z.unknown()).optional(),
+		measurements: z.record(z.string().max(60), z.union([z.number(), z.string()])).optional(),
+		citations: z.array(z.number().int().min(1).max(999)).max(100).optional(),
+	}),
 ]);
 export type BoxCliOp = z.infer<typeof BoxCliOp>;
 
@@ -458,6 +508,21 @@ export const BoxTask = z.object({
 export type BoxTask = z.infer<typeof BoxTask>;
 export const BoxTaskList = z.object({ scope: z.string(), tasks: z.array(BoxTask.omit({ body: true, comments: true, attached: true })) });
 export type BoxTaskList = z.infer<typeof BoxTaskList>;
+
+/** An item as `yard item show|describe` prints it: its description is the newest saved version (0: never saved). */
+export const BoxItem = z.object({
+	key: z.string(),
+	title: z.string(),
+	status: z.string(),
+	description: z.string().nullable(),
+	version: z.number().int(),
+	updatedBy: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+	/** Whether `item.describe` saved a new version (false: the same text again). */
+	changed: z.boolean().optional(),
+	url: z.string(),
+});
+export type BoxItem = z.infer<typeof BoxItem>;
 
 /** One diff comment thread as `yard comments` prints it. */
 export const BoxCommentThread = z.object({

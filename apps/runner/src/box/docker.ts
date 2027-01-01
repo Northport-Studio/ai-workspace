@@ -4,7 +4,7 @@ import { safeMkdir, safeOverwrite } from "../fs/safe.ts";
 import { tmpdir } from "node:os";
 import { dirname, join, win32 } from "node:path";
 import type { HostExec } from "../exec.ts";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { layoutVersion, RUNTIME_DIR, USER_HOME_DIR, userHomeDir } from "../fs/layout.ts";
 import { ensureDir } from "../fs/ops.ts";
 import { dataDirProblem } from "../data-dir-mount.ts";
 import { log } from "../log.ts";
@@ -20,6 +20,8 @@ export const containerName = (id: string) => `yard-${id}`;
 
 /** Bumped when the mounts or settings of a box change: a box made with another layout is replaced, not reused. */
 export const BOX_LAYOUT = "6";
+/** The label a box is made with: a home moved to layout v2 mounts its `$HOME` from `.yard/runtime/userhome`, so its box is made again. */
+export const boxLayout = (spec: Pick<BoxSpec, "home">) => (layoutVersion(spec.home) === 2 ? `${BOX_LAYOUT}-v2` : BOX_LAYOUT);
 
 /**
  * Whether a host path is a Windows one (`C:\…`, `C:/…` or `\\server\share`): the runner runs natively on Windows
@@ -174,7 +176,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		"--label",
 		`yard.kind=${spec.kind}`,
 		"--label",
-		`yard.layout=${BOX_LAYOUT}`,
+		`yard.layout=${boxLayout(spec)}`,
 		"--label",
 		`yard.shape=${boxShape(spec)}`,
 		...(owner ? ["--label", `yard.runner=${owner}`] : []),
@@ -186,7 +188,7 @@ export function buildRunArgs(spec: BoxSpec, image: string, owner?: string, org?:
 		"-w",
 		toBoxPath(spec, spec.workdir),
 		"-v",
-		`${hostJoin(spec, spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		`${hostJoin(spec, spec.home, userHomeDir(spec.home))}:${boxHome(spec)}`,
 		"-v",
 		`${spec.home}:${boxWorkspace(spec)}`,
 		...(windows ? [] : ["-v", `${spec.home}:${spec.home}`]),
@@ -260,7 +262,7 @@ export function buildJobArgs(spec: BoxSpec, image: string, tools: string, name: 
 		"-w",
 		options.cwd ?? spec.workdir,
 		"-v",
-		`${hostJoin(spec, spec.home, USER_HOME_DIR)}:${boxHome(spec)}`,
+		`${hostJoin(spec, spec.home, userHomeDir(spec.home))}:${boxHome(spec)}`,
 		"-v",
 		`${spec.home}:${boxWorkspace(spec)}`,
 		"-v",
@@ -431,16 +433,18 @@ export class DockerDriver implements BoxDriver {
 		this.prepareRunDir(spec);
 		// `$HOME` inside the box. Made through the jail (the home belongs to the workspace user, who could have put a
 		// link where it goes) and given to that user, or Docker would create it as root.
-		ensureDir(spec.home, USER_HOME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
+		const userHome = userHomeDir(spec.home);
+		if (userHome !== USER_HOME_DIR) ensureDir(spec.home, RUNTIME_DIR, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
+		ensureDir(spec.home, userHome, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
 		// The workspace is mounted at `~/workspace` inside that home: made here for the same reason, or Docker creates the
 		// mount point as root and a move of this workspace to another runner cannot unpack it there.
-		ensureDir(spec.home, `${USER_HOME_DIR}/workspace`, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
+		ensureDir(spec.home, `${userHome}/workspace`, { uid: spec.uid, gid: spec.gid, chown: process.getuid?.() === 0 });
 		const state = await this.exec0(["docker", "inspect", "-f", '{{.State.Running}}|{{index .Config.Labels "yard.layout"}}|{{index .Config.Labels "yard.shape"}}|{{.Image}}|{{index .Config.Labels "yard.runner"}}|{{.HostConfig.Memory}}|{{.Id}}|{{index .Config.Labels "yard.box-context"}}|{{.HostConfig.PidsLimit}}', containerName(spec.id)]);
 		if (state.code === 0) {
 			const [running, layout, shape, image, owner, memory, container, context, pids] = state.stdout.trim().split("|");
 			// Another runner on this Docker host has a box by this name: it is that runner's, with that runner's files mounted.
 			if (this.foreign(owner)) throw new RpcError("box_owned_elsewhere", "Another runner on this machine has a box for this workspace. Two runners must not serve the same workspace.");
-			if (layout === BOX_LAYOUT) {
+			if (layout === boxLayout(spec)) {
 				await this.raisePids(spec, pids);
 				// A running box keeps what it was started with until it stops; changed limits and a rebuilt image apply from its
 				// next start. Its tools do not wait for that: agents are told to use the commands this runner knows.

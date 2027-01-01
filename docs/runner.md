@@ -856,6 +856,19 @@ the POSIX account and the container id.
 `RUNNER_DATA_DIR` defaults to `/var/lib/yard` as root on Linux and to
 `~/.yard` everywhere else.
 
+### A project home's layout (v1 and v2)
+
+A project home (`<dataDir>/home/yws-<id>/`) is laid out one of two ways. v1 is the one above: the canvas as block
+files, one `<slug>/` directory per item's box with its worktrees. v2 keeps the runtime state under
+`.yard/runtime/`, docs as `.ydoc` bundles, the canvas as a `.ycanvas` bundle, each item's box as an item bundle
+with its worktrees under `.yard/worktrees/`, and writes `.yard/layout.json` (`{"v":2}`) last. The apps of the new
+shell that keep objects as bundles (Photos albums, hosted Apps) need v2 and answer `409 layout_v1` on a v1 home.
+
+`RUNNER_LAYOUT_V2_NEW_HOMES=1` makes new homes on v2; a home that has files already keeps its layout until
+`layout.migrate` moves it (backed up, journalled and resumable; `rollbackProjectLayout` puts it back). The flag stays
+off until the migration has run on every home of the org. The test stack (`apps/web/scripts/stack.ts`) sets it, so
+the browser journeys run on v2.
+
 ### One data directory, one runner
 
 The first runner that connects from a data directory claims it in
@@ -1272,6 +1285,13 @@ starts and masked in its output.
 
 ## Remote runs
 
+Every run a runner does for a project, a chat turn, a test run, a remote run or a merge, is reported to the API's run
+index (`reportRun`, `apps/api/src/lib/runs/ingest.ts`) with the machine it ran on, and shows in **Runs**
+(`/<org>/<KEY>/runs`): Running lists what each machine runs now, a run's page its log and artifacts. A chat's live
+run can be moved to another machine of the project (`lib/runs/move.ts`): the old machine commits each checkout's
+work in progress to a WIP ref and packs it with the CLI's session, the new one unpacks it, and the chat's next turns
+run there. Both machines must report `capabilities.runMove`.
+
 A project can run commands on another runner of its organization, for checks
 its own box cannot do: a Windows or macOS app, a window on a real signed-in
 screen, a GPU or KVM the workspace's runner lacks. The workspace, its files,
@@ -1346,6 +1366,28 @@ box, as its own user: the runner host never follows a path the command could
 have planted. On the way back only regular files are written into the
 project, through the path jail; links and `..` are dropped. No secrets or app
 variables go with a run.
+
+**Asking first.** Before anything reaches the other computer, the API packs the sources (keeping their commit
+ids) and builds a preview (`lib/remote-approval.ts`, `RemoteRunPreview` in `packages/shared/src/needs.ts`): the
+computer, the command(s), the files sent (count, size, the first 200 as `<repo>/<path>`), what comes back and the
+time limit. The run waits (`approval.state = "waiting"`) and asks its approvers: the computer's owner and whoever
+allowed it in the workspace. They see it in the Inbox (an answer offer, ref `remote_run:<run>`), on Settings >
+Machines (`GET /v1/orgs/{org}/remote-runs/pending`, `POST …/remote-runs/{run}/decision`) and, when the computer runs
+the desktop app, in its Privacy & control screen (`remote.ask` → a `remote-run` pending approval; the answer comes
+back as the `remote.decision` event, taken only from that runner). The choices: **Run once**, **Always for this
+project**, **Always on this computer** (the old implicit "allowed once per computer", now explicit) and **Deny**.
+Each answer is a `remote_run_decision` row; the two "Always" rows are standing grants, listed and taken back on
+Machines (`GET`/`DELETE /v1/orgs/{org}/remote-runs/grants`), and stopping allowing a runner in a workspace takes its
+grants back too. A run a grant covers starts at once (`approval.state = "standing"`). Unanswered after 30 minutes,
+the run is cancelled (`expired`); the timers are re-armed when the API starts. The run's log opens with who allowed
+it, and `yard remote run` prints `waiting for permission` while it waits.
+A live agent session (`yard agent call --computer`, plan 20) asks the same way (`RemoteRuns.askSession`): its
+prompt is a `remote_run` row with `needKey` `session`, kept out of the project's runs, whose preview adds `session`
+(agent, model, task, child chat) and the worktrees packed under the child chat's id; its first turn sends those
+(`chat.remoteSession.packed`). Nothing is sent to the child until it is allowed (`remoteSession.permission`; a turn
+is refused meanwhile); a grant starts it at once; Deny or silence closes the child unstarted and tells the caller
+(`Delegation.sessionAnswered`). A session's turn is stopped after the prompt's time limit (120 minutes, or the
+project's `[runs] max_minutes`).
 
 **Limits.** At most 2 runs at once per project and 4 per runner; 30 minutes
 by default, 120 at most (`--timeout`); 512 MB per packed repository and
@@ -1484,10 +1526,10 @@ They are saved in the `runner` row, sent with `runner.setLoadPolicy` when
 changed (no restart) and with every turn, so a restarted runner has them
 again. Runners older than 0.12.0 have no load gate.
 
-The settings dialog also lists the runner's **queue**: what runs, what waits
+A machine's settings page (Settings → Machines) also lists the runner's **queue**: what runs, what waits
 (for a slot or for load, with its position), what waits for an account's AI
-usage, and what failed, with **Retry all failed**. Workspace members see
-their own workspace's part of it under Settings → Resources.
+usage, and what failed, with **Retry all failed**. Project members see
+their own project's part of it under the project's Settings → Resources.
 
 ## Settings
 

@@ -1,10 +1,10 @@
-import { onMount } from "svelte";
-import { copyText, LAST_ORG_KEY } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
+import { LAST_ORG_KEY } from "#lib/format/nav.ts";
 import { type AgentAccount, AgentAccountsState } from "#lib/state/agent-accounts.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 
-/** Account → Agents: the accounts, and signing in, renaming and removing them. Create while the tab starts. */
+/** Account → Agents: the accounts, and signing in, renaming and removing them. Call `mount` when it shows. */
 export class AgentsTabView {
 	readonly agents = new AgentAccountsState();
 
@@ -21,12 +21,11 @@ export class AgentsTabView {
 		return slug ? `/${slug}/runners` : "/app";
 	});
 
-	constructor() {
-		onMount(() => {
-			void this.agents.load();
-			return () => this.agents.dispose();
-		});
-	}
+	/** Call when it shows (`onMount(view.mount)`): loads the accounts, and stops following sign-ins when it goes. */
+	mount = () => {
+		void this.agents.load();
+		return () => this.agents.dispose();
+	};
 
 	startRename = (account: AgentAccount) => {
 		this.renaming = account;

@@ -1,0 +1,86 @@
+/* ---------- 3 - menus ----------------------------------------------------- */
+/* .p-menu is a floating list (position: fixed, placed by pane.js). Hidden until .is-open.
+   items: .p-mi (role menuitem / menuitemcheckbox / menuitemradio) - .p-mi.danger - [aria-disabled]
+   slots inside an item: .p-mcheck (check/radio slot) - .p-i - label text - .p-shortcut - .p-sub-caret */
+.p-menu { position: fixed; z-index: 60; min-width: 200px; max-width: 360px; background: var(--raised); border-radius: var(--r-3);
+  padding: 4px; box-shadow: var(--shadow-2), var(--pop-ring); font-size: var(--text-md); display: none; outline: none; }
+.p-menu.is-open { display: block; animation: p-pop var(--t) var(--ease); }
+.p-menu.static { position: relative; display: block; z-index: auto; animation: none; }
+@keyframes p-pop { from { opacity: 0; transform: translateY(-2px); } }
+.p-mi { height: 26px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); border-radius: var(--r-2);
+  white-space: nowrap; color: var(--text); cursor: default; outline: none; user-select: none; }
+.p-mi > .p-i { color: var(--text-2); }
+.p-mi .p-shortcut { margin-left: auto; padding-left: var(--s4); }
+.p-mi .p-mi-meta { margin-left: auto; padding-left: var(--s4); color: var(--text-3); font-size: var(--text-sm); }
+.p-mi .p-sub-caret { margin-left: auto; color: var(--text-3); width: 14px; height: 14px; }
+.p-mi .p-shortcut + .p-sub-caret, .p-mi .p-mi-meta + .p-sub-caret { margin-left: 4px; }
+.p-mi:hover, .p-mi:focus, .p-mi.is-hover, .p-mi.is-active { background: var(--select); color: var(--select-text); }
+.p-mi:hover > *, .p-mi:focus > *, .p-mi.is-hover > *, .p-mi.is-active > * { color: var(--select-text) !important; }
+.p-mi[aria-expanded="true"]:not(:hover):not(:focus):not(.is-hover) { background: var(--select-soft); color: var(--text); }
+.p-mi.danger, .p-mi.danger > .p-i { color: var(--danger-text); }
+.p-mi.danger:hover, .p-mi.danger:focus, .p-mi.danger.is-hover, .p-mi.danger.is-active { background: var(--danger); color: var(--on-danger); }
+.p-mi[aria-disabled="true"] { color: var(--text-3); pointer-events: none; }
+.p-mi[aria-disabled="true"] > .p-i { opacity: .55; color: var(--text-3); }
+.p-mcheck { width: 16px; height: 16px; flex: none; display: inline-grid; place-items: center; color: var(--text); margin-right: -2px; }
+.p-mcheck > .p-i { width: 14px; height: 14px; stroke-width: 2.2; visibility: hidden; }
+.p-mi[aria-checked="true"] .p-mcheck > .p-i { visibility: visible; }
+.p-mi[role="menuitemradio"] .p-mcheck::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; visibility: hidden; }
+.p-mi[role="menuitemradio"][aria-checked="true"] .p-mcheck::before { visibility: visible; }
+.p-mi .p-avatar { width: 18px; height: 18px; font-size: 9px; }
+.p-msep { height: 1px; background: var(--line); margin: 4px -4px; }
+.p-mhead { font-size: var(--text-sm); color: var(--text-3); padding: 6px var(--s2) 3px; white-space: nowrap; }
+.p-menu .p-menu-search { margin: 0 0 4px; }
+.p-menu.wide { min-width: 260px; }
+
+/* menu bar (classic File Edit View) */
+.p-menubar { display: flex; gap: 1px; align-items: center; }
+.p-mbtn { height: 24px; padding: 0 var(--s2); border-radius: var(--r-2); color: var(--text); display: inline-flex; align-items: center; }
+.p-mbtn:hover, .p-mbtn.is-hover { background: var(--hover); }
+.p-mbtn[aria-expanded="true"] { background: var(--select); color: var(--select-text); }
+.p-mbtn:focus-visible { box-shadow: var(--focus); }
+
+/* command palette - .p-palette (works static or inside .p-scrim) */
+.p-palette { width: 560px; max-width: 100%; background: var(--raised); border-radius: var(--r-3); box-shadow: var(--shadow-3), var(--pop-ring); overflow: hidden; }
+.p-palette-input { display: flex; align-items: center; gap: var(--s2); height: 44px; padding: 0 var(--s3); border-bottom: 1px solid var(--line); }
+.p-palette-input .p-i { color: var(--text-3); }
+.p-palette-input input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 15px; }
+.p-palette-input input::placeholder { color: var(--text-3); }
+.p-palette-list { padding: 4px; max-height: 360px; overflow: auto; }
+.p-palette-list .p-mi { height: 30px; }
+.p-palette-list .p-mi .p-mi-type { margin-left: auto; color: var(--text-3); font-size: var(--text-sm); }
+.p-palette-foot { display: flex; gap: var(--s3); align-items: center; height: 30px; padding: 0 var(--s3); border-top: 1px solid var(--line);
+  background: var(--panel); color: var(--text-3); font-size: var(--text-sm); }
+.p-palette-foot .p-kbd { margin-right: 3px; }
+.p-palette-empty { padding: 20px; text-align: center; color: var(--text-3); }
+
+/* popover - anchored floating surface (placed and flipped by the host like .p-menu). Base for menus, hover preview
+   and the date picker. <div class="p-popover" role="dialog" data-side="bottom|top|left|right">
+   .p-popover-head (title + close) - .p-popover-body - .p-popover-foot (actions) */
+.p-popover { position: fixed; z-index: 60; min-width: 220px; max-width: 420px; background: var(--raised); border-radius: var(--r-3);
+  box-shadow: var(--shadow-2), var(--pop-ring); font-size: var(--text-md); display: none; outline: none; }
+.p-popover.is-open { display: block; animation: p-pop var(--t) var(--ease); }
+.p-popover.static { position: relative; display: block; z-index: auto; animation: none; }
+.p-popover[data-side="top"].is-open { animation-name: p-pop-up; }
+@keyframes p-pop-up { from { opacity: 0; transform: translateY(2px); } }
+.p-popover-head { display: flex; align-items: center; gap: var(--s2); height: 34px; padding: 0 var(--s1) 0 var(--s3); font-weight: 500;
+  border-bottom: 1px solid var(--line); white-space: nowrap; }
+.p-popover-head > .p-ib { margin-left: auto; }
+.p-popover-body { padding: var(--s3); }
+.p-popover-foot { display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s2) var(--s3); border-top: 1px solid var(--line); }
+
+/* context menu - a .p-menu opened at the pointer (or at the focused row for Shift+F10 / the Menu key).
+   <div class="p-menu p-ctx" role="menu"> - same items as .p-menu; the row it belongs to gets .is-context */
+.p-menu.p-ctx { min-width: 220px; }
+.is-context { box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* file finder - a .p-palette in file mode. Rows: icon, file name (match in .p-hit), dimmed path, trailing meta.
+   <div class="p-palette p-finder"> .p-palette-input - .p-palette-list > .p-mi > .p-i + .p-finder-name + .p-finder-path */
+.p-finder .p-mi { gap: 6px; }
+.p-finder .p-finder-name { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; }
+.p-finder .p-finder-path { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left;
+  color: var(--text-3); font-family: var(--font-mono); font-size: var(--text-xs); }
+.p-finder .p-hit { font-weight: 600; color: inherit; }
+.p-finder .p-mi:is(:hover, :focus, .is-hover, .is-active) .p-finder-path { color: color-mix(in srgb, var(--select-text) 78%, transparent) !important; }
+.p-palette .p-palette-scope { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-2);
+  background: var(--sunken); color: var(--text-2); font-size: var(--text-sm); white-space: nowrap; }
+

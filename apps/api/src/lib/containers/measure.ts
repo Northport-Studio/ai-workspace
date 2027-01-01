@@ -84,12 +84,14 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		const status = await links.call(ws.runnerId, "container.status", { workspaceId: ws.id, slug: row.slug, repos: rows.filter((r) => r.link.mode === "worktree" || r.link.mode === "direct").map((r) => ({ slug: r.repo.slug, base: r.link.base })) }, { timeoutMs: 60_000 });
 		let additions = 0;
 		let deletions = 0;
+		let filesChanged = 0;
 		const pushes: ChatGitEvent[] = [];
 		for (const s of status.repos) {
 			const match = rows.find((r) => r.repo.slug === s.slug);
 			if (!match) continue;
 			additions += s.additions;
 			deletions += s.deletions;
+			filesChanged += s.files;
 			// Everything on GitHub now that was not before: a push, from here, by the agent or in a terminal. Nothing is
 			// said on the first measure (nothing to compare with).
 			const old = match.link.stats;
@@ -102,7 +104,7 @@ export abstract class ContainersMeasure extends ContainersPulls {
 			}
 			await db
 				.update(containerRepo)
-				.set({ stats: { head: s.head, additions: s.additions, deletions: s.deletions, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed, aheadBase: s.aheadBase, behindBase: s.behindBase, upstreamBehind: s.upstreamBehind, operation: s.operation, conflicted: s.conflicted.slice(0, 200) } })
+				.set({ stats: { head: s.head, additions: s.additions, deletions: s.deletions, files: s.files, commits: s.commits, dirty: s.dirty, pushed: s.pushed, unpushed: s.unpushed, aheadBase: s.aheadBase, behindBase: s.behindBase, upstreamBehind: s.upstreamBehind, operation: s.operation, conflicted: s.conflicted.slice(0, 200) } })
 				.where(eq(containerRepo.id, match.link.id));
 		}
 		// Follow-ups move with what they follow, once this measure has its head.
@@ -126,8 +128,8 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		const report = status.report === undefined || row.closedAt || status.report === (row.report ?? null) ? undefined : status.report;
 		// By content: a jsonb column hands keys back in its own order, and a read that always "changed" announces itself for ever.
 		const breakdownChanged = canonical(criteria.breakdown) !== canonical(row.criteriaBreakdown ?? null);
-		const changed = unmanagedChanged || additions !== row.additions || deletions !== row.deletions || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.reposOf(row.id));
-		const next = await this.set(row.id, { additions, deletions, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}), ...(unmanagedChanged ? { unmanagedWorktrees: unmanaged } : {}) }, { quiet: true });
+		const changed = unmanagedChanged || additions !== row.additions || deletions !== row.deletions || filesChanged !== row.filesChanged || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.reposOf(row.id));
+		const next = await this.set(row.id, { additions, deletions, filesChanged, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}), ...(unmanagedChanged ? { unmanagedWorktrees: unmanaged } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);

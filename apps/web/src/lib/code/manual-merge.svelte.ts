@@ -57,7 +57,7 @@ export class ManualMerge {
 	async load(path: string): Promise<void> {
 		this.files.set(path, EMPTY);
 		try {
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: this.options.workspaceId }, query: { ...this.#query, path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws: this.options.workspaceId }, query: { ...this.#query, path } } }));
 			const binary = file.binary || file.truncated;
 			this.files.set(path, { ...EMPTY, loading: false, binary, saved: binary ? "" : file.content });
 		} catch (err) {
@@ -160,7 +160,7 @@ export class ManualMerge {
 		const content = this.draft(path);
 		this.#set(path, { saving: true });
 		try {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: this.options.workspaceId }, query: { ...this.#query, path } }, body: { content, base: file.saved } }));
+			await unwrap(api.PUT("/v1/projects/{ws}/fs/file", { params: { path: { ws: this.options.workspaceId }, query: { ...this.#query, path } }, body: { content, base: file.saved } }));
 			this.files.set(path, { ...EMPTY, loading: false, saved: content });
 			return true;
 		} catch (err) {
@@ -176,7 +176,7 @@ export class ManualMerge {
 		this.finishing = true;
 		try {
 			for (const path of [...this.files.keys()]) if (this.dirty(path) && !(await this.save(path))) return false;
-			const { sha } = await unwrap(api.POST("/v1/workspaces/{ws}/git/merge/finish", { params: { path: { ws: this.options.workspaceId }, query: this.#query } }));
+			const { sha } = await unwrap(api.POST("/v1/projects/{ws}/git/merge/finish", { params: { path: { ws: this.options.workspaceId }, query: this.#query } }));
 			this.options.toast(`Merge committed (${sha.slice(0, 7)}). Push the branch to update the pull request.`);
 			this.files.clear();
 			this.selected = null;

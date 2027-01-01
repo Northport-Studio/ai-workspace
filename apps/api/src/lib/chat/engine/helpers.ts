@@ -1,4 +1,4 @@
-import { memoryKillText, RequestError } from "@yard/shared";
+import { formatDuration, memoryKillText } from "@yard/shared";
 import { keepsDocs, DEFAULT_FILING_RULES, docSlugs, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import type { ChatQuestion } from "@yard/shared/chat";
 import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
@@ -17,8 +17,7 @@ export type QueueRow = typeof chatQueue.$inferSelect;
 export type UserRow = { id: string; name: string; email: string };
 
 export const PAGE = 60;
-/** How long All chats waits for the documents that keep doc titles before it lists doc chats unnamed. */
-export const DOC_TITLES_WAIT_MS = 3000;
+
 export const HISTORY_MESSAGES = 12;
 export const HISTORY_CHARS = 1500;
 /** What "Summarize and continue" reads of a chat (`transcript`): at most this many messages and characters, the newest. */
@@ -111,14 +110,8 @@ export const isCliShell = (p: { id: string }) => p.id.includes(":task:");
 /** The list without the CLI shells of turns that are gone: only the live turn (if any) still has its CLI to end them. */
 export const withoutStaleShells = <T extends { id: string; turnId: string }>(list: T[], liveTurnId: string | null) => list.filter((p) => !isCliShell(p) || p.turnId === liveTurnId);
 
-/** "3 s", "12 min", "2 h 5 min". */
-export function durationText(ms: number): string {
-	const s = Math.max(0, Math.round(ms / 1000));
-	if (s < 60) return `${s} s`;
-	const m = Math.floor(s / 60);
-	if (m < 60) return `${m} min`;
-	return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
-}
+/** "3 s", then whole minutes: "12 min", "2 h 5 min". */
+export const durationText = (ms: number): string => formatDuration(Math.max(0, ms), { units: "spaced", from: ms < 59_500 ? "s" : "min" });
 
 const clock = (iso: string) => `${iso.slice(11, 16)} UTC`;
 export const commandText = (command: string) => `\`${command.length > 120 ? `${command.slice(0, 119)}…` : command}\``;
@@ -364,11 +357,9 @@ export function chatScopeOf(row: Pick<ChatRow, "blockId" | "sheetId" | "containe
 	if (row.scope === "doc") return row.docId ? { scope: "doc", id: row.docId } : { scope: "project", id: null };
 	if (row.sheetId) return { scope: "investigation", id: row.sheetId };
 	if (row.docId) return { scope: "doc", id: row.docId };
-	return { scope: "project", id: null };
+	// A chat of a person's own with no container: their agent DM, in the workspace's box (Chat lists it).
+	return { scope: "workspace", id: null };
 }
-
-/** The refusal wherever something asks for the workspace's own chat: conversations start as projects now. */
-export const workspaceChatGone = (): RequestError => new RequestError(410, "workspace_chat_removed", "The workspace has no chat of its own any more. Start a project, or write to one with `yard project message`.");
 
 /** The model a turn ran: what the CLI said it ran ("auto"/"default" say nothing), beating the alias it was given, or none for the CLI's default. */
 export function ranModel(turn: { reportedModel: string | null; agent: { model: string | null } | null }): string | null {

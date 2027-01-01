@@ -6,7 +6,7 @@
 import type { ResolvedApp } from "@yard/shared/contract";
 import type { DeviceLinkCode } from "@yard/shared/ui";
 import { encode } from "uqr";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 
 type AppRef = { repo: string; name: string };
 

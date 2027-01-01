@@ -1,6 +1,6 @@
 /** Remote runs (docs/runner.md → Remote runs): what a project needs, the runners that could meet it, and its runs. */
 import { z } from "zod";
-import { Need, RemoteRunState, RunnerNeedState } from "../needs.ts";
+import { Need, RemoteRunApproval, RemoteRunChoice, RemoteRunState, RunnerNeedState } from "../needs.ts";
 import { RunnerKind } from "./runner.ts";
 
 /** A runner of the org as the picker shows it for a project's need. */
@@ -48,6 +48,8 @@ export const RemoteRunDto = z
 		startedBy: z.string().nullable(),
 		createdAt: z.string(),
 		finishedAt: z.string().nullable(),
+		/** The permission it ran (or waits) under, with what the prompt showed; null on runs from before the prompt. */
+		approval: RemoteRunApproval.nullable().optional(),
 	})
 	.meta({ id: "RemoteRun" });
 export type RemoteRunDto = z.infer<typeof RemoteRunDto>;
@@ -106,3 +108,29 @@ export const StartRemoteRunBody = z
 	.object({ command: z.string().trim().max(4096).default(""), probe: z.boolean().default(false), runnerId: z.string().optional(), timeoutMinutes: z.number().int().min(1).max(120).optional() })
 	.refine((b) => b.probe || b.command.length > 0, "a command, or probe: true")
 	.meta({ id: "StartRemoteRunBody" });
+
+/** An answer to a remote run's permission prompt. */
+export const DecideRemoteRunBody = z.object({ choice: RemoteRunChoice }).meta({ id: "DecideRemoteRunBody" });
+
+/** Remote runs waiting for the caller's answer in an organization (Machines, the Inbox thread). */
+export const PendingRemoteRuns = z.object({ runs: z.array(RemoteRunDto) }).meta({ id: "PendingRemoteRuns" });
+export type PendingRemoteRuns = z.infer<typeof PendingRemoteRuns>;
+
+/** A standing answer ("Always for this project" / "Always on this computer"), as Machines lists and revokes them. */
+export const RemoteRunGrant = z
+	.object({
+		id: z.string(),
+		runnerId: z.string().nullable(),
+		runnerName: z.string(),
+		workspaceId: z.string(),
+		workspaceName: z.string(),
+		containerId: z.string().nullable(),
+		containerTitle: z.string().nullable(),
+		choice: z.enum(["project", "computer"]),
+		by: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "RemoteRunGrant" });
+export type RemoteRunGrant = z.infer<typeof RemoteRunGrant>;
+export const RemoteRunGrants = z.object({ grants: z.array(RemoteRunGrant) }).meta({ id: "RemoteRunGrants" });
+export type RemoteRunGrants = z.infer<typeof RemoteRunGrants>;

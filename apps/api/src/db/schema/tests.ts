@@ -4,7 +4,7 @@ import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { container } from "./agent.ts";
 import { user } from "./auth.ts";
 import { repo } from "./github.ts";
-import { workspace } from "./workspace.ts";
+import { workspace } from "./project.ts";
 
 /**
  * How to run one repository's tests in one workspace (`lib/test-baselines.ts`). Kept in Yard like app config, not in

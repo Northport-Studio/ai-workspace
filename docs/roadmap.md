@@ -7,6 +7,51 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Yard on Pane (0.73.0), the rest
+
+Done: the frame, every app, Settings, Machines, mod slots, the phone, the site, the docs and admin on Pane; the
+data migration (DM44: projects, items, machines, the object registry, layout v2, aliases); the folds into Items,
+Files, Apps, Automations, Runs, Docs and Prototypes, with `yard:calendar` split out; the redirects; the classic view
+removed. See [changelog.md](changelog.md) → 0.73.0. Still open:
+
+- **The DM44 cleanup, after the soak.** Only once the soak gate is open (30 days since the last go-live or rollback,
+  no rollback in them, every machine on a new enough `yard`) and each step is approved, in order: drop
+  `item.container_id` and `item.task_id`, the `task`, `container`, `entity_link` and `github_identity` tables, the
+  old event names, the `/v1/workspaces/…` alias, the layout v1 path helpers, and `backup-layout-v2/` on each
+  computer. Each step is gated and separate: [runbooks/migration-rollout.md](runbooks/migration-rollout.md).
+- **Machine settings with no page yet.** Hosting (domain, TLS, max apps, the free yrd.sh subdomain), rotating a
+  computer's token, how many agents run at once and a computer's direct address are not on Settings → Machines;
+  today they are the `yard runner` commands, `RUNNER_AGENT_CONCURRENCY` and `PUT /v1/orgs/{org}/runners/{id}/direct`.
+- **People settings with no page yet.** Changing a person's role in a project and turning public doc links off for
+  the organization are API calls only (`PUT /v1/workspaces/{ws}/share/members/{userId}`,
+  `PATCH /v1/orgs/{org}`). Leaving an organization has no button on the People page.
+- **The folded mods' docs pages.** The folded mods' code is gone and their old addresses redirect
+  (`packages/shared/src/redirects.ts`). Remove the docs pages that only point to the new apps (plan, everything,
+  actions, monitors) in the release after 0.73.0.
+- **Dialogs (O58).** The dialogs left over from the classic view are replaced by pages and menus one by one; remove
+  the rest.
+
+### Files, Photos and Machines follow-ups (runner 0.74.0), the rest
+
+Done: Files' **Sync: any** chip and `sync:` words; **Keep on this Mac** (`machine_pin`, `PUT …/files/keep`, the
+runner pulls or evicts at once) and **Show in Finder** (`POST …/files/reveal`, `files.reveal`, desktop app only);
+Photos' source machine (`photo.source_machine_id`, from the sync version vector) and place (`apps/api/src/lib/places.ts`,
+offline, the nearest of ~330 towns within 60 km); **Wake** (`POST /v1/runners/{id}/wake`, Wake-on-LAN sent by
+another online machine on the same broadcast, with a refusal in words). Since 0.74.1: the web's **Keep downloaded
+on** picks one of the caller's computers; Wake's relay is any org machine or the caller's own, picked by network
+(same broadcast behind the same public address first, then another subnet behind it; `machine.last_public_ip`, set at
+connect behind `TRUST_PROXY`), with Wake on the org home's Machines card; the inbox run shows its files changed
+(`container.files_changed`). Still open:
+
+- **Places finer than a town.** The bundled list names the nearest larger town; a village or a park needs a bigger
+  offline table (GeoNames cities1000, ~2 MB), which would go to the API's data, not the web bundle.
+Wake compares reported gateway MAC addresses when trusted public addresses are unavailable. A shared private
+broadcast address alone never proves two machines share a network; when neither identity is known, Wake refuses
+the relay with a reason. New item bundles, description versions, concurrent permission answers and file print math
+have regression coverage. Desktop local update checks require opt-in; HTTP custom servers never use an external fallback.
+- **The desktop shell.** `open_web` sets `window.__YARD_DESKTOP__` only on a new "Yard" window; a window already open
+  learns its machine on the next start.
+
 ### Split panes, the rest
 
 - Every screen is a tab now, and a plain link to one (a sidebar place, a view link) drops into a pane. Still out: an
@@ -103,9 +148,8 @@ Mods steps 1 and 2, and `script` and `ai` steps, OAuth and per-project mods, are
 - **The Jira site has no setup field.** `setup.yaml` has no plain-text step, so the site and the transition are set with the **Set the Jira site** action from ⌘K. A `text input` setup step would put them on the setup page.
 - **Schedules for a person's own install.** Only org and workspace installs run on a schedule.
 - **Webhooks Yard sends out** (to a service, on a thing's change) are not built.
-- **Tickets and Local models, the rest.** The board was designed from the spec with the app's tokens: the prototype and its pictures were not at hand, so it still needs a look against them, and a `bun run capture` screen in light and dark. A local model's models are chosen on the crew agent; the model pickers in a chat's settings do not list them. Start-when-free dispatch avoids giving one agent two tickets in a run, but a ticket handed to a rule and another handed straight to one of the rule's agents can both start on it.
-- **Ticket overview, the rest.** The Project tab reads a project again on each board reload, not as its files change: a new screenshot shows after the next task or project event (or the 30-second poll). Attachments are listed but cannot be opened from the frame, and screenshots are not grouped into before/after sets as on the project's page. A ticket has no "ready" mark of its own: Ready means handed to an agent, and starting stays the person's click.
-- **Ticket sidebar, the rest.** References and files on the Tickets board are chips that do not open (a frame cannot load workspace files, and has no address for a doc or block). The compose sidebar has no draft kept across a reload. The CORS errors on `GET …/repos/{id}/pulls` seen from the sidebar's project overview have no `Access-Control-Allow-Origin` though the API adds it to its own errors: likely a timeout or an edge error on a slow GitHub call; needs the production logs.
+- **Local models, the rest.** A local model's models are chosen on the crew agent; the model pickers in a chat's settings do not list them.
+- **CORS errors on a project's pull requests.** The CORS errors seen on `GET …/repos/{id}/pulls` have no `Access-Control-Allow-Origin` though the API adds it to its own errors: likely a timeout or an edge error on a slow GitHub call; needs the production logs.
 - **Report broken** copies the report for an agent; it does not open an agent chat with it, and the report is not kept.
 - **Outside calls.** `http` steps and `script` steps share one allowlist on the computer (runner 0.66.0, `apps/runner/src/egress-proxy.ts`): only the mod's hosts (ports 443/80 unless written), names resolved and pinned by the runner, private/loopback/link-local refused unless listed as themselves (or on a self-hosted computer; metadata never), 403 and an `egress_blocked` log line otherwise. A script with hosts gets `HTTP(S)_PROXY`/`ALL_PROXY` and, with Docker, runs on an `--internal` network `yard-egress-<ws>` whose only way out is the proxy on its gateway. Still open: the Docker network part is untested here (no Docker in CI boxes), including a host firewall that drops the gateway's INPUT; Docker Desktop (Mac, Windows) cannot bind the gateway, so network scripts fail closed there; the process driver only sets the variables, so a script there can ignore them; `needs: oauth:` token swaps still use their own host check.
 - **`.yard/mods.lock`** is written again from what is installed each time; a lock edited by hand to pin a version is not read back to install that version.
@@ -164,8 +208,26 @@ Steps 121 (closed), 122 and 123 (obsolete for boards) and boards kept apart for 
 - **(148)** Hosting 6: app settings drafted by an agent for several repositories at once, with prompt templates
 - **(149)** Hosting 7, the rest ([hosting.md](hosting.md#environments)); environments that follow their branch are built. Open: a config layer of an environment's own; pinning one to a commit or tag and promoting a build between environments; copying data between them; environments from the `yard app` CLI and for agents; the data browser for an environment's database (as for the workspace's own); fetching a branch the workspace's copy has not seen yet when an environment starts (today it answers "branch gone" until the next fetch)
 - **The public edge, the rest:** more than one edge (or edges by region); custom domains on the edge (a customer's domain CNAME'd to `yrd.sh`); DNS providers other than Cloudflare for `dns01`; raw TCP/UDP through the edge; the runner's direct address behind the same Traefik, so a direct address and hosting can share `:443` (today the doctors only report the clash)
-- **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; the journey `e2e/apps-page.test.ts`.
+- **Apps of the workspace, the rest** (the Apps page, [hosting.md](hosting.md#apps-of-the-workspace)): a domain of one customer runner used for apps hosted on another (only the edge proxies today, so the Apps page offers the hosting runner's domains and the edge's); a workspace app follows the base branch only when someone restarts it (no restart on merge); the data browser for a database of the workspace (the routes exist for projects only); live log lines for a workspace app (the page reads `…/logs?since=` every two seconds); a runner's "More domains" for an official runner; a domain a runner had before the list existed is served again until someone removes it there; a browser journey for a workspace app on the Apps page.
 - **Operations for `yrd.sh`** (not code; [hosting.md](hosting.md#operations-tasks-not-code)): submit `yrd.sh` to the Public Suffix List; DNS for `yrd.sh`, `*.yrd.sh` and `edge.yrd.sh`; the edge runner's dns-01 wildcard certificate, then **Public edge** on
+
+### Automations and hosted apps on Pane (A57, A61, A70, A72), the rest
+
+Built: the Automations page (list, inspector, Health tab with checks and heartbeats), run inputs and test runs, buttons and Run/Pause/Move in ⌘K, `GET …/automations/tools` for agents, moving an automation between runners; hosted apps start on their runner when deployed (`app.start` with saves volumes), Restart/Wake/Move with their saves (`app.volume.export/import`, runner 0.70.0), the app's log, its proxy access log and its starts, and `/open-app` with the password form for guests. Still open:
+
+- The agent tools are served by the API only; chat and `yard` do not read them yet.
+- Automation buttons are in ⌘K only while the Automations page is open (a shell-wide registration belongs in `lib/shell`); the sidebar's Automations place is still `built: false` in `places.ts`.
+- New automation and Edit wait for the editor (A58).
+- A bundle app's `{{…}}` secrets in its env are not filled at start, and a `reset_daily` app's saves are emptied but not seeded again.
+
+### Items, inbox and runs on Pane (W48, A78), the rest
+
+Built: the browser journeys `e2e/items.test.ts`, `inbox.test.ts`, `ask.test.ts` and `runs.test.ts`; project-page, merge-queue, spec-flow, chat, prototype-project, walkthrough and workspace journeys rewritten onto items (Ready to ship, `/KEY/runs/merge-queue`); the old tickets journey removed; a capture target for every W and A page. Still open:
+
+- A new doc must be moved to live before it opens in the Docs app.
+- A chat with no project answers 410 on the old workspace-chat routes; the journeys that used them were dropped.
+- An item cannot have its own repository yet, so the journeys' work runs in the project's.
+- An agent's DM answers only when the agent is mentioned.
 
 ### Remote runs, the rest
 
@@ -306,7 +368,6 @@ The workspace's reviewer and its Ask before list are on the Agents tab ([agents.
 ### Entities, drag in context, components: the rest
 
 - **Entities (ECS step 2).** Docs, chats and monitors are entities (read-only adapters), and `yard entity list|get|set|delete` works. Search is one entity system: every writer reports `entityChanged`/`entityRemoved`, `core.search` indexes, `core.realtime` sends `entity.changed` (a project's rename and a scheduler's status included), `GET /entities/search` serves ⌘K, Everything and `yard search` (`/search` is a deprecated alias), and hrefs come from the kind registry (`entityHref`); `resultHref`, `SearchKind` and the per-kind Everything rows are gone. Still open: `reindexVisibility` (a conversation's members) updates `search_document` directly; `monitor.changed` and `container.status` stay for their own pages; `comment` and `cycle-goal` have no kind descriptor (a comment opens through its Preview, a goal through its cycle).
-- **Drag in context.** Dropping on a project row, chip sizes and the budget bar are built. Nine e2e files still use the removed Pinned sidebar section (`pinnedSection`) and need the same repair `e2e/drag.test.ts` had.
 - **Views and components.** Grid, card, section, tabs, stat, sanitized SVG, canvas, a sandboxed frame and a mod's own components render in mods and in chat (```view blocks). The frame was checked in Chromium only. `/design-system?c=Composer` (the chat composer, 16 states) and `?c=Picker` (11 states) cover their real states; the other Composer stories (Home, new project, over a doc) and the canvas's `Picker: …` lists are titled apart but still not reachable: the viewer opens one story per component, so give each its own entry or merge them.
 - **CLI and desktop.** `yard agent run` does not wait for the reply; the desktop app has no screens for mods, entities or agents (its Overview links to the web pages).
 - **Cleanup, the rest.** Shared helpers replaced local copies and dead code was removed. Status tones now come from one map (`packages/shared/ui/tone.ts`: `statusTone`, `toneNamed`, `TONE_BG`/`TONE_TEXT`/`TONE_CHIP`) and status dots are the shared `Dot`. Still open: dots that are not status tones are still inline: the accent "new/live" dots (`bg-accent-text`, `bg-accent`), the 7px dirty dot in `Tabs`, the unread dot on the current sidebar row (`bg-accent-contrast`), the "left"/"skipped"/"open" dots in `PlanBar` and `PlanTab`, and the legend squares on the status page.
@@ -422,11 +483,9 @@ Such rows are bold with a dot while unread, with an `@` count for mentions. They
   that arrives meanwhile shows after a reload. It needs a workspace event on `addEntry`, and a count on the
   sidebar's Feedback entry.
 - **A notification for a new entry** (in the bell and by email, per person), and a webhook for one.
-- **From an entry to work, the rest.** An entry has Prototype, Write spec, Start work and, with the Tickets mod on,
-  Ticket. Still open: "Put on the board" (the entry as a block), entries as chat context for the workspace agent,
-  telling the sender what became of their feedback, a ticket handed to an agent or rule straight from the entry
-  (it waits in the board's inbox now), a link from the entry to that one ticket on the board (it opens the board),
-  and moving the entry to In progress or Done as its ticket moves.
+- **From an entry to work, the rest.** An entry has Prototype, Write spec and Start work. Still open: "Put on the
+  board" (the entry as a block), entries as chat context for the project's agent, and telling the sender what
+  became of their feedback.
 - **Who marked an entry before this round.** Entries marked seen or done before `0067` have no "by" and show the
   state alone.
 - **A prototype from an entry joins blocks of one tab.** Blocks picked on other tabs are left out without a word
@@ -444,8 +503,6 @@ Such rows are bold with a dot while unread, with an `@` count for mentions. They
 - **Deleting in the workspace and the admin inbox.** Deleting a "Yard app" entry leaves the item in the admin
   inbox, and after a disconnect the two no longer follow each other.
 - **The admin inbox's kinds.** The workspace page, the Send feedback dialog and the hosted form call the `other` kind Feedback and open on it. Decide whether the admin inbox's own lists should too.
-- **The admin journey's made-from text.** `e2e/feedback.test.ts` (`feedback-admin`) expects the admin inbox's
-  prototype link to read "Prototype"; it reads "Prototype: <title> by <name>, just now" (fails on main too).
 
 ### Checked edits for agents, the rest
 
@@ -525,7 +582,7 @@ and workspace logos and read-only repositories were done in that round.
   and `@Name` in the text, `[[block:…]]` and the other references in
   replies), what a message was sent with is a chip row grouped by kind, and
   a chip shows a card on hover (`MentionChip`, `MessageMentions`,
-  `MentionPeek`, `apps/web/src/lib/chat/mention-peek.svelte.ts`). The chat
+  `MentionPeek`, `packages/shared/ui/app/MentionPeek.svelte`). The chat
   and Messages composers show a picked reference as an `@Label` tag in the
   text, not `[[kind:target]](label)` (`TokenField`,
   `packages/shared/ui/app/composer/tokens.ts`); the docked Messages
@@ -652,12 +709,10 @@ under "Open work" above): why each one, and what is still open.
   prompt carries the conversation). Keeping the CLI's session files per
   chat and account would give agents their full tool history back.
 - **Spec review** — approve or reject each AI change to the spec.
-- **One hotkey registry** — the workspace binds ⌘K / Ctrl+K (the command
-  palette) through a minimal registry (`apps/web/src/lib/hotkeys.svelte.ts`,
-  `KEYS` in `hotkey-match.ts`) kept API-compatible with PR #77's. When the
-  two meet: one registry, the `?` shortcut sheet listing it, and the canvas,
-  terminal and editor keys moved onto it. The organization pages could then
-  reuse `AccountMenu` and the palette too.
+- **Terminal and editor keys in the command registry** — the canvas's keys
+  are commands of `apps/web/src/lib/commands/registry.svelte.ts` now (late
+  ones, heard after a focused menu or editor), listed on the `?` sheet; the
+  terminal's and the rich editor's own keys still live in those components.
 - **Two `e2e/workspace.test.ts` journeys fail on `main`** (seen 2026-10-05):
   "Archive from Settings…" never finds the `ARCHIVED` section on the list,
   and "moving a block shows 1 unsaved…" often finds an extra
@@ -672,14 +727,6 @@ under "Open work" above): why each one, and what is still open.
   (`GET /v1/containers/{id}/archive`); its chat and its files are reachable
   again only after reopening, and the page needs the runner online (the copy
   in storage, `files/.archived/<slug>/.yard/snapshot.json`, is not read yet).
-- **The project page, left open** (`apps/web/src/routes/(app)/[org]/w/[workspace]/c/[container]/+page.svelte`):
-  files uploaded to a project are only in its Files view (the old Context tab
-  listed them, with upload and drop); a block an agent made inside a project
-  can no longer be taken into the workspace from the page ("Take into
-  workspace" was an action on the project's board, which is gone;
-  `CanvasState.takeSelection` and the runner side are still there); the
-  place each block of a finished project was on is not kept in the archive; which sections are folded is not
-  remembered across visits.
 - **File blocks that follow their file** — a block keeps pointing at a path
   after the file is moved or copied elsewhere; a `source` on file blocks
   would let moves carry the blocks with them and stop repeat copies.
@@ -876,11 +923,10 @@ each with the command to run.
 ### Round of 2026-12-06 — the docs hub, the phone's bottom bar, a mod's kind everywhere
 
 - **Push notifications for questions and approvals (mobile plan).** Not built: Web Push needs VAPID keys, a new secret, which was not added without asking. The manifest and icons are in place, so the app installs; add the keys, a service worker and a subscription endpoint, then send on an agent's question and a draft waiting for approval.
-- **The phone's bottom bar in a browser.** `e2e/mobile.test.ts` ("a phone's bar along the bottom") taps each of Home, Inbox, Everything, Chats and Search at 390×844; it passes with the rest of `e2e/mobile.test.ts` and `e2e/chat-dock.test.ts` (8 of 8). On a real phone, check the bar sits above the home indicator (`--safe-bottom`) and does not hide the chat field.
+- **The phone's bottom bar on a real phone.** `e2e/phone.test.ts` checks the phone shell's tab bar and that its controls are big enough to tap. On a real phone, check the bar sits above the home indicator (`--safe-bottom`) and does not hide the chat field.
 - **A mod's kind dropped on a sidebar row.** Into a chat it works; onto a project, doc or prototype row it is refused, because those kinds' `accepts` lists (`packages/shared/src/entity/builtin.ts`) name only Yard's kinds. Decide whether a project takes any contextual kind.
 - **"The whole workspace" as default context in a workspace chat.** The setting is applied only to a project's chat (`engine.ts` around the default-context branch); `features/chat.md` and `features/account-preferences.md` describe it for every chat.
-- **Journeys still written for the old sidebar.** `sidebar-rail`, `sidebar-panes`, `sidebar-steady`, `walkthrough`, `drops` and `redesign-criteria` look for the Runs section (`[data-nav-kind-section='runs']`), the Pinned fold and a Projects place row, which the new sidebar dropped (Monitors, Apps and Pinned are in More now). `mobile` and `chat-dock` were brought up to date; point the others at More and Everything.
-- **Phone screenshot pass (390×844, light).** 328 of the 332 non-marketing phone targets pass with no horizontal scroll and no tap target under 44px. The four that do not are `action-form`, `action-workflow`, `action-tool` and `action-versions`: their demo actions (`act_menu`, `act_publish`) exist only in the capture mocks, so the action chat's `POST /v1/actions/:id/chat` (`apps/web/src/lib/actions/action-chat.ts`) answers 404 and logs a console error. They need the demo actions seeded, or that call mocked. Twelve targets are now `only: "desktop"` (each says why in `targets.ts`).
+- **Phone screenshot pass (390×844, light).** 328 of the 332 non-marketing phone targets passed with no horizontal scroll and no tap target under 44px; the four that did not (`action-*`) went with the old Actions page. Twelve targets are now `only: "desktop"` (each says why in `targets.ts`).
 - **`container-criterion-skipped` not reached in either size.** The seeded project's scripted agent meets every criterion, so none is open to skip. It needs a seed with an open criterion.
 - **Connect a machine's default.** `apps/web/src/lib/runners/connect-machine.svelte.ts:49` chooses its way in the constructor: if the releases have not loaded yet, it picks the command line (Windows or Unix) and stays there even when the releases then offer the desktop app. Minor; not changed.
 - **Docs pages flagged by `bun run check:docs`.** 18 older pages cover code changed after their `updated` date; read each against its code and bump the date.
@@ -896,7 +942,6 @@ each with the command to run.
 ### Round of 2026-10-21 — Work as a place, and the project strip on a prototype
 
 - **Covered by `e2e/prototype-project.test.ts`**: the quiet strip, Link to a project, the in-project strip, the breadcrumb through Work, the sidebar's marks, Start work, and the rows under Work (hover card, Pin, a drop that attaches, Ctrl-click with the selection bar). Still by hand: the "2 projects" menu and the done-only strip in the real app (seen in `/design-system` only).
-- **Journeys whose selectors changed but that fail on main before reaching them**: `frame`, `mobile`, `work-dock` and `prototype-page` (the composer has no `[data-work-dock-add-doc]`, and `/:org/w/:workspace` opens Home, so `CANVAS_READY` never comes). Rerun them once those are fixed.
 
 ### Round of 2026-10-19 — actions for several selected projects
 
@@ -904,7 +949,7 @@ each with the command to run.
 
 ### Round of 2026-10-16 — the agent in a terminal (187)
 
-- **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/runner/src/agent-terminal.test.ts`, `e2e/agent-terminal.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
+- **Real Claude Code in the terminal.** Tested with the scripted agent (`apps/runner/src/agent-terminal.test.ts`, `agent-terminal-turns.test.ts`) and the real CLIs' transcripts as fixtures; no Claude account here. Signed in with a real account: run a turn in a chat, choose **Open in terminal**, and check the TUI opens without its theme or terms screens, knows the earlier turn, that a typed prompt and its tool steps show in the chat within 2 s, that a chat message is typed in and answered, that Ctrl+C twice ends it with "Terminal session ended", and that the next chat message remembers what was typed.
 - **Real Codex in the terminal.** The same with a Codex account (`codex resume <id>`). The Codex fixture was written by the real CLI against a local stand-in for the Responses API, not a real account.
 - **Pastes in a real Claude Code transcript.** Claude Code 2.1.302 records a paste as `<pasted_content id="…">…</pasted_content id="…">` (read from the CLI's code; it is behind a rollout flag, and this box's CLI writes no transcripts), and the runner unwraps it (`unwrapPastes`, `__fixtures__/claude-transcript-paste.jsonl`, written by hand in that format). With a real account on a runner from 0.36.1: send a chat message in terminal mode and check the chat shows it once, as sent, with no `<context>` or `<message>` text; paste a few lines into the TUI and check the chat shows them without the tags. Then replace the fixture with the real CLI's transcript.
 - **Taking over a real sign-in.** Start a Claude and a Codex sign-in, choose **Open terminal**, type into it before the automatic driver finishes, complete the sign-in by hand, and check the account is saved.
@@ -949,12 +994,6 @@ each with the command to run.
 - **Lines of a repository file cannot be picked on the Files page**: "Add to canvas" takes the whole file. Picking lines is in the repository's explorer.
 - **Other git hosts.** "Open on GitHub" builds a github.com address from the repository's name: every repository is a GitHub one today.
 
-### Round of 2026-10-11 — organization settings as a dialog
-
-- **Organization settings dialog.** Not run here: `bun run capture --stack --target org-settings-general,org-settings-members,org-settings-storage,org-settings-usage,org-settings-api-keys,settings-models` at 1440×900 and 390×844 next to `prototypes/onboarding-and-changes/round-1/shots/org-settings.png`, and the journeys that open it (`org`, `connections`, `frame`, `workspace`, `chat`). By hand: open it over a workspace from the account menu and Search, connect GitHub from Repositories while it is open over a workspace (GitHub must come back to that workspace with the section open), pay for a plan (Stripe comes back to `/{org}/settings/billing?checkout=done`, which must open Billing with the "Payment received" note), and rename the organization's URL with the dialog open over a workspace (it lands on the organization's home under the new URL, not back in the workspace).
-- **Usage in the dialog** shows its totals three to a row (five did not fit the dialog's width); check the tiles and the containers table at 390px.
-- **Capture targets** for organization settings still go to `/:org/settings/<section>` and so show the dialog over "All workspaces". A target that opens it over a workspace (as the prototype draws it) is missing.
-- **The foot of the dialog** says "Each section saves its own changes" where the prototype reads "Saved": sections save on their own (Storage has its own Save button), and nothing tells the dialog when one is mid-save. A real "Saving… / Saved" needs the sections' models to report it.
 
 ### Round of 2026-10-11 — one progress bar for a project
 
@@ -979,8 +1018,8 @@ each with the command to run.
 
 ### Round of 2026-10-11 — a workspace's feedback
 
-- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: under "Also send to a workspace", choose another workspace while one is connected and **Move here**: the dialog says it stops arriving in the old one, and new items arrive only in the new one. Send one with the Feedback button: it is in both inboxes. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. Connect, the toast, "Open in workspace", Move here and Disconnect are covered by `e2e/feedback.test.ts` (`feedback-admin`); what a move does to the old workspace's entries is covered on the API by `feedback-inbox.test.ts`.
-- **An entry's actions with a real agent.** On the workspace Feedback page, **Write spec** and **Start work** on an entry with a repository ticked and a model chosen: the agent's first message is the entry's text, and the entry lists the project. **Prototype** with blocks from two tabs: the block is made on the tab with most of them. `e2e/feedback.test.ts` (`feedback-actions`) covers the work composer opening from an entry, the links and New becoming Seen with the scripted agent.
+- **The connection in a browser, as an instance admin.** On a deployed instance with items in `/admin/feedback`: under "Also send to a workspace", choose another workspace while one is connected and **Move here**: the dialog says it stops arriving in the old one, and new items arrive only in the new one. Send one with the Feedback button: it is in both inboxes. Mark it done in the workspace and see it done on `/admin/feedback`, archive it there and see it under Archived in the workspace. Connect, the toast, "Open in workspace", Move here and Disconnect have no browser journey since the old `feedback` journey was removed; what a move does to the old workspace's entries is covered on the API by `feedback-inbox.test.ts`.
+- **An entry's actions with a real agent.** On the workspace Feedback page, **Write spec** and **Start work** on an entry with a repository ticked and a model chosen: the agent's first message is the entry's text, and the entry lists the project. **Prototype** with blocks from two tabs: the block is made on the tab with most of them. The work composer opening from an entry, the links and New becoming Seen lost their browser journey with the old `feedback` journey.
 - **The hosted form on a deployed API.** Open a published form's link on a phone and in dark mode, send with an invalid email address (the form comes back with what was typed), then send eleven times from one address: the eleventh says "Too many messages from here". Behind a proxy, check the limit counts the visitor's address, not the proxy's.
 
 ### Round of 2026-10-06 — merge queue, honest status, box resources and tools, sandboxed Docker, canvas structure
@@ -990,7 +1029,7 @@ each with the command to run.
 - **Box limits on a real runner.** In a project box with a 2-CPU, 4 GB limit: `nproc` prints 2, `free -m` shows 4096 total, `df -h /dev/shm` shows the set size, and the project's chat has one "This project's box has 4 GB memory, 2 CPUs and …" line, not repeated after a restart. A project override (Settings → Resources → Projects) restarts only that project's box. On a host with LXCFS, `/proc/meminfo` shows the limit too. Covered by `docker.test.ts`, `box-limits.test.ts` and `container-limits.test.ts`; `free` and LXCFS were not run in a real box here.
 - **Postgres and local screenshots in the real box image.** Rebuild the box image and, in a project box: `yard pg start` prints a `DATABASE_URL` that `psql` opens and `bun run db:migrate` applies to; `yard pg reset` empties it; a box restart and `yard pg start` keep the data. `yard-shot file` and `yard-shot dir` were run here against Chromium and Postgres 18 binaries outside the image, not in a rebuilt box. Run `bun run e2e:changed --quick` in a box with 8 GB to confirm the `/dev/shm` launch path.
 - **`yard feedback` with a real agent.** In an organization with **Let agents send feedback about the environment to Yard** on, ask an agent for something its box lacks (a GPU on a runner without one): it runs `yard feedback`, says so in one line, and the admin inbox shows the item as **sent by an agent** with the runner's details. With the setting off it offers the card. Covered by `box-feedback.test.ts` and `prompt.test.ts`, not with a real agent CLI.
-- **A canvas map by a real agent.** Ask an agent to map a repository on the canvas: it writes a note per part, connects them with labelled arrows and lays them out with `yard-canvas layout tree`; the arrows draw with heads and labels, nothing overlaps, and zoomed out blocks keep their content. Covered by `store.test.ts`, `layout.test.ts` and `e2e/canvas-connectors.test.ts`, with a scripted agent. Connectors are stored in the canvas's `edges` map.
+- **A canvas map by a real agent.** Ask an agent to map a repository on the canvas: it writes a note per part, connects them with labelled arrows and lays them out with `yard-canvas layout tree`; the arrows draw with heads and labels, nothing overlaps, and zoomed out blocks keep their content. Covered by `store.test.ts` and `layout.test.ts`, with a scripted agent. Connectors are stored in the canvas's `edges` map.
 - **Docker inside containers on a Sysbox runner.** No runner with Sysbox was available where this was built, so the sidecar has run only against stubbed `docker` calls. On a Linux runner with Sysbox: `yard runner doctor` shows `sandboxedDocker: true`; `yard runner setup` builds `yard-docker:latest`; turn on **Docker inside containers** and in a project's terminal `docker run --rm hello-world` and a two-service `docker compose up` work, a published port answers at `docker:<port>`, and the host's `docker ps` shows only `yard-docker-<workspace>` and the boxes. Check the socket's group on the host (ID-mapped mounts) matches the workspace's gid. Covered by `docker.test.ts` (run args, lifecycle with a stub), `capabilities.test.ts` and `workspace-docker.test.ts`.
 - **Docker sidecar, the rest.** A disk quota for `<dataDir>/docker/<workspace>`, a "Docker" line in Settings → Resources with its size, and `docker system prune` from the UI.
 
@@ -1024,8 +1063,6 @@ each with the command to run.
 
 ### Round of 2026-10-04 — tests in proportion to the step
 
-- **Failing journeys found by `e2e:step` on `ctr/now-implememt-the-apps-h`.** Seven tests in `e2e/spec-flow.test.ts` fail with or without this round's prompt edits ("Work: the plan advances, criteria fill…", the chat log on the canvas, Close project, Delete…, Stop while the agent works, a question while drafting, the runner going offline), and `e2e/frame.test.ts` "the frame's quick ways logged no errors" fails too. They are not caused by the testing guidance; check them against `main` in the pull request's checks.
-- **More journeys failing on `main` (found on `ctr/when-i-mark-something-as`, 2026-10-06).** Each fails the same with and without that branch's change, run one file at a time: `e2e/settings.test.ts` "the dialog has a tab per subject…" (the dialog now has an Apps tab the test does not list); `e2e/groups.test.ts` "a repository placeholder from an older canvas…", "the moment the runner is gone the canvas is read-only…" and "an edit made before the tab learns the runner is gone…"; `e2e/workspace.test.ts` "moving a block shows 1 unsaved…" (the history shows an Autosave on top) and "Archive from Settings returns to the list…"; `e2e/files.test.ts` "without the runner > the section keeps its last listing…"; and `e2e/frame.test.ts` "the frame's quick ways logged no errors" (a 409). `e2e/spec-flow.test.ts` fails as listed in the entry above.
 - **Agents testing less often.** `AGENTS.md` → Tests and the Yard agent prompt now ask for fast checks per step and one `e2e:changed --quick` before finishing. Watch a few agent sessions to confirm they follow it and that pull requests do not start failing more often in CI.
 
 ### Round of 2026-10-04 — runner data safety, links, logos
@@ -1157,7 +1194,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
 - **The Feedback button in a browser (138).** Capture the workspace header and the organization page at both sizes with the button (`bun run capture --stack --target workspace` and the organization page), open the dialog on a phone, send one of each kind and see it on `/admin/feedback` with the page it came from. No browser runs here.
 - **Bucket registry and moves with real buckets (132).** With a Cloudflare R2 and an AWS S3 bucket (and a GCS bucket with HMAC keys): add both on `/admin/storage` and in Settings → Storage & git, Test each, make a workspace in each, then move a workspace with a few hundred files from R2 to S3 while someone uploads into it: the move finishes, the upload made during the catch-up is retried and lands, the files open, and the old bucket still has its copy. Check the bucket CORS rule allows the web origin for both. Only in-memory buckets were available here.
 - **Admin panel in a browser (137).** `bun run capture --stack --target admin-claim,admin-overview,admin-users,admin-usage` at both sizes; by hand on a deployed instance: claim `/admin` with the code from `docker compose logs api`, make a second person admin, disable and enable someone, send a test email with a real transport, approve a runner's device change from `/admin/runners`, and check the AI usage after a real agent turn (the token counts come from the CLI's own output). No browser runs here.
-- **Admin capture targets need an admin.** `bun run capture --stack --target admin-users` (and `admin-overview`) lands on the claim screen: the seeded Alex is not an instance admin and only `admin-public-hosting` mocks the claim. Make the demo seed claim the instance (or mock `/v1/admin/claim` and the lists) so People with its license buttons can be captured; `e2e/admin-license.test.ts` takes those pictures meanwhile (`E2E_SHOTS=<dir>`).
+- **Admin capture targets need an admin.** `bun run capture --stack --target admin-users` (and `admin-overview`) lands on the claim screen: the seeded Alex is not an instance admin and only `admin-public-hosting` mocks the claim. Make the demo seed claim the instance (or mock `/v1/admin/claim` and the lists) so People with its license buttons can be captured.
 - **Direct runner domains (136).** A Linux runner behind Caddy (or a Cloudflare tunnel) at `https://runner-1.<domain>`: `yard runner direct set --listen 127.0.0.1:7443`, restart, set the address in the runner's Settings and check it says "answers as this runner". Open a terminal in Chrome, Firefox and Safari: the terminal shows "direct", the runner log has no `direct_refused`, and the API's log shows no `/ws/terminals` for it. Stop the proxy: the terminal reconnects through the API within seconds. Also with `--listen 0.0.0.0:443 --cert … --key …` and a real certificate. Not possible here: no domain, no certificate, no browser.
 - **Device pinning on real machines (135).** On a Mac and a Windows PC: `yard runner up …`, then check the runner shows "pinned" with the right hostname, and that the machine-id fixtures (`apps/runner/src/__fixtures__/device/ioreg.txt`, `reg-query.txt`, written from the documented formats) match `ioreg -rd1 -c IOPlatformExpertDevice` and `reg query HKLM\SOFTWARE\Microsoft\Cryptography /v MachineGuid`; replace them if not. Copy a Linux runner's data directory to a second machine and start it: the Runners page shows the change, Approve makes it live without a restart. With `deploy/runner-compose.yml`, `docker compose up -d --force-recreate` must not show a device change. This sandbox has no `/etc/machine-id`, no macOS or Windows and no Docker. (The Windows fixture is settled — see the round of 2026-10-04; `ioreg.txt` and the rest of this entry are not.)
 - **API key pages (134).** `bun run capture --stack --target account-api-keys,account-api-key-new,org-settings-api-keys` at both sizes, and by hand: create a key, copy it, `curl -H "Authorization: Bearer <key>" <api>/v1/auth/me`, rotate with a grace period, revoke; open the `/cli/login?code=…` link `yard login` prints (phase of step 139) and confirm. No browser runs in the development environment.
@@ -1205,7 +1242,7 @@ Work from the product owner's list of 2026-10-03 that could not be proven in the
   `yard-runner` linked to it, the service runs `yard runner start`) and with
   the compose file. Verified instead: the `docker run` arguments in
   `box/docker.test.ts`, the process driver in the runner's tests, and the
-  archive contents from `scripts/build-runner.ts`.
+  archive contents from `bun run build:runner` (`scripts/release.ts`).
 
 - **Dragging files from the sidebar, and PDF previews, in real browsers (107).**
   Drag a row of the sidebar's Files onto the canvas in Firefox, Safari and on

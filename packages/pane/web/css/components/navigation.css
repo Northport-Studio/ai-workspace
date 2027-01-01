@@ -1,0 +1,46 @@
+/* ---------- 6 - navigation ------------------------------------------------ */
+.p-tabs { display: flex; gap: 2px; align-items: flex-end; height: 34px; padding: 0 var(--s2); border-bottom: 1px solid var(--line); flex: none; min-width: 0; }
+.p-tab { height: 33px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-2); position: relative;
+  white-space: nowrap; border-radius: var(--r-2) var(--r-2) 0 0; user-select: none; }
+.p-tab:hover, .p-tab.is-hover { color: var(--text); background: var(--hover); }
+.p-tab[aria-selected="true"], .p-tab.on { color: var(--text); font-weight: 500; }
+.p-tab[aria-selected="true"]:hover { background: transparent; }
+.p-tab[aria-selected="true"]::after, .p-tab.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; background: var(--accent); border-radius: var(--r-1); }
+.p-tab:focus-visible { box-shadow: var(--focus); }
+.p-tab .p-count { background: var(--sunken); color: var(--text-2); }
+.p-tab[aria-disabled="true"] { color: var(--text-3); opacity: .6; pointer-events: none; }
+/* document tabs (editor-style) */
+.p-doctabs { display: flex; height: 34px; background: var(--panel); border-bottom: 1px solid var(--line); min-width: 0; flex: none; }
+.p-doctab { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; height: 100%; color: var(--text-2); white-space: nowrap;
+  border-right: 1px solid var(--line); min-width: 0; max-width: 220px; }
+.p-doctab:hover { background: var(--hover); color: var(--text); }
+.p-doctab[aria-selected="true"] { background: var(--bg); color: var(--text); box-shadow: inset 0 2px 0 var(--accent); margin-bottom: -1px; }
+.p-doctab .p-ib { width: 20px; height: 20px; opacity: 0; } .p-doctab:hover .p-ib, .p-doctab[aria-selected="true"] .p-ib { opacity: 1; }
+
+.p-crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; white-space: nowrap; color: var(--text-2); }
+.p-crumbs > a, .p-crumbs > span { padding: 2px 5px; border-radius: var(--r-2); color: var(--text-2); min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
+.p-crumbs { overflow: hidden; }   /* a narrow head: the names take an ellipsis, nothing draws over what is beside the crumbs */
+.p-crumbs > a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.p-crumbs > :last-child { color: var(--text); font-weight: 500; }
+.p-crumbs > .p-i { color: var(--text-3); width: 12px; height: 12px; flex: none; }
+
+/* sidebar navigation items */
+.p-nav { display: flex; flex-direction: column; gap: 1px; }
+.p-nav-item { height: var(--row); display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s2); border-radius: var(--r-2);
+  color: var(--text); white-space: nowrap; min-width: 0; text-decoration: none; user-select: none; }
+.p-nav-item:hover, .p-nav-item.is-hover { background: var(--hover); text-decoration: none; }
+.p-nav-item > .p-i { color: var(--text-2); }
+.p-nav-item .p-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.p-nav-item .p-nav-count { margin-left: auto; font-size: var(--text-sm); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.p-nav-item .p-nav-count.strong { color: var(--text); font-weight: 600; }
+.p-nav-item[aria-current="page"], .p-nav-item.is-current { background: var(--select-soft); color: var(--text); font-weight: 500; }
+.p-nav-item[aria-current="page"] > .p-i, .p-nav-item.is-current > .p-i { color: var(--accent-text); }
+.p-nav:is(:focus-within, .is-focus) .p-nav-item[aria-current="page"] { background: var(--select); color: var(--select-text); }
+.p-nav:is(:focus-within, .is-focus) .p-nav-item[aria-current="page"] :is(.p-i, .p-nav-count) { color: var(--select-text); }
+.p-nav-item:focus-visible { box-shadow: var(--focus); }
+.p-nav-item .p-tw { margin-right: -4px; margin-left: -4px; }
+.p-nav-item.sub { padding-left: 26px; }
+.p-side-label { font-size: var(--text-sm); color: var(--text-3); padding: 12px var(--s2) 4px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.p-side-label:first-child { padding-top: 4px; }
+.p-side-label .p-ib { margin-left: auto; width: 20px; height: 20px; }
+

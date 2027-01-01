@@ -63,7 +63,9 @@ import { applyProposal, StaleProposalError } from "./doctor-apply.ts";
 import { canWriteDir, probeRoute, readFirewall } from "./doctor-env.ts";
 import { type DoctorEnv, runDoctor } from "./doctor.ts";
 import { EdgeServer } from "./edge.ts";
+import { AccessLogTail } from "./access-log.ts";
 import { AppLogs } from "./logs.ts";
+import { VolumeMover } from "./volumes.ts";
 import { BEHIND_PROXY_PORT, bindHostBehind, firstFreePort, readChosenListen, suggestionFor, writeChosenListen } from "./listen.ts";
 import { preflight } from "./preflight.ts";
 import { readRunnerId } from "./identity.ts";
@@ -170,6 +172,10 @@ export class Hosting {
 	private edge: EdgeServer | null = null;
 	private tunnel: TunnelClient | null = null;
 	private readonly logs: AppLogs;
+	private readonly proxyLogs: AppLogs;
+	/** The proxy's request log, read into each app's log as `proxy` lines. */
+	private accessTail: AccessLogTail | null = null;
+	private volumes: VolumeMover | null = null;
 	/** Ports of this runner's boxes published at hosts of their own. */
 	readonly published: PublishedPorts;
 	private chain: Promise<unknown> = Promise.resolve();
@@ -193,6 +199,8 @@ export class Hosting {
 	constructor(private readonly o: HostingOptions) {
 		this.docker = o.docker ?? dockerCli();
 		this.logs = new AppLogs(join(o.dataDir, "logs"), (instanceId, lines) => this.emit("app.log", { instanceId, lines }));
+		// The proxy's access lines per app (A72): read with `app.logs` `stream: "proxy"`, never sent as events.
+		this.proxyLogs = new AppLogs(join(o.dataDir, "logs", "proxy"), () => {});
 		this.retryDelay = o.retryMs ?? RETRY_MIN_MS;
 		this.published = new PublishedPorts({ dataDir: o.dataDir, proxy: () => this.proxy, boxes: o.boxes ?? null, emit: (id, reason) => this.emit("preview.unpublished", { id, reason }), sweepMs: o.publishedSweepMs });
 		const chosen = hostingListen(o.local, null);
@@ -258,12 +266,12 @@ export class Hosting {
 	}
 
 	/** What this machine offers for hosting, for the hello (`capabilities.hosting`). */
-	async capabilities(): Promise<{ docker: boolean; maxApps: number; release: boolean }> {
+	async capabilities(): Promise<{ docker: boolean; maxApps: number; release: boolean; volumes: boolean; proxyLog: boolean }> {
 		const was = this.hasDocker;
 		this.hasDocker = (await dockerAvailable(this.docker)).ok;
 		// Docker came back since the last configure found none: set hosting up now instead of at the next retry.
 		if (was === false && this.hasDocker && this.settings?.enabled && this.pending === 0) void this.reapply();
-		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0, release: true };
+		return { docker: this.hasDocker, maxApps: this.hasDocker ? (this.settings?.maxApps ?? DEFAULT_MAX_APPS) : 0, release: true, volumes: this.hasDocker, proxyLog: true };
 	}
 
 	// ---- configure ----
@@ -505,6 +513,10 @@ export class Hosting {
 			});
 			await this.checkPorts(s);
 			await proxy.start(settings);
+			if (proxy instanceof Proxy && !this.accessTail) {
+				this.accessTail = new AccessLogTail({ file: proxy.accessLogFile, instances: () => this.logs.ids(), push: (id, text) => this.proxyLogs.push(id, "system", text) });
+				this.accessTail.start();
+			}
 			// Published ports point at the runner's server, which may have moved with this configure.
 			this.published.attach(isEdge ? null : { daemonUrl: settings.daemonUrl });
 			if (!isEdge) {
@@ -733,7 +745,10 @@ export class Hosting {
 		this.stopEdge();
 		this.apps?.close();
 		this.published.stop();
+		this.accessTail?.stop();
+		this.accessTail = null;
 		this.logs.stop();
+		this.proxyLogs.stop();
 		this.server?.stop(true);
 		this.server = null;
 	}
@@ -897,6 +912,11 @@ export class Hosting {
 		return this.published;
 	}
 
+	private mover(): VolumeMover {
+		this.volumes ??= new VolumeMover({ docker: this.docker, dir: this.o.dataDir, fetcher: this.o.fetcher });
+		return this.volumes;
+	}
+
 	/** Registers `hosting.configure`, `edge.labels`, the app methods and the published ports' on the runner's registry. */
 	register(r: RpcRegistry): void {
 		r.method("preview.publish", (p) => {
@@ -919,7 +939,17 @@ export class Hosting {
 			this.edge.setLabels(p.full, p.set, p.remove);
 			return { ok: true as const };
 		});
-		const handlers: { [M in "app.start" | "app.restart" | "app.stop" | "app.reset" | "app.network.remove" | "app.status" | "app.logs" | "app.preflight" | "app.db.tables" | "app.db.rows" | "app.db.query"]: MethodHandler<M> } = {
+		const handlers: {
+			[M in "app.start" | "app.restart" | "app.stop" | "app.reset" | "app.network.remove" | "app.status" | "app.logs" | "app.preflight" | "app.db.tables" | "app.db.rows" | "app.db.query" | "app.volume.export" | "app.volume.import"]: MethodHandler<M>;
+		} = {
+			"app.volume.export": async (p) => {
+				await this.needApps();
+				return this.mover().export(p.volume, p.url);
+			},
+			"app.volume.import": async (p) => {
+				await this.needApps();
+				return this.mover().import(p.volume, p.url, p.replace);
+			},
 			"app.start": async (p) => (await this.needApps()).start(await this.unseal(p)),
 			"app.restart": async (p) => (await this.needApps()).start(await this.unseal(p)),
 			"app.stop": async (p) => {
@@ -937,7 +967,7 @@ export class Hosting {
 			"app.status": async (p) => ({ instances: await (await this.needApps()).status(p.instanceIds) }),
 			"app.logs": async (p) => {
 				await this.needApps();
-				return { lines: this.logs.lines(p.instanceId, p.since, p.tail) };
+				return { lines: (p.stream === "proxy" ? this.proxyLogs : this.logs).lines(p.instanceId, p.since, p.tail) };
 			},
 			"app.preflight": async (p) => {
 				await this.needApps();

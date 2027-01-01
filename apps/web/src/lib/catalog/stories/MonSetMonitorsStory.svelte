@@ -1,36 +1,23 @@
 <script lang="ts">
-	import type { Assertion, StepResult } from "@yard/shared/contract";
 	import {
-		AssertionEditor,
 		BarChart,
 		Button,
 		ChangedFilesNotice,
-		CheckRow,
 		CronBlock,
 		DraftFooter,
-		DraftMonitorsForm,
 		DraftReview,
-		DraftsLine,
 		EnvironmentBlock,
 		EnvVarList,
 		FlowBlock,
 		HistoryBars,
-		Icon,
-		IconButton,
 		IncidentTimeline,
 		InsightBlock,
 		InsightCard,
 		LineChart,
-		LinkedFiles,
-		MonitorOutputs,
 		MonitorRow,
-		NeedsYou,
-		PingUrl,
 		PostmortemEditor,
-		RunTimeline,
 		StepRow,
 		TemplatedField,
-		type DraftKind,
 		type DraftReviewData,
 		type EnvVarItem,
 		type HistoryBar,
@@ -53,24 +40,7 @@
 
 	let field = $state<string | null>(null);
 	const fieldValue = $derived(field ?? (a.multiline ? '{\n  "cartId": "{{captures.cart_id}}",\n  "payment": { "method": "test-card" }\n}' : a.value));
-	let assertions = $state<Assertion[] | null>(null);
-	const FULL_ASSERTIONS: Assertion[] = [
-		{ type: "status_code", expected: 200 },
-		{ type: "response_time", maxMs: 2000 },
-		{ type: "field_exists", path: "order.id" },
-		{ type: "condition", left: "{{steps.1.body.items.length}}", operator: "gt", right: "0" },
-	];
-	const shownAssertions = $derived(a.empty ? [] : (assertions ?? FULL_ASSERTIONS));
 
-	let selectedStep = $state<number | null>(null);
-	const selStep = $derived(selectedStep ?? Number(a.selectedStep));
-
-	const RESULTS: StepResult[] = [
-		{ index: 0, stepId: "s1", name: "Sign in", method: "POST", url: "https://shop.northport.dev/auth/login", status: "passed", statusCode: 200, responseTimeMs: 212, responseBody: null, responseHeaders: null, responseContentType: "application/json", assertionResults: [{ type: "status_code", expected: 200, actual: 200, passed: true }, { type: "field_exists", target: "token", actual: true, passed: true }], logOutput: [], error: null },
-		{ index: 1, stepId: "s2", name: "Cart", method: "GET", url: "https://shop.northport.dev/cart", status: "passed", statusCode: 200, responseTimeMs: 98, responseBody: null, responseHeaders: null, responseContentType: "application/json", assertionResults: [{ type: "status_code", expected: 200, actual: 200, passed: true }], logOutput: [], error: null },
-		{ index: 2, stepId: "s3", name: "Checkout", method: "POST", url: "https://shop.northport.dev/checkout", status: "failed", statusCode: 502, responseTimeMs: 1104, responseBody: null, responseHeaders: null, responseContentType: "application/json", assertionResults: [{ type: "status_code", expected: 200, actual: 502, passed: false }, { type: "response_time", expected: 2000, actual: 1104, passed: true }, { type: "field_exists", target: "order.id", actual: false, passed: false }], logOutput: [], error: null, attempts: 3 },
-		{ index: 3, stepId: "s4", name: "Delete the order", method: "DELETE", url: "https://shop.northport.dev/orders/", status: "skipped", statusCode: null, responseTimeMs: null, responseBody: null, responseHeaders: null, responseContentType: null, assertionResults: [], logOutput: [], error: null, skipReason: "previous_failure", isCleanup: true },
-	];
 	const DAYS = ["26 Sep", "27 Sep", "28 Sep", "29 Sep", "30 Sep", "1 Oct", "2 Oct", "3 Oct", "4 Oct", "5 Oct", "6 Oct", "7 Oct", "8 Oct", "9 Oct"];
 	const REVENUE = [8200, 8900, 8600, 9900, 9500, 10400, 9800, 11200, 10600, 11900, 11300, 12400, 10200, 9100];
 	const HOURS = Array.from({ length: 16 }, (_, i) => `${String(i).padStart(2, "0")}:00`);
@@ -144,36 +114,10 @@
 	);
 	let draftSelected = $state<DraftField[]>(["summary"]);
 
-	let draftRepos = $state.raw<ReadonlySet<string>>(new Set(["atlas", "infra"]));
-	let draftKinds = $state.raw<ReadonlySet<DraftKind>>(new Set(["flow", "cron", "environment"]));
-	let draftTab = $state("monitors");
-	let draftLine = $state("");
-	let needValues = $state<Record<string, string>>({});
-	let needSecret = $state<Record<string, boolean>>({});
-	let outputsPicked = $state.raw<ReadonlySet<string>>(new Set(["o1", "o2"]));
-	let outputsTab = $state("monitors");
-	let checkOpen = $state<boolean | null>(null);
 	let stripPicked = $state<number | undefined>(undefined);
-	const TABS = [
-		{ value: "monitors", label: "Dev, tab Monitors" },
-		{ value: "context", label: "Dev, tab Context" },
-		{ value: "stats", label: "Stats, tab Overview" },
-	];
 	const CHANGED = [
 		{ id: "c1", path: "apps/api/src/routes/status.ts", repo: "northport/atlas", author: "Sam", when: "2 days ago", sha: "4f2a91c", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
 		{ id: "c2", path: "apps/api/openapi.json", repo: "northport/atlas", author: "Sam", when: "2 days ago", sha: "4f2a91c", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
-	];
-	const LINKED = [
-		{ id: "l1", path: "apps/api/src/routes/status.ts", repo: "northport/atlas", changed: true, by: "by Sam in 4f2a91c", when: "2 days ago", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
-		{ id: "l2", path: "apps/api/openapi.json", repo: "northport/atlas", changed: true, by: "by Sam in 4f2a91c", when: "2 days ago", commitUrl: "https://github.com/northport/atlas/commit/4f2a91c" },
-		{ id: "l3", path: "deploy/production.env.example", repo: "northport/atlas-infra", changed: false },
-		{ id: "l4", path: "jobs/cleanup.ts", repo: "northport/atlas", changed: true, gone: true, by: "by Hannah in 91be03d", when: "yesterday" },
-	];
-	const OUTPUTS = [
-		{ id: "o1", kind: "Flow", name: "API health", files: "From health.ts in atlas", missing: 0 },
-		{ id: "o2", kind: "Cron", name: "Nightly asset cleanup", files: "From cleanup.ts in atlas", missing: 0 },
-		{ id: "o3", kind: "Flow", name: "Sign in and list assets", files: "From openapi.json and 2 more files in 2 repositories", missing: 2 },
-		{ id: "o4", kind: "Environment", name: "production", files: "From production.env.example in atlas-infra", missing: 2 },
 	];
 	const noop = () => {};
 	const insightSql = "select p.method, count(*) filter (where p.status = 'failed') as failed\nfrom payments p where p.created_at > now() - interval '7 days'\ngroup by 1 order by 2 desc";
@@ -183,11 +127,11 @@
 
 {#if kind === "StepRow"}
 	{#if a.variant === "result"}
-		<div role="list" class="flex w-full max-w-[720px] flex-col rounded-panel border border-line bg-surface">
+		<div role="list" class="flex w-full max-w-[720px] flex-col rounded-(--r-3) border border-line bg-(--panel)">
 			<StepRow variant="result" number={a.number} method={a.method} target={a.target} status={lineStatus} time={a.time || undefined} />
 		</div>
 	{:else if a.variant === "line"}
-		<div role="list" class="flex w-full max-w-[560px] flex-col rounded-control bg-bg-subtle px-4 py-3">
+		<div role="list" class="flex w-full max-w-[560px] flex-col rounded-(--r-2) bg-bg-subtle px-4 py-3">
 			<StepRow variant="line" number={a.number} method={a.method} target={a.target} status={lineStatus} />
 		</div>
 	{:else}
@@ -207,18 +151,8 @@
 			oninput={(v) => (field = v)}
 		/>
 	</div>
-{:else if kind === "AssertionEditor"}
-	<div class="w-full max-w-[680px]"><AssertionEditor assertions={shownAssertions} onchange={(next) => (assertions = next)} /></div>
-{:else if kind === "RunTimeline"}
-	<div class="w-full max-w-[640px]">
-		<RunTimeline steps={a.running ? RESULTS.slice(0, 1) : RESULTS} selected={a.running ? undefined : selStep} waiting={a.running ? ["Cart", "Checkout"] : undefined} />
-	</div>
 {:else if kind === "HistoryBars"}
 	<div class="w-full max-w-[720px]"><HistoryBars variant={a.variant} bars={bars(a.pattern)} label={a.label} slots={a.slots} selected={a.variant === "strip" ? stripPicked : undefined} onselect={(i) => (stripPicked = i)} /></div>
-{:else if kind === "PingUrl"}
-	<div class="w-full max-w-[480px]">
-		<PingUrl url={a.hasUrl ? "https://api.useyard.app/v1/ping/k7Qx2mP9fT2" : null} command={a.command || undefined} />
-	</div>
 {:else if kind === "EnvVarList"}
 	<div class={a.panel ? "w-full max-w-[348px]" : "w-full max-w-[680px]"}>
 		<EnvVarList {vars} panel={a.panel} editable={a.editable} label={a.label} needs={a.needs ? { API_KEY: "Needs you: 3 drafts read it" } : undefined} onset={setVar} ondelete={delVar} />
@@ -234,7 +168,7 @@
 {:else if kind === "BarChart"}
 	<div class="w-full max-w-[560px]"><BarChart labels={HOURS} values={FAILED} label={a.label} highlight={a.highlight ? [13, 14, 15] : undefined} /></div>
 {:else if kind === "InsightCard"}
-	<div class="w-full max-w-[420px] rounded-panel border border-line p-4">
+	<div class="w-full max-w-[420px] rounded-(--r-3) border border-line p-4">
 		{#if a.viz === "stat"}
 			<InsightCard title={a.title} question="How many orders were placed today?" viz="stat" mapping={{ value: "orders" }} result={{ columns: ["orders"], rows: [{ orders: 1284 }], truncated: false, durationMs: 41 }} trend={[1190, 1320, 1402, 1250, 1388, 1410, 1284]} when="6 min ago" compact={a.compact} />
 		{:else if a.viz === "line"}
@@ -278,50 +212,8 @@
 		{/if}
 	</div>
 {:else if kind === "DraftFooter"}
-	<div class="w-[260px] rounded-panel border border-dashed border-line-strong bg-surface p-3">
+	<div class="w-[260px] rounded-(--r-3) border border-dashed border-line-strong bg-(--panel) p-3">
 		<DraftFooter missing={a.missing} canEdit={a.canEdit} busy={a.busy} onturnon={noop} onopen={noop} />
-	</div>
-{:else if kind === "DraftsLine"}
-	<div class="w-full"><DraftsLine count={a.count} ready={a.ready} canEdit={a.canEdit} busy={a.busy} onturnon={noop} /></div>
-{:else if kind === "NeedsYou"}
-	<div class="w-full max-w-[400px]">
-		{#if a.scenario === "nothing missing"}
-			<NeedsYou missing={[]} values={{}} oninput={noop} onsave={noop} />
-		{:else if a.scenario === "fixed secret"}
-			<NeedsYou missing={[{ name: "API_TOKEN", secret: true, fixed: true }]} values={{ API_TOKEN: "x" }} actionLabel="Save" error={a.error || undefined} readonly={a.readonly} oninput={noop} onsave={noop} />
-		{:else}
-			<NeedsYou
-				known={[{ name: "HOST", value: "https://api.northport.dev", from: "deploy/production.env.example" }]}
-				missing={[
-					{ name: "CHECK_USER_EMAIL", secret: needSecret.CHECK_USER_EMAIL ?? false, placeholder: "A test user's email" },
-					{ name: "CHECK_USER_PASSWORD", secret: needSecret.CHECK_USER_PASSWORD ?? true },
-				]}
-				values={needValues}
-				after="After a run you can turn it on."
-				error={a.error || undefined}
-				readonly={a.readonly}
-				oninput={(name, value) => (needValues = { ...needValues, [name]: value })}
-				onsecret={(name, on) => (needSecret = { ...needSecret, [name]: on })}
-				onsave={noop}
-			/>
-		{/if}
-	</div>
-{:else if kind === "DraftMonitorsForm"}
-	<div class="w-full max-w-[420px] rounded-panel border border-line bg-surface p-4">
-		<DraftMonitorsForm
-			repos={a.loading || !a.hasRepos ? [] : [{ id: "atlas", label: "northport/atlas", has: "2 flows, 1 cron monitor" }, { id: "infra", label: "northport/atlas-infra" }]}
-			loading={a.loading}
-			disabled={a.disabled}
-			picked={draftRepos}
-			kinds={draftKinds}
-			tabs={TABS}
-			tab={draftTab}
-			note={draftLine}
-			onrepos={(next) => (draftRepos = next)}
-			onkinds={(next) => (draftKinds = next)}
-			ontab={(value) => (draftTab = value)}
-			onnote={(value) => (draftLine = value)}
-		/>
 	</div>
 {:else if kind === "ChangedFilesNotice"}
 	{#if a.variant === "page"}
@@ -333,62 +225,14 @@
 	{:else}
 		<ChangedFilesNotice count={a.count} />
 	{/if}
-{:else if kind === "LinkedFiles"}
-	<div class="w-full max-w-[560px]">
-		{#if a.state === "loading"}
-			<LinkedFiles files={[]} loading />
-		{:else if a.state === "error"}
-			<LinkedFiles files={[]} error="the computer is offline" />
-		{:else if a.state === "none linked"}
-			<LinkedFiles files={[]} canEdit={a.canEdit} onlink={noop} />
-		{:else if a.state === "not checked"}
-			<LinkedFiles files={LINKED.slice(2, 3)} summary="1 in 1 repository" note="The files could not be checked just now: the computer is offline." />
-		{:else}
-			<LinkedFiles files={LINKED} summary="4 in 2 repositories" canEdit={a.canEdit} onlink={noop} onunlink={noop} />
-		{/if}
-	</div>
-{:else if kind === "MonitorOutputs"}
-	<div class="w-full max-w-[560px] overflow-hidden rounded-panel border border-line bg-surface">
-		{#if a.state === "loading"}
-			<MonitorOutputs items={[]} picked={new Set()} loading onpick={noop} />
-		{:else if a.state === "nothing made"}
-			<MonitorOutputs items={[]} picked={new Set()} onpick={noop} />
-		{:else if a.state === "error"}
-			<MonitorOutputs items={[]} picked={new Set()} error="the project could not be reached" onpick={noop} onretry={noop} />
-		{:else}
-			<MonitorOutputs items={OUTPUTS} picked={outputsPicked} canEdit={a.canEdit} variant={a.variant} target={a.target} tabs={TABS} tab={outputsTab} onpick={(next) => (outputsPicked = next)} onopen={noop} onmerge={noop} ontab={(value) => (outputsTab = value)} />
-		{/if}
-	</div>
-{:else if kind === "CheckRow"}
-	<div class="flex w-full max-w-[1016px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
-		{#if a.failing}
-			<CheckRow kind="API flow" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Failing", tone: "danger" }} statusKey="Failing" runs={bars("oooooxxxxx")} result={{ label: "Step 3: expected 201, got 500", tone: "danger" }} open={checkOpen ?? a.open} ontoggle={() => (checkOpen = !(checkOpen ?? a.open))} actions={checkActions}>
-				{#snippet details()}
-					<div role="list" class="flex flex-col">
-						<StepRow variant="line" number={1} method="POST" target={"{{env.HOST}}/auth/login"} status={{ label: "200", tone: "ok" }} />
-						<StepRow variant="line" number={2} method="POST" target={"{{env.HOST}}/workspaces"} status={{ label: "Expected 201, got 500", tone: "danger" }} />
-						<StepRow variant="line" number={3} method="DELETE" target={"{{env.HOST}}/workspaces/{{steps.1.body.id}}"} status={{ label: "Not run", tone: "neutral" }} />
-					</div>
-					<div class="flex flex-wrap items-center gap-2"><p class="m-0 min-w-0 flex-1 basis-[12rem] text-small text-fg-muted">Failing since 09:42, 3 runs.</p><Button variant="secondary" size="sm">Open last run</Button></div>
-				{/snippet}
-			</CheckRow>
-		{:else}
-			<CheckRow kind="Health check" name={a.name} href="#" line={a.line} source={{ icon: "repo", label: "atlas" }} changed={a.changed || undefined} status={{ label: "Passing", tone: "ok" }} runs={bars("oooooooooo")} result={{ label: "200 in 84 ms" }} actions={checkActions} />
-		{/if}
-	</div>
-	{#snippet checkActions()}
-		{#if a.failing}<Button variant="secondary" data-tip="Starts a project that reads the failing run and the flow">Fix with an agent</Button>{/if}
-		<Button variant="secondary" href="#">Open</Button>
-		<IconButton label="More for {a.name}" variant="outline" haspopup="menu" expanded={false} onclick={noop}><Icon name="dots" size={16} /></IconButton>
-	{/snippet}
 {:else if kind === "MonitorRow"}
-	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="flex w-full max-w-[720px] flex-col divide-y divide-line overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if a.row === "tab"}
-			<MonitorRow icon="grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
+			<MonitorRow icon="layout-grid" name="Dev, tab Monitors" detail="2 flows, 1 cron monitor, 1 environment. 2 ready, 2 need values.">
 				{#snippet actions()}<Button variant="secondary" size="sm">Open board</Button><Button variant="secondary" size="sm">Turn on 2</Button>{/snippet}
 			</MonitorRow>
 		{:else if a.row === "project"}
-			<MonitorRow icon="branch" name="Monitors for atlas" detail="2 flows, 2 cron monitors, 2 environments. 4 ready, 2 need values.">
+			<MonitorRow icon="git-branch" name="Monitors for atlas" detail="2 flows, 2 cron monitors, 2 environments. 4 ready, 2 need values.">
 				{#snippet actions()}<Button variant="secondary" size="sm">Open project</Button><Button variant="secondary" size="sm">Merge 4</Button>{/snippet}
 			</MonitorRow>
 		{:else if a.row === "flow failing"}

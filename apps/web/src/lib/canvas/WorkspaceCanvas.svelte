@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { plural } from "@yard/shared";
 	import { EmptyState } from "@yard/shared/ui";
 	import { tick, untrack, type Snippet } from "svelte";
 	import { fade } from "svelte/transition";
@@ -7,6 +8,7 @@
 		ArchivedList,
 		Button,
 		Checkbox,
+		Ground,
 		SelectionBar,
 		DialogBody,
 		DialogFooter,
@@ -33,7 +35,6 @@
 		REPO_CONNECT,
 		repoActions,
 		repoRows,
-		ShortcutSheet,
 		Spinner,
 		UploadDropzone,
 		ZoomControl,
@@ -50,13 +51,14 @@
 	import BoardSpecPanel from "./BoardSpecPanel.svelte";
 	import BoardPrototypes from "./BoardPrototypes.svelte";
 	import { SPEC_PANEL_WIDTH } from "./spec-blocks.svelte.ts";
-	import { formatKeys, KEYS } from "#lib/hotkeys.svelte.ts";
+	import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
 	import { snapGuides } from "./aids.svelte.ts";
 	import { canvasGestures, UNDO_KEYS, REDO_KEYS } from "./gestures.ts";
 	import { toolbarOf, type AddKind } from "./toolbar.svelte.ts";
 	import { canvasSettings } from "./aids.svelte.ts";
 	import LinkDialog from "./LinkDialog.svelte";
 	import GatherDialog from "./GatherDialog.svelte";
+	import StatDialogs from "./StatDialogs.svelte";
 	import { MONITOR_KINDS } from "./monitor-blocks.svelte.ts";
 
 	interface Props {
@@ -121,8 +123,6 @@
 	const docked = $derived(narrow && !canvas.host.container);
 	const overlay = $derived(!narrow && (width === 0 || width >= OVERLAY_MIN));
 
-	
-	const plural = (n: number) => `${n} ${n === 1 ? "block" : "blocks"}`;
 	/** Height of the offline pill while it shows: the "Nothing in view" pill goes under it. */
 	let offlineHeight = $state(0); // ui-state: measured size
 	/** Top centre, as the offline pill: beside the controls where there is room, under them where not. */
@@ -289,7 +289,8 @@
 	/** Longer than the pause between the clicks of a double-click. */
 	const REQUEST_DELAY_MS = 350;
 	let requestShown = $state(false); // ui-state: the request field is shown, once the press is over
-	const requestWanted = $derived(!!request && (selected.length > 0 || requestOpen));
+	// The selection bar comes up for a selection even where the page has no request field (the Canvas app).
+	const requestWanted = $derived(selected.length > 0 || (!!request && requestOpen));
 	$effect(() => {
 		if (!requestWanted) requestShown = false;
 		else if (!pressing) requestShown = true;
@@ -304,11 +305,11 @@
 		...(onrequestmode
 			? [
 					{ id: "project", label: "Start a project", short: "Project…", icon: "layers" as const, keep: true, title: "A new project with the selected blocks as its context", data: { "data-selection-project": "" } },
-					{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at" as const, title: "Ask in a chat with the selected blocks", data: { "data-selection-chat": "" } },
+					{ id: "chat", label: "Add to a chat…", short: "Chat…", icon: "at-sign" as const, title: "Ask in a chat with the selected blocks", data: { "data-selection-chat": "" } },
 				]
 			: []),
 		...(navPinnable ? [{ id: "pin-nav", label: navPins!.isPinned(navPinnable) ? "Unpin" : "Pin", icon: "pin" as const, title: navPins!.isPinned(navPinnable) ? "Unpin from the sidebar" : "Pin to the sidebar" }] : []),
-		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
+		{ id: "remove", label: "Remove from sheet", short: "Remove", icon: "trash-2", danger: true, keep: true, title: "Linked items stay in the workspace", data: { "data-selection-remove": "" } },
 		...sheetActions.map((action) => ({ id: action.id, label: action.label, title: action.title, more: true })),
 	]);
 	function dockAction(id: string, anchor: HTMLElement) {
@@ -429,7 +430,7 @@
 		{#if heading}<div class="flex flex-none">{@render heading()}</div>{/if}
 		{#if !toolsRight || !tabs}<span class="min-w-2 flex-1"></span>{/if}
 		{#if status}
-			<div class="flex h-8 flex-none items-center gap-2 px-2 text-small font-medium text-fg-muted" role="status" data-canvas-status={status.tone}>
+			<div class="flex h-8 flex-none items-center gap-2 px-2 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" role="status" data-canvas-status={status.tone}>
 				{#if status.tone === "busy"}<Spinner size={14} />{/if}{status.text}
 			</div>
 		{/if}
@@ -445,12 +446,8 @@
 	<!-- The canvas itself. An opened block lies over it; the canvas keeps its width. -->
 	<div class="relative flex min-h-0 flex-1">
 	<div bind:this={area} class="relative h-full min-w-0 flex-1 overflow-hidden" bind:clientWidth={width} bind:clientHeight={height} data-canvas-area>
-		<!-- `touch-action` stops at a scrolling element, and blocks have those inside: every descendant says it again, so a finger on a block drags (or pans) instead of being taken by the browser. Up and down on a block's scrolling body (`data-scroll`), gestures.ts scrolls its text. -->
-		<div
-			data-canvas-surface
-			class={[settings.grid && "canvas-dots", "absolute inset-0 bg-canvas touch-none select-none overflow-hidden [&_*]:touch-none", offline ? "[&_*]:cursor-not-allowed!" : moving && "[&_*]:cursor-grabbing!"]}
-			style="cursor:{cursor};background-position:{canvas.viewport.x}px {canvas.viewport.y}px;background-size:{20 * canvas.viewport.zoom}px {20 * canvas.viewport.zoom}px"
-		>
+		<!-- Pane's ground (A49): the dot grid follows the pan and the zoom. Up and down on a block's scrolling body (`data-scroll`), gestures.ts scrolls its text. -->
+		<Ground data-canvas-surface class="absolute! inset-0" viewport={canvas.viewport} grid={settings.grid} {cursor} forceCursor={offline ? "not-allowed" : moving ? "grabbing" : null}>
 			<div
 				bind:this={layer}
 				data-canvas-layer
@@ -460,15 +457,14 @@
 				{#each canvas.visible as block (block.id)}
 					<CanvasBlock {canvas} {block} />
 				{/each}
-				
 			</div>
-		</div>
+		</Ground>
 
 		<!-- Other people: what they have selected, and where their pointer is. -->
 		{#each canvas.people as person (person.key)}
 			{#each person.outlines as outline (outline.id)}
 				<span
-					class="pointer-events-none absolute z-[4] rounded-panel border-2"
+					class="pointer-events-none absolute z-[4] rounded-(--r-3) border-2"
 					style="left:{outline.x - 4}px;top:{outline.y - 4}px;width:{outline.w + 8}px;height:{outline.h + 8}px;border-color:{person.tint}"
 					aria-hidden="true"
 				></span>
@@ -510,31 +506,31 @@
 			{#if ids.length > 0 && !canvas.pressing && (side === "top" || side === "bottom" || canvas.size.h >= 480)}
 				<button
 					type="button"
-					class="absolute z-[15] flex h-9 touch-none items-center gap-1.5 rounded-control border border-line bg-surface px-3 text-body font-medium text-fg shadow-overlay hover:bg-surface-hover {place}"
+					class="absolute z-[15] flex h-9 touch-none items-center gap-1.5 rounded-(--r-2) border border-line bg-(--panel) px-3 text-(length:--text-md)/(--lh) font-medium text-fg shadow-overlay hover:bg-(--hover) {place}"
 					style={side === "right" ? "right:calc(12px + var(--chat-cover, 0px))" : undefined}
 					aria-label="{ids.length} more {ids.length === 1 ? 'block' : 'blocks'} to the {side}: show the nearest"
 					data-off-edge={side}
 					onclick={() => canvas.revealBlock(ids[0]!)}
 				>
-					{ids.length} more<Icon name={icon} size={16} class="text-fg-muted" />
+					{ids.length} more<Icon name={icon} size={16} class="text-(--text-2)" />
 				</button>
 			{/if}
 		{/each}
 
 		{#if linkTarget}
-			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-panel border border-line bg-surface px-3 py-2 text-body text-fg shadow-overlay" role="status" data-project-drop-hint>
+			<div class="pointer-events-none absolute left-[14px] top-1/2 z-20 max-w-[min(320px,calc(100%-28px))] -translate-y-1/2 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2 text-(length:--text-md)/(--lh) text-fg shadow-overlay" role="status" data-project-drop-hint>
 				Release to link {canvas.drag?.ids.size === 1 ? "it" : `${canvas.drag?.ids.size ?? 0} blocks`} into <b class="font-semibold">{linkTarget.title}</b>
 			</div>
 		{/if}
 
 		<!-- The selection bar, at the bottom of the canvas: centred in it, or in the room left of the open chat panel (`--chat-cover`, set by the frame from the chat's mode and size). A project's page shows only its unsynced edits there. -->
 		<!-- Not while a spec is open: its own footer has the next step, and a view has one primary button. -->
-		{#if bar || (request && requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
+		{#if bar || (requestShown && !canvas.host.container && !docked && !openSpec && !canvas.prototypes.opened && !canvas.expanded)}
 			<div class="pointer-events-none absolute z-20 flex justify-center" style="bottom:{barBottom}px;left:14px;right:calc(14px + var(--chat-cover, 0px))" data-canvas-selection-bar="beside">
 				<div class={["flex flex-col items-center gap-[8px]", request && !bar ? "w-full max-w-[760px]" : "w-max max-w-full"]}>
 					{#if bar}
 						{@render bar()}
-					{:else if request}
+					{:else}
 						{@render requestBar()}
 					{/if}
 				</div>
@@ -556,7 +552,7 @@
 		{#each guides as guide (`${guide.axis}${guide.at}`)}
 			{@const { x, y, zoom } = canvas.viewport}
 			<span
-				class="pointer-events-none absolute z-[5] bg-focus"
+				class="pointer-events-none absolute z-[5] bg-accent"
 				style={guide.axis === "x"
 					? `left:${guide.at * zoom + x}px;top:${guide.from * zoom + y - 8}px;width:1px;height:${(guide.to - guide.from) * zoom + 16}px`
 					: `top:${guide.at * zoom + y}px;left:${guide.from * zoom + x - 8}px;height:1px;width:${(guide.to - guide.from) * zoom + 16}px`}
@@ -577,7 +573,7 @@
 		<BoardPrototypes {canvas} />
 	</div>
 
-	{#if docked && request && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
+	{#if docked && requestShown && !openSpec && !canvas.prototypes.opened && !canvas.expanded}
 		<!-- A narrow board: the request field is a strip across the bottom, right above the chat bar, never a card over the board. -->
 		{#if phone && !requestOpen && onrequestopen}
 			<!-- A phone: the one phone bulk bar along the bottom (as on Files), so the board keeps its height; Project… and Chat… open the field in their mode. -->
@@ -589,7 +585,7 @@
 				{/if}
 			</div>
 		{:else}
-			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-surface p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
+			<div class="relative z-20 flex max-h-[70%] flex-none flex-col overflow-y-auto border-t border-line bg-(--panel) p-2" data-canvas-selection-bar="docked">{@render requestBar()}</div>
 		{/if}
 	{/if}
 
@@ -674,7 +670,7 @@
 			{:else if threads.length === 0}
 				<EmptyState>No comments on this block.</EmptyState>
 			{/if}
-			{#if canvas.comments.error}<span class="text-small text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
+			{#if canvas.comments.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{canvas.comments.error}</span>{/if}
 		</div>
 	</Popover>
 {/if}
@@ -690,13 +686,13 @@
 			{#each entries as action, i (action.id)}
 				{@const previous = entries[i - 1]}
 				{#if previous && (action.tone === "danger" || (!!action.section && action.section !== previous.section) || (!!previous.section && !action.section) || (!action.section && !!action.overflow && !previous.overflow))}<MenuDivider />{/if}
-				{#if action.section && action.section !== previous?.section}<span class="px-2.5 pb-0.5 pt-1.5 text-small font-semibold text-fg-muted" data-block-menu-section={action.section}>{action.section}</span>{/if}
+				{#if action.section && action.section !== previous?.section}<span class="px-2.5 pb-0.5 pt-1.5 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)" data-block-menu-section={action.section}>{action.section}</span>{/if}
 				<MenuItem tone={action.tone} disabled={action.disabled} onselect={() => canvas.runAction(menuBlock.id, action.id, menuAnchor ?? undefined)}>
-					{#snippet leading()}{#if sectioned}<span class="grid w-4 flex-none place-items-center text-fg-muted">{#if action.icon}<Icon name={action.icon} size={16} />{/if}</span>{/if}{/snippet}
+					{#snippet leading()}{#if sectioned}<span class="grid w-4 flex-none place-items-center text-(--text-2)">{#if action.icon}<Icon name={action.icon} size={16} />{/if}</span>{/if}{/snippet}
 					<span class="flex w-full min-w-0 items-center gap-3" data-block-menu={action.id}>
 						<span class="min-w-0 flex-1 truncate">{action.label}</span>
-						{#if action.hint}<span class={["max-w-[120px] flex-none truncate text-small", action.hintTone === "warn" ? "text-warn-text" : "text-fg-muted", action.hintMono && "font-mono"]} title={action.hint} data-block-menu-hint>{action.hint}</span>{/if}
-						{#if action.submenu}<Icon name="chevron-right" size={14} class="flex-none text-fg-muted" />{/if}
+						{#if action.hint}<span class={["max-w-[120px] flex-none truncate text-(length:--text-sm)/(--lh)", action.hintTone === "warn" ? "text-warn-text" : "text-(--text-2)", action.hintMono && "font-mono"]} title={action.hint} data-block-menu-hint>{action.hint}</span>{/if}
+						{#if action.submenu}<Icon name="chevron-right" size={14} class="flex-none text-(--text-2)" />{/if}
 					</span>
 				</MenuItem>
 			{/each}
@@ -709,20 +705,17 @@
 		<!-- The same Add entries as the toolbar's Add menu, in the same order; what they add goes where the menu was opened. -->
 		{#each menuEntries as entry (entry.kind)}
 			{#if entry.divider}<MenuDivider />{/if}
-			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-small text-fg-muted">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
+			<MenuItem disabled={canvas.readOnly} onselect={() => addHere(entry.kind)}><span class="flex w-full justify-between gap-[12px]" data-canvas-command={entry.command}>{entry.label}{#if entry.keys}<kbd aria-hidden="true" class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{formatKeys(entry.keys)}</kbd>{/if}</span></MenuItem>
 		{/each}
 		<MenuDivider />
-		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-small text-fg-muted">{UNDO_KEYS}</kbd></span></MenuItem>
-		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-small text-fg-muted">{REDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.undo} onselect={() => canvas.undo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="undo">{canvas.history.undo ? `Undo ${canvas.history.undo}` : "Undo"}<kbd class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{UNDO_KEYS}</kbd></span></MenuItem>
+		<MenuItem disabled={canvas.readOnly || !canvas.history.redo} onselect={() => canvas.redo()}><span class="flex w-full justify-between gap-[12px]" data-canvas-command="redo">{canvas.history.redo ? `Redo ${canvas.history.redo}` : "Redo"}<kbd class="font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{REDO_KEYS}</kbd></span></MenuItem>
 		<MenuDivider />
 		<MenuItem disabled={canvas.topLevel.length === 0} onselect={() => canvas.selectAll()}><span data-canvas-command="select-all">Select all</span></MenuItem>
 		<MenuItem onselect={() => canvas.fit()}><span data-canvas-command="fit">Fit to screen</span></MenuItem>
 	</Menu>
 {/if}
 
-{#if toolbar.hotkeys.sheetOpen}
-	<ShortcutSheet groups={toolbar.hotkeys.listing} onclose={() => (toolbar.hotkeys.sheetOpen = false)} />
-{/if}
 
 {#if canvas.linkDialogOpen}
 	<LinkDialog {canvas} />
@@ -731,6 +724,9 @@
 {#if canvas.gatherOpen}
 	<GatherDialog {canvas} />
 {/if}
+
+<!-- "Add", then "Stat": the form, a stat's "Show as" and "Refresh" menus, and "Connect a database". -->
+<StatDialogs {canvas} {phone} />
 
 {#if repoMenu.open}
 	<Popover anchor={repoAnchor} placement="bottom-start" width={420} padding={0} gap={10} label="Add a repository" onclose={() => repoMenu.close()}>
@@ -756,12 +752,12 @@
 		>
 			{#snippet emptyContent()}
 				{#if repoMenu.canConnect}
-					<div class="flex flex-col items-start gap-2 px-3.5 py-4 text-small text-fg-muted">
+					<div class="flex flex-col items-start gap-2 px-3.5 py-4 text-(length:--text-sm)/(--lh) text-(--text-2)">
 						<span>No repositories are connected to this organization yet. Connect one from GitHub to add it here.</span>
 						<span data-repo-connect-empty><Button onclick={() => void repoMenu.connect()}><Icon name="github" size={16} />Connect a repository</Button></span>
 					</div>
 				{:else}
-					<span class="px-3 py-3 text-small text-fg-muted">No repositories are connected to this organization yet.</span>
+					<span class="px-3 py-3 text-(length:--text-sm)/(--lh) text-(--text-2)">No repositories are connected to this organization yet.</span>
 				{/if}
 			{/snippet}
 			{#snippet footer()}
@@ -776,7 +772,7 @@
 {#if canvas.sheetMenu}
 	{@const count = canvas.sheetMenu?.ids.length ?? 0}
 	<Menu anchor={canvas.sheetMenu?.anchor ?? null} placement="bottom-start" width={236} label="Show on sheet" onclose={() => (canvas.sheetMenu = null)}>
-		<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Show {count === 1 ? "it" : `${count} blocks`} on</span>
+		<span class="px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Show {count === 1 ? "it" : `${count} blocks`} on</span>
 		{#each canvas.otherSheets as sheet (sheet.docId)}
 			<MenuItem onselect={() => void canvas.showOnSheet(sheet, canvas.sheetMenu?.ids ?? [])}><span class="block truncate" data-show-on-sheet={sheet.id ?? "first"}>{sheet.name}</span></MenuItem>
 		{/each}
@@ -788,24 +784,24 @@
 		{#if menu.from === "badge"}
 			<!-- From the badge: where the block went. Each project opens; a done one also links its pull requests. -->
 			{#if choices.active.length}
-				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">In projects</span>
+				<span class="px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">In projects</span>
 				{#each choices.active as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-small text-fg-muted" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-(length:--text-sm)/(--lh) text-(--text-2)" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 				{/each}
 			{/if}
 			{#if choices.done.length}
 				{#if choices.active.length}<MenuDivider />{/if}
-				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Done in</span>
+				<span class="px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Done in</span>
 				{#each choices.done as project (project.id)}
 					<MenuItem onselect={() => canvas.host.openContainer(project.id, project.slug)}>
 						<span class="flex min-w-0 flex-1 items-baseline gap-[8px]" data-project-open={project.id}>
 							<span class="min-w-0 flex-1 truncate">{project.title}</span>
-							<span class="shrink-0 text-small text-ok-text" data-project-status>{project.statusLabel}</span>
+							<span class="shrink-0 text-(length:--text-sm)/(--lh) text-ok-text" data-project-status>{project.statusLabel}</span>
 						</span>
 					</MenuItem>
 					{#each project.prs as pr (pr.url)}
@@ -814,11 +810,11 @@
 							href={pr.url}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="flex min-h-8 items-center gap-2 rounded-control py-1.5 pl-5 pr-2 text-small text-fg hover:bg-surface-hover focus-visible:bg-surface-hover"
+							class="flex min-h-8 items-center gap-2 rounded-(--r-2) py-1.5 pl-5 pr-2 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover) focus-visible:bg-(--hover)"
 							data-project-pr={pr.number}
 						>
 							<span class="min-w-0 flex-1 truncate">PR #{pr.number}, {pr.state}</span>
-							<Icon name="external" size={16} class="flex-none text-fg-muted" />
+							<Icon name="external-link" size={16} class="flex-none text-(--text-2)" />
 						</a>
 					{/each}
 				{/each}
@@ -834,17 +830,17 @@
 				{/each}
 			{/if}
 		{:else if canvas.projects.every((project) => project.closed)}
-			<span class="px-2 py-2 text-small text-fg-muted" data-project-menu-empty>No project yet. Select blocks and press “New project”, or make one from a spec block.</span>
+			<span class="px-2 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-project-menu-empty>No project yet. Select blocks and press “New project”, or make one from a spec block.</span>
 		{:else}
 			{#if choices.link.length}
-				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Link {menuWhat} into</span>
+				<span class="px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Link {menuWhat} into</span>
 				{#each choices.link as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.linkTo(project.id, menu.ids)}><span class="block truncate" data-project-link={project.id}>{project.title}</span></MenuItem>
 				{/each}
 			{/if}
 			{#if choices.unlink.length}
 				{#if choices.link.length}<MenuDivider />{/if}
-				<span class="px-2 pb-1 pt-1.5 text-small font-medium text-fg-muted">Linked into</span>
+				<span class="px-2 pb-1 pt-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Linked into</span>
 				{#each choices.unlink as project (project.id)}
 					<MenuItem disabled={canvas.linkBusy} onselect={() => void canvas.unlinkFrom(project.id, menu.ids)}><span class="block truncate" data-project-unlink={project.id}>Unlink from {project.title}</span></MenuItem>
 				{/each}
@@ -875,7 +871,7 @@
 	{:else}
 	<ConfirmDialog
 		title={doomed.title ? `Delete "${doomed.title}"?` : `Delete ${doomed.ids.length} blocks?`}
-		body={`${linked > 0 ? `${linked === 1 ? "One item linked from the workspace only leaves" : `${linked} items linked from the workspace only leave`} this canvas. ` : ""}${doomed.inside > 0 ? `The ${plural(doomed.inside)} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
+		body={`${linked > 0 ? `${linked === 1 ? "One item linked from the workspace only leaves" : `${linked} items linked from the workspace only leave`} this canvas. ` : ""}${doomed.inside > 0 ? `The ${plural(doomed.inside, "block")} inside ${doomed.ids.length === 1 ? "it" : "them"} ${doomed.inside === 1 ? "goes" : "go"} too. ` : ""}Undo (${UNDO_KEYS}) brings ${doomed.ids.length === 1 && doomed.inside === 0 ? "it" : "them"} back, and the workspace history keeps every saved version.${canvas.host.releaseRepo && doomed.ids.some((id) => canvas.byId.get(id)?.type === "repo") ? ` ${doomed.ids.length === 1 ? "The repository" : "A repository"} only leaves the canvas: it stays connected to the organization.` : ""}`}
 		confirmLabel={deleteMonitors && doomed.monitors.length ? (doomed.monitors.length === 1 ? `Delete block and ${MONITOR_KINDS[doomed.monitors[0]!.type].noun}` : "Delete blocks and monitors") : "Delete"}
 		tone="danger"
 		onconfirm={() => canvas.confirmDelete(deleteMonitors)}
@@ -884,11 +880,11 @@
 		{#if doomed.monitors.length}
 			<!-- A monitor block stands for a monitor of the workspace: by default only the block goes, the monitor keeps running. -->
 			<div class="flex flex-col gap-1.5" data-delete-monitors>
-				<label class="flex items-center gap-2 text-body text-fg">
+				<label class="flex items-center gap-2 text-(length:--text-md)/(--lh) text-fg">
 					<Checkbox checked={deleteMonitors} label="Delete the monitor too" onchange={(on) => (deleteMonitors = on)} />
 					{doomed.monitors.length === 1 ? `Also delete the ${MONITOR_KINDS[doomed.monitors[0]!.type].noun} "${doomed.monitors[0]!.title}"` : `Also delete the ${doomed.monitors.length} monitors: ${doomed.monitors.map((m) => m.title).join(", ")}`}
 				</label>
-				<span class="pl-8 text-small text-fg-muted">{deleteMonitors ? "It stops running and its history goes. Undo brings back the block only." : "Otherwise it keeps running and stays under Monitors."}</span>
+				<span class="pl-8 text-(length:--text-sm)/(--lh) text-(--text-2)">{deleteMonitors ? "It stops running and its history goes. Undo brings back the block only." : "Otherwise it keeps running and stays under Monitors."}</span>
 			</div>
 		{/if}
 	</ConfirmDialog>
@@ -908,7 +904,7 @@
 			{#if !adding.existing}
 				<TextField label="Name" value={adding.name} placeholder={kind.fresh} mono={adding.kind === "environment"} autofocus oninput={(v) => canvas.monitors.pending && (canvas.monitors.pending = { ...canvas.monitors.pending, name: v })} onenter={() => void canvas.monitors.confirm()} />
 			{/if}
-			{#if adding.error}<span class="text-small text-danger-text" role="alert">{adding.error}</span>{/if}
+			{#if adding.error}<span class="text-(length:--text-sm)/(--lh) text-danger-text" role="alert">{adding.error}</span>{/if}
 		</DialogBody>
 		<DialogFooter>
 			<Button variant="secondary" onclick={() => canvas.monitors.cancel()}>Cancel</Button>
@@ -922,7 +918,7 @@
 	{@const inside = take.memberIds.length - take.ids.length}
 	<ConfirmDialog
 		title={take.title ? `Take "${take.title}" into the workspace?` : `Take ${take.ids.length} blocks into the workspace?`}
-		body={takeDialogBody(take.title ? (inside > 0 ? `The group and the ${plural(inside)} inside it are` : "It is") : inside > 0 ? `They, and the ${plural(inside)} inside ${take.groups === 1 ? "the group" : "the groups"}, are` : "They are", take.files, take.linked)}
+		body={takeDialogBody(take.title ? (inside > 0 ? `The group and the ${plural(inside, "block")} inside it are` : "It is") : inside > 0 ? `They, and the ${plural(inside, "block")} inside ${take.groups === 1 ? "the group" : "the groups"}, are` : "They are", take.files, take.linked)}
 		confirmLabel="Take into workspace"
 		busy={canvas.takeBusy}
 		onconfirm={() => void canvas.confirmTake()}

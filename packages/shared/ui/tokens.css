@@ -1,130 +1,114 @@
 /*
- * Yard design tokens: docs/design/tokens.md is the contract.
+ * Yard design tokens: Pane (`@yard/pane`, packages/pane) is the source of every value; docs/design/tokens.md has
+ * the alias table.
  *
- * Two stone 12-step scales (light and dark, Radix-style steps), one lichen accent and four status
- * colours. Components use the Tailwind utilities generated from the semantic aliases below
- * (bg-surface, text-fg, text-fg-muted, border-line, bg-accent, text-ok-text, …) and never raw values.
+ * This file is the bridge (F11). It loads Pane, then maps Yard's Tailwind names (bg-surface, text-fg,
+ * text-fg-muted, border-line, bg-accent, text-ok-text, rounded-control, ...) onto Pane variables.
+ * Pane names win: Yard never declares `--bg`, `--line`, `--accent`, `--text`, `--font-mono`, ... itself, and
+ * Pane's variables are never redeclared inside `@theme` (Pane's `--text-*` sizes would otherwise land in
+ * Tailwind's `--text-*` utility namespace). Yard's older variable names (`--surface`, `--text-muted`,
+ * ...) are aliases kept until the ports retire them. The gray steps, `brand-*` colours and `text-small` /
+ * `text-body` went at F54: use Pane's `--text*`, `--line*`, `--brand-*` and `text-sm` / `text-md`.
  * `scripts/check-tokens.ts` fails on arbitrary sizes, radii and raw hex in components.
  */
+/* Atkinson and OpenDyslexic: the Appearance font choices and their samples. Faces are only fetched once used. */
 @import "@fontsource/atkinson-hyperlegible-next/400.css";
 @import "@fontsource/atkinson-hyperlegible-next/500.css";
 @import "@fontsource/atkinson-hyperlegible-next/700.css";
 @import "@fontsource/atkinson-hyperlegible-mono/400.css";
 @import "@fontsource/atkinson-hyperlegible-mono/500.css";
 @import "@fontsource/atkinson-hyperlegible-mono/700.css";
-/* The dyslexia-friendly font (Appearance, Font). Its files are only fetched once a page uses it: `data-font="dyslexic"`. */
 @import "@fontsource/opendyslexic/400.css";
 @import "@fontsource/opendyslexic/700.css";
+/*
+ * Pane, in the base layer so Tailwind utilities (and Yard's own base.css, imported after) win over Pane's element
+ * defaults. Its tokens still beat Tailwind's theme layer. tokens-auto adds the system dark theme (no `data-theme`
+ * on the root) and `.p-light`.
+ */
+@import "@yard/pane/pane.css" layer(base);
+@import "@yard/pane/tokens-auto.css" layer(base);
 
 /*
- * `inline`: utilities read the variables where they are used, so a theme set on any element (the root,
- * or `.theme-light` / `.theme-dark` around a sample) recolours everything below it.
+ * `inline`: utilities read the variables where they are used, so a theme set on any element (the root, or
+ * `.p-light` / `.p-dark` around a sample) recolours everything below it.
  */
 @theme inline {
 	--font-*: initial;
-	/* The interface font is the one Appearance chose (`--font-ui`, below); `font-default` and `font-dyslexic` are each choice, for its sample. */
+	/* The interface font is Pane's `--font-ui` (Appearance can switch it); `font-default`, `font-atkinson` and `font-dyslexic` are each choice, for its sample. */
 	--font-sans: var(--font-ui);
-	--font-default: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
-	--font-dyslexic: "OpenDyslexic", "Atkinson Hyperlegible Next", system-ui, sans-serif;
-	--font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SF Mono", Menlo, monospace;
+	--font-default: "Geist", "Inter", system-ui, sans-serif;
+	--font-atkinson: "Atkinson Hyperlegible Next", "Geist", system-ui, sans-serif;
+	--font-dyslexic: "OpenDyslexic", "Geist", system-ui, sans-serif;
+	/* The `font-mono` utility: the key has to be Tailwind's own name; it reads Pane's `--font-mono`, which wins in the cascade. */
+	--font-mono: var(--font-mono);
 
-	/* Type scale. Nothing is smaller than `small`. The root stays at 100% so browser zoom and font settings work. */
+	/* Type scale: Yard's utility names onto Pane's 13px scale. */
 	--text-*: initial;
-	--text-small: 0.875rem;
-	--text-small--line-height: 1.25rem;
-	--text-body: 1rem;
-	--text-body--line-height: 1.5rem;
-	--text-reading: 1.125rem;
-	--text-reading--line-height: 1.75rem;
-	--text-h3: 1.25rem;
-	--text-h3--line-height: 1.75rem;
-	--text-h2: 1.5rem;
-	--text-h2--line-height: 2rem;
-	--text-h1: 2rem;
-	--text-h1--line-height: 2.5rem;
-	--text-display: 2.75rem;
-	--text-display--line-height: 3.25rem;
+	--text-tiny: var(--text-xs);
+	--text-tiny--line-height: var(--lh);
+	/* `text-sm` and `text-md` read Pane's own variables (Pane's base layer wins over this theme layer, as with `--font-mono`). */
+	--text-sm: var(--text-sm);
+	--text-sm--line-height: var(--lh);
+	--text-md: var(--text-md);
+	--text-md--line-height: var(--lh);
+	--text-reading: var(--text-lg);
+	--text-reading--line-height: var(--lh);
+	--text-h3: var(--text-lg);
+	--text-h3--line-height: var(--lh-tight);
+	--text-h2: var(--text-xl);
+	--text-h2--line-height: var(--lh-tight);
+	--text-h1: var(--text-2xl);
+	--text-h1--line-height: var(--lh-tight);
+	--text-display: var(--text-3xl);
+	--text-display--line-height: var(--lh-tight);
 
-	/* Three weights are loaded; 600 renders as 700. */
-	--font-weight-normal: 400;
-	--font-weight-medium: 500;
-	--font-weight-semibold: 700;
-	--font-weight-bold: 700;
+	/* Pane has three weights: 400, 500, 600. */
+	--font-weight-normal: var(--w-regular);
+	--font-weight-medium: var(--w-medium);
+	--font-weight-semibold: 600;
+	--font-weight-bold: 600;
 
-	/* Neutral steps, for the rare place an alias does not fit (charts, the dot grid). */
-	--color-gray-1: var(--gray-1);
-	--color-gray-2: var(--gray-2);
-	--color-gray-3: var(--gray-3);
-	--color-gray-4: var(--gray-4);
-	--color-gray-5: var(--gray-5);
-	--color-gray-6: var(--gray-6);
-	--color-gray-7: var(--gray-7);
-	--color-gray-8: var(--gray-8);
-	--color-gray-9: var(--gray-9);
-	--color-gray-10: var(--gray-10);
-	--color-gray-11: var(--gray-11);
-	--color-gray-12: var(--gray-12);
 
 	/* Backgrounds */
 	--color-bg: var(--bg);
-	--color-bg-subtle: var(--bg-subtle);
-	/* The board's ground, under the blocks. */
-	--color-canvas: var(--canvas);
-	--color-surface: var(--surface);
-	--color-surface-hover: var(--surface-hover);
-	--color-surface-active: var(--surface-active);
+	--color-bg-subtle: var(--panel);
+	--color-canvas: var(--panel);
+	--color-surface: var(--panel);
+	--color-surface-hover: var(--hover);
+	--color-surface-active: var(--press);
 	--color-scrim: var(--scrim);
 
 	/* Lines */
 	--color-line: var(--line);
 	--color-line-strong: var(--line-strong);
-	--color-line-overlay: var(--line-overlay);
+	--color-line-overlay: var(--line-strong);
 
-	/* Text. There is no fainter text than muted, and muted reaches 4.5:1 on every surface. */
+	/* Text */
 	--color-fg: var(--text);
-	--color-fg-muted: var(--text-muted);
+	--color-fg-muted: var(--text-2);
 
-	/* Lichen: the primary button and the current place, as a fill with dark text. Links and focus on light use the olive accent-text. */
+	/* Accent */
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
-	/* The pressed main button: a lichen step under the hover, with a dark edge (`border-accent-contrast`). */
-	--color-accent-pressed: var(--accent-pressed);
-	--color-accent-contrast: var(--accent-contrast);
+	--color-accent-contrast: var(--on-accent);
 	--color-accent-text: var(--accent-text);
-	--color-accent-subtle: var(--accent-subtle);
-	--color-focus: var(--focus);
-	/* The wordmark's letters and shadow (Logo): granite on white, cream on stone and dark, on a tomato shadow. */
-	--color-logo-word: var(--logo-word);
-	--color-logo-drop: var(--logo-drop);
-	/* Backyard '86 (below): the logo's colours, for the logo and the brand's decoration only. */
-	--color-brand-sun: var(--brand-sun);
-	--color-brand-orange: var(--brand-orange);
-	--color-brand-tomato: var(--brand-tomato);
-	--color-brand-lichen: var(--brand-lichen);
-	--color-brand-turf: var(--brand-turf);
-	--color-brand-pine: var(--brand-pine);
-	--color-brand-cream: var(--brand-cream);
-	--color-brand-dusk: var(--brand-dusk);
-	--color-logo-claude: var(--logo-claude);
-	--color-logo-openai: var(--logo-openai);
-	--color-logo-cursor: var(--logo-cursor);
-	--color-logo-x: var(--logo-x);
+	--color-accent-subtle: var(--accent-soft);
 
-	/* Status: green running/done, yellow waiting, red failed, blue info. Always with a word or an icon. */
-	--color-ok: var(--ok);
-	--color-ok-bg: var(--ok-bg);
-	--color-ok-text: var(--ok-text);
-	--color-warn: var(--warn);
-	--color-warn-bg: var(--warn-bg);
-	--color-warn-text: var(--warn-text);
+	/* Status */
+	--color-ok: var(--success);
+	--color-ok-bg: var(--success-soft);
+	--color-ok-text: var(--success-text);
+	--color-warn: var(--warning);
+	--color-warn-bg: var(--warning-soft);
+	--color-warn-text: var(--warning-text);
 	--color-danger: var(--danger);
-	--color-danger-bg: var(--danger-bg);
+	--color-danger-bg: var(--danger-soft);
 	--color-danger-text: var(--danger-text);
 	--color-info: var(--info);
-	--color-info-bg: var(--info-bg);
+	--color-info-bg: var(--info-soft);
 	--color-info-text: var(--info-text);
 
-	/* Avatars: people only, with dark text on a soft tint in both themes. */
+	/* Avatars */
 	--color-avatar-1: var(--avatar-1);
 	--color-avatar-2: var(--avatar-2);
 	--color-avatar-3: var(--avatar-3);
@@ -133,33 +117,25 @@
 	--color-avatar-6: var(--avatar-6);
 	--color-avatar-fg: var(--avatar-fg);
 
-	/* Radii: controls and panels. `full` only for avatars and status dots. */
+	/* Radii: Pane's 2, 3 and 5px. `full` only for avatars and status dots. */
 	--radius-*: initial;
-	--radius-control: 6px;
-	--radius-panel: 12px;
-	/* A checkbox's box: the 6px control radius reads as a circle at 16px, so a checkbox never looks like a radio. */
-	--radius-check: 4px;
+	--radius-control: var(--r-2);
+	--radius-panel: var(--r-3);
+	--radius-check: var(--r-1);
 	--radius-full: 9999px;
 
-	/* One shadow, for overlays only (menus, dialogs, the palette, the floating chat). */
+	/* One shadow, for overlays only. */
 	--shadow-*: initial;
-	--shadow-overlay: var(--overlay-shadow);
-	/* A selection is a 2px focus-coloured outline, not a shadow. */
-	--shadow-selected: 0 0 0 2px var(--focus);
+	--shadow-overlay: var(--shadow-2);
+	/* A selection is a 2px accent outline, not a shadow. */
+	--shadow-selected: 0 0 0 2px var(--accent);
 
-	--animate-spin-fast: hspin 0.8s linear infinite;
-	/* Menus, popovers, the bulk bar and toasts: fade in and rise 4px over 120ms; they leave at once. Off under reduced motion (base.css). */
-	--animate-rise-in: rise-in 120ms ease-out;
+	/* Menus, popovers, the bulk bar and toasts: fade in and rise 4px; they leave at once. Off under reduced motion (base.css). */
+	--animate-rise-in: rise-in var(--t) ease-out;
 
-	/* Hover, press and select change colour only, over 140ms: `transition-colors` with no duration takes these. */
-	--default-transition-duration: 140ms;
-	--default-transition-timing-function: ease-out;
-
-	@keyframes hspin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
+	/* Hover, press and select change colour only: `transition-colors` with no duration takes these. */
+	--default-transition-duration: var(--t);
+	--default-transition-timing-function: var(--ease);
 
 	@keyframes rise-in {
 		from {
@@ -169,370 +145,80 @@
 	}
 }
 
-/* Light: the default. */
+/*
+ * Yard's older variable names, for `var(--surface)` in component styles until F12-F54 rename them. Declared on every
+ * theme scope: a `var()` resolves where it is declared, so a `.p-dark` or `.p-light` subtree needs its own copy.
+ * `.frame-stone` no longer recolours: Pane has no granite frame, so the frame takes the page's theme.
+ */
 :root,
-.theme-light,
-.frame-stone :is(.work-surface, .shadow-overlay, dialog) {
-	color-scheme: light;
-	/* Stone: a neutral scale leaning a little toward green, so the white work and the granite frame belong together. */
-	--gray-1: #ffffff;
-	--gray-2: #eef0ec;
-	--gray-3: #e9ece6;
-	--gray-4: #dfe3dc;
-	--gray-5: #d9ded5;
-	--gray-6: #d0d6cc;
-	--gray-7: #b6bdb1;
-	--gray-8: #9ba398;
-	--gray-9: #7e877e;
-	--gray-10: #676f68;
-	--gray-11: #515953;
-	--gray-12: #1b211e;
+[data-theme],
+.p-dark,
+.p-light,
+.frame-stone {
 
-	--bg: var(--gray-1);
-	--bg-subtle: var(--gray-2);
-	--canvas: var(--gray-2);
-	--surface: var(--gray-1);
-	--surface-hover: var(--gray-3);
-	--surface-active: var(--gray-4);
-	--line: var(--gray-5);
-	--line-strong: var(--gray-7);
-	--text: var(--gray-12);
-	--text-muted: var(--gray-11);
-	--scrim: rgb(27 33 30 / 0.4);
+	--bg-subtle: var(--panel);
+	--canvas: var(--panel);
+	--surface: var(--panel);
+	--surface-hover: var(--hover);
+	--surface-active: var(--press);
+	--text-muted: var(--text-2);
+	--overlay-shadow: var(--shadow-2);
+	--grid-dot: var(--line-strong);
 
-	/* Lichen: a fill with dark text on it. On white the accent's text, lines and focus are olive. */
-	--accent: #c6dd5e;
-	--accent-hover: #b4cd45;
-	--accent-pressed: #a8c03a;
-	--accent-contrast: #1b2110;
-	--accent-text: #4f630c;
-	--accent-subtle: #f0f6d6;
-	--focus: #4f630c;
+	--accent-pressed: var(--accent-press);
+	--accent-contrast: var(--on-accent);
+	--accent-subtle: var(--accent-soft);
+	/*
+	 * The one focus ring: Pane's `--focus` (a 2px gap in the background, then 2px of the accent at 70%) drawn as an
+	 * outline, so an element's own shadow and a clipping parent do not hide it. `focus-ring` and base.css use it.
+	 */
+	--focus-ring: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+
+	--ok: var(--success);
+	--ok-bg: var(--success-soft);
+	--ok-text: var(--success-text);
+	--warn: var(--warning);
+	--warn-bg: var(--warning-soft);
+	--warn-text: var(--warning-text);
+	--danger-bg: var(--danger-soft);
+	--info-bg: var(--info-soft);
+
+	--logo-drop: var(--brand-tomato);
+	--logo-claude: var(--provider-claude);
+	--logo-openai: var(--provider-openai);
+	--logo-cursor: var(--provider-cursor);
+	--logo-x: var(--provider-x);
+}
+.frame-stone {
+	color: var(--text);
+}
+
+/* The wordmark's letters: granite ink on light, cream on dark. */
+:root,
+.p-light {
 	--logo-word: var(--brand-ink);
-	--logo-drop: var(--brand-tomato);
-	/* The agents' marks. `currentColor`: a one-colour mark follows the text it sits by, on stone too. */
-	--logo-claude: #d97757;
-	--logo-openai: currentColor;
-	--logo-cursor: currentColor;
-	--logo-x: currentColor;
-
-	--ok: #1a7f37;
-	--ok-bg: #e6f4ea;
-	--ok-text: #156a2e;
-	--warn: #a17c00;
-	--warn-bg: #fff5c2;
-	--warn-text: #634d00;
-	--danger: #b3123a;
-	--danger-bg: #fde8ec;
-	--danger-text: #9c1033;
-	--info: #1d5fbf;
-	--info-bg: #e7f0fc;
-	--info-text: #1a52a6;
-
-	--avatar-1: #d6e4fb;
-	--avatar-2: #fbdcd2;
-	--avatar-3: #d3efdc;
-	--avatar-4: #f3d9ec;
-	--avatar-5: #f4ecc4;
-	--avatar-6: #cdeef0;
-	--avatar-fg: #1a1a19;
-
-	/* Syntax colours for highlight.js, Monaco and the terminal. */
-	--code-comment: #6b6b67;
-	--code-keyword: #9c1033;
-	--code-string: #156a2e;
-	--code-number: #8a4b00;
-	--code-title: #1a52a6;
-	--code-tag: #8e1f8a;
-
-	/* The edge of what floats (menus, popovers, the bulk bar, toasts): the line in light, a stronger step in dark. */
-	--line-overlay: var(--gray-5);
-	--overlay-shadow: 0 10px 28px rgb(27 33 30 / 0.16), 0 1px 3px rgb(27 33 30 / 0.1);
-	--grid-dot: var(--gray-6);
 }
-
-/* Dark: stone, a little green, never pure black. Applied by choice or by the system when none is chosen. */
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]),
-	:root:not([data-theme="light"]) .frame-stone :is(.work-surface, .shadow-overlay, dialog) {
-		color-scheme: dark;
-		--gray-1: #151a17;
-		--gray-2: #1a201c;
-		--gray-3: #1e2420;
-		--gray-4: #262d29;
-		--gray-5: #2c3430;
-		--gray-6: #37413b;
-		--gray-7: #46514a;
-		--gray-8: #5a665e;
-		--gray-9: #6f7b73;
-		--gray-10: #87928a;
-		--gray-11: #a5afa8;
-		--gray-12: #e7ece8;
-		--bg: var(--gray-1);
-		--bg-subtle: var(--gray-2);
-		--canvas: #181d1a;
-		--surface: var(--gray-3);
-		--surface-hover: var(--gray-4);
-		--surface-active: #2e3631;
-		--line: var(--gray-5);
-		--line-strong: var(--gray-7);
-		--text: var(--gray-12);
-		--text-muted: var(--gray-11);
-		--scrim: rgb(0 0 0 / 0.6);
-		--accent: #c6dd5e;
-		--accent-hover: #d4e87a;
-		--accent-pressed: #b4cd45;
-		--accent-contrast: #1b2110;
-		--accent-text: #cfe36f;
-		--accent-subtle: #262e17;
-		--focus: #c6dd5e;
-		--logo-word: var(--brand-cream);
-	--logo-drop: var(--brand-tomato);
-		--ok: #5fd6b0;
-		--ok-bg: #10261f;
-		--ok-text: #79e0bf;
-		--warn: #facc15;
-		--warn-bg: #2a2410;
-		--warn-text: #fad84a;
-		--danger: #fb7190;
-		--danger-bg: #2e1419;
-		--danger-text: #fd8fa8;
-		--info: #7cb3ff;
-		--info-bg: #14213a;
-		--info-text: #9cc5ff;
-		--avatar-1: #9dbcf0;
-		--avatar-2: #f0ad99;
-		--avatar-3: #93d6a9;
-		--avatar-4: #e3a6d2;
-		--avatar-5: #e3d18a;
-		--avatar-6: #8fd6dc;
-		--avatar-fg: #141414;
-		--code-comment: #9a9a9a;
-		--code-keyword: #fd8fa8;
-		--code-string: #6ee79b;
-		--code-number: #fad84a;
-		--code-title: #9cc5ff;
-		--code-tag: #e7a6f0;
-		--line-overlay: var(--gray-9);
-		--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
-		--grid-dot: #29312c;
-	}
-}
-
-:root[data-theme="dark"],
-:root[data-theme="dark"] .frame-stone :is(.work-surface, .shadow-overlay, dialog),
-:root .theme-dark .frame-stone :is(.work-surface, .shadow-overlay, dialog),
-.theme-dark {
-	color-scheme: dark;
-	--gray-1: #151a17;
-	--gray-2: #1a201c;
-	--gray-3: #1e2420;
-	--gray-4: #262d29;
-	--gray-5: #2c3430;
-	--gray-6: #37413b;
-	--gray-7: #46514a;
-	--gray-8: #5a665e;
-	--gray-9: #6f7b73;
-	--gray-10: #87928a;
-	--gray-11: #a5afa8;
-	--gray-12: #e7ece8;
-	--bg: var(--gray-1);
-	--bg-subtle: var(--gray-2);
-	--canvas: #181d1a;
-	--surface: var(--gray-3);
-	--surface-hover: var(--gray-4);
-	--surface-active: #2e3631;
-	--line: var(--gray-5);
-	--line-strong: var(--gray-7);
-	--text: var(--gray-12);
-	--text-muted: var(--gray-11);
-	--scrim: rgb(0 0 0 / 0.6);
-	--accent: #c6dd5e;
-	--accent-hover: #d4e87a;
-	--accent-pressed: #b4cd45;
-	--accent-contrast: #1b2110;
-	--accent-text: #cfe36f;
-	--accent-subtle: #262e17;
-	--focus: #c6dd5e;
+[data-theme="dark"],
+.p-dark {
 	--logo-word: var(--brand-cream);
-	--logo-drop: var(--brand-tomato);
-	--ok: #5fd6b0;
-	--ok-bg: #10261f;
-	--ok-text: #79e0bf;
-	--warn: #facc15;
-	--warn-bg: #2a2410;
-	--warn-text: #fad84a;
-	--danger: #fb7190;
-	--danger-bg: #2e1419;
-	--danger-text: #fd8fa8;
-	--info: #7cb3ff;
-	--info-bg: #14213a;
-	--info-text: #9cc5ff;
-	--avatar-1: #9dbcf0;
-	--avatar-2: #f0ad99;
-	--avatar-3: #93d6a9;
-	--avatar-4: #e3a6d2;
-	--avatar-5: #e3d18a;
-	--avatar-6: #8fd6dc;
-	--avatar-fg: #141414;
-	--code-comment: #9a9a9a;
-	--code-keyword: #fd8fa8;
-	--code-string: #6ee79b;
-	--code-number: #fad84a;
-	--code-title: #9cc5ff;
-	--code-tag: #e7a6f0;
-	--line-overlay: var(--gray-9);
-	--overlay-shadow: 0 12px 32px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
-	--grid-dot: #29312c;
+}
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--logo-word: var(--brand-cream);
+	}
 }
 
 /*
- * The stone frame: the top bar, the sidebar, the footer bar, the public page's hero band, the sign-in backdrop
- * and the docs header. Granite is a flat colour; everything inside recolours through the aliases, so `bg-surface`,
- * `text-fg` and `border-line` need no frame-specific classes. On stone the accent's text and the focus ring are
- * lichen itself (10.5:1). Statuses take their dark values, so a dot or a "needs you" reads on granite.
- * What floats out of the frame (a menu, a popover, a dialog: anything with the overlay shadow, or `work-surface`) is
- * work again, in the page's theme: the first blocks below list it next to the root.
+ * Appearance sets `data-scale="comfortable"` (14px) and `data-font="atkinson"` / `"opendyslexic"` on `<html>`; Pane's
+ * tokens answer them (`--text-*`, `--row*`, `--font-ui`), so Yard declares nothing for either.
  */
-.frame-stone {
-	color-scheme: dark;
-	color: var(--text);
-	--gray-1: #1e2421;
-	--gray-2: #1a201d;
-	--gray-3: #29302c;
-	--gray-4: #343c37;
-	--gray-5: #2e3632;
-	--gray-6: #353e39;
-	--gray-7: #3c4540;
-	--gray-8: #4a544e;
-	--gray-9: #6c7770;
-	--gray-10: #8a948d;
-	--gray-11: #a9b2ac;
-	--gray-12: #e9ede9;
-	--bg: var(--gray-1);
-	--bg-subtle: var(--gray-2);
-	--surface: var(--gray-1);
-	--surface-hover: var(--gray-3);
-	--surface-active: var(--gray-4);
-	--line: var(--gray-5);
-	--line-strong: var(--gray-7);
-	--text: var(--gray-12);
-	--text-muted: var(--gray-11);
-	--accent-text: #c6dd5e;
-	--accent-subtle: #2c3520;
-	--focus: #c6dd5e;
-	--logo-word: var(--brand-cream);
-	--logo-drop: var(--brand-tomato);
-	--ok: #5fd6b0;
-	--ok-bg: #10261f;
-	--ok-text: #79e0bf;
-	--warn: #facc15;
-	--warn-bg: #2a2410;
-	--warn-text: #fad84a;
-	--danger: #fb7190;
-	--danger-bg: #2e1419;
-	--danger-text: #fd8fa8;
-	--info: #7cb3ff;
-	--info-bg: #14213a;
-	--info-text: #9cc5ff;
-	/* Code on stone (the docs' code blocks) takes the dark syntax colours. */
-	--code-comment: #9a9a9a;
-	--code-keyword: #fd8fa8;
-	--code-string: #6ee79b;
-	--code-number: #fad84a;
-	--code-title: #9cc5ff;
-	--code-tag: #e7a6f0;
-}
 
-/* Under the dark theme the frame drops a step, below the work. */
-@media (prefers-color-scheme: dark) {
-	:root:not([data-theme="light"]) .frame-stone {
-		--gray-1: #0f1311;
-		--gray-2: #0c0f0d;
-		--gray-3: #1b211e;
-		--gray-4: #232a26;
-		--gray-5: #232a26;
-		--gray-6: #29312c;
-		--gray-7: #2f3833;
-		--gray-12: #e7ece8;
-		--gray-11: #a5afa8;
-	}
-}
-:root[data-theme="dark"] .frame-stone,
-:root .theme-dark .frame-stone {
-	--gray-1: #0f1311;
-	--gray-2: #0c0f0d;
-	--gray-3: #1b211e;
-	--gray-4: #232a26;
-	--gray-5: #232a26;
-	--gray-6: #29312c;
-	--gray-7: #2f3833;
-	--gray-12: #e7ece8;
-	--gray-11: #a5afa8;
-}
-/* A light sample on a dark page (the design system) keeps the light frame. */
-:root .theme-light .frame-stone {
-	--gray-1: #1e2421;
-	--gray-2: #1a201d;
-	--gray-3: #29302c;
-	--gray-4: #343c37;
-	--gray-5: #2e3632;
-	--gray-6: #353e39;
-	--gray-7: #3c4540;
-	--gray-12: #e9ede9;
-	--gray-11: #a9b2ac;
-}
-.frame-stone :is(.work-surface, .shadow-overlay, dialog) {
-	color: var(--text);
-}
-
-/* Brand: Backyard '86 (docs/design/tokens.md, "Brand"). The logo's flat screen-print colours, the same in every theme
-   like the agents' marks: a sunset (sun, orange, tomato) over a mown lawn (lichen, turf, pine), on cream paper and
-   granite ink. Only the logo and the brand trim (`.brand-stripes`) use them; never text, statuses or controls. */
-:root {
-	--brand-sun: #f7c548;
-	--brand-orange: #f28c28;
-	--brand-tomato: #e2552e;
-	--brand-lichen: #c6dd5e;
-	--brand-turf: #6ba34a;
-	--brand-pine: #2f6b3a;
-	--brand-cream: #f4ead2;
-	--brand-ink: #1e2421;
-	--brand-dusk: #2b4f5c;
-}
-
-/* The brand trim: the sunset and the lawn as six flat bands, top to bottom, like the stripes on an 80s sports bag.
-   Hard stops, so every band is one flat colour. Decoration only: it never marks a state. */
-.brand-stripes {
-	background: linear-gradient(
-		to bottom,
-		var(--brand-sun) 0 16.66%,
-		var(--brand-orange) 16.66% 33.33%,
-		var(--brand-tomato) 33.33% 50%,
-		var(--brand-lichen) 50% 66.66%,
-		var(--brand-turf) 66.66% 83.33%,
-		var(--brand-pine) 83.33% 100%
-	);
-}
-
-/* Font (Appearance): the interface's text, everywhere but code, which keeps the mono font. */
-:root {
-	--font-ui: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-:root[data-font="dyslexic"] {
-	--font-ui: "OpenDyslexic", "Atkinson Hyperlegible Next", system-ui, sans-serif;
-}
-
-/* Text size "Large" (Appearance): the root scales, so every rem-based size follows. */
-:root[data-text-size="large"] {
-	font-size: 112.5%;
+/* The one focus ring (`--focus-ring`): `focus-visible:focus-ring` on a wrapper that draws the ring for what is inside it. */
+@utility focus-ring {
+	outline: var(--focus-ring);
 }
 
 :root {
-	/* Layout constants shared by state modules and CSS */
-	--header-h: 56px;
-	--footer-h: 36px;
-	--panel-h: 230px;
 	/* The notch, rounded corners and home indicator of a phone (app.html sets viewport-fit=cover); 0 elsewhere. */
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);

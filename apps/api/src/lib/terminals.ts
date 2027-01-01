@@ -2,6 +2,8 @@ export interface TerminalRecord {
 	id: string;
 	workspaceId: string;
 	container: string | null;
+	/** The folder the shell starts in, under the box's working folder (`TerminalCwd`). Left out: the box's own. */
+	cwd?: string;
 	/** A shell in this hosted app's container (its instance id) rather than in a box. */
 	appInstanceId?: string;
 	runnerId: string;

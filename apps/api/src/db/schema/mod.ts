@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
@@ -20,6 +21,8 @@ export const modSource = pgTable(
 		home: text("home", { enum: ["org", "workspace", "user"] }).notNull(),
 		/** The workspace or user id for those homes; the org id for org mods. */
 		homeId: text("home_id").notNull(),
+		/** The project a workspace-home mod is kept for (plan D, DM42): derived from `home`/`home_id`, so it never drifts. */
+		projectId: text("project_id").generatedAlwaysAs(sql`case when "home" = 'workspace' then "home_id" end`),
 		files: jsonb("files").$type<Record<string, string>>().notNull(),
 		rev: integer("rev").notNull().default(1),
 		/** A copy of a By Yard mod: which one and the files of the version it is based on, for merging updates. */
@@ -32,7 +35,7 @@ export const modSource = pgTable(
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [primaryKey({ columns: [t.orgId, t.modId] })],
+	(t) => [primaryKey({ columns: [t.orgId, t.modId] }), index("mod_source_project_idx").on(t.projectId)],
 );
 
 /**
@@ -52,6 +55,8 @@ export const modWebhook = pgTable(
 		/** Whose it is: the org, one workspace or one person. Runs act for whoever made it. */
 		scope: text("scope", { enum: ["org", "workspace", "user"] }).notNull(),
 		workspaceId: text("workspace_id"),
+		/** The project it belongs to (DM42): `workspace_id` under its new name. */
+		projectId: text("project_id").generatedAlwaysAs(sql`"workspace_id"`),
 		verify: text("verify", { enum: ["hmac-sha256", "jira-jwt", "stripe-signature", "none"] }).notNull(),
 		header: text("header"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
@@ -91,6 +96,8 @@ export const modDraft = pgTable(
 		modId: text("mod_id").notNull(),
 		/** The workspace the draft was made in, for its page and realtime. */
 		workspaceId: text("workspace_id"),
+		/** The project it was made in (DM42): `workspace_id` under its new name. */
+		projectId: text("project_id").generatedAlwaysAs(sql`"workspace_id"`),
 		status: text("status", { enum: ["open", "refining", "approved", "rejected"] }).notNull().default("open"),
 		summary: text("summary").notNull(),
 		by: text("by"),
@@ -121,15 +128,55 @@ export const modInstall = pgTable(
 		modId: text("mod_id").notNull(),
 		scope: text("scope", { enum: ["org", "workspace", "project", "user"] }).notNull(),
 		scopeId: text("scope_id").notNull(),
+		/**
+		 * Keyed by the new model (DM42). `project_id`: a `workspace`-scope install's project (derived). `item_id`: a
+		 * `project`-scope install (scope `project` is the old project, a container) by the item it became; the
+		 * `mods-rekey` job fills older rows, new ones are written with it.
+		 */
+		projectId: text("project_id").generatedAlwaysAs(sql`case when "scope" = 'workspace' then "scope_id" end`),
+		itemId: text("item_id"),
 		source: text("source", { enum: ["byyard", "local", "github"] }).notNull(),
 		version: text("version").notNull(),
 		enabled: boolean("enabled").notNull().default(true),
 		settings: jsonb("settings").$type<Record<string, unknown>>(),
+		/**
+		 * The core app a folded mod's install was handed to (plan O59; `@yard/shared/mod` FOLDED_MODS): items, automations,
+		 * docs, prototypes, apps, runs or files. Set by `POST /orgs/{org}/mods/fold` (`lib/mods/fold.ts`), cleared by its
+		 * undo; the row is kept so the core app's importer still reads the mod's `mod_kv`.
+		 */
+		foldedInto: text("folded_into"),
 		installedBy: text("installed_by").references(() => user.id, { onDelete: "set null" }),
 		createdAt: createdAt(),
 		updatedAt: updatedAt(),
 	},
-	(t) => [uniqueIndex("mod_install_scope_idx").on(t.orgId, t.modId, t.scope, t.scopeId)],
+	(t) => [uniqueIndex("mod_install_scope_idx").on(t.orgId, t.modId, t.scope, t.scopeId), index("mod_install_project_idx").on(t.projectId), index("mod_install_item_idx").on(t.itemId)],
+);
+
+/**
+ * Where a switchable core feature (`@yard/shared/mod` FEATURES: calendar, insights, feedback, preview) is on or off
+ * (spec D5, Settings › Features). `org`: the whole org (`scope_id` is the org's id); `project`: one project
+ * (`scope_id` is its id), which wins over the org's; `user`: one person's own switch (`scope_id` is the user's id),
+ * which can only hide the feature for them. No row means on. Off hides the feature and keeps its data.
+ * `migrated_from`: the `mod_install` row of the feature's old mod this was copied from (that row is kept).
+ */
+export const featureSwitch = pgTable(
+	"feature_switch",
+	{
+		id: id("fts"),
+		orgId: text("org_id")
+			.notNull()
+			.references(() => org.id, { onDelete: "cascade" }),
+		feature: text("feature").notNull(),
+		scope: text("scope", { enum: ["org", "project", "user"] }).notNull(),
+		scopeId: text("scope_id").notNull(),
+		enabled: boolean("enabled").notNull().default(true),
+		settings: jsonb("settings").$type<Record<string, unknown>>(),
+		migratedFrom: text("migrated_from"),
+		updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+		updatedAt: updatedAt(),
+	},
+	(t) => [uniqueIndex("feature_switch_scope_idx").on(t.orgId, t.feature, t.scope, t.scopeId)],
 );
 
 export const modKv = pgTable(
@@ -142,6 +189,8 @@ export const modKv = pgTable(
 		scope: text("scope", { enum: ["member", "project", "org"] }).notNull(),
 		scopeId: text("scope_id").notNull(),
 		key: text("key").notNull(),
+		/** A `project`-scope value (the old project, a container) by the item it became (DM42); filled like `mod_install.item_id`. */
+		itemId: text("item_id"),
 		value: jsonb("value").notNull(),
 		expiresAt: ts("expires_at"),
 		updatedAt: updatedAt(),

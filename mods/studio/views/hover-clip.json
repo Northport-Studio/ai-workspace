@@ -1,0 +1,19 @@
+{
+  "id": "hover-clip",
+  "title": "Clip",
+  "slot": "entity.hover",
+  "data": { "e": { "entity": "$entity" } },
+  "body": [
+    {
+      "stack": { "gap": "sm", "children": [
+
+        { "keyvalue": { "items": [
+          { "label": "Build", "value": "{{ e.Source.build }}", "as": "badge" },
+          { "label": "Captured", "value": "{{ e.Source.captured_by }}" },
+          { "label": "Used in", "value": "{{ len(e.UsedIn.places) }}", "as": "number" }
+        ] } }
+      ] },
+      "when": "$entity.kind == 'studio.clip'"
+    }
+  ]
+}

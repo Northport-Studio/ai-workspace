@@ -238,7 +238,7 @@ describe("files to download", () => {
 });
 
 describe("reference chips", () => {
-	const chip = (ref: { kind: string; target: string; title: string }) => ({ key: `${ref.kind}:${ref.target}`, kind: ref.kind === "link" ? "url" : ref.kind, kindLabel: "Note", icon: "note" as const, label: ref.title || ref.target, href: ref.kind === "link" ? ref.target : null, external: ref.kind === "link" });
+	const chip = (ref: { kind: string; target: string; title: string }) => ({ key: `${ref.kind}:${ref.target}`, kind: ref.kind === "link" ? "url" : ref.kind, kindLabel: "Note", icon: "sticky-note" as const, label: ref.title || ref.target, href: ref.kind === "link" ? ref.target : null, external: ref.kind === "link" });
 
 	test("block, file, image and link references become [data-mention] chips with the option, their labels escaped", () => {
 		const html = renderMarkdown("See [[block:blk_1]](Launch plan), [[file:a.ts]](a.ts), [[image:x.png]](shot) and [[link:https://example.com]](Example).", { referenceChip: chip });

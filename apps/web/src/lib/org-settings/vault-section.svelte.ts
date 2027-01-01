@@ -1,18 +1,25 @@
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { type VaultHolder, VaultState } from "#lib/state/vault.svelte.ts";
+import { VaultNamesState } from "#lib/vault/vault.svelte.ts";
 
 /** Organization settings, Vault: setting it up, approving, rotating, resetting and revoking. Create while the section starts. */
 export class VaultSectionView {
 	readonly vault: VaultState;
+	/** The login vault and named secrets beside it (A65). */
+	readonly names: VaultNamesState;
 	revoking = $state<VaultHolder | null>(null);
 	rotating = $state(false);
 	resetting = $state(false);
 
 	constructor(orgState: () => OrgState) {
 		this.vault = new VaultState(() => orgState().org?.id);
+		this.names = new VaultNamesState(() => orgState().org?.id, (text, tone) => toasts.show(text, tone === "error" ? "error" : undefined));
 		$effect(() => {
-			if (orgState().org?.id) void this.vault.load();
+			if (orgState().org?.id) {
+				void this.vault.load();
+				void this.names.load();
+			}
 		});
 	}
 

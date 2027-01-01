@@ -28,21 +28,82 @@
 	const hue = $derived(tintOf(id));
 	// tokens-allow: a poster stands in for a picture (a lit night sky), it is not a surface
 	const sky = $derived(`radial-gradient(circle at 70% 72%, hsl(${(hue + 30) % 360} 90% 62% / 0.55), transparent 22%), linear-gradient(to bottom, hsl(${hue} 45% 13%), hsl(${hue} 40% 30%))`);
+	// tokens-allow: the ridge's two shades follow the poster's tint
+	const ridge = $derived([`hsl(${hue} 35% 9%)`, `hsl(${hue} 30% 6%)`]);
 </script>
 
-<div class={["relative overflow-hidden bg-gray-12", klass]} style:aspect-ratio={aspect} style:background={sky} data-studio-poster>
+<div class={["poster", klass]} style:aspect-ratio={aspect} style:background={sky} data-studio-poster>
 	{#if media === "image"}
-		<img class="absolute inset-0 size-full object-cover" {src} alt="" loading="lazy" onerror={() => (failed = true)} />
+		<img class="poster-fill" {src} alt="" loading="lazy" onerror={() => (failed = true)} />
 	{:else if media === "video"}
 		<!-- svelte-ignore a11y_media_has_caption -->
-		<video class="absolute inset-0 size-full object-cover" {src} muted preload="metadata" onerror={() => (failed = true)}></video>
+		<video class="poster-fill" {src} muted preload="metadata" onerror={() => (failed = true)}></video>
 	{:else}
-		<svg class="absolute inset-x-0 bottom-0 h-1/2 w-full" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
-			<path d="M0 26 L18 18 L32 24 L50 14 L66 22 L82 16 L100 24 L100 40 L0 40 Z" fill="hsl({hue} 35% 9%)" opacity="0.75" />
-			<path d="M0 34 L22 28 L44 33 L64 27 L84 31 L100 28 L100 40 L0 40 Z" fill="hsl({hue} 30% 6%)" />
+		<svg class="poster-ridge" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+			<path d="M0 26 L18 18 L32 24 L50 14 L66 22 L82 16 L100 24 L100 40 L0 40 Z" fill={ridge[0]} opacity="0.75" />
+			<path d="M0 34 L22 28 L44 33 L64 27 L84 31 L100 28 L100 40 L0 40 Z" fill={ridge[1]} />
 		</svg>
-		<span class="absolute bottom-[22%] left-[69%] h-[14%] w-[3%] min-w-1 rounded-t-full bg-gray-12" aria-hidden="true"></span>
+		<span class="poster-tower" aria-hidden="true"></span>
 	{/if}
-	{#if badge}<span class={["absolute left-1.5 top-1.5 rounded-control px-1.5 text-small font-semibold leading-5", badgeTone === "warn" ? "bg-warn-bg text-warn-text" : "bg-bg text-fg"]}>{badge}</span>{/if}
-	{#if length}<span class="absolute bottom-1.5 right-1.5 rounded-control bg-black/70 px-1.5 text-small leading-5 text-white">{length}</span>{/if}
+	{#if badge}<span class={["poster-badge", badgeTone === "warn" && "warn"]}>{badge}</span>{/if}
+	{#if length}<span class="poster-length">{length}</span>{/if}
 </div>
+
+<style>
+	.poster {
+		position: relative;
+		overflow: hidden;
+		background-color: var(--media-bg);
+	}
+	.poster-fill {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.poster-ridge {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		width: 100%;
+		height: 50%;
+	}
+	.poster-tower {
+		position: absolute;
+		bottom: 22%;
+		left: 69%;
+		width: 3%;
+		min-width: 4px;
+		height: 14%;
+		border-radius: 999px 999px 0 0;
+		background: var(--media-deep);
+	}
+	.poster-badge,
+	.poster-length {
+		position: absolute;
+		padding: 0 var(--s1);
+		border-radius: var(--r-1);
+		font-size: var(--text-xs);
+		line-height: 18px;
+	}
+	.poster-badge {
+		top: var(--s1);
+		left: var(--s1);
+		background: var(--raised);
+		color: var(--text);
+		font-weight: 600;
+	}
+	.poster-badge.warn {
+		background: var(--warning-soft);
+		color: var(--warning-text);
+	}
+	.poster-length {
+		right: var(--s1);
+		bottom: var(--s1);
+		background: var(--scrim);
+		color: var(--media-text);
+		font-variant-numeric: tabular-nums;
+	}
+</style>

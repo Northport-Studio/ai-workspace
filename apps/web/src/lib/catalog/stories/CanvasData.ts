@@ -125,8 +125,8 @@ export const bulkBarHtml = [
 	"}",
 ];
 export const blockActions: BlockAction[] = [
-	{ id: "expand", label: "Expand", icon: "expand" },
-	{ id: "ask", label: "Ask the agent", icon: "chat" },
+	{ id: "expand", label: "Expand", icon: "maximize-2" },
+	{ id: "ask", label: "Ask the agent", icon: "message-square" },
 	{ id: "delete", label: "Delete…", tone: "danger", overflow: true },
 ];
 export const allBranches = ["main", "develop", "release/2.4", "release/2.5", "feat/bulk-select", "feat/asset-folders", "feat/audit-trail", "fix/shift-range", "fix/undo-toast", "chore/deps", "spike/webgl-thumbnails"];
@@ -141,18 +141,18 @@ export const tools: CanvasTool[] = [
 	{ id: "link", label: "Link" },
 	{ id: "repo", label: "Repo" },
 	{ id: "context", label: "Group" },
-	{ id: "organize", label: "Organize…", icon: "grid", title: "Tidy the canvas by type or into islands", divider: true },
-	{ id: "undo", label: "Undo", icon: "undo", iconOnly: true, title: "Undo move (Ctrl Z)", divider: true },
-	{ id: "redo", label: "Redo", icon: "redo", iconOnly: true, title: "Nothing to redo", disabled: true },
+	{ id: "organize", label: "Organize…", icon: "layout-grid", title: "Tidy the canvas by type or into islands", divider: true },
+	{ id: "undo", label: "Undo", icon: "undo-2", iconOnly: true, title: "Undo move (Ctrl Z)", divider: true },
+	{ id: "redo", label: "Redo", icon: "redo-2", iconOnly: true, title: "Nothing to redo", disabled: true },
 ];
 export const verticalTools: CanvasTool[] = [
 	{ id: "add", label: "Add", icon: "plus", title: "Add a block", keys: "⇧A", expanded: false },
-	{ id: "note", label: "Add note", icon: "note", primary: false, title: "Add a note", keys: "N" },
+	{ id: "note", label: "Add note", icon: "sticky-note", primary: false, title: "Add a note", keys: "N" },
 	{ id: "upload", label: "Upload", icon: "upload", primary: false, title: "Upload files", keys: "U" },
-	{ id: "organize", label: "Organize…", icon: "broom", primary: false, title: "Organize the canvas", keys: "⇧O" },
-	{ id: "undo", label: "Undo", icon: "undo", primary: false, divider: true, title: "Undo move", keys: "⌘Z" },
-	{ id: "redo", label: "Redo", icon: "redo", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
-	{ id: "settings", label: "Canvas settings", icon: "sliders", primary: false, divider: true, title: "Canvas settings", keys: "⇧S", expanded: false },
+	{ id: "organize", label: "Organize…", icon: "layout-dashboard", primary: false, title: "Organize the canvas", keys: "⇧O" },
+	{ id: "undo", label: "Undo", icon: "undo-2", primary: false, divider: true, title: "Undo move", keys: "⌘Z" },
+	{ id: "redo", label: "Redo", icon: "redo-2", primary: false, title: "Nothing to redo", keys: "⇧⌘Z", disabled: true },
+	{ id: "settings", label: "Canvas settings", icon: "sliders-horizontal", primary: false, divider: true, title: "Canvas settings", keys: "⇧S", expanded: false },
 ];
 export const shortcutGroups = [
 	{ group: "Add", items: [{ label: "Add a block…", keys: "⇧A" }, { label: "Add a note", keys: "N" }, { label: "Add a repository…", keys: "⇧R" }, { label: "Upload files", keys: "U" }] },

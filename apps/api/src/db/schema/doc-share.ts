@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { createdAt, id, ts } from "./_columns.ts";
 import { user } from "./auth.ts";
 import { org } from "./org.ts";
-import { canvasSheet, workspace } from "./workspace.ts";
+import { canvasSheet, workspace } from "./project.ts";
 
 /**
  * A doc's public, view-only link (docs/public/features/sharing-and-roles.md → Share a doc outside the organization).

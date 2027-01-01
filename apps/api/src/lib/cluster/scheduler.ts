@@ -63,6 +63,12 @@ export class Scheduler {
 		};
 	}
 
+	/** Runs `job` once now, under its lock like `every` (the holder runs it; elsewhere nothing happens). */
+	async runOnce(name: string, job: () => unknown): Promise<void> {
+		if (this.stopped) return;
+		await this.leader(name, async () => void (await job()));
+	}
+
 	/** At shutdown: no job starts after this (one already running finishes). */
 	stop(): void {
 		this.stopped = true;

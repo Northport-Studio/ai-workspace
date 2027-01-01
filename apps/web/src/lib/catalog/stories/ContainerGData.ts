@@ -46,12 +46,6 @@ export const BLOCKED = {
 		{ kind: "type" as const, file: "apps/api/src/lib/repos.ts", name: "TS2322:Type 'string' is not assignable to type 'number'." },
 	],
 };
-export const OPEN_ITEMS = [
-	{ text: "The spec-flow e2e covers a run with one open criterion", reason: "the browser tests cannot run in this container" },
-	{ text: "Works on a 390px phone screen", reason: null },
-	{ text: "bun run check passes", reason: "blocked by base branch", blocked: BLOCKED },
-];
-export const OPEN_MANY = Array.from({ length: 6 }, (_, i) => ({ text: `Criterion ${i + 1} of the spec, written out at the length a real one has`, reason: i % 2 ? null : "the browser tests cannot run in this container" }));
 export const CONFLICT_FILES = ["apps/web/src/assets/AssetGrid.tsx", "apps/web/src/assets/AssetRow.tsx", "bun.lock"];
 
 export const diff: DiffLine[] = [

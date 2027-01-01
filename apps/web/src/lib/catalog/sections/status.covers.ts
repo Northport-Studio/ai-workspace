@@ -1,1 +1,1 @@
-export const covers = ["StatusComponentRow", "IncidentCard", "MaintenanceCard"];
+export const covers = ["IncidentCard", "MaintenanceCard"];

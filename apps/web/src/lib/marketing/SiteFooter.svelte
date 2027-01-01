@@ -1,51 +1,63 @@
 <script lang="ts">
-	import { Logo, type NavLink } from "@yard/shared/ui";
+	/*
+	 * The public pages' footer (O40): Pane's `.p-site-footer`. The brand column with the status line, four columns of
+	 * links, and a bottom row with the release, the legal links and the theme switch (three pressed buttons).
+	 * The docs pass their own links (`links`, Website in place of Docs) and `wide` for their 1440px column.
+	 */
+	import { Icon, type NavLink } from "@yard/shared/ui";
+	import { YARD_MARK as mark } from "#lib/site/mark.ts";
 	import type { Theme } from "#lib/state/appearance.svelte.ts";
-	import { FOOTER_LINKS } from "./content.ts";
+	import { YARD_VERSION } from "#lib/site/changelog-source.ts";
+	import { statusLine, type StatusLine } from "#lib/site/status-strip.svelte.ts";
+	import "#lib/site/site.css";
+	import { FOOTER_COLUMNS, FOOTER_LINKS } from "./content.ts";
 
 	interface Props {
 		theme: Theme;
 		ontheme: (theme: Theme) => void;
-		/** The footer's links; the docs pass theirs (Website in place of Docs). */
+		/** The footer's own links in the bottom row; the docs pass theirs (Website in place of Docs). */
 		links?: NavLink[];
-		/** As wide as the docs (1440px) instead of the page column (1080px). */
+		/** As wide as the docs (no page column) instead of the site's column. */
 		wide?: boolean;
+		status?: StatusLine;
 	}
 
-	let { theme: current, ontheme, links = FOOTER_LINKS, wide = false }: Props = $props();
+	let { theme: current, ontheme, links = FOOTER_LINKS, wide = false, status = statusLine(null) }: Props = $props();
 
 	const THEMES: { value: Theme; label: string }[] = [
 		{ value: "system", label: "System" },
 		{ value: "light", label: "Light" },
 		{ value: "dark", label: "Dark" },
 	];
+	const year = new Date().getFullYear();
 </script>
 
-<!-- The public pages' footer, on stone across the window: mount it outside the page column. The theme switch is three
-     pressed buttons (Tab moves between them); the chosen one is a lichen fill. It opens on the brand's stripe trim. -->
-<footer class="frame-stone bg-bg text-body text-fg-muted" data-site-footer>
-	<!-- The brand trim: the sunset and the lawn as six flat bands, like the stripes on an 80s sports bag. -->
-	<div class="brand-stripes h-3" aria-hidden="true"></div>
-	<div class={["mx-auto box-content flex flex-wrap items-center gap-x-6 gap-y-3 px-4 pb-8 pt-4 sm:min-h-[72px] sm:py-3", wide ? "max-w-[1440px] md:px-6" : "max-w-[1080px] md:px-8"]}>
-		<Logo href="/" label="Yard home" />
-		<nav aria-label="Footer" class="flex flex-wrap gap-x-1 gap-y-1">
-			{#each links as link (link.href)}
-				<a href={link.href} class="flex h-11 items-center rounded-control px-2 text-body font-medium text-fg no-underline hover:bg-surface-hover sm:h-10">{link.label}</a>
+<footer class="p-site-footer" data-site-footer>
+	<div class="p-site-wrap" style:max-width={wide ? "none" : undefined}>
+		<div class="p-site-foot-grid">
+			<div class="p-site-foot-col">
+				<a class="p-site-brand" href="/"><span class="p-appmark"><img src={mark} alt="" width="24" height="24" /></span>Yard</a>
+				<p>One place for your projects, chats, prototypes and the agents that work on them, on computers you own.</p>
+				<a class="p-hstack" href={status.href} style:gap="6px" data-site-status={status.tone}><span class={["p-status", status.tone]}></span>{status.label}</a>
+			</div>
+			{#each FOOTER_COLUMNS as column (column.heading)}
+				<nav class="p-site-foot-col" aria-label={column.heading}>
+					<h4>{column.heading}</h4>
+					{#each column.links as link (link.href + link.label)}<a href={link.href}>{link.label}</a>{/each}
+				</nav>
 			{/each}
-		</nav>
-		<div class="flex-1 max-sm:basis-full"></div>
-		<div role="group" aria-label="Theme" class="flex gap-0.5 rounded-control border border-line p-0.5" data-theme-switch>
-			{#each THEMES as theme (theme.value)}
-				{@const on = current === theme.value}
-				<button
-					type="button"
-					aria-pressed={on}
-					class={["flex h-10 items-center rounded-control px-3 text-small font-medium sm:h-8", on ? "bg-accent font-bold text-accent-contrast" : "text-fg hover:bg-surface-hover"]}
-					onclick={() => ontheme(theme.value)}
-				>
-					{theme.label}
-				</button>
-			{/each}
+		</div>
+		<div class="p-site-foot-bottom">
+			<span>© {year} Yard</span>
+			<nav aria-label="Footer" class="p-hstack" style:gap="16px" style:flex-wrap="wrap">
+				{#each links as link (link.href)}<a href={link.href}>{link.label}</a>{/each}
+			</nav>
+			<span class="p-ml-auto p-hstack" style:gap="6px"><Icon name="laptop" class="p-i sm" />Yard {YARD_VERSION} for macOS, Windows, Linux and the web</span>
+			<div class="p-seg sm" role="group" aria-label="Theme" data-theme-switch>
+				{#each THEMES as theme (theme.value)}
+					<button type="button" class="p-seg-item" aria-pressed={current === theme.value} onclick={() => ontheme(theme.value)}>{theme.label}</button>
+				{/each}
+			</div>
 		</div>
 	</div>
 </footer>

@@ -76,6 +76,20 @@
         "ui/**/*.{ts,svelte}"
       ]
     },
+    "packages/pane": {
+      "entry": [
+        "scripts/*.ts",
+        "**/*.test.ts"
+      ],
+      "project": [
+        "scripts/**/*.ts",
+        "tokens/**/*.ts",
+        "web/**/*.{ts,js}"
+      ],
+      "ignore": [
+        "examples/**"
+      ]
+    },
     "packages/monitors": {
       "entry": [
         "src/**/*.test.ts"

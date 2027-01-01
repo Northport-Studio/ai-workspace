@@ -9,6 +9,7 @@ import type { ResolvedAgent } from "../../agents.ts";
 import { BOX_SESSION_TTL } from "../../box-session.ts";
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
+import { runLocation } from "../../runs/move.ts";
 import { ChatEngineBackground } from "./background.ts";
 import { type ChatRow, type QueueRow, type UserRow, TERMINAL_ENDED, terminalEnded, loadPolicyOf, usageKey, type LiveTurn, type SendInput, isSheetChat, shownModel, agentKey, cliSessionParams } from "./helpers.ts";
 
@@ -28,8 +29,11 @@ export abstract class ChatEngineTerminal extends ChatEngineBackground {
 		const { db, links, agents } = this.deps;
 		const live = this.live.get(row.id);
 		if (live?.terminal && !live.finished) return { terminalId: live.terminal.recordId };
-		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		const [home] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
+		// A chat whose run was moved (DM34) opens its terminal on the machine it moved to.
+		const ws = home && { ...home, runnerId: home.runnerId ? await runLocation(db, row.id, home.runnerId) : null };
 		const [ctr] = row.containerId ? await db.select().from(container).where(eq(container.id, row.containerId)) : [];
+		if (this.movingChats.has(row.id)) throw new RequestError(409, "run_moving", "This chat's run is moving to another computer. Try again once it is there.");
 		if (!ws?.runnerId || ws.status !== "ready" || !links.isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline.");
 		if (row.containerId && (!ctr || ctr.deletedAt)) throw new RequestError(404, "container_not_found", "This project no longer exists.");
 		if (ctr?.deletingAt) throw new RequestError(409, "container_deleting", "This project is being deleted.");

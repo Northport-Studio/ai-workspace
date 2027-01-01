@@ -313,6 +313,8 @@ export function startFakeGithub(): FakeGithub {
 		if (path === "/user") return user ? json({ id: user.id, login: user.login, name: user.name, email: null }) : json({ message: "Bad credentials" }, 401);
 		if (path === "/user/emails") return user ? json([{ email: user.email, primary: true, verified: true }]) : json({ message: "Bad credentials" }, 401);
 		if (path === "/user/repos" && req.method === "GET") return user ? json([...repos.values()].filter((r) => user.repos.has(r.fullName)).map(repoJson)) : json({ message: "Bad credentials" }, 401);
+		// Repo search (Mods › Add from GitHub asks `topic:yard-mod …`): the fake's repos carry no topics, so it finds none.
+		if (path === "/search/repositories" && req.method === "GET") return json({ total_count: 0, incomplete_results: false, items: [] });
 
 		let m = path.match(/^\/app\/installations\/(\d+)(\/access_tokens)?$/);
 		if (m) {

@@ -2,7 +2,7 @@ import type { ActionSettings } from "@yard/shared/contract";
 import type { SelectOption } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import type { RunnerSettings } from "./runner.svelte.ts";
 
 /** How long run files and logs are kept. */
@@ -30,12 +30,12 @@ export class ActionsSettingsState {
 	branch = $state("");
 
 	constructor(
-		private readonly session: WorkspaceSession,
+		private readonly session: ProjectContext,
 		private readonly runner: RunnerSettings,
 	) {}
 
-	get #ws(): string {
-		return this.session.workspace!.id;
+	get #projectId(): string {
+		return this.session.project!.id;
 	}
 
 	get canEdit(): boolean {
@@ -44,13 +44,13 @@ export class ActionsSettingsState {
 
 	/** The runners runs may start on: the workspace's own first ("Workspace default"), then the organization's. */
 	get runnerOptions(): SelectOption[] {
-		const own = this.session.workspace?.runner?.name;
+		const own = this.session.project?.runner?.name;
 		return [{ value: "", label: own ? `Workspace default (${own})` : "Workspace default" }, ...this.runner.runners.runners.map((runner) => ({ value: runner.id, label: runner.name }))];
 	}
 
 	async load(): Promise<void> {
 		try {
-			const value = await unwrap(api.GET("/v1/workspaces/{ws}/action-settings", { params: { path: { ws: this.#ws } } }));
+			const value = await unwrap(api.GET("/v1/workspaces/{ws}/action-settings", { params: { path: { ws: this.#projectId } } }));
 			this.value = value;
 			this.remote = value.remoteRepo ?? "";
 			this.branch = value.branch;
@@ -59,7 +59,7 @@ export class ActionsSettingsState {
 			this.error = errorText(err);
 		}
 		try {
-			const share = await unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.#ws } } }));
+			const share = await unwrap(api.GET("/v1/workspaces/{ws}/share", { params: { path: { ws: this.#projectId } } }));
 			this.members = share.members.filter((member) => member.role !== null).map((member) => ({ id: member.userId, name: member.name }));
 		} catch {
 			this.members = null;
@@ -73,7 +73,7 @@ export class ActionsSettingsState {
 		this.value = { ...before, ...patch };
 		this.saving = true;
 		try {
-			this.value = await unwrap(api.PUT("/v1/workspaces/{ws}/action-settings", { params: { path: { ws: this.#ws } }, body: patch }));
+			this.value = await unwrap(api.PUT("/v1/workspaces/{ws}/action-settings", { params: { path: { ws: this.#projectId } }, body: patch }));
 			this.error = null;
 		} catch (err) {
 			this.value = before;

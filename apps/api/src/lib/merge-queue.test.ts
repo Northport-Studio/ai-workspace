@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChatGitEvent } from "@yard/shared/contract";
 import { and, eq } from "drizzle-orm";
-import { chat, chatMessage, container, containerRepo, feedbackEntry, mergeQueueItem, org, repo, user, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, container, containerRepo, feedbackEntry, item as itemTable, itemRelation, mergeQueueItem, org, repo, user, workspace } from "../db/schema/index.ts";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
 import type { TurnEnd } from "./chat/engine.ts";
 import type { MergeQueue } from "./merge-queue.ts";
@@ -19,6 +19,7 @@ let internals: {
 	whileResolving(item: unknown, row: unknown, end: TurnEnd | null): Promise<string>;
 	resolve(item: unknown, row: unknown, actor: unknown, stuck: unknown, inProgress: boolean): Promise<string>;
 	onTurnEnd(end: TurnEnd): Promise<void>;
+	step(item: unknown): Promise<string>;
 	ended: Map<string, TurnEnd>;
 };
 const ws = { id: "", orgId: "" };
@@ -194,5 +195,63 @@ describe("queueing", () => {
 		await t.deps.db.update(container).set({ criteriaDone: 1, criteriaOpen: [blocked, open] }).where(eq(container.id, row.id));
 		await expect(mq.enqueue(wsRow!, [row.id], actor, options)).rejects.toMatchObject({ code: "criteria_open" });
 		expect((await mq.enqueue(wsRow!, [row.id], actor, { ...options, force: true })).skipped).toEqual([]);
+	});
+});
+
+describe("blocking items", () => {
+	test("merge waits while a blocking item in another project is open", async () => {
+		const { row, chat: c } = await project();
+		await t.deps.db.delete(mergeQueueItem).where(eq(mergeQueueItem.containerId, row.id));
+		const [other] = await t.deps.db.insert(workspace).values({ orgId: ws.orgId, slug: "infra", name: "Infra", key: "INF" }).returning();
+		await t.deps.db.update(workspace).set({ key: "AST" }).where(eq(workspace.id, ws.id));
+		const [blocker] = await t.deps.db.insert(itemTable).values({ orgId: ws.orgId, projectId: other!.id, number: 7, title: "Rotate the keys" }).returning();
+		const [blocked] = await t.deps.db.insert(itemTable).values({ orgId: ws.orgId, projectId: ws.id, number: 1, title: row.title, containerId: row.id }).returning();
+		await t.deps.db.insert(itemRelation).values({ orgId: ws.orgId, fromItemId: blocker!.id, toItemId: blocked!.id, kind: "blocks", gatesMerge: true });
+
+		// By hand: refused, before GitHub is asked anything.
+		await expect(t.deps.containers.mergePrs(row, actor as never, "squash")).rejects.toMatchObject({ status: 409, code: "merge_blocked" });
+
+		// In the queue: it waits, and the chat says why.
+		await t.deps.db.insert(mergeQueueItem).values({ workspaceId: ws.id, containerId: row.id, position: n, state: "queued", queuedBy: actor.id });
+		expect(await internals.step(await item(row.id))).toBe("wait");
+		expect((await item(row.id)).state).toBe("waiting");
+		const lines = (await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(eq(chatMessage.chatId, c.id))).map((m) => m.text);
+		expect(lines).toContain("Merge queue: The merge waits for INF-7 to be done: it blocks this merge.");
+
+		// A relation that does not gate the merge, or a blocker that is done, holds nothing.
+		await t.deps.db.update(itemTable).set({ derivedStatus: "done" }).where(eq(itemTable.id, blocker!.id));
+		const after = await t.deps.containers.mergePrs(row, actor as never, "squash").catch((err) => err);
+		expect(after?.code).not.toBe("merge_blocked");
+		await t.deps.db.update(itemTable).set({ derivedStatus: "planned" }).where(eq(itemTable.id, blocker!.id));
+		await t.deps.db.update(itemRelation).set({ gatesMerge: false }).where(and(eq(itemRelation.fromItemId, blocker!.id), eq(itemRelation.toItemId, blocked!.id)));
+		expect((await t.deps.containers.mergePrs(row, actor as never, "squash").catch((err) => err))?.code).not.toBe("merge_blocked");
+	});
+});
+
+describe("reordering", () => {
+	test("moves only the waiting items, into the places they held, and refuses one not waiting", async () => {
+		const [w] = await t.deps.db.insert(workspace).values({ orgId: ws.orgId, slug: "reorder", name: "Reorder" }).returning();
+		const wsRow = w!;
+		const rows = [];
+		for (const slug of ["r1", "r2", "r3", "r4"]) {
+			const [row] = await t.deps.db.insert(container).values({ workspaceId: wsRow.id, slug, title: slug, instructions: slug, status: "done" }).returning();
+			rows.push(row!);
+		}
+		const [merging, a, b, c] = rows as [typeof container.$inferSelect, typeof container.$inferSelect, typeof container.$inferSelect, typeof container.$inferSelect];
+		await t.deps.db.insert(mergeQueueItem).values([
+			{ workspaceId: wsRow.id, containerId: merging.id, position: 1, state: "merging", queuedBy: actor.id },
+			{ workspaceId: wsRow.id, containerId: a.id, position: 2, state: "queued", queuedBy: actor.id },
+			{ workspaceId: wsRow.id, containerId: b.id, position: 4, state: "queued", queuedBy: actor.id },
+			{ workspaceId: wsRow.id, containerId: c.id, position: 7, state: "queued", queuedBy: actor.id },
+		]);
+		await mq.reorder(wsRow, [c.id, a.id], actor);
+		const order = (await mq.list(wsRow.id)).items.map((i) => [i.slug, i.position]);
+		expect(order).toEqual([
+			["r1", 1],
+			["r4", 2],
+			["r2", 3],
+			["r3", 4],
+		]);
+		await expect(mq.reorder(wsRow, [merging.id], actor)).rejects.toMatchObject({ status: 409, code: "merge_queue_not_waiting" });
 	});
 });

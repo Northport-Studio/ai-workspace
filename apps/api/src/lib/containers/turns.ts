@@ -193,7 +193,8 @@ export abstract class ContainersTurns extends ContainersMeasure {
 		for (const { link, repo: r } of await trees()) {
 			if (link.stats!.commits === 0 || (link.stats!.pushed && link.stats!.unpushed === 0)) continue;
 			try {
-				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token: git.token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
+				const { token } = await this.deps.repos.pushAuth(ws, r, actor);
+				await links.call(runnerId, "git.push", { root: { workspaceId: ws.id, scope: "worktree", container: row.slug, repo: r.slug }, auth: { token }, url: r.cloneUrl }, { timeoutMs: 10 * 60_000 });
 				pushed.push(r.fullName);
 			} catch (err) {
 				failed.push(`${r.fullName} could not be pushed: ${reason(err)}`);

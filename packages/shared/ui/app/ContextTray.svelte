@@ -69,7 +69,7 @@
 	<div class="relative mx-3 h-0 flex-none">
 		<div
 			class={[
-				"absolute inset-x-0 top-0 z-20 flex h-10 items-center gap-1.5 rounded-control border border-dashed px-3 text-small",
+				"absolute inset-x-0 top-0 z-20 flex h-10 items-center gap-1.5 rounded-(--r-2) border border-dashed px-3 text-(length:--text-sm)/(--lh)",
 				lit ? "border-accent-text bg-accent-subtle text-accent-text" : "border-transparent bg-transparent text-transparent",
 			]}
 			role="region"
@@ -89,7 +89,7 @@
 	<div
 		bind:this={box}
 		class={[
-			"mx-3 mb-2 flex flex-none flex-col gap-1.5 rounded-control border px-2 pb-2 pt-1",
+			"mx-3 mb-2 flex flex-none flex-col gap-1.5 rounded-(--r-2) border px-2 pb-2 pt-1",
 			lit ? "border-dashed border-accent-text bg-accent-subtle" : menuAt ? "border-accent" : "border-line-strong",
 		]}
 		role="region"
@@ -105,7 +105,7 @@
 		<div class="flex items-center gap-1">
 			{#if ongroupdrag}
 				<span
-					class="grid h-6 w-4 flex-none cursor-grab place-items-center text-fg-muted"
+					class="grid h-6 w-4 flex-none cursor-grab place-items-center text-(--text-2)"
 					draggable="true"
 					role="button"
 					tabindex="-1"
@@ -113,11 +113,11 @@
 					title="Drag the whole context"
 					data-context-grip
 					ondragstart={(event) => ongroupdrag(event)}
-				><Icon name="grip" size={14} /></span>
+				><Icon name="grip-vertical" size={14} /></span>
 			{/if}
 			<button
 				type="button"
-				class={["flex min-w-0 flex-1 items-center gap-1.5 rounded-control border-none bg-transparent px-1 text-left text-small font-semibold text-fg hover:bg-surface-hover", roomy ? "h-11" : "h-7"]}
+				class={["flex min-w-0 flex-1 items-center gap-1.5 rounded-(--r-2) border-none bg-transparent px-1 text-left text-(length:--text-sm)/(--lh) font-semibold text-fg hover:bg-(--hover)", roomy ? "h-11" : "h-7"]}
 				aria-haspopup="menu"
 				aria-expanded={!!menuAt}
 				data-context-head
@@ -126,13 +126,13 @@
 				<Icon name={lit ? "plus" : "paperclip"} size={14} class={lit ? "flex-none text-accent-text" : "flex-none"} />
 				<!-- With a drag on it, the head says it takes it: the box keeps its size, so nothing under the pointer moves. -->
 				{#if lit}<span class="min-w-0 flex-1 truncate text-accent-text" data-context-drop>Drop to add</span>{:else}<span class="min-w-0 flex-1 truncate">Context</span>{/if}
-				<span class="flex flex-none items-center gap-0.5 font-normal text-fg-muted" data-context-count>{count}<Icon name={menuAt ? "chevron-down" : "chevron-right"} size={14} /></span>
+				<span class="flex flex-none items-center gap-0.5 font-normal text-(--text-2)" data-context-count>{count}<Icon name={menuAt ? "chevron-down" : "chevron-right"} size={14} /></span>
 			</button>
 		</div>
 		<ul class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="In your context">
 			{#each items as item (item.key)}
-				<li class="inline-flex h-6 min-w-0 max-w-full items-center gap-1 rounded-control bg-surface-hover px-1.5 text-small text-fg" title={item.title} data-context-chip={item.key}>
-					<Icon name={item.icon} size={12} class="flex-none text-fg-muted" /><span class="min-w-0 truncate">{item.label}</span>
+				<li class="inline-flex h-6 min-w-0 max-w-full items-center gap-1 rounded-(--r-2) bg-(--hover) px-1.5 text-(length:--text-sm)/(--lh) text-fg" title={item.title} data-context-chip={item.key}>
+					<Icon name={item.icon} size={12} class="flex-none text-(--text-2)" /><span class="min-w-0 truncate">{item.label}</span>
 				</li>
 			{/each}
 		</ul>
@@ -141,36 +141,36 @@
 
 {#if menuAt}
 	<Menu anchor={menuAt} placement="right-start" width={300} label="Your context" onclose={() => (menuAt = null)}>
-		<p class="m-0 px-3 pb-1 pt-2 text-small font-semibold text-fg-muted" data-context-menu-head>Your context · {count}</p>
+		<p class="m-0 px-3 pb-1 pt-2 text-(length:--text-sm)/(--lh) font-semibold text-(--text-2)" data-context-menu-head>Your context · {count}</p>
 		{#each items as item (item.key)}
-			<div class="flex items-center gap-2 rounded-control pl-3 pr-1 text-small text-fg hover:bg-surface-hover" data-context-row={item.key}>
-				<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />
+			<div class="flex items-center gap-2 rounded-(--r-2) pl-3 pr-1 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" data-context-row={item.key}>
+				<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate py-2">{item.title}</span>
-				<button type="button" role="menuitem" class="grid size-7 flex-none place-items-center rounded-control border-none bg-transparent text-fg-muted hover:bg-surface-active hover:text-fg" aria-label={`Remove ${item.title}`} data-context-remove={item.key} onclick={() => onremove(item.key)}>
-					<Icon name="close" size={14} />
+				<button type="button" role="menuitem" class="grid size-7 flex-none place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) hover:bg-(--press) hover:text-fg" aria-label={`Remove ${item.title}`} data-context-remove={item.key} onclick={() => onremove(item.key)}>
+					<Icon name="x" size={14} />
 				</button>
 			</div>
 		{/each}
 		<MenuDivider />
 		<MenuItem onselect={() => close(onstart)}>
-			{#snippet leading()}<Icon name="send" size={16} class="text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="send" size={16} class="text-(--text-2)" />{/snippet}
 			<span data-context-action="start">Start a project with it</span>
 		</MenuItem>
 		{#if onattach}
 			<MenuItem onselect={() => { const at = box; close(); if (at) onattach(at); }}>
-				{#snippet leading()}<Icon name="link" size={16} class="text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="link" size={16} class="text-(--text-2)" />{/snippet}
 				<span data-context-action="attach">Attach to a project or doc…</span>
 			</MenuItem>
 		{/if}
 		{#if onpinall}
 			<MenuItem onselect={() => close(onpinall)}>
-				{#snippet leading()}<Icon name="pin" size={16} class="text-fg-muted" />{/snippet}
+				{#snippet leading()}<Icon name="pin" size={16} class="text-(--text-2)" />{/snippet}
 				<span data-context-action="pin">Pin all</span>
 			</MenuItem>
 		{/if}
 		<MenuDivider />
 		<MenuItem onselect={() => close(onclear)}>
-			{#snippet leading()}<Icon name="trash" size={16} class="text-fg-muted" />{/snippet}
+			{#snippet leading()}<Icon name="trash-2" size={16} class="text-(--text-2)" />{/snippet}
 			<span data-context-action="clear">Clear</span>
 		</MenuItem>
 	</Menu>

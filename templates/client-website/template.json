@@ -1,0 +1,19 @@
+{
+	"template": "client-website",
+	"name": "Northport Studio",
+	"description": "The seed site of the Client website project template: a static studio home page on Pane with its own brand layer, deployed with Apps hosting.",
+	"repo": "site",
+	"entry": "index.html",
+	"files": ["index.html", "brand.css", "site.js"],
+	"copy": [
+		{ "from": "@yard/pane/web", "to": "pane/web" },
+		{ "from": "@yard/pane/assets/icons", "to": "pane/assets/icons" },
+		{ "from": "@yard/pane/assets/fonts", "to": "pane/assets/fonts" },
+		{ "from": "@yard/pane/assets/logo/yard-mark.svg", "to": "pane/assets/logo/yard-mark.svg" }
+	],
+	"fill": [
+		{ "file": "index.html", "attribute": "data-form-url", "from": "the project's feedback form submitUrl (PUT /v1/workspaces/{ws}/feedback/form)" },
+		{ "file": "index.html", "attribute": "data-share-url", "from": "the project's Apps public share" }
+	],
+	"hosting": { "kind": "static", "root": "." }
+}

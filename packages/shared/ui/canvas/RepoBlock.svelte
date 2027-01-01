@@ -124,20 +124,20 @@
 	const buttons = $derived(
 		[
 			onnewproject && { id: "new-project", label: "New project", icon: "plus" as const, count: null, title: "Start a project on this repository", run: onnewproject },
-			onpulls && { id: "pulls", label: "Pull requests", icon: "pull-request" as const, count: pulls, title: "List the open pull requests", run: onpulls },
-			onbranches && { id: "branches", label: "Branches", icon: "branch" as const, count: branchCount, title: "List the branches and start a project from one", run: onbranches },
+			onpulls && { id: "pulls", label: "Pull requests", icon: "git-pull-request" as const, count: pulls, title: "List the open pull requests", run: onpulls },
+			onbranches && { id: "branches", label: "Branches", icon: "git-branch" as const, count: branchCount, title: "List the branches and start a project from one", run: onbranches },
 			{ id: "explore", label: "Explore files", icon: "folder" as const, count: null, title: "Explore the files and extract some onto the board", run: onexplore },
 		].filter((button) => !!button),
 	);
 </script>
 
-<div class="relative flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-repo-block>
+<div class="relative flex h-full flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel)" data-repo-block>
 	<!-- The name has the whole header but the menu: a long `owner/name` is not cut short by a label. -->
 	<div class={cx("flex flex-none items-center gap-2 py-1.5 pl-3", onmenu ? "pr-1.5" : "pr-3")}>
-		<Icon name="repo" size={16} class="flex-none text-fg-muted" />
+		<Icon name="book-marked" size={16} class="flex-none text-(--text-2)" />
 		<span class="sr-only">Repository</span>
-		<span class="min-h-7 min-w-0 flex-1 truncate font-mono text-small font-medium leading-7 text-fg" title={name}>{name}</span>
-		{#if locked}<span class="flex flex-none items-center text-fg-muted" title="Read-only in this workspace: new projects only read it" data-repo-locked><Icon name="lock" size={14} /><span class="sr-only">Read-only in this workspace</span></span>{/if}
+		<span class="min-h-7 min-w-0 flex-1 truncate font-mono text-(length:--text-sm)/(--lh) font-medium leading-7 text-fg" title={name}>{name}</span>
+		{#if locked}<span class="flex flex-none items-center text-(--text-2)" title="Read-only in this workspace: new projects only read it" data-repo-locked><Icon name="lock" size={14} /><span class="sr-only">Read-only in this workspace</span></span>{/if}
 		{#if onmenu}
 			<button
 				type="button"
@@ -146,17 +146,17 @@
 				aria-haspopup="menu"
 				aria-expanded={menuOpen}
 				data-repo-menu
-				class={cx("grid size-7 flex-none place-items-center rounded-control border-none text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg", menuOpen ? "bg-surface-active text-fg" : "bg-transparent")}
+				class={cx("grid size-7 flex-none place-items-center rounded-(--r-2) border-none text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg", menuOpen ? "bg-(--press) text-fg" : "bg-transparent")}
 				onclick={(event) => onmenu(event.currentTarget)}
 			>
-				<Icon name="dots" size={16} />
+				<Icon name="ellipsis" size={16} />
 			</button>
 		{/if}
 	</div>
-	<div class="flex flex-none flex-col gap-1 px-3 pb-2.5 text-small text-fg-muted">
+	<div class="flex flex-none flex-col gap-1 px-3 pb-2.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{#if error}
 			<span class="break-words text-danger-text" role="status" data-repo-error>{error}</span>
-			{#if errorDetail}<span class="text-fg-muted" data-repo-error-detail>{errorDetail}</span>{/if}
+			{#if errorDetail}<span class="text-(--text-2)" data-repo-error-detail>{errorDetail}</span>{/if}
 		{:else if syncing}
 			<span class="flex min-h-5 items-center gap-2" role="status" data-repo-syncing><Spinner size={14} />{syncLabel}</span>
 		{:else if switching}
@@ -164,14 +164,14 @@
 		{:else}
 			<!-- The branch the board reads, the commit it is at and how fresh that is. -->
 			<span class="flex min-h-5 min-w-0 items-center gap-1.5" data-repo-mode={locked ? "readonly" : "worktree"}>
-				<Icon name="branch" size={14} class="flex-none" />
+				<Icon name="git-branch" size={14} class="flex-none" />
 				<span class="min-w-0 truncate font-mono text-fg" title="The branch this board reads" data-repo-branch={branch}>{branch}</span>
 				{#if head}<span aria-hidden="true">·</span><span class="flex-none font-mono" title="The commit the workspace has checked out" data-repo-head={head}>{head}</span>{/if}
 				{#if synced}<span class="min-w-0 flex-1 truncate text-right" data-repo-synced>{synced}</span>{/if}
 			</span>
 			{#if offDefault}
 				<span class="flex min-w-0 items-center gap-1.5" data-repo-off-default={defaultBranch}>
-					<Icon name="merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Main branch here. GitHub's default is <span class="font-mono">{defaultBranch}</span>.</span>
+					<Icon name="git-merge" size={14} class="flex-none" /><span class="min-w-0 truncate">Main branch here. GitHub's default is <span class="font-mono">{defaultBranch}</span>.</span>
 				</span>
 			{/if}
 			{#if note}<span data-repo-note>{note}</span>{/if}
@@ -181,7 +181,7 @@
 	<!-- The projects working in a worktree of it: each with its pull request and its changes. Nothing while there are none. -->
 	{#if projects.length}
 		<div class="flex max-h-[40%] min-h-[64px] shrink flex-col border-t border-line px-1.5 py-1.5" data-repo-projects={projects.length}>
-			<span class="flex items-center gap-2 px-1.5 pb-0.5 text-small font-medium text-fg-muted">
+			<span class="flex items-center gap-2 px-1.5 pb-0.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">
 				<span class="flex-1">{plural(projects.length, "project")}</span>
 				<span class="min-w-0 truncate font-normal" title="Every project opens its pull request into {main}, this workspace's main branch" data-repo-merge-into={main}>merge into <span class="font-mono">{main}</span></span>
 			</span>
@@ -191,13 +191,13 @@
 						<button
 							type="button"
 							aria-disabled={!onproject}
-							class={cx("flex w-full min-w-0 items-center gap-2 rounded-control border-none bg-transparent px-1.5 py-1 text-left text-small", onproject && "hover:bg-surface-hover")}
+							class={cx("flex w-full min-w-0 items-center gap-2 rounded-(--r-2) border-none bg-transparent px-1.5 py-1 text-left text-(length:--text-sm)/(--lh)", onproject && "hover:bg-(--hover)")}
 							title="Open {project.title}"
 							data-repo-project={project.id}
 							onclick={() => onproject?.(project.id)}
 						>
 							<span class="min-w-0 flex-1 truncate text-fg">{project.title}</span>
-							{#if project.pr}<span class={cx("flex-none tabular-nums", project.pr.state === "open" && !project.pr.draft ? "text-info-text" : "text-fg-muted")} title={prTitle(project.pr)} data-repo-project-pr={project.pr.number}>#{project.pr.number}</span>{/if}
+							{#if project.pr}<span class={cx("flex-none tabular-nums", project.pr.state === "open" && !project.pr.draft ? "text-info-text" : "text-(--text-2)")} title={prTitle(project.pr)} data-repo-project-pr={project.pr.number}>#{project.pr.number}</span>{/if}
 							<span class="flex-none tabular-nums" title="{project.additions} lines added, {project.deletions} removed"><span class="text-ok-text">+{project.additions}</span> <span class="text-danger-text">−{project.deletions}</span></span>
 						</button>
 					</li>
@@ -208,14 +208,14 @@
 	{#if rows}
 		<!-- Focusable so the keyboard can scroll it. Keeps room for a few rows, whatever the projects take. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<div role="region" aria-label="Files in {name}" tabindex="0" data-scroll class="mx-2 mb-2 flex min-h-[52px] flex-1 flex-col overflow-y-auto overscroll-contain rounded-control border border-line bg-bg-subtle px-1.5 py-1 font-mono text-small">
+		<div role="region" aria-label="Files in {name}" tabindex="0" data-scroll class="mx-2 mb-2 flex min-h-[52px] flex-1 flex-col overflow-y-auto overscroll-contain rounded-(--r-2) border border-line bg-(--panel) px-1.5 py-1 font-mono text-(length:--text-sm)/(--lh)">
 			{#each rows as row (row.path)}
-				<span class={cx("flex flex-none items-center gap-1.5", row.dir ? "text-fg-muted" : "text-fg")}>
-					{#if row.highlighted}<span class="w-4 flex-none text-center font-sans text-small text-warn-text" title="Highlighted">★</span>{:else}<Icon name={row.dir ? "folder" : "file"} size={14} class="w-4 flex-none text-fg-muted" />{/if}
+				<span class={cx("flex flex-none items-center gap-1.5", row.dir ? "text-(--text-2)" : "text-fg")}>
+					{#if row.highlighted}<span class="w-4 flex-none text-center font-sans text-(length:--text-sm)/(--lh) text-warn-text" title="Highlighted">★</span>{:else}<Icon name={row.dir ? "folder" : "file"} size={14} class="w-4 flex-none text-(--text-2)" />{/if}
 					<span class="min-w-0 flex-1 truncate">{row.name}{row.dir ? "/" : ""}</span>
 				</span>
 			{:else}
-				<span class="px-1 font-sans text-small text-fg-muted">{rowsNote ?? "No files"}</span>
+				<span class="px-1 font-sans text-(length:--text-sm)/(--lh) text-(--text-2)">{rowsNote ?? "No files"}</span>
 			{/each}
 		</div>
 	{/if}
@@ -228,17 +228,17 @@
 				title={button.title}
 				data-repo-action={button.id}
 				class={cx(
-					"inline-flex h-8 min-w-0 items-center gap-2 rounded-control border border-line-strong bg-surface px-2.5 text-small font-medium text-fg transition-colors duration-150",
-					syncing ? "cursor-grab opacity-50" : "hover:bg-surface-hover",
+					"inline-flex h-8 min-w-0 items-center gap-2 rounded-(--r-2) border border-line-strong bg-(--panel) px-2.5 text-(length:--text-sm)/(--lh) font-medium text-fg transition-colors duration-150",
+					syncing ? "cursor-grab opacity-50" : "hover:bg-(--hover)",
 					buttons.length % 2 === 1 && i === buttons.length - 1 && "col-span-2",
 				)}
 				onclick={() => {
 					if (!syncing) button.run();
 				}}
 			>
-				<Icon name={button.icon} size={16} class="flex-none text-fg-muted" />
+				<Icon name={button.icon} size={16} class="flex-none text-(--text-2)" />
 				<span class="min-w-0 flex-1 truncate text-left">{button.label}</span>
-				{#if button.count !== null}<span class="flex-none font-normal tabular-nums text-fg-muted" data-repo-count={button.count}>{button.count}</span>{/if}
+				{#if button.count !== null}<span class="flex-none font-normal tabular-nums text-(--text-2)" data-repo-count={button.count}>{button.count}</span>{/if}
 			</button>
 		{/each}
 	</div>

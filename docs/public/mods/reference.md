@@ -5,11 +5,13 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2026-12-12
+updated: 2027-01-01
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
   - packages/shared/src/mod/needs.ts
+  - packages/shared/src/mod/fold.ts
+  - apps/web/src/lib/workspace/mod-nav.ts
   - packages/shared/src/view/schema.ts
   - apps/api/src/lib/mods/runner.ts
   - apps/api/src/lib/mods/outside.ts
@@ -68,8 +70,9 @@ Yard checks the files whenever they change. Anything wrong is listed as a proble
 | `needs` | | What it may use beyond its own data, up to 50. See [Needs](#needs). |
 | `oauth` | | Services a person signs in to. See [OAuth](#oauth). |
 | `writes` | | Up to 30 components of other kinds the mod may set. Its own kinds it always may. |
-| `feature` | | The Yard feature this mod is, such as `plan`. Any mod may say so, whatever its id; turning it off turns that feature off. See [Mods by Yard](by-yard.md). |
-| `nav` | | Its rows in the sidebar, ⌘K's **Go to** and the phone's tab bar, each with an optional count and hover. See [Sidebar rows](#nav). |
+| `feature` | | Kept for older mods and ignored: a mod is never a Yard feature. Yard's own features are switched in **Settings › Features** (see [Features you can turn off](../features/features.md)). |
+| `foldedInto` | | The Yard app an old mod id became part of: `items`, `automations`, `docs`, `prototypes`, `apps`, `runs` or `files`. Its pages, rows, views, actions and systems stop, and its old pages open that app. Only Yard's own old ids say so. See [Old mod addresses](mods.md#part-of-yard-now). |
+| `nav` | | Its rows on the rail, in the sidebar, in ⌘K's **Go to** and on the phone, each with an optional count and hover. See [Sidebar rows](#nav). |
 | `agents` | | Agents it adds to the crew, each listed under `needs` as `agent: <name>`. See [Agents](#agents). |
 
 Any other field is a problem.
@@ -84,12 +87,12 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 ```json
 "nav": [
   {
-    "id": "tickets",
-    "label": "Tickets",
-    "page": "/tickets",
-    "icon": "ticket",
-    "keywords": ["board", "review"],
-    "badge": { "query": { "kind": "project", "where": { "Review.state": ["plan", "work", "question"] } }, "tone": "warn" },
+    "id": "feedback",
+    "label": "Feedback",
+    "page": "/feedback",
+    "where": "top",
+    "keywords": ["inbox", "form", "ideas"],
+    "badge": { "kind": "feedback", "where": "Status.state:new" },
     "hover": "views/hover.json"
   }
 ]
@@ -98,9 +101,10 @@ Names of kinds, actions and systems must start with the mod's id and a dot: `jir
 | Field | What it is |
 | --- | --- |
 | `id`, `label` | The row's name inside the mod, and what it says. |
-| `page` | The address it opens in the workspace. A mod's own page is `/<mod id>`, drawn from its view with id `page`. |
+| `page` | The address it opens in the project. A mod's own page is `/<mod id>`, drawn from its view with id `page`. |
 | `icon`, `keywords` | Its icon, and other words ⌘K finds it by. |
-| `where`, `group`, `order` | Where it shows by default: `top`, among the sidebar's places under Search, or `more` (the default), a row of **More in workspace** (`⋯`), in `group` 1 (planning) or 2 (the workspace's). Each person can move it either way: right-click the row, or **Customize sidebar**. |
+| `where`, `group`, `order` | Where it shows by default: `top`, an app on the rail (the `rail.app` slot), or `more` (the default), a row in the mod's own section of the sidebar, under the mod's name (the `sidebar.section` slot). `group` and `order` sort the rows. |
+| `phone` | `true` lists the row in the phone's **More** sheet too. |
 | `badge` | A count beside it. `query` counts what a view's query would find, of a kind the mod may read (its own, or one it lists as `read: <kind>`); a list in `where` matches any of its values. Or `kind` and `where` (`Status.state:new`) count entities of one of its own kinds. `tone: warn` marks a count that waits on the person. |
 | `hover` | The row's peek: a view file (slot `nav.hover`) shown when the pointer rests on the row, drawn like any view with its own `data`. See [Peeks](#peeks). |
 
@@ -108,11 +112,11 @@ A row's count and hover follow the mod's rights: a kind it may not read counts n
 
 ### Peeks {#peeks}
 
-A peek opens after a moment on the row and stays while the pointer is on the row or on the peek, so it can be used: a click on a `list` row opens what the row is (its `Preview.href`, the page a search result opens) and closes the peek, and a row that is an entity can be dragged onto a ticket, a chat or a project, which attaches it. It closes a moment after the pointer leaves both, or on Esc.
+A peek opens after a moment on the row and stays while the pointer is on the row or on the peek, so it can be used: a click on a `list` row opens what the row is (its `Preview.href`, the page a search result opens) and closes the peek, and a row that is an entity can be dragged onto an item or a chat, which attaches it. It closes a moment after the pointer leaves both, or on Esc.
 
 It shows as a **bar** the page's height just right of the sidebar, over the page (the default), or as a **card** beside the row. The switch is in the peek's head, next to its name, which opens the row's page; each person's pick is kept per peek on their device. Peeks are not shown on a phone.
 
-Tickets and Feedback ship one, each a `tabs` element of lists: Needs you, In progress and Backlog; New and Open feedback.
+For example, a peek can be a `tabs` element of lists, such as New and Open feedback. Yard's own Items has its hover card on the rail: Needs you, In progress and Backlog.
 
 ```json
 {
@@ -139,7 +143,7 @@ Tickets and Feedback ship one, each a `tabs` element of lists: Needs you, In pro
 }
 ```
 
-A mod can add an agent: a program in its folder that speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its standard input and output. Yard runs it in the project's box through the same bridge as Claude Code, so it streams its text, reports its tools and works on tickets, projects and chats.
+A mod can add an agent: a program in its folder that speaks the [Agent Client Protocol](https://agentclientprotocol.com) on its standard input and output. Yard runs it in the project's box through the same bridge as Claude Code, so it streams its text, reports its tools and works on items, projects and chats.
 
 | Field | Required | What it is |
 | --- | --- | --- |
@@ -258,7 +262,7 @@ Strings with `{{ }}` are filled in when the step runs. A value that is just `$na
 | Step | Fields | What it does |
 | --- | --- | --- |
 | `query` | `kind`, `where`, `limit` (up to 200, default 50) | Lists things, as the person running it sees them: the mod's own kinds, and Yard's (`task`, `project`, `agent`…) that it lists as `read: <kind>`. A list in `where` matches any of its values. |
-| `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. |
+| `create` | `kind`, `components`, `match`, `updated`, `each` | Makes a thing of one of the mod's kinds. `match: Link` updates the thing with the same `Link` service and `externalId` instead of making a second one. With `match`, `updated` is when the other service last changed it: the time is kept as `Link.syncedAt`, and an update that is not newer is skipped, so an old webhook or sync never overwrites a newer one. `each` is a list of up to 1000: it makes or updates one thing per item, read as `$item`, and its result is `{ made, set, skipped, ids }`. `kind: item` (with `match: Link`, and `core.item.upsert` under `needs`) keeps an item of the project per outside thing instead: `Title.text` is its title, `Status.state` `done` closes it. The Jira mod's upsert works this way. |
 | `set` | `entity`, `components` | Sets components of a thing. On other mods' kinds, only components listed under `writes`. |
 | `delete` | `entity` | Deletes a thing of one of the mod's kinds. |
 | `kv` | `op` (`get`, `set`, `delete`), `key`, `scope` (default `member`), `value`, `ttl` (seconds, up to a year) | Reads or changes a kept value. Changing a `project` or `org` value needs a write action. |
@@ -370,9 +374,10 @@ The run log counts the tokens it used: **1,240 tokens (1,000 in, 240 out)**. A r
 | `network: setup key.input` | The host in a setup field's answer (`server.url`): the mod may call only the address an org admin gave there. |
 | `read: kind` | Read one of Yard's kinds: `task`, `project`, `agent`, `computer`, `person` and the others. Rules show as agents tagged `rule`; a computer is tagged `home` (the workspace's own) or `allowed` (added for every project). |
 | `agent: name` | An agent it adds. See [Agents](#agents). |
+| `core.item.upsert` | Lets `create` keep items with `kind: item`, one per outside thing (a Jira issue). An action `for` one of the mod's own kinds runs on project events of an item the mod's sync wrote. |
 | `core.task.*`, `core.project.*` | Yard's actions on tasks (`create`, `set`, `start`, `attach`, `detach`) and projects (`approve`, `reply`). Each runs as the person who uses the mod, with their rights, and one that writes asks them first. A frame's `yard.start`, `yard.attachFile`, `yard.doc` and `yard.reply` need `core.task.start`, `core.task.attach`, `core.task.set` and `core.project.reply`. See [Views](views.md#custom-elements). |
 
-`read:`, `agent:`, `core.task.*` and `core.project.*` ask an org admin's consent: the mod's setup page starts with what it asks for, and until an admin allows it, its views, frames and steps are refused. A mod imported from GitHub asks even when its `mod.json` says `"by": "yard"`; only the mods that ship in Yard's `mods/` folder are allowed what they list.
+`read:`, `agent:`, `core.task.*`, `core.project.*` and `core.item.*` ask an org admin's consent: the mod's setup page starts with what it asks for, and until an admin allows it, its views, frames and steps are refused. A mod imported from GitHub asks even when its `mod.json` says `"by": "yard"`; only the mods that ship in Yard's `mods/` folder are allowed what they list.
 
 Adding a key, a host, a sign-in or a CLI in a draft shows **Asks for new access**, and on a workspace mod an org admin approves it. See [Change a mod, approve or reject](drafts.md).
 
@@ -448,10 +453,22 @@ A view says where it shows with its slot:
 
 | Slot | Where |
 | --- | --- |
-| `sidebar.section` | a section in the sidebar |
-| `project.tab` | a tab of its own on a project, named by the view's `title` |
+| `topbar.action` | a button in the top bar that opens the view in the right panel |
+| `statusbar.item` | an item in the status bar that opens the view in the right panel |
+| `panel.tab` | a tab of the right panel |
+| `files.view` | a view in Files |
+| `item.tab` | a tab on every item's page, under **More**, named by the view's `title` |
+| `item.overview.card` | an overview card, drawn on a project's home page |
+| `home.card` | a card on the org's Home |
 | `doc.block` | a block in a doc |
-| `everything.view` | a view in Everything |
+| `chat.card` | a card in a chat |
+| `canvas.block` | a block on a canvas |
+| `entity.hover` | the card shown while you rest on a thing; Yard draws the title, so the view should not repeat it |
+| `nav.hover` | the peek of a sidebar row (see [Peeks](#peeks)) |
+| `research.example` | a viewer for research examples, for the extensions or kinds in the view's `for` (see [View schema](views.md#research-example)) |
+| `settings.section` | a section under **Mods** in a project's Settings |
+| `sidebar.section` | a section in the sidebar |
 
-> **Note**
-> The schema also accepts `pane.tab`, `project.overview.card`, `home.card`, `chat.card`, `canvas.block`, `entity.hover` and `settings.section`. Of these, only `pane.tab` with the id `page` is used: it is a page of one of Yard's own features (see [Mods by Yard](by-yard.md#page-view)). A view a chat drafted is drawn in its message, and **Save to mod** gives it `chat.card` and `home.card` (see [Views in a chat](views.md#chat)). Views in the other slots are not shown yet.
+The rail (`rail.app`) and the mod's sidebar section are filled from [`nav`](#nav), not from views. A view with the id `page` and the slot `pane.tab` is the mod's own page (see [Mods by Yard](by-yard.md#page-view)).
+
+The old names `pane.tab`, `everything.view`, `project.tab` and `project.overview.card` still work and mean `panel.tab`, `files.view`, `item.tab` and `item.overview.card` (see [Slots](views.md#slots)). A mod that is part of Yard now adds nothing to any slot.

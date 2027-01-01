@@ -41,10 +41,16 @@ export interface UpdateHistory {
 }
 
 /** Whether this desktop runner installs updates by itself. On unless the person turned it off. */
-export const autoUpdateOn = (dataDir: string): boolean => loadPersistedConfig(dataDir)?.autoUpdate !== false;
+export const autoUpdateOn = (dataDir: string, localServer?: boolean): boolean => {
+	const config = loadPersistedConfig(dataDir);
+	const local = localServer ?? (config?.apiUrl ? /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(config.apiUrl) : false);
+	return local ? config?.localOnlineUpdates === true && config.autoUpdate !== false : config?.autoUpdate !== false;
+};
 
-export function setAutoUpdate(dataDir: string, on: boolean): void {
-	updatePersistedConfig(dataDir, { autoUpdate: on });
+export function setAutoUpdate(dataDir: string, on: boolean, localServer?: boolean): void {
+	const config = loadPersistedConfig(dataDir);
+	const local = localServer ?? (config?.apiUrl ? /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(config.apiUrl) : false);
+	updatePersistedConfig(dataDir, { autoUpdate: on, ...(local ? { localOnlineUpdates: on } : {}) });
 }
 
 export const historyPath = (dataDir: string) => join(dataDir, "updates.json");

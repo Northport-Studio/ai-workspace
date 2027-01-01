@@ -47,7 +47,7 @@
 </script>
 
 <div
-	class="flex items-center gap-0.5 rounded-control border border-line bg-surface p-0.5 shadow-overlay transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100 {open ? 'opacity-100' : 'opacity-0'}"
+	class="flex items-center gap-0.5 rounded-(--r-2) border border-line bg-(--panel) p-0.5 shadow-overlay transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100 {open ? 'opacity-100' : 'opacity-0'}"
 	role="toolbar"
 	aria-label="Message actions"
 	data-message-actions
@@ -55,10 +55,10 @@
 	<span bind:this={reactAt} class="inline-flex"><IconButton label="React" size={24} onclick={() => (reacting = !reacting)} data-action="react"><Icon name="smile-plus" size={14} /></IconButton></span>
 	{#if onreply}<IconButton label="Reply in thread" size={24} onclick={onreply} data-action="reply"><Icon name="reply" size={14} /></IconButton>{/if}
 	{#if projects && onuse}<UseInMenu compact {projects} {busy} onpick={onuse} />{/if}
-	<IconButton label="Make a task" size={24} onclick={onmaketask} data-action="task"><Icon name="check-circle" size={14} /></IconButton>
+	<IconButton label="Make a task" size={24} onclick={onmaketask} data-action="task"><Icon name="circle-check" size={14} /></IconButton>
 	<IconButton label="Copy link" size={24} onclick={onlink} data-action="link"><Icon name="link" size={14} /></IconButton>
-	<IconButton label="Comment" size={24} onclick={oncomment} data-action="comment"><Icon name="comment" size={14} /></IconButton>
-	<span bind:this={moreAt} class="inline-flex"><IconButton label="More" size={24} onclick={() => (more = !more)} data-action="more"><Icon name="dots" size={14} /></IconButton></span>
+	<IconButton label="Comment" size={24} onclick={oncomment} data-action="comment"><Icon name="message-circle" size={14} /></IconButton>
+	<span bind:this={moreAt} class="inline-flex"><IconButton label="More" size={24} onclick={() => (more = !more)} data-action="more"><Icon name="ellipsis" size={14} /></IconButton></span>
 </div>
 
 {#if reacting && reactAt}
@@ -67,7 +67,7 @@
 			{#each QUICK_REACTIONS as emoji (emoji)}
 				<button
 					type="button"
-					class="rounded-control px-1.5 py-1 text-base hover:bg-surface-hover focus-visible:bg-surface-hover"
+					class="rounded-(--r-2) px-1.5 py-1 text-base hover:bg-(--hover) focus-visible:bg-(--hover)"
 					aria-label={`React with ${emoji}`}
 					onclick={() => {
 						reacting = false;
@@ -85,7 +85,7 @@
 		{#if onedit || ondelete}
 			<MenuDivider />
 			{#if onedit}<MenuItem icon="pencil" onselect={onedit}>Edit</MenuItem>{/if}
-			{#if ondelete}<MenuItem icon="trash" tone="danger" onselect={ondelete}>Delete</MenuItem>{/if}
+			{#if ondelete}<MenuItem icon="trash-2" tone="danger" onselect={ondelete}>Delete</MenuItem>{/if}
 		{/if}
 	</Menu>
 {/if}

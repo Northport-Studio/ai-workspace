@@ -1,7 +1,7 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { createTestApp, type TestApp } from "../testing/harness.ts";
-import { DESKTOP_INSTALLERS } from "./desktop-releases.ts";
+import { DESKTOP_INSTALLERS, OFFICIAL_DESKTOP_FEED, UpstreamDesktopFeed } from "./desktop-releases.ts";
 
 // A stand-in for GitHub: the App's installation on a private repository, its releases, and signed asset links.
 const assets = [...DESKTOP_INSTALLERS, "latest.json", "Yard_0.2.0_aarch64.app.tar.gz"].map((name, i) => ({ id: 100 + i, name }));
@@ -103,6 +103,37 @@ describe("Yard for desktop served from a private repository's releases", () => {
 			"/v1/desktop/releases/desktop-v0.2.0/..%2F..%2Fsecret",
 		]) {
 			expect([path, (await t.request(path, { redirect: "manual" })).status]).toEqual([path, 404]);
+		}
+	});
+});
+
+describe("a self-hosted server without desktop builds passes the official manifest on", () => {
+	const signed = { version: "0.80.0", platforms: { "darwin-aarch64": { url: "https://api.useyard.app/v1/desktop/releases/v0.80.0/Yard.app.tar.gz", signature: "c2ln" } } };
+	const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+	test("the official server never asks itself", () => {
+		expect(UpstreamDesktopFeed.isSelf("https://api.useyard.app")).toBe(true);
+		expect(UpstreamDesktopFeed.isSelf("https://api.yard.example.com")).toBe(false);
+	});
+
+	test("a signed manifest is passed on unchanged and kept for 10 minutes", async () => {
+		let asked = 0;
+		let now = 0;
+		const feed = new UpstreamDesktopFeed(OFFICIAL_DESKTOP_FEED, async (url) => (asked++, expect(url).toBe(OFFICIAL_DESKTOP_FEED), answer(signed)()), () => now);
+		expect(await feed.manifest()).toEqual(signed);
+		now = 9 * 60_000;
+		await feed.manifest();
+		expect(asked).toBe(1);
+		now = 11 * 60_000;
+		await feed.manifest();
+		expect(asked).toBe(2);
+	});
+
+	test("an unsigned, non-https or failed answer is not passed on", async () => {
+		const unsigned = { version: "0.80.0", platforms: { "darwin-aarch64": { url: "https://x/y.tar.gz", signature: "" } } };
+		const plain = { version: "0.80.0", platforms: { "darwin-aarch64": { url: "http://x/y.tar.gz", signature: "c2ln" } } };
+		for (const fetcher of [answer(unsigned), answer(plain), answer({ version: "0.80.0", platforms: {} }), answer(signed, 503), async () => Promise.reject(new Error("offline"))]) {
+			expect(await new UpstreamDesktopFeed(OFFICIAL_DESKTOP_FEED, fetcher).manifest()).toBeNull();
 		}
 	});
 });

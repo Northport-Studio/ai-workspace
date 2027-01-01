@@ -38,12 +38,12 @@
 
 <div class="flex min-w-0 flex-none items-center gap-2" data-screen-strip>
 	{#if lead}{@render lead()}{/if}
-	<span class="whitespace-nowrap text-small text-fg-muted tabular-nums" data-screen-index>{at + 1} of {thumbs.length}</span>
+	<span class="whitespace-nowrap text-(length:--text-sm)/(--lh) text-(--text-2) tabular-nums" data-screen-index>{at + 1} of {thumbs.length}</span>
 	<span class="flex-1"></span>
 	<span class="flex min-w-0 items-center gap-1.5 overflow-x-auto">
 		{#each thumbs as thumb (thumb.id)}
 			<button type="button" class="flex-none border-none bg-transparent p-0" aria-label={thumb.name} aria-current={thumb.id === currentId ? "true" : undefined} title={thumb.name} onclick={() => onstep(thumb.id)}>
-				<img src={thumb.src} alt="" loading="lazy" class={["block h-8 w-12 rounded-control border object-cover object-left-top", thumb.id === currentId ? "border-accent-text" : "border-line opacity-60", thumb.kept === false && "grayscale"]} />
+				<img src={thumb.src} alt="" loading="lazy" class={["block h-8 w-12 rounded-(--r-2) border object-cover object-left-top", thumb.id === currentId ? "border-accent-text" : "border-line opacity-60", thumb.kept === false && "grayscale"]} />
 			</button>
 		{/each}
 	</span>

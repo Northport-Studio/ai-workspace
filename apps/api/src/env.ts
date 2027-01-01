@@ -73,12 +73,14 @@ export const EnvSchema = z.object({
 	TRUST_PROXY: bool(false, { description: "true behind a reverse proxy that sets X-Forwarded-For (rate limits use the client address).", set: true }),
 	TRUST_PROXY_HOPS: z.coerce.number().int().min(1).max(10).default(1).meta({ description: "How many trusted proxies append to X-Forwarded-For: the client address is that many entries from the right." }),
 	LOG_REQUESTS: bool(true, { description: "One JSON log line per request (method, path, status, ms); false silences it. Off in tests regardless.", set: true }),
+	YARD_SYNC_V2: bool(true, { description: "Sync v2 between a project's Primary machines (`lib/sync-peers.ts`); `false` stops the rounds (the bucket backup goes on). Removed at cut-over." }),
 	IGNORE_INITIAL_ADMIN: optional({
 		description: "`1`: on a local instance the first signed-in person to press Become admin at /admin is the admin, without the console code. `force`: anywhere. Trusted networks only.",
 	}),
 	EMAIL_VERIFICATION: bool(true, { description: "`0`: new accounts are verified at sign-up, without a code by email (a self-hosted instance that sends no email)." }),
 	EMAIL_TRANSPORT: z.enum(["console", "smtp", "resend", "postmark"]).default("console").meta({ description: "console (logged, not sent), smtp, resend or postmark. See docs/deploy.md.", set: true }),
 	EMAIL_FROM: optional({ description: "The sender, e.g. Yard <yard@example.com>. Required for every transport but console." }),
+	INBOUND_MAIL_DOMAIN: optional({ description: "The domain inbox mail addresses live on (`support@<domain>`). Its MX or forwarding provider posts each raw message to /v1/hooks/mail/<source token>. Unset: sources take full forwarding addresses only." }),
 	SMTP_URL: optional({ description: "smtp://user:pass@host:587 or smtps://user:pass@host:465." }),
 	RESEND_API_KEY: optional({ description: "Resend's API key, for EMAIL_TRANSPORT=resend." }),
 	POSTMARK_SERVER_TOKEN: optional({ description: "A Postmark server's API token (Servers → API Tokens), for EMAIL_TRANSPORT=postmark." }),
@@ -113,6 +115,19 @@ export const EnvSchema = z.object({
 	INTERNAL_URL: optional({ description: "How the other API processes reach this one (http://10.0.0.5:8787). Required with CLUSTER.", example: "http://10.0.0.5:8787" }),
 	CLUSTER_GROUP: text("default", { description: "CLUSTER=memory: processes with the same group talk to each other (tests run several stacks).", internal: true }),
 
+	LAYOUT_V2_MOVE: z.enum(["off", "rehearse", "on"]).default("on").meta({
+		description:
+			"Moving project folders to the new layout (DM24): on (the default: an upgraded install moves by itself, each project rehearsed, backed up, then moved, a project at a time, as soon as its computer is connected), rehearse (each project's move is tried on a copy, the folder untouched), off (only when a project's owner asks).",
+		set: true,
+	}),
+	AUTOMATIONS_ENGINE: z.enum(["off", "on"]).default("off").meta({
+		description:
+			"Dual run of automations (A55): off (actions, health-check flows and cron monitors run as before; an automation made from one runs on the merged engine only when someone starts it) or on (schedules, webhooks and events of those automations also run on the merged engine, beside the old rows, until cut-over).",
+		set: true,
+	}),
+	BILLING_PROVIDER: z.enum(["none"]).default("none").meta({
+		description: "Who takes payments for plans and Yard Cloud backup (plan O, O26). none: no billing on this server; every org keeps its plan, and Billing says it is not set up.",
+	}),
 	CUSTOMER_SECRETS_SEALED: bool(false, {
 		description: "1 once every organization's secrets moved into its vault (decision 22): the master-key store then refuses customer secrets.",
 	}),
@@ -120,9 +135,9 @@ export const EnvSchema = z.object({
 		description:
 			"Comma-separated agents whose turns in a person's own chat start the chat's terminal session, so Open in terminal attaches to the session that does the work. None by default: turns run headless.",
 	}),
-	NEW_WORKSPACE_MODS: csv("hosting,composer,docs,prototypes,running,sidebar", {
+	NEW_WORKSPACE_MODS: csv("", {
 		description:
-			"Comma-separated By Yard mods a new workspace starts with on; every other By Yard mod starts off there, unless the org turned it on or off for itself. `all` starts a new workspace with every mod on. Workspaces made before keep their mods.",
+			"Comma-separated ids of By Yard add-ons (the Mods page lists them) a new workspace starts with on; every other one starts off there, unless the org turned it on or off for itself. None by default. `all` starts a new workspace with every add-on on. Workspaces made before keep their mods. Yard's own features are not mods: they are switched in Settings › Features.",
 	}),
 	YARD_ENABLE_FAKE_AGENT: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),
 	YARD_TEST_ENDPOINTS: bool(false, { description: "Test-only switch. Never set in production.", internal: true }),

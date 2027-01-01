@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { timeAgo } from "./format.ts";
+import { formatBytes, formatDuration, plural, timeAgo } from "./format.ts";
 
 const now = Date.parse("2026-03-10T12:00:00Z");
 const before = (ms: number) => now - ms;
@@ -44,5 +44,59 @@ describe("timeAgo", () => {
 		expect(timeAgo(null)).toBe("");
 		expect(timeAgo("not a date")).toBe("");
 		expect(timeAgo(now + H, { now })).toBe("just now");
+	});
+});
+
+describe("plural", () => {
+	test("the count with its word", () => {
+		expect(plural(1, "step")).toBe("1 step");
+		expect(plural(0, "run")).toBe("0 runs");
+		expect(plural(1204, "row")).toBe("1,204 rows");
+		expect(plural(2, "entry", "entries")).toBe("2 entries");
+	});
+});
+
+describe("formatBytes", () => {
+	test("binary steps, one decimal under ten", () => {
+		expect(formatBytes(812)).toBe("812 B");
+		expect(formatBytes(1536)).toBe("1.5 KB");
+		expect(formatBytes(3.4 * 1024 * 1024)).toBe("3.4 MB");
+		expect(formatBytes(37 * 1024 * 1024)).toBe("37 MB");
+		expect(formatBytes(2 * 1024 ** 3)).toBe("2 GB");
+	});
+
+	test("the empty text for nothing to show", () => {
+		expect(formatBytes(null)).toBe("");
+		expect(formatBytes(-1, "None")).toBe("None");
+		expect(formatBytes(Number.NaN, "–")).toBe("–");
+	});
+});
+
+describe("formatDuration", () => {
+	test("short units, the two largest", () => {
+		expect(formatDuration(38_000)).toBe("38s");
+		expect(formatDuration(252_000)).toBe("4m 12s");
+		expect(formatDuration(3_900_000)).toBe("1h 5m");
+		expect(formatDuration(null)).toBe("—");
+	});
+
+	test("spaced units count whole minutes", () => {
+		expect(formatDuration(20_000, { units: "spaced" })).toBe("Under a minute");
+		expect(formatDuration(90 * 60_000, { units: "spaced" })).toBe("1 h 30 min");
+		expect(formatDuration((51 * 60 + 5) * 60_000, { units: "spaced" })).toBe("2 d 3 h");
+		expect(formatDuration(undefined, { empty: "Ongoing" })).toBe("Ongoing");
+	});
+
+	test("from seconds or milliseconds, spaced", () => {
+		const s = { units: "spaced", from: "s" } as const;
+		expect(formatDuration(1000, s)).toBe("1 s");
+		expect(formatDuration(130_000, s)).toBe("2 min 10 s");
+		expect(formatDuration(3_600_000, s)).toBe("1 h");
+		expect(formatDuration(3_900_000, s)).toBe("1 h 5 min");
+		const ms = { units: "spaced", from: "ms" } as const;
+		expect(formatDuration(212, ms)).toBe("212 ms");
+		expect(formatDuration(1104, ms)).toBe("1.1 s");
+		expect(formatDuration(42_400, ms)).toBe("42 s");
+		expect(formatDuration(252_000, ms)).toBe("4 min 12 s");
 	});
 });

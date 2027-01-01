@@ -3,8 +3,8 @@
 
 	export interface DraftReviewData {
 		id: string;
-		kind: "brief" | "postmortem";
-		status: "pending" | "ready" | "error" | "reviewed" | "applied";
+		kind: "brief" | "postmortem" | "update";
+		status: "pending" | "ready" | "error" | "reviewed" | "applied" | "discarded";
 		draft: IncidentDraftContent | null;
 		/** Claims dropped because they cited no valid evidence. */
 		dropped: number;
@@ -53,6 +53,7 @@
 		reviewed: { label: "Reviewed", tone: "info" },
 		applied: { label: "Applied", tone: "ok" },
 		error: { label: "Failed", tone: "danger" },
+		discarded: { label: "Discarded", tone: "neutral" },
 	};
 	const SOURCE: Record<string, string> = {
 		incident: "Incident",
@@ -97,22 +98,22 @@
 {#snippet claims(title: string, note: string, list: { text: string; citations: string[] }[], kind: string)}
 	<section class="flex flex-col gap-2" data-draft-claims={kind}>
 		<div class="flex flex-wrap items-baseline gap-x-2">
-			<h4 class="m-0 text-body font-semibold">{title}</h4>
-			<span class="text-small text-fg-muted">{note}</span>
+			<h4 class="m-0 text-(length:--text-md)/(--lh) font-semibold">{title}</h4>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{note}</span>
 		</div>
 		{#if list.length}
 			<ul class="m-0 flex list-disc flex-col gap-1.5 pl-5">
 				{#each list as claim, i (i)}
-					<li class="break-words text-body text-fg">
+					<li class="break-words text-(length:--text-md)/(--lh) text-fg">
 						{claim.text}
 						{#each claim.citations as id (id)}
-							<button type="button" class="ml-1 inline-flex h-6 min-w-6 items-center justify-center rounded-control border border-line bg-surface px-1.5 align-baseline text-small text-accent-text hover:bg-surface-hover" aria-label="Evidence {number(id)}" data-cite={id} onclick={() => show(id)}>{number(id)}</button>
+							<button type="button" class="ml-1 inline-flex h-6 min-w-6 items-center justify-center rounded-(--r-2) border border-line bg-(--panel) px-1.5 align-baseline text-(length:--text-sm)/(--lh) text-accent-text hover:bg-(--hover)" aria-label="Evidence {number(id)}" data-cite={id} onclick={() => show(id)}>{number(id)}</button>
 						{/each}
 					</li>
 				{/each}
 			</ul>
 		{:else}
-			<p class="m-0 text-small text-fg-muted">None.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">None.</p>
 		{/if}
 	</section>
 {/snippet}
@@ -120,34 +121,34 @@
 <article class="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)]" data-draft-review={draft.id} data-draft-status={draft.status}>
 	<div class="flex min-w-0 flex-col gap-4">
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-			<h3 class="m-0 text-h3 font-semibold">{draft.kind === "brief" ? "Brief" : "Postmortem draft"}</h3>
+			<h3 class="m-0 text-h3 font-semibold">{draft.kind === "brief" ? "Brief" : draft.kind === "update" ? "Update draft" : "Postmortem draft"}</h3>
 			<Status label={word.label} tone={word.tone} />
-			<span class="text-small text-fg-muted">{[...new Set([draft.agent, draft.model])].filter(Boolean).concat(when(draft.createdAt)).join(", ")}</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{[...new Set([draft.agent, draft.model])].filter(Boolean).concat(when(draft.createdAt)).join(", ")}</span>
 		</div>
 		{#if draft.status === "pending"}
-			<p class="m-0 text-body text-fg-muted">Your agent is writing it from the evidence on the right. This takes up to two minutes.</p>
+			<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">Your agent is writing it from the evidence on the right. This takes up to two minutes.</p>
 		{:else if draft.status === "error"}
-			<p class="m-0 break-words text-body text-danger-text" role="alert">{draft.error ?? "The draft could not be written."}</p>
+			<p class="m-0 break-words text-(length:--text-md)/(--lh) text-danger-text" role="alert">{draft.error ?? "The draft could not be written."}</p>
 		{:else if draft.draft}
-			{#if draft.dropped}<p class="m-0 text-small text-fg-muted">{draft.dropped} {draft.dropped === 1 ? "claim was" : "claims were"} left out because {draft.dropped === 1 ? "it cited" : "they cited"} no evidence.</p>{/if}
+			{#if draft.dropped}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{draft.dropped} {draft.dropped === 1 ? "claim was" : "claims were"} left out because {draft.dropped === 1 ? "it cited" : "they cited"} no evidence.</p>{/if}
 			{@render claims("Observations", "What the evidence shows.", draft.draft.observations, "observations")}
 			{@render claims("Hypotheses", "Not confirmed: check them before you use them.", draft.draft.hypotheses, "hypotheses")}
 			{#if fields.length}
 				<section class="flex flex-col gap-2" data-draft-fields>
-					<h4 class="m-0 text-body font-semibold">For the postmortem</h4>
+					<h4 class="m-0 text-(length:--text-md)/(--lh) font-semibold">For the postmortem</h4>
 					<ul class="m-0 flex list-none flex-col gap-2 p-0">
 						{#each fields as field (field)}
 							{@const value = draft.draft[field]}
-							<li class="flex min-w-0 gap-2 rounded-control border border-line p-3" data-draft-field={field}>
+							<li class="flex min-w-0 gap-2 rounded-(--r-2) border border-line p-3" data-draft-field={field}>
 								{#if applicable}<Checkbox checked={selected.includes(field)} label="Apply {LABEL[field]}" onchange={(on) => toggle(field, on)} />{/if}
 								<div class="flex min-w-0 flex-1 flex-col gap-1">
-									<span class="text-small font-medium text-fg">{LABEL[field]}</span>
+									<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">{LABEL[field]}</span>
 									{#if Array.isArray(value)}
-										<ul class="m-0 flex list-disc flex-col gap-0.5 pl-5 text-body text-fg">
+										<ul class="m-0 flex list-disc flex-col gap-0.5 pl-5 text-(length:--text-md)/(--lh) text-fg">
 											{#each value as item, i (i)}<li class="break-words">{item.title}{item.owner ? `, ${item.owner}` : ""}{item.dueDate ? `, due ${item.dueDate}` : ""}</li>{/each}
 										</ul>
 									{:else}
-										<p class="m-0 whitespace-pre-line break-words text-body text-fg">{value}</p>
+										<p class="m-0 whitespace-pre-line break-words text-(length:--text-md)/(--lh) text-fg">{value}</p>
 									{/if}
 								</div>
 							</li>
@@ -159,29 +160,29 @@
 				<div class="flex flex-wrap items-center gap-2">
 					{#if draft.status === "ready"}<Button variant="secondary" size="sm" loading={busy === "review"} onclick={() => onreview?.()}>Mark reviewed</Button>{/if}
 					{#if fields.length}<Button variant="secondary" size="sm" loading={busy === "apply"} disabled={!selected.length} onclick={() => onapply?.()}>{selected.length ? `Apply ${selected.length} ${selected.length === 1 ? "field" : "fields"} to the postmortem` : "Choose fields to apply"}</Button>{/if}
-					<span class="text-small text-fg-muted">Applying does not publish anything.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Applying does not publish anything.</span>
 				</div>
 			{/if}
 		{/if}
 	</div>
 	<aside class="flex min-w-0 flex-col gap-2" aria-label="Evidence" data-draft-evidence>
-		<h4 class="m-0 text-body font-semibold">Evidence</h4>
+		<h4 class="m-0 text-(length:--text-md)/(--lh) font-semibold">Evidence</h4>
 		{#if evidence.length}
 			<ol class="m-0 flex max-h-[520px] list-none flex-col gap-1.5 overflow-y-auto p-0">
 				{#each evidence as item (item.id)}
 					{@const line = details(item.detail)}
-					<li id={anchor(item.id)} tabindex="-1" class="flex min-w-0 flex-col gap-0.5 rounded-control border border-line px-3 py-2 focus:border-line-strong focus:bg-surface-active" data-evidence={item.id}>
+					<li id={anchor(item.id)} tabindex="-1" class="flex min-w-0 flex-col gap-0.5 rounded-(--r-2) border border-line px-3 py-2 focus:border-line-strong focus:bg-(--press)" data-evidence={item.id}>
 						<span class="flex min-w-0 items-baseline gap-2">
-							<span class="flex-none text-small font-medium text-fg-muted">{number(item.id)}</span>
-							<span class="min-w-0 flex-1 break-words text-small font-medium text-fg">{item.title}</span>
+							<span class="flex-none text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{number(item.id)}</span>
+							<span class="min-w-0 flex-1 break-words text-(length:--text-sm)/(--lh) font-medium text-fg">{item.title}</span>
 						</span>
-						<span class="text-small text-fg-muted">{SOURCE[item.sourceType] ?? item.sourceType}, {when(item.occurredAt)}</span>
-						{#if line.length}<span class="break-words font-mono text-small text-fg-muted">{line.join(", ")}</span>{/if}
+						<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{SOURCE[item.sourceType] ?? item.sourceType}, {when(item.occurredAt)}</span>
+						{#if line.length}<span class="break-words font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{line.join(", ")}</span>{/if}
 					</li>
 				{/each}
 			</ol>
 		{:else}
-			<p class="m-0 text-small text-fg-muted">{draft.status === "pending" ? "Collected; shown once loaded." : "None."}</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{draft.status === "pending" ? "Collected; shown once loaded." : "None."}</p>
 		{/if}
 	</aside>
 </article>

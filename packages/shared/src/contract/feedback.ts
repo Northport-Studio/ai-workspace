@@ -151,3 +151,27 @@ export const FeedbackConnection = z
 	.meta({ id: "FeedbackConnection" });
 export type FeedbackConnection = z.infer<typeof FeedbackConnection>;
 export const SetFeedbackConnectionBody = z.object({ workspaceId: z.string().max(64).nullable() }).meta({ id: "SetFeedbackConnectionBody" });
+
+/**
+ * "Also send feedback to the Yard team" (instance admins, Admin › Feedback): a self-hosted install forwards its in-app
+ * feedback to the official Yard's feedback form. Off by default; `official` is true on the official Yard itself,
+ * where the setting is not offered (its admins are the Yard team).
+ */
+export const FeedbackToYard = z
+	.object({ on: z.boolean(), submitUrl: z.string(), defaultSubmitUrl: z.string(), official: z.boolean(), delivery: z.object({ pending: z.number(), error: z.string().nullable() }).optional() })
+	.meta({ id: "FeedbackToYard" });
+export type FeedbackToYard = z.infer<typeof FeedbackToYard>;
+/** `submitUrl` null goes back to the official form; left out, it stays. */
+export const SetFeedbackToYardBody = z.object({ on: z.boolean(), submitUrl: z.string().max(500).nullable().optional() }).meta({ id: "SetFeedbackToYardBody" });
+export type SetFeedbackToYardBody = z.infer<typeof SetFeedbackToYardBody>;
+
+/** Where this server's in-app feedback goes, for anyone signed in (Settings, the feedback dialog). */
+export const FeedbackDestination = z
+	.object({
+		/** The official Yard: feedback reaches the Yard team directly. */
+		official: z.boolean(),
+		/** A self-hosted server's admins also forward it to the Yard team. */
+		yardTeam: z.boolean(),
+	})
+	.meta({ id: "FeedbackDestination" });
+export type FeedbackDestination = z.infer<typeof FeedbackDestination>;

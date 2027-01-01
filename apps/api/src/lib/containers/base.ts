@@ -11,6 +11,9 @@ import type { AppDeps } from "../../deps.ts";
 import { type ChatRow } from "../chat/engine.ts";
 import { settle, subjects } from "../notify.ts";
 import { childCountsOf } from "../sub-projects.ts";
+import { itemFollows } from "../items/index.ts";
+import { normalizeContainerPlan, normalizeProgress, normalizeReview } from "@yard/shared/normalize";
+import { readStored } from "../normalized.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
 import { type ContainerRow, withCriterionDefaults } from "./helpers.ts";
 
@@ -147,10 +150,10 @@ export abstract class ContainersBase {
 			errorDetail: row.errorDetail ?? null,
 			activity: this.activityOf(row),
 			setup: this.setupOf(row),
-			plan: row.plan,
+			plan: readStored(normalizeContainerPlan, row.plan)?.todos ?? row.plan,
 			background: read.background,
 			testRuns: await this.deps.testRuns.forContainer(row.workspaceId, row.id),
-			progress: row.progress ?? null,
+			progress: ((p) => (p === undefined ? (row.progress ?? null) : p))(readStored(normalizeProgress, row.progress)),
 			reportAt: row.report ? (row.reportAt?.toISOString() ?? null) : null,
 			unmanagedWorktrees: row.unmanagedWorktrees ?? [],
 			criteria: { done: row.criteriaDone, total: row.criteriaTotal, open: row.criteriaOpen.map(withCriterionDefaults), skipped: row.criteriaSkipped ?? [], breakdown: row.criteriaBreakdown ?? null, acceptedAt: row.criteriaAcceptedAt?.toISOString() ?? null, ...read.criteria },
@@ -174,7 +177,7 @@ export abstract class ContainersBase {
 			limits: { cpus: row.limitCpus, memoryMb: row.limitMemoryMb, shmMb: row.shmMb },
 			verificationDepth: row.verificationDepth ?? null,
 			mergeQueue: read.mergeQueue,
-			review: row.review ? (({ fingerprint: _read, ...shown }) => shown)(row.review) : null,
+			review: row.review ? (({ fingerprint: _read, ...shown }) => shown)((readStored(normalizeReview, row.review) as typeof row.review | null | undefined) ?? row.review) : null,
 			repos: repos.map(({ link, repo: r }) => ({
 				repoId: r.id,
 				slug: r.slug,
@@ -314,11 +317,17 @@ export abstract class ContainersBase {
 		const before = values.status ? (await this.deps.db.select({ status: container.status }).from(container).where(eq(container.id, id)))[0]?.status : undefined;
 		const [row] = await this.deps.db.update(container).set(values).where(eq(container.id, id)).returning();
 		if (!row) throw new RequestError(404, "container_not_found");
+		await this.followItem(row.id);
 		if (!options.quiet) this.announce(row);
 		if (values.status && before !== row.status) {
 			for (const hook of this.statusHooks) void hook(row, before ?? null).catch((err) => console.error(JSON.stringify({ tag: "project_status_hook_failed", containerId: row.id, error: String(err) })));
 		}
 		return row;
+	}
+
+	/** The project's item follows a write to it (dual-write, DM12): its fields, its status, the project topic. Never throws. */
+	protected async followItem(containerId: string): Promise<void> {
+		await itemFollows(this.deps, { containerId });
 	}
 
 	/** Called when a project's status changes (mods' `on: [project.ready]` actions, `lib/mods/project-events.ts`). Never awaited by the change. */

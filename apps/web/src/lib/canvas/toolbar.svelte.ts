@@ -1,12 +1,13 @@
 /**
  * The sheet's one tool: Add (one menu of tiles, each with a sentence on what it is), and Archived and Show hidden when
- * there is anything to restore; the menus they open, and the keys (registered with the hotkey registry while the sheet
- * is on the page).
+ * there is anything to restore; the menus they open, and the keys (the registry's `canvas.add*` and `canvas.upload`
+ * commands, provided while the sheet is on the page).
  */
 import type { AddTile, CanvasTool } from "@yard/shared/ui";
-import { formatKeys, hotkeys, KEYS, type Hotkey, type Hotkeys } from "#lib/hotkeys.svelte.ts";
+import { formatKeys, KEYS } from "#lib/hotkey-match.ts";
+import { commands as appCommands } from "#lib/commands/registry.svelte.ts";
 import type { CanvasState } from "./canvas.svelte.ts";
-import { canvasHasFocus } from "./gestures.ts";
+import { canvasHasFocus, keyPress, type CanvasCommandHost } from "./canvas-keys.ts";
 import { RepoMenuState } from "./repo-menu.svelte.ts";
 
 /** What the Add menu adds. */
@@ -22,8 +23,6 @@ export interface ToolbarPage {
 const NO_PAGE: ToolbarPage = { root: () => undefined, fileInput: () => undefined };
 
 export class CanvasToolbarState {
-	/** The app's hotkeys: the toolbar's keys, and the sheet that lists them all. */
-	readonly hotkeys: Hotkeys = hotkeys;
 	/** The Add menu is open, hanging from the Add button. */
 	addOpen = $state(false);
 	/** The "Archived" list is open. */
@@ -59,7 +58,7 @@ export class CanvasToolbarState {
 	get phoneTools(): CanvasTool[] {
 		// Its icon alone: the row also holds the view tabs and the cursor mode, and must not clip at 390px.
 		const add = { ...this.tools.find((tool) => tool.id === "add")!, iconOnly: true };
-		return [add, { id: "overflow", label: "More tools", icon: "dots", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
+		return [add, { id: "overflow", label: "More tools", icon: "ellipsis", iconOnly: true, expanded: this.overflowOpen || this.addOpen || this.archivedOpen || this.repoMenu.open, title: "More tools" }];
 	}
 
 	/** What the "…" menu lists on a phone: every tool but Add, by name. */
@@ -82,10 +81,10 @@ export class CanvasToolbarState {
 			...(host.addStat ? [] : [{ id: "insight", label: "Insight" }]),
 		];
 		return [
-			{ id: "note", name: "Note, upload or link", icon: "note", detail: this.canvas.gathers ? "Kept in the workspace and linked here: it shows in Uploads and can go in any doc." : "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+			{ id: "note", name: "Note, upload or link", icon: "sticky-note", detail: this.canvas.gathers ? "Kept in the workspace and linked here: it shows in Uploads and can go in any doc." : "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
 			// A canvas that gathers links what the workspace already has.
 			...(this.canvas.gathers ? [{ id: "existing", name: "From the workspace", icon: "folder", detail: "Uploads, notes, links and prototypes the workspace has. Linked here, not copied." } satisfies AddTile] : []),
-			{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
+			{ id: "repo", name: "Repository", icon: "book-marked", detail: "A repository of this workspace, to read or to give projects as a worktree." },
 			...(host.addPrototype ? [{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." } satisfies AddTile] : []),
 			// A spec is made on a board; a project already is one.
 			...(host.container ? [] : [{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." } satisfies AddTile]),
@@ -168,36 +167,27 @@ export class CanvasToolbarState {
 	}
 
 	/**
-	 * Registers the toolbar's keys (and `?` and the view keys) while the canvas is on the page. Answers the unregister,
-	 * which also closes what the toolbar had open.
+	 * Provides the toolbar's commands (Add, Note, Repository, Upload) while the canvas is on the page. Answers what
+	 * takes them away, which also closes what the toolbar had open. A key press is the toolbar's while the canvas has
+	 * the focus and can be changed; otherwise it is passed on.
 	 */
-	listen(page: ToolbarPage): () => void {
+	listen(page: ToolbarPage, registry: CanvasCommandHost = appCommands): () => void {
 		const canvas = this.canvas;
 		this.page = page;
-		const ours = () => {
+		const ours = (args: unknown) => {
 			const root = this.page.root();
-			return !!root && canvasHasFocus(root);
+			return !keyPress(args) || (!!root && canvasHasFocus(root));
 		};
-		const editable = () => ours() && !canvas.readOnly;
-		const rows: Hotkey[] = [
-			{ keys: KEYS.addMenu, label: "Add a block…", group: "Add", when: editable, run: () => this.toggleAdd() },
-			{ keys: KEYS.addNote, label: "Add a note", group: "Add", when: editable, run: () => void canvas.addNote() },
-			{ keys: KEYS.connectRepo, label: "Add a repository…", group: "Add", when: editable, run: () => this.connectRepo() },
-			{ keys: KEYS.upload, label: "Upload files", group: "Add", when: editable, run: () => this.page.fileInput()?.click() },
-			{ keys: KEYS.shortcuts, label: "Keyboard shortcuts", group: "General", run: () => void (hotkeys.sheetOpen = true) },
-			...KEYS.views.map(
-				(key, index): Hotkey => ({
-					keys: key,
-					label: index === 0 ? "Switch view (Board, Spec, Files, Git)" : `View ${key}`,
-					group: "General",
-					hidden: index > 0,
-					run: () => hotkeys.switchView(index),
-				}),
-			),
+		const editable = (run: () => void) => (args?: unknown) => (ours(args) && !canvas.readOnly ? run() : false);
+		const offs = [
+			registry.enter("canvas"),
+			registry.provide("canvas.add", editable(() => this.toggleAdd())),
+			registry.provide("canvas.addNote", editable(() => void canvas.addNote())),
+			registry.provide("canvas.addRepo", editable(() => this.connectRepo())),
+			registry.provide("canvas.upload", editable(() => this.page.fileInput()?.click())),
 		];
-		const unregister = hotkeys.register(rows);
 		return () => {
-			unregister();
+			offs.forEach((off) => off());
 			if (this.page === page) this.page = NO_PAGE;
 			this.addOpen = this.archivedOpen = this.overflowOpen = false;
 			this.anchor = null;

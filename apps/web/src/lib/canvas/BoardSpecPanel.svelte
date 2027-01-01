@@ -107,15 +107,15 @@
 		{#if editable}
 			<div class="flex flex-wrap gap-1.5">
 				{#each APPEND as item (item.kind)}
-					<Button variant="secondary" size="sm" onclick={() => editor?.append(item.kind)}><Icon name="plus" size={16} class="text-fg-muted" />{item.label}</Button>
+					<Button variant="secondary" size="sm" onclick={() => editor?.append(item.kind)}><Icon name="plus" size={16} class="text-(--text-2)" />{item.label}</Button>
 				{/each}
-				<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-fg-muted" />Add image or file</Button>
+				<Button variant="secondary" size="sm" onclick={() => editor?.attach()}><Icon name="plus" size={16} class="text-(--text-2)" />Add image or file</Button>
 			</div>
 		{/if}
 	{/if}
 	{#snippet footer()}
 		<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-			<p class="m-0 min-w-[200px] flex-1 text-small text-fg-muted" data-spec-next>{sentence}</p>
+			<p class="m-0 min-w-[200px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)" data-spec-next>{sentence}</p>
 			{#if project}
 				<Button variant="primary" onclick={() => canvas.host.openContainer(project.id, project.slug)}>Open project</Button>
 			{:else if canWrite}

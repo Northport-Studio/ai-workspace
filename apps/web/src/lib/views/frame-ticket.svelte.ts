@@ -13,10 +13,17 @@ import { DocProvider } from "@yard/shared/realtime";
 import { api, unwrap } from "#lib/api.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { uploadFile } from "#lib/uploads.ts";
-import { sourcesOf } from "#lib/code/sources.svelte.ts";
+import type { AgentAccount, ItemLookup, ItemSummary, StartWork, WorkResult } from "@yard/shared/contract";
+import type { ComposerMessage } from "#lib/composer/types.ts";
+import { planItText } from "#lib/items/item-work.svelte.ts";
+import { httpItemWork } from "#lib/items/work-api.ts";
+import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+import { httpStartWork } from "#lib/patterns/start-work-api.ts";
+
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { FrameReplyShown } from "./frame-reply.svelte.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import { ContextFeedback } from "#lib/state/context-feedback.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 
 /** One thing picked, as a frame gets it (`yard.pick`). */
 export type { Picked } from "./frame-drop.ts";
@@ -97,19 +104,99 @@ export function ticketNames(task: string, components: Record<string, { data?: un
 	return out;
 }
 
+/** What a ticket's start calls (`startFrameDraft`): the API in the app, fakes in tests. */
+export interface FrameStartDeps {
+	/** The item a task or item names (`tsk_…`, `itm_…`, `NORTH-12`): its id, or null when there is none. */
+	find(org: string, ref: string, project: string): Promise<string | null>;
+	create(project: string, body: { title: string }): Promise<ItemSummary>;
+	/** Gives the item the repositories its box works in. */
+	repos(itemId: string, repoIds: string[]): Promise<unknown>;
+	/** The person's agent accounts, to pick the one a draft's provider names. */
+	accounts(): Promise<AgentAccount[]>;
+	start(itemId: string, body: StartWork): Promise<WorkResult>;
+	/** Writes the brief into the item's conversation: its box's once the start made one, else the item's own. */
+	brief(itemId: string, containerId: string | null, message: ComposerMessage): Promise<unknown>;
+	/** The run's slug. */
+	run(containerId: string): Promise<{ id: string; slug: string }>;
+	toast?(text: string): void;
+}
+
+export const httpFrameStart: FrameStartDeps = {
+	async find(org, ref, project) {
+		const found = (await unwrap(api.GET("/v1/orgs/{org}/items/{ref}", { params: { path: { org, ref }, query: { project } } }))) as ItemLookup;
+		return found.item?.item.id ?? found.redirect?.id ?? null;
+	},
+	create: async (project, body) => (await unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body }))) as ItemSummary,
+	repos: (id, repoIds) => unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { repoIds } })),
+	accounts: () => httpStartWork.accounts(),
+	start: (id, body) => httpStartWork.start(id, body),
+	brief: (id, containerId, message) => httpItemWork(new StartWorkState(httpStartWork)).brief(id, containerId, message),
+	run: async (id) => {
+		const run = await unwrap(api.GET("/v1/containers/{id}", { params: { path: { id } } }));
+		return { id: run.id, slug: run.slug };
+	},
+	toast: (text) => toasts.show(text),
+};
+
+/**
+ * A frame's draft as the brief of an item: its words (less the first line when that became the item's title), its
+ * file chips as files and its other chips as links, each named as the start box names it.
+ */
+export function frameBrief(draft: FrameStart, titled: boolean): ComposerMessage {
+	const text = titled ? planItText(draft.text).brief : draft.text.trim();
+	const files = draft.refs.flatMap((key) => (key.startsWith("file:") ? [key.slice("file:".length)] : []));
+	const links = draft.refs.flatMap((key) => {
+		if (key.startsWith("file:")) return [];
+		const kind = key.slice(0, key.indexOf(":"));
+		return [{ type: kind as ComposerMessage["links"][number]["type"], ref: key, title: workRefOfKey(key)?.label ?? key, href: null }];
+	});
+	return { text, files, links };
+}
+
+/**
+ * Starts work from a frame's draft: the item its task names, else a new item of the project titled by the draft's
+ * first line; given the whole repositories its chips name; started with Plan first unless the flow is direct, by the
+ * account of the draft's provider on its runner; then briefed. The run it started, or null while it is queued.
+ */
+export async function startFrameDraft(draft: FrameStart, at: { org: string; project: string }, deps: FrameStartDeps): Promise<{ id: string; slug: string } | null> {
+	const existing = draft.task ? await deps.find(at.org, draft.task, at.project) : null;
+	let itemId = existing;
+	if (!itemId) {
+		const { title } = planItText(draft.text);
+		if (!title) throw new Error("Say what the work is: the first line becomes the item's title.");
+		itemId = (await deps.create(at.project, { title })).id;
+	}
+	const repoIds = [...new Set(draft.refs.flatMap((key) => (/^repo:[^@\s]+$/.test(key) ? [key.slice("repo:".length)] : [])))];
+	if (repoIds.length) await deps.repos(itemId, repoIds);
+	const provider = draft.agent?.provider ?? null;
+	const account = provider ? (await deps.accounts()).find((a) => a.provider === provider && a.status === "active") : undefined;
+	const result = await deps.start(itemId, { agentAccountId: account?.id ?? null, planFirst: draft.flow !== "direct", mode: "work", runOn: draft.agent?.runnerId ?? null });
+	const brief = frameBrief(draft, !existing);
+	if (brief.text || brief.files.length || brief.links.length) await deps.brief(itemId, result.containerId, brief);
+	if (!result.containerId) {
+		deps.toast?.(result.outcome === "queued" ? "The work is queued: it starts when a place is free." : "The item is made; its work has not started.");
+		return null;
+	}
+	return deps.run(result.containerId);
+}
+
 export class FrameTicket {
 	/** The context picker open for a frame, and who waits for what was picked. */
 	picking = $state.raw<{ opts: FramePick; done: (picked: Picked[]) => void } | null>(null);
 	docs = $state.raw<FrameDocShown[]>([]);
 	/** Reply boxes to projects' agents drawn over the frame (`yard.reply`). */
 	replies = $state.raw<FrameReplyShown[]>([]);
+	/** The workspace's open feedback the picker offers (`ContextDialog` with `more`). */
+	readonly feedback = new ContextFeedback();
 	/** Each project's box, kept when the frame draws it again (a board re-renders often): what was written stays. */
 	#kept = new Map<string, FrameReplyShown>();
 	#room: Room | null = null;
 
 	constructor(
 		readonly workspaceId: string,
-		readonly session: () => WorkspaceSession | null,
+		readonly session: () => ProjectContext | null,
+		/** What starting work from the frame calls: the API, or fakes in tests. */
+		readonly deps: FrameStartDeps = httpFrameStart,
 	) {}
 
 	get room(): Room | null {
@@ -141,29 +228,15 @@ export class FrameTicket {
 		return `file:${sent.path}`;
 	}
 
-	async start(draft: FrameStart): Promise<{ id: string; slug: string } | null> {
-		const session = this.session();
-		if (!session?.work) throw new Error("Work starts only inside a workspace.");
-		// The chips are named from the ticket as the app reads it, not by the frame.
-		const names = draft.task ? await this.#names(draft.task) : new Map<string, string>();
-		const refs = draft.refs.flatMap((key) => workRefOfKey(key, names.get(key)) ?? []);
-		// No repository picked on the ticket: the ones its words and context name, and the others offered.
-		let suggested: WorkRef[] = [];
-		if (!refs.some((ref) => ref.kind === "repo")) {
-			const sources = sourcesOf(this.workspaceId);
-			if (!sources.loaded) await sources.load().catch(() => undefined);
-			const found = reposOfStart([draft.text, ...refs.map((ref) => ref.label)].join("\n"), draft.refs, sources.repos.map((mounted) => mounted.repo));
-			refs.push(...found.named);
-			suggested = found.others;
-		}
-		const agent = draft.agent?.provider ? { provider: draft.agent.provider, model: draft.agent.model } : null;
-		return session.work.startTask(draft.task, { text: draft.text, refs, suggested, specFirst: draft.flow === "spec", agent, runnerId: draft.agent?.runnerId ?? null });
-	}
-
-	/** The names of what a ticket names: itself, its description doc, what is attached and its repositories. Empty when it cannot be read. */
-	async #names(task: string): Promise<Map<string, string>> {
-		const entity = await unwrap(api.GET("/v1/workspaces/{ws}/entities/{entity}", { params: { path: { ws: this.workspaceId, entity: `task:${task}` } } })).catch(() => null);
-		return ticketNames(task, entity?.components ?? {});
+	/**
+	 * The start box on a ticket: the draft becomes an item of this project (or is the item its task names), started
+	 * (`POST /v1/items/{id}/start`) and briefed with its words and chips. Resolves with the run it started; null when
+	 * the work waits in the queue and has no run yet.
+	 */
+	start(draft: FrameStart): Promise<{ id: string; slug: string } | null> {
+		const org = this.session()?.orgSlug;
+		if (!org) return Promise.reject(new Error("Work starts only inside a workspace."));
+		return startFrameDraft(draft, { org, project: this.workspaceId }, this.deps);
 	}
 
 	/**

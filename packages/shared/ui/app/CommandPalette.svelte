@@ -137,7 +137,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div class="flex max-h-[min(560px,calc(100dvh_-_24px))] min-h-0 flex-col overflow-hidden" onkeydown={keydown}>
 		<div class="flex h-12 flex-none items-center border-b border-line">
-			<label data-field="inset" class="flex h-full min-w-0 flex-1 items-center gap-3 px-4 text-fg-muted">
+			<label data-field="inset" class="flex h-full min-w-0 flex-1 items-center gap-3 px-4 text-(--text-2)">
 				<Icon name="search" size={20} class="flex-none" />
 				<input
 					bind:this={input}
@@ -154,7 +154,7 @@
 					autocomplete="off"
 					spellcheck="false"
 					{placeholder}
-					class="min-w-0 flex-1 border-none bg-transparent p-0 text-reading text-fg outline-none placeholder:text-fg-muted"
+					class="min-w-0 flex-1 border-none bg-transparent p-0 text-reading text-fg outline-none placeholder:text-(--text-2)"
 				/>
 			</label>
 			<span class="hidden flex-none pr-2 max-sm:flex" data-palette-cancel><Button variant="ghost" onclick={onclose}>Cancel</Button></span>
@@ -170,7 +170,7 @@
 							onchip?.(c.id);
 							input?.focus();
 						}}
-						class={["flex flex-none items-center gap-1 rounded-full border px-2.5 py-0.5 text-small transition-colors duration-150", c.id === chip ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line text-fg-muted hover:bg-surface-hover"]}
+						class={["flex flex-none items-center gap-1 rounded-full border px-2.5 py-0.5 text-(length:--text-sm)/(--lh) transition-colors duration-150", c.id === chip ? "border-accent-text bg-accent-subtle text-accent-text" : "border-line text-(--text-2) hover:bg-(--hover)"]}
 						data-palette-chip={c.id}>{c.label}<span class="tabular-nums opacity-70">{c.count}</span></button
 					>
 				{/each}
@@ -181,7 +181,7 @@
 			{#each sections as section, s (section.section)}
 				{@const offset = sections.slice(0, s).reduce((sum, before) => sum + before.items.length, 0)}
 				<div role="group" aria-labelledby={`${id}-group-${s}`} class="flex flex-col" data-palette-section={section.section}>
-					<div id={`${id}-group-${s}`} role="presentation" class="px-2 py-1 text-small font-medium text-fg-muted">{section.section}</div>
+					<div id={`${id}-group-${s}`} role="presentation" class="px-2 py-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">{section.section}</div>
 					{#each section.items as item, i (item.id)}
 						{@const index = offset + i}
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -192,20 +192,20 @@
 							aria-selected={index === selected}
 							data-palette-item={item.id}
 							onclick={() => onpick(index)}
-							class={["flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 text-small text-fg transition-colors duration-150", index === selected ? "bg-surface-active" : "hover:bg-surface-hover"]}
+							class={["flex min-h-8 min-w-0 cursor-pointer items-center gap-2 rounded-(--r-2) px-2 py-1.5 text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150", index === selected ? "bg-(--press)" : "hover:bg-(--hover)"]}
 						>
 							{#if item.icon}<Icon name={item.icon} size={16} class="flex-none" />{/if}
 							<span class="min-w-0 flex-1 truncate" title={item.title}>{item.title}</span>
-							{#if item.hint}<span class="max-w-[40%] flex-none truncate text-fg-muted">{item.hint}</span>{/if}
-							{#if item.shortcut}<kbd class="flex-none font-sans text-small text-fg-muted">{item.shortcut}</kbd>{/if}
+							{#if item.hint}<span class="max-w-[40%] flex-none truncate text-(--text-2)">{item.hint}</span>{/if}
+							{#if item.shortcut}<kbd class="flex-none font-sans text-(length:--text-sm)/(--lh) text-(--text-2)">{item.shortcut}</kbd>{/if}
 						</div>
 					{/each}
 				</div>
 			{:else}
-				<div class="px-2 py-3 text-body text-fg-muted">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
+				<div class="px-2 py-3 text-(length:--text-md)/(--lh) text-(--text-2)">{query.trim() ? `Nothing matches “${query.trim()}”.` : "Type to search."}</div>
 			{/each}
 		</div>
-		<div class="flex flex-none items-center gap-4 border-t border-line px-4 py-2 text-small text-fg-muted max-sm:hidden" data-palette-keys>
+		<div class="flex flex-none items-center gap-4 border-t border-line px-4 py-2 text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" data-palette-keys>
 			<span><kbd class="font-sans">↑↓</kbd> move</span>
 			<span><kbd class="font-sans">↵</kbd> open</span>
 			{#if onbeside}<span><kbd class="font-sans">{actShortcut}</kbd> new pane</span>{:else if onact}<span><kbd class="font-sans">{actShortcut}</kbd> {actLabel}</span>{/if}

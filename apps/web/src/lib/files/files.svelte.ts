@@ -2,27 +2,31 @@
  * What can be done with a file of an open workspace, wherever its tree is
  * shown: put it on a canvas, copy or move it between a project and the
  * workspace, open it in the Files view. One per workspace session
- * (`session.files`); the trees only report what was pressed.
+ * (`session.files`); the trees only report what was pressed. Placing files on
+ * canvas documents that are not open here is `canvas-place.ts`.
  */
 import { SvelteMap } from "svelte/reactivity";
 import { copyText } from "#lib/format/nav.ts";
+import { plural } from "@yard/shared";
 import * as Y from "yjs";
-import { addBlock, codeHeightFor, connectBlocks, DEFAULT_WIDTH, docIds, emptySpot, noteFilePath, placeNew, readBlocks, readEdges, readSettings, spotBeside, type Block } from "@yard/shared/canvas";
+import { docIds, readBlocks, type Block } from "@yard/shared/canvas";
 import { DocProvider } from "@yard/shared/realtime";
 import { goto } from "$app/navigation";
 import { api, unwrap } from "#lib/api.ts";
 import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 import { isImagePath, rawFileUrl, rootKey, rootLabel, rootQuery, type CodeRoot } from "#lib/code/roots.ts";
+import { worktreeRef, type WorktreeRef } from "#lib/code/code-app.svelte.ts";
+import { WorktreeActions } from "#lib/code/worktree-actions.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { WorkspaceLogo } from "#lib/settings/logo.svelte.ts";
-import { tabName } from "#lib/state/sheets.svelte.ts";
-import type { ContainerDto, WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { RunDto as ContainerDto, ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import { saveFile, saveFolder } from "./download.ts";
 import type { FileRef } from "./drag.ts";
 import { planTakeFiles, repointFiles, takeDir } from "./take-blocks.ts";
 import { fileKey } from "#lib/conflicts/conflicts.svelte.ts";
 import { FileTreeState } from "./tree.svelte.ts";
+import { blockFor, canvasRoot, extractToBoard, fileErrorText, fileSize, firstName, nameOf, placeOffscreen, placeOnSheet, type AddedExcerpt } from "./canvas-place.ts";
 
 /** What a project's read-only checkout says when something would change it. */
 export const READ_ONLY_CHECKOUT = "Read-only checkout. Make it writable from the project's Git tab, or with `yard worktree add <repo>` in its terminal.";
@@ -42,14 +46,7 @@ export interface AddToCanvasOptions {
 	quiet?: boolean;
 }
 
-/** A read-only block of a repository file, made by "Add to canvas" on the Files page. */
-export interface AddedExcerpt {
-	blockId: string;
-	/** The board tab it is on; null is the workspace canvas, the first tab of the first board. */
-	sheetId: string | null;
-	/** Nothing was added: the file already had a block there. */
-	existing: boolean;
-}
+export type { AddedExcerpt } from "./canvas-place.ts";
 
 export interface AddedFile {
 	/** The block that shows the file. */
@@ -81,16 +78,6 @@ const COPY_DIR = "uploads";
 const FOCUS_POLL_MS = 100;
 const FOCUS_GIVE_UP_MS = 12_000;
 
-const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").pop() || path;
-const firstName = (name: string): string => name.trim().split(/\s+/)[0] || "You";
-
-/** The directory a canvas lives in: the workspace home, or a project's own directory. */
-export const canvasRoot = (canvas: string | null): CodeRoot => (canvas ? { scope: "container", container: canvas } : { scope: "workspace" });
-
-/** The block that already shows this file: an image or file block that points at it, or the note whose text the file is. */
-const blockFor = (blocks: readonly Block[], path: string): Block | null =>
-	blocks.find((block) => ((block.type === "image" || block.type === "file") && block.file === path) || (block.type === "note" && noteFilePath(block) === path)) ?? null;
-
 export class WorkspaceFiles {
 	/** `<root>|<path>` while something is being done to that file, for the row's busy state. */
 	busy = $state<string | null>(null);
@@ -110,17 +97,34 @@ export class WorkspaceFiles {
 	readonly #trees = new Map<string, FileTreeState>();
 	#focusTimer: ReturnType<typeof setInterval> | null = null;
 
-	constructor(private readonly session: WorkspaceSession) {}
+	/** A project worktree's Rename branch and Remove worktree, asked from its folder's menu (`WorktreeDialog`). */
+	readonly worktrees: WorktreeActions;
+
+	constructor(private readonly session: ProjectContext) {
+		this.worktrees = new WorktreeActions({
+			notify: (text, tone) => session.toast(text, tone),
+			done: (container) => void session.runState?.refresh(container.id),
+		});
+	}
+
+	/** The worktree a folder row is: a project's own checkout `<repo>` at the top of its directory; null otherwise. */
+	worktreeAt(root: CodeRoot, path: string): WorktreeRef | null {
+		if (root.scope !== "container" || !root.container) return null;
+		const top = path.replace(/^\/+|\/+$/g, "");
+		if (!top || top.includes("/")) return null;
+		const container = this.session.runState?.bySlug(root.container);
+		return container ? worktreeRef(container, top) : null;
+	}
 
 	get #ws(): string {
-		return this.session.workspace?.id ?? "";
+		return this.session.project?.id ?? "";
 	}
 
 	get canEdit(): boolean {
 		return this.session.canEdit;
 	}
 
-	/** "Use as workspace logo" on a picture: made small in the browser and set as the workspace's logo. */
+	/** "Use as project logo" on a picture: made small in the browser and set as the project's logo. */
 	async useAsLogo(root: CodeRoot, path: string): Promise<void> {
 		const ws = this.#ws;
 		if (!ws) return;
@@ -132,7 +136,7 @@ export class WorkspaceFiles {
 	/** Why nothing can be changed right now, in a sentence; null when it can. */
 	get readOnlyReason(): string | null {
 		if (this.session.canEdit) return null;
-		if (this.session.workspace?.role === "viewer") return "You have view access to this workspace.";
+		if (this.session.project?.role === "viewer") return "You have view access to this workspace.";
 		return this.session.runnerOnline ? "The workspace is not ready." : "The computer is offline.";
 	}
 
@@ -167,11 +171,11 @@ export class WorkspaceFiles {
 
 	/** Projects a workspace file can be copied or moved into: the open ones whose directory exists. */
 	get projects(): ContainerDto[] {
-		return this.session.containers.filter((container) => !container.closedAt);
+		return this.session.runs.filter((container) => !container.closedAt);
 	}
 
 	projectTitle(slug: string): string {
-		return this.session.containerState?.bySlug(slug)?.title ?? slug;
+		return this.session.runState?.bySlug(slug)?.title ?? slug;
 	}
 
 	// ── Canvases ────────────────────────────────────────────────────────
@@ -197,7 +201,7 @@ export class WorkspaceFiles {
 	/** The canvas a file of this root belongs beside: its project's, or the workspace's. A reference clone goes with the canvas on screen. */
 	canvasFor(root: CodeRoot): string | null {
 		if (root.scope === "container" || root.scope === "worktree") return root.container ?? null;
-		if (root.scope === "repo") return this.session.openContainerDto?.slug ?? null;
+		if (root.scope === "repo") return this.session.shownRun?.slug ?? null;
 		return null;
 	}
 
@@ -297,7 +301,7 @@ export class WorkspaceFiles {
 					this.#report(again, name, say);
 					return again;
 				}
-				const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(home), dir: COPY_DIR, move: false } }));
+				const result = await unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(home), dir: COPY_DIR, move: false } }));
 				path = result.path;
 				copied = true;
 				const block = await this.#place(canvas, path, options.at);
@@ -337,7 +341,7 @@ export class WorkspaceFiles {
 	/** Adds the block (or finds the one that is there) on the open canvas, or on the document when the canvas is not open in this tab. */
 	async #place(canvas: string | null, path: string, at?: { x: number; y: number }): Promise<{ id: string; existing: boolean } | null> {
 		const image = isImagePath(path);
-		const size = image ? undefined : await this.#sizeOf(canvasRoot(canvas), path);
+		const size = image ? undefined : await fileSize(this.#ws, canvasRoot(canvas), path);
 		const live = this.#live(canvas);
 		if (live) {
 			// A note's own markdown file: the note is its block.
@@ -350,34 +354,13 @@ export class WorkspaceFiles {
 			const block = live.addFileBlock({ path, image, size }, at);
 			return block ? { id: block.id, existing: before?.id === block.id } : null;
 		}
-		return this.#placeOffscreen(canvas, { path, image, size });
-	}
-
-	/** The canvas is not open here: join its document for as long as it takes to add the block. */
-	async #placeOffscreen(canvas: string | null, file: { path: string; image: boolean; size?: number }): Promise<{ id: string; existing: boolean } | null> {
-		const doc = new Y.Doc();
-		const provider = new DocProvider(hub, canvas ? docIds.container(this.#ws, canvas) : docIds.workspace(this.#ws), doc);
-		try {
-			await provider.whenSynced();
-			const blocks = readBlocks(doc);
-			const existing = blockFor(blocks, file.path);
-			if (existing) return { id: existing.id, existing: true };
-			const type = file.image ? "image" : "file";
-			const spot = emptySpot(blocks, DEFAULT_WIDTH[type], file.image ? 165 : 84);
-			const title = nameOf(file.path);
-			const by = firstName(this.session.user.name);
-			const block: Block = addBlock(doc, file.image ? { type: "image", x: spot.x, y: spot.y, title, file: file.path, by } : { type: "file", x: spot.x, y: spot.y, title, file: file.path, size: file.size, by }, "files");
-			// A Files view of this tab following the same canvas (`watchCanvas`) is not sent this tab's own update back: it marks the file now.
-			const key = canvas ?? "";
-			if (this.#watchers.has(key)) this.#watched.set(key, readBlocks(doc));
-			return { id: block.id, existing: false };
-		} catch {
-			return null;
-		} finally {
-			// The update went out as it was made; leaving the room does not take it back.
-			provider.destroy();
-			doc.destroy();
-		}
+		// The canvas is not open here: its document is joined for as long as it takes to add the block.
+		const placed = await placeOffscreen(this.#ws, canvas, { path, image, size }, firstName(this.session.user.name));
+		if (!placed) return null;
+		// A Files view of this tab following the same canvas (`watchCanvas`) is not sent this tab's own update back: it marks the file now.
+		const key = canvas ?? "";
+		if (!placed.existing && this.#watchers.has(key)) this.#watched.set(key, placed.blocks);
+		return { id: placed.id, existing: placed.existing };
 	}
 
 	/**
@@ -390,7 +373,6 @@ export class WorkspaceFiles {
 	 */
 	async extractToCanvas(repo: { id: string; slug: string; title: string }, path: string): Promise<AddedExcerpt | null> {
 		const session = this.session;
-		const name = nameOf(path);
 		if (!session.canEdit) {
 			session.toast(`${this.readOnlyReason ?? "Read-only."} Nothing can be added to the canvas.`, "error");
 			return null;
@@ -398,50 +380,9 @@ export class WorkspaceFiles {
 		const key = this.busyKey({ scope: "repo", repo: repo.slug }, path);
 		if (this.busy === key) return null;
 		this.busy = key;
-		// The tabs this person may change (an investigation's tab is its agent's); before the list is read, the workspace canvas.
-		const listed = (session.sheets?.items ?? []).filter((sheet) => sheet.role !== "viewer" && sheet.kind === "tab").map((sheet) => ({ id: sheet.id, docId: sheet.docId, name: tabName(sheet) }));
-		const tabs = listed.length || session.sheets?.loaded ? listed : [{ id: null, docId: docIds.workspace(this.#ws), name: tabName({ id: null, name: "" }) }];
-		const rooms = tabs.map((tab) => {
-			const doc = new Y.Doc();
-			return { tab, doc, provider: new DocProvider(hub, tab.docId, doc), blocks: null as Block[] | null };
-		});
 		try {
-			await Promise.all(rooms.map((room) => room.provider.whenSynced().then(() => void (room.blocks = readBlocks(room.doc)), () => {})));
-			const isRepo = (block: Block) => block.type === "repo" && block.repoId === repo.id;
-			const room = rooms.find((candidate) => candidate.blocks?.some(isRepo)) ?? rooms.find((candidate) => candidate.blocks);
-			if (!room?.blocks) {
-				session.toast(tabs.length ? "The canvas could not be changed. Try again once it has loaded." : "You have view access to every canvas of this workspace. Nothing can be added to the canvas.", "error");
-				return null;
-			}
-			const blocks = room.blocks;
-			const anchor = blocks.find(isRepo);
-			const same = blocks.find((block) => block.type === "code" && block.path === path && block.from === undefined && (anchor ? block.repoBlockId === anchor.id : !block.repoBlockId && block.repo === repo.slug));
-			const where = tabs.length > 1 ? `the ${room.tab.name} tab` : "the canvas";
-			const show = (blockId: string) => ({ label: "Show on canvas", run: () => this.#showOnSheet(room.tab.id, blockId) });
-			if (same) {
-				session.toast(`${name} is already on ${where}`, "default", show(same.id));
-				return { blockId: same.id, sheetId: room.tab.id, existing: true };
-			}
-			const w = DEFAULT_WIDTH.code;
-			const h = codeHeightFor();
-			const layout = readSettings(room.doc).layout;
-			const spot = !anchor ? placeNew(blocks, w, h, layout) : layout === "free" ? spotBeside(blocks, anchor, w, h) : placeNew(blocks, w, h, layout, { near: { x: anchor.x + anchor.w + 40, y: anchor.y } });
-			const block = addBlock(
-				room.doc,
-				{ type: "code", x: spot.x, y: spot.y, repoBlockId: anchor?.id ?? "", repoId: repo.id, ...(anchor ? {} : { repo: repo.slug }), path, by: firstName(session.user.name), byId: session.user.id },
-				"files",
-			);
-			session.toast(`Added ${name} to ${where}, read-only`, "default", show(block.id));
-			return { blockId: block.id, sheetId: room.tab.id, existing: false };
-		} catch (err) {
-			session.toast(this.#errorText(err, `${name} could not be added to the canvas.`), "error");
-			return null;
+			return await extractToBoard(session, this.#ws, repo, path, (sheetId, blockId) => this.#showOnSheet(sheetId, blockId));
 		} finally {
-			// The update went out as it was made; leaving the rooms does not take it back.
-			for (const room of rooms) {
-				room.provider.destroy();
-				room.doc.destroy();
-			}
 			if (this.busy === key) this.busy = null;
 		}
 	}
@@ -455,7 +396,6 @@ export class WorkspaceFiles {
 	 */
 	async addToSheet(source: { path: string; repo?: { id: string; slug: string } }, sheetId: string | null, options: { title: string; linkTo?: string }): Promise<boolean> {
 		const session = this.session;
-		const name = nameOf(source.path);
 		if (!session.canEdit) {
 			session.toast(`${this.readOnlyReason ?? "Read-only."} Nothing can be added.`, "error");
 			return false;
@@ -465,69 +405,19 @@ export class WorkspaceFiles {
 			session.toast(`${options.title} could not be found.`, "error");
 			return false;
 		}
-		const image = isImagePath(source.path);
-		const size = source.repo || image ? undefined : await this.#sizeOf({ scope: "workspace" }, source.path);
-		const doc = new Y.Doc();
-		const provider = new DocProvider(hub, docId, doc);
-		try {
-			await provider.whenSynced();
-			const blocks = readBlocks(doc);
-			const by = { by: firstName(session.user.name), byId: session.user.id };
-			const repo = source.repo;
-			let block = repo ? blocks.find((b) => b.type === "code" && b.repoId === repo.id && b.path === source.path && b.from === undefined) : blockFor(blocks, source.path);
-			const existing = !!block && (!options.linkTo || readEdges(doc).some((e) => (e.from === block!.id && e.to === options.linkTo) || (e.to === block!.id && e.from === options.linkTo)));
-			if (!block) {
-				const type = repo ? "code" : image ? "image" : "file";
-				const h = repo ? codeHeightFor() : image ? 165 : 84;
-				const anchor = options.linkTo ? blocks.find((b) => b.id === options.linkTo) : undefined;
-				const spot = anchor ? spotBeside(blocks, anchor, DEFAULT_WIDTH[type], h) : emptySpot(blocks, DEFAULT_WIDTH[type], h);
-				block = addBlock(
-					doc,
-					repo
-						? { type: "code", x: spot.x, y: spot.y, repoBlockId: "", repoId: repo.id, repo: repo.slug, path: source.path, ...by }
-						: image
-							? { type: "image", x: spot.x, y: spot.y, title: name, file: source.path, by: by.by }
-							: { type: "file", x: spot.x, y: spot.y, title: name, file: source.path, size, by: by.by },
-					"files",
-				);
-			}
-			if (options.linkTo && !connectBlocks(doc, block.id, options.linkTo, by, "files")) {
-				session.toast(`${options.title} could not be found.`, "error");
-				return false;
-			}
-			const id = block.id;
-			const show = { label: "Show", run: () => this.#showOnSheet(sheetId, id) };
-			session.toast(existing ? `${name} is already on ${options.title}` : `Added ${name} to ${options.title}`, "default", show);
-			return true;
-		} catch (err) {
-			session.toast(this.#errorText(err, `${name} could not be added to ${options.title}.`), "error");
-			return false;
-		} finally {
-			// The update went out as it was made; leaving the room does not take it back.
-			provider.destroy();
-			doc.destroy();
-		}
+		return placeOnSheet(session, this.#ws, docId, source, options, (id) => this.#showOnSheet(sheetId, id));
 	}
 
-	/** Goes to a tab of the workspace's boards and selects the block there, once that tab has it. */
-	#showOnSheet(sheetId: string | null, blockId: string): void {
+	/** Goes to a tab of the workspace's boards, where the block is. */
+	#showOnSheet(sheetId: string | null, _blockId: string): void {
 		const session = this.session;
-		session.showOnCanvasLater(blockId);
-		void goto(`/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}${sheetId ? `/canvases/${encodeURIComponent(sheetId)}` : ""}`);
-	}
-
-	async #sizeOf(root: CodeRoot, path: string): Promise<number | undefined> {
-		try {
-			return (await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: this.#ws }, query: { ...rootQuery(root), path } } }))).size;
-		} catch {
-			return undefined;
-		}
+		void goto(`/${session.orgSlug}/w/${session.project?.slug ?? session.slug}${sheetId ? `/canvases/${encodeURIComponent(sheetId)}` : ""}`);
 	}
 
 	/** Goes to the canvas and selects the block there, bringing it into view. */
 	showOnCanvas(canvas: string | null, blockId: string): void {
 		if (!canvas) return this.session.showOnCanvas(blockId);
-		void goto(this.session.containerHref(canvas));
+		void goto(this.session.runHref(canvas));
 		if (this.#focusTimer) clearInterval(this.#focusTimer);
 		const started = Date.now();
 		// The project's canvas may still be opening, or hidden behind another tab of its page.
@@ -567,7 +457,7 @@ export class WorkspaceFiles {
 		const key = this.busyKey(source.root, source.path);
 		this.busy = key;
 		try {
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
+			const result = await unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
 			const where = to.scope === "workspace" ? "the workspace" : this.projectTitle(to.container ?? "");
 			const said = `${move ? "Moved" : "Copied"} ${name} to ${where} (${rootLabel(to)}/${result.path}${source.dir ? "/" : ""})`;
 			// The runner announces the change; the trees on screen do not wait for it.
@@ -600,7 +490,7 @@ export class WorkspaceFiles {
 	/** Whether this root is a project's read-only checkout of a repository (detached, no branch to commit to). */
 	isReadOnlyCheckout(root: CodeRoot): boolean {
 		if (root.scope !== "worktree" || !root.container) return false;
-		const project = this.session.containerState?.bySlug(root.container);
+		const project = this.session.runState?.bySlug(root.container);
 		return !!project?.repos.some((repo) => repo.slug === root.repo && repo.mode === "readonly");
 	}
 
@@ -619,8 +509,8 @@ export class WorkspaceFiles {
 		const parts = path.replace(/^\/+|\/+$/g, "").split("/");
 		const top = parts[0] ?? "";
 		if (top === ".yard" || top === ".git" || top === ".archived") return true;
-		if (root.scope === "workspace") return top === "repos" || !!this.session.containerState?.bySlug(top);
-		if (root.scope === "container" && root.container && parts.length === 1) return !!this.session.containerState?.bySlug(root.container)?.repos.some((repo) => repo.slug === top);
+		if (root.scope === "workspace") return top === "repos" || !!this.session.runState?.bySlug(top);
+		if (root.scope === "container" && root.container && parts.length === 1) return !!this.session.runState?.bySlug(root.container)?.repos.some((repo) => repo.slug === top);
 		return false;
 	}
 
@@ -632,7 +522,7 @@ export class WorkspaceFiles {
 		const session = this.session;
 		this.removing = true;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths }, ...(options.keepalive ? { keepalive: true } : {}) }));
+			await unwrap(api.POST("/v1/projects/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths }, ...(options.keepalive ? { keepalive: true } : {}) }));
 			const tree = this.#trees.get(rootKey(root));
 			tree?.clearSelection();
 			// The runner announces the change; the tree on screen does not wait for it. Quiet, the list was hiding
@@ -658,9 +548,9 @@ export class WorkspaceFiles {
 	/** "Download as zip" on a folder: every file under it, zipped here (a project folder with no git, plan 11). */
 	async downloadFolder(root: CodeRoot, path: string, name = nameOf(path) || rootLabel(root)): Promise<void> {
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
 			const count = await saveFolder(list.files, (p) => rawFileUrl(this.#ws, root, p), name, path.replace(/\/+$/, ""));
-			this.session.toast(`Zipped ${count} file${count === 1 ? "" : "s"}${list.truncated ? " (the list was cut short)" : ""}`);
+			this.session.toast(`Zipped ${plural(count, "file")}${list.truncated ? " (the list was cut short)" : ""}`);
 		} catch (err) {
 			this.session.toast(err instanceof Error ? err.message : "The folder could not be zipped.", "error");
 		}
@@ -688,7 +578,7 @@ export class WorkspaceFiles {
 		let paths = [path];
 		if (dir) {
 			try {
-				const { files } = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: { scope: "workspace" } } }));
+				const { files } = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: { scope: "workspace" } } }));
 				paths = files.filter((file) => file.startsWith(`${path}/`)).sort();
 			} catch {
 				paths = [];
@@ -723,7 +613,7 @@ export class WorkspaceFiles {
 		const filesBefore = new Map(live ? members.map((block) => [block.id, planTakeFiles(live.doc, [block]).move.map((file) => file.path)]) : []);
 		const moved = new Map<string, string>();
 		const move = (path: string, dir: string) =>
-			unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws } }, body: { from: { scope: "container", container, path }, to: { scope: "workspace" }, dir, move: true } }));
+			unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws } }, body: { from: { scope: "container", container, path }, to: { scope: "workspace" }, dir, move: true } }));
 		for (const file of plan.move) {
 			try {
 				let result;
@@ -766,12 +656,7 @@ export class WorkspaceFiles {
 	}
 
 	#errorText(err: unknown, fallback: string): string {
-		const code = (err as { code?: string }).code;
-		if (code === "runner_offline") return "The computer is offline. Try again when it is back.";
-		if (code === "read_only") return "Reference clones are read-only: files can be copied out of them, not moved.";
-		if (code === "not_found") return "That file is not there any more.";
-		const message = (err as Error)?.message;
-		return message ? `${fallback} ${message}` : fallback;
+		return fileErrorText(err, fallback);
 	}
 
 	// ── The Files view ──────────────────────────────────────────────────
@@ -817,9 +702,9 @@ export class WorkspaceFiles {
 	fileHref(root: CodeRoot, path?: string, dir = false): string {
 		const session = this.session;
 		const query = new URLSearchParams();
-		let base = `/${session.orgSlug}/w/${session.workspace?.slug ?? session.slug}/everything`;
+		let base = `/${session.orgSlug}/w/${session.project?.slug ?? session.slug}/everything`;
 		if (root.scope === "container" || root.scope === "worktree") {
-			base = session.containerHref(root.container ?? "");
+			base = session.runHref(root.container ?? "");
 			query.set("tab", "files");
 			if (root.scope === "worktree" && root.repo) query.set("root", root.repo);
 		} else if (root.scope === "repo") query.set("root", `repo:${root.repo}`);

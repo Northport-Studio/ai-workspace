@@ -17,7 +17,7 @@ const GET = async (path: string) => {
 	reads.push(path);
 	return { data: path.endsWith("/waiting") ? { count: 0 } : { flows: [], monitors: [] }, response: new Response() };
 };
-mock.module("#lib/api.ts", () => ({ api: { GET }, ApiRequestError, settle, unwrap: async (call: Promise<{ data: unknown }>) => (await call).data }));
+mock.module("#lib/api.ts", () => ({ api: { GET }, ApiRequestError, settle, unwrap }));
 mock.module("#lib/realtime/hub.ts", () => ({ hub: { subscribe: () => () => {} } }));
 
 let follow: typeof followType;

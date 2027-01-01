@@ -15,7 +15,7 @@ const stories: Story[] = [
 			ms: { control: "number", min: 1000, max: 60000, step: 1000, label: "Undo offered for (ms)" },
 			still: { control: "boolean", label: "Reduced motion" },
 		},
-		args: { text: `"Keep folder structure when exporting" deleted`, icon: "trash", ms: 10000, still: false },
+		args: { text: `"Keep folder structure when exporting" deleted`, icon: "trash-2", ms: 10000, still: false },
 		presets: {
 			Deleted: {},
 			Archived: { text: `"Keep folder structure when exporting" archived`, icon: "archive" },

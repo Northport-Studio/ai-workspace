@@ -1,11 +1,12 @@
 /**
  * The Mods page's list, worked out from what `GET /v1/workspaces/{ws}/mods` returns: the kind chips (Navigation,
  * Pages, Blocks…) from the slots each mod's views declare, the tags on a row, the level a mod is decided at (the
- * workspace, or the person over it) and so which one switch a row shows, and the Built into Yard / Added sections.
+ * workspace, or the person over it) and so which one switch a row shows, and the From Yard / Added sections. Mods are
+ * add-ons only (D5): integrations and custom additions; Yard's own parts are not listed here.
  * No runes: `mods-list.svelte.ts` keeps the state, this only reads it.
  */
 import type { ModSummary } from "@yard/shared/contract";
-import { ICON_NAMES, type IconName } from "@yard/shared/ui/icons.ts";
+import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
 
 /**
  * The kind chips, in the order the Mods page shows them. A kind lists the surfaces (`ModSummary.surfaces`: view slots,
@@ -13,14 +14,14 @@ import { ICON_NAMES, type IconName } from "@yard/shared/ui/icons.ts";
  * commands, listeners have no slot of their own today) has no chip until one does.
  */
 export const MOD_KINDS: readonly { id: string; label: string; surfaces: readonly string[] }[] = [
-	{ id: "navigation", label: "Navigation", surfaces: ["sidebar.section"] },
-	{ id: "header-actions", label: "Header actions", surfaces: [] },
+	{ id: "navigation", label: "Navigation", surfaces: ["sidebar.section", "rail.app"] },
+	{ id: "header-actions", label: "Header actions", surfaces: ["topbar.action", "statusbar.item"] },
 	{ id: "menus", label: "Menus", surfaces: [] },
-	{ id: "pages", label: "Pages", surfaces: ["everything.view", "settings.section"] },
-	{ id: "project-tabs", label: "Project tabs", surfaces: ["project.tab"] },
-	{ id: "panes", label: "Panes", surfaces: ["pane.tab"] },
+	{ id: "pages", label: "Pages", surfaces: ["files.view", "everything.view", "settings.section"] },
+	{ id: "project-tabs", label: "Item tabs", surfaces: ["item.tab", "project.tab"] },
+	{ id: "panes", label: "Panes", surfaces: ["panel.tab", "pane.tab"] },
 	{ id: "layouts", label: "Layouts", surfaces: [] },
-	{ id: "components", label: "Components", surfaces: ["home.card", "project.overview.card", "entity.hover"] },
+	{ id: "components", label: "Components", surfaces: ["home.card", "item.overview.card", "project.overview.card", "entity.hover"] },
 	{ id: "chat-cards", label: "Chat cards", surfaces: ["chat.card"] },
 	{ id: "blocks", label: "Blocks", surfaces: ["doc.block", "canvas.block"] },
 	{ id: "commands", label: "Commands", surfaces: [] },
@@ -31,15 +32,23 @@ export const MOD_KINDS: readonly { id: string; label: string; surfaces: readonly
 /** A surface's tag on a row, and the line under "Where it shows up". */
 const SURFACES: Record<string, { tag: string; where: string }> = {
 	"sidebar.section": { tag: "navigation", where: "A section in the sidebar" },
-	"everything.view": { tag: "page", where: "A view in Everything" },
+	"rail.app": { tag: "app", where: "An app on the rail" },
+	"topbar.action": { tag: "action", where: "A button in the top bar" },
+	"statusbar.item": { tag: "status", where: "An item in the status bar" },
+	"files.view": { tag: "page", where: "A view in Files" },
+	"everything.view": { tag: "page", where: "A view in Files" },
+	"panel.tab": { tag: "pane", where: "A tab of the right panel" },
 	"settings.section": { tag: "settings", where: "A section in Settings" },
-	"project.tab": { tag: "project tab", where: "A tab in every project" },
+	"item.tab": { tag: "item tab", where: "A tab on every item" },
+	"project.tab": { tag: "item tab", where: "A tab on every item" },
 	"pane.tab": { tag: "pane", where: "A pane beside the chat" },
 	"home.card": { tag: "component", where: "A card on Home" },
-	"project.overview.card": { tag: "component", where: "A card on a project's overview" },
+	"item.overview.card": { tag: "component", where: "A card on an item's overview" },
+	"project.overview.card": { tag: "component", where: "A card on an item's overview" },
 	"entity.hover": { tag: "component", where: "The card shown on hovering a thing" },
 	"chat.card": { tag: "chat card", where: "A card in chats" },
 	"doc.block": { tag: "doc block", where: "A block in docs" },
+	"research.example": { tag: "viewer", where: "A viewer for research examples" },
 	"canvas.block": { tag: "block", where: "A block on the canvas" },
 	"agent.tools": { tag: "agent tool", where: "Actions agents can call" },
 	"agent.rules": { tag: "agent rules", where: "Rules every agent is given" },
@@ -70,7 +79,9 @@ export function hasKind(mod: Pick<ModSummary, "surfaces">, kind: string): boolea
 }
 
 /** The chips: All with every mod, then each kind some mod declares, with its count. */
-export function kindChips(mods: Pick<ModSummary, "surfaces">[]): { id: string; label: string; count: number }[] {
+/** The kind chips over the list. A folded mod (O35) is part of Yard now and counts in none of them. */
+export function kindChips(all: Pick<ModSummary, "surfaces" | "foldedInto">[]): { id: string; label: string; count: number }[] {
+	const mods = all.filter((m) => !m.foldedInto);
 	const kinds = MOD_KINDS.map((k) => ({ id: k.id, label: k.label, count: mods.filter((m) => hasKind(m, k.id)).length })).filter((k) => k.count > 0);
 	return [{ id: "all", label: "All", count: mods.length }, ...kinds];
 }
@@ -120,30 +131,33 @@ export interface ListFilter {
 	offOnly: boolean;
 }
 
-export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on" | "surfaces">>(mods: M[], filter: ListFilter): M[] {
+export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on" | "surfaces"> & { foldedInto?: string | null }>(mods: M[], filter: ListFilter): M[] {
 	return mods.filter(
 		(m) =>
 			(filter.scope === "all" || (filter.scope === "me") === (modLevel(m) === "user")) &&
 			(filter.kind === "all" || hasKind(m, filter.kind)) &&
-			(!filter.offOnly || !m.on),
+			(!filter.offOnly || (!m.on && !m.foldedInto)),
 	);
 }
 
-/** Built into Yard (By Yard's own mods) and Added (everything else: copies, GitHub, the workspace's, yours). */
-export function splitSections<M extends Pick<ModSummary, "source">>(mods: M[]): { builtIn: M[]; added: M[] } {
-	return { builtIn: mods.filter((m) => m.source === "byyard"), added: mods.filter((m) => m.source !== "byyard") };
+/**
+ * From Yard (the add-ons Yard makes: Jira, Local models, Studio) and Added (everything else: copies, GitHub, the
+ * workspace's, yours). Anything that is part of Yard itself is left out.
+ */
+export function splitSections<M extends Pick<ModSummary, "source"> & { foldedInto?: string | null }>(mods: M[]): { byYard: M[]; added: M[] } {
+	const live = mods.filter((m) => !m.foldedInto);
+	return { byYard: live.filter((m) => m.source === "byyard"), added: live.filter((m) => m.source !== "byyard") };
 }
 
-/** How many built-in rows show before "+ N more built in". */
-export const BUILT_IN_SHOWN = 8;
-
-export function onOffCounts(mods: Pick<ModSummary, "on">[]): { on: number; off: number } {
-	const on = mods.filter((m) => m.on).length;
-	return { on, off: mods.length - on };
+/** On and off over the mods that are still mods: a folded one is neither (its feature is a core app's now). */
+export function onOffCounts(mods: (Pick<ModSummary, "on"> & { foldedInto?: string | null })[]): { on: number; off: number } {
+	const live = mods.filter((m) => !m.foldedInto);
+	const on = live.filter((m) => m.on).length;
+	return { on, off: live.length - on };
 }
 
 export function modIcon(mod: Pick<ModSummary, "icon">): IconName {
-	return mod.icon && (ICON_NAMES as string[]).includes(mod.icon) ? (mod.icon as IconName) : "puzzle";
+	return isIconName(mod.icon) ? mod.icon : "puzzle";
 }
 
 /** The line after a row's name. */

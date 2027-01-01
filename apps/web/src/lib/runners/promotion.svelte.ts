@@ -2,6 +2,7 @@
  * Making a runner official (docs/runner.md, Promoting a runner): the "Make official" form an instance admin fills in
  * on an org or personal runner, and the Admin → Runners side that lists the requests and confirms or declines them.
  */
+import { plural } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -97,7 +98,7 @@ export class ConfirmForm {
 		if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(this.name.trim())) return "A name of lowercase letters, numbers and dashes.";
 		if (p.nameTaken && this.name.trim() === this.promotion.runner.name) return `An official computer is called ${this.promotion.runner.name} already: give this one another name.`;
 		if (this.hosting === "edge" && p.edgeTaken) return "Another computer is the public edge already.";
-		if (this.hosting === "edge" && p.runningApps > 0) return `It runs ${p.runningApps} app${p.runningApps === 1 ? "" : "s"}: the edge runs none. Keep hosting or turn it off.`;
+		if (this.hosting === "edge" && p.runningApps > 0) return `It runs ${plural(p.runningApps, "app")}: the edge runs none. Keep hosting or turn it off.`;
 		return null;
 	}
 

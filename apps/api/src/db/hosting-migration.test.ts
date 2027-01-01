@@ -37,7 +37,7 @@ test("hosters become hosting-only runners with their token, device pin and domai
 		`);
 		await migrate(db, { migrationsFolder: MIGRATIONS });
 
-		const runners = (await client.query<Record<string, unknown>>(`select id, scope, org_id, token_hash, device_public_key, device_machine_id_hash, hosting_enabled, hosting_domain, hosting_tls, accepts_workspaces, hosting_capabilities from runner order by id`)).rows;
+		const runners = (await client.query<Record<string, unknown>>(`select id, scope, org_id, token_hash, device_public_key, device_machine_id_hash, hosting_enabled, hosting_domain, hosting_tls, accepts_workspaces, hosting_capabilities from machine order by id`)).rows;
 		expect(runners).toEqual([
 			{ id: "hst_a", scope: "org", org_id: "org_a", token_hash: "hash-a", device_public_key: "pk-a", device_machine_id_hash: "m-a", hosting_enabled: true, hosting_domain: "example.com", hosting_tls: "off", accepts_workspaces: false, hosting_capabilities: null },
 			{ id: "hst_b", scope: "org", org_id: "org_b", token_hash: "hash-b", device_public_key: null, device_machine_id_hash: null, hosting_enabled: true, hosting_domain: "preview.example.com", hosting_tls: "off", accepts_workspaces: false, hosting_capabilities: null },
@@ -51,9 +51,9 @@ test("hosters become hosting-only runners with their token, device pin and domai
 			{ runner_id: "hst_official", domain: "apps.yard.dev", status: "verified", method: "migrated" },
 		]);
 		expect((await client.query<{ t: string | null }>(`select to_regclass('hoster')::text as t`)).rows[0]!.t).toBeNull();
-		// The renamed columns point at runners now.
-		const fks = (await client.query<{ conname: string }>(`select conname from pg_constraint where conname in ('hosted_instance_runner_id_runner_id_fk', 'workspace_apps_runner_id_runner_id_fk') order by conname`)).rows.map((r) => r.conname);
-		expect(fks).toEqual(["hosted_instance_runner_id_runner_id_fk", "workspace_apps_runner_id_runner_id_fk"]);
+		// The renamed columns point at runners now (the tables are `machine` and `project` since plan D, DM6/DM29).
+		const fks = (await client.query<{ conname: string }>(`select conname from pg_constraint where conname in ('hosted_instance_runner_id_machine_id_fk', 'project_apps_runner_id_machine_id_fk') order by conname`)).rows.map((r) => r.conname);
+		expect(fks).toEqual(["hosted_instance_runner_id_machine_id_fk", "project_apps_runner_id_machine_id_fk"]);
 	} finally {
 		await client.close();
 	}

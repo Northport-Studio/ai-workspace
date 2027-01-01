@@ -38,7 +38,7 @@
 	let { kind, icon, kindLabel, title, href = null, external = false, state: shown = null, details = [], lines = [], action = null, loading = false, missing = false }: ReferenceCardProps = $props();
 
 	const TONES: Record<ReferenceCardTone, string> = {
-		neutral: "bg-surface-hover text-fg-muted",
+		neutral: "bg-(--hover) text-(--text-2)",
 		info: "bg-info-bg text-info-text",
 		ok: "bg-ok-bg text-ok-text",
 		warn: "bg-warn-bg text-warn-text",
@@ -47,19 +47,19 @@
 	};
 </script>
 
-<div class="flex w-full max-w-[440px] flex-col gap-1 rounded-control border border-line bg-surface px-3 py-2" data-reference-card={kind} aria-busy={loading || undefined}>
+<div class="flex w-full max-w-[440px] flex-col gap-1 rounded-(--r-2) border border-line bg-(--panel) px-3 py-2" data-reference-card={kind} aria-busy={loading || undefined}>
 	<div class="flex min-w-0 items-center gap-2">
-		<Icon name={icon} size={14} class="shrink-0 text-fg-muted" />
+		<Icon name={icon} size={14} class="shrink-0 text-(--text-2)" />
 		{#if href}
-			<a class="min-w-0 flex-1 truncate text-body font-medium text-fg hover:underline" {href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>{title}</a>
+			<a class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium text-fg hover:underline" {href} target={external ? "_blank" : undefined} rel={external ? "noopener noreferrer" : undefined}>{title}</a>
 		{:else}
-			<span class="min-w-0 flex-1 truncate text-body font-medium text-fg">{title}</span>
+			<span class="min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-medium text-fg">{title}</span>
 		{/if}
 		{#if action}
-			<a class="shrink-0 rounded-control border border-line px-2 py-0.5 text-small text-fg hover:bg-surface-hover" href={action.href} target={action.external ? "_blank" : undefined} rel={action.external ? "noopener noreferrer" : undefined}>{action.label}</a>
+			<a class="shrink-0 rounded-(--r-2) border border-line px-2 py-0.5 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" href={action.href} target={action.external ? "_blank" : undefined} rel={action.external ? "noopener noreferrer" : undefined}>{action.label}</a>
 		{/if}
 	</div>
-	<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
+	<div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 		<span>{kindLabel}</span>
 		{#if missing}
 			<span>· Not available</span>
@@ -71,7 +71,7 @@
 		{/if}
 	</div>
 	{#if lines.length && !loading && !missing}
-		<div class="border-l-2 border-line pl-2 text-small text-fg-muted">
+		<div class="border-l-2 border-line pl-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{#each lines as line, i (i)}<p class="truncate">{line}</p>{/each}
 		</div>
 	{/if}

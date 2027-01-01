@@ -105,10 +105,3 @@ export class PublicHostingState {
 		return this.#run("limits", () => unwrap(api.PUT("/v1/admin/public-hosting/limits", { body })));
 	}
 }
-
-/** `1.2 GB`, `340 MB`, `12 KB`. */
-export function bytesText(n: number): string {
-	if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`;
-	if (n >= 1024 ** 2) return `${Math.round(n / 1024 ** 2)} MB`;
-	return `${Math.round(n / 1024)} KB`;
-}

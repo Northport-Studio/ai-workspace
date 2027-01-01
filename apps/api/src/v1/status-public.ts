@@ -1,12 +1,12 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { RequestError } from "@yard/shared";
 import { PublicIncidentDetail, PublicStatusHistory, PublicStatusPage, StatusSubscribeBody, StatusSubscriptionAnswer, StatusSummary } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { statusPage } from "../db/schema/index.ts";
+
 import type { AppDeps } from "../deps.ts";
-import { requireFeatureAt } from "../lib/features.ts";
+
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { pageCsp, renderHistoryPage, renderIncidentPage, renderMessagePage, renderStatusPage, type SubscribeNotice } from "../lib/status/page.ts";
 import { buildAtomFeed, buildBadgeSvg, buildSummary } from "../lib/status/public-formats.ts";
@@ -45,11 +45,7 @@ async function limitReads(c: Context<AppEnv>, deps: AppDeps): Promise<void> {
 	await deps.limiter.hit(`status-read-ip:${clientIp(c)}`, READ_LIMIT);
 }
 
-/** A page whose workspace has Health checks off is not there (404 `feature_off`). The subscription links still work. */
-async function requirePageOn(c: Context<AppEnv>, deps: AppDeps, slug: string): Promise<void> {
-	const [row] = await deps.db.select({ orgId: statusPage.orgId, workspaceId: statusPage.workspaceId }).from(statusPage).where(eq(statusPage.slug, slug));
-	if (row) await requireFeatureAt(c, "health", row);
-}
+
 
 export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 	const status = () => deps.status;
@@ -72,7 +68,6 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(page, async (c) => {
 		await limitReads(c, deps);
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		const data = await status().publicPage(c.req.valid("param").slug);
 		c.header("Cache-Control", PUBLIC_CACHE);
 		return c.json(data, 200);
@@ -80,7 +75,6 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(history, async (c) => {
 		await limitReads(c, deps);
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		const data = await status().publicHistory(c.req.valid("param").slug);
 		c.header("Cache-Control", PUBLIC_CACHE);
 		return c.json(data, 200);
@@ -89,7 +83,6 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(incidentRoute, async (c) => {
 		await limitReads(c, deps);
 		const { slug, id } = c.req.valid("param");
-		await requirePageOn(c, deps, slug);
 		const data = await status().publicIncident(slug, id);
 		c.header("Cache-Control", PUBLIC_CACHE);
 		return c.json(data, 200);
@@ -97,7 +90,6 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(summary, async (c) => {
 		await limitReads(c, deps);
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		const data = await status().publicPage(c.req.valid("param").slug);
 		c.header("Cache-Control", PUBLIC_CACHE);
 		return c.json(buildSummary(data, deps.env.PUBLIC_API_URL), 200);
@@ -105,7 +97,6 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(feed, async (c) => {
 		await limitReads(c, deps);
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		const { page: row, incidents } = await status().feedIncidents(c.req.valid("param").slug);
 		const xml = buildAtomFeed({ title: row.title, slug: row.slug, url: status().pageUrl(row.slug) }, incidents, { apiUrl: deps.env.PUBLIC_API_URL, generatedAt: new Date().toISOString() });
 		return c.body(xml, 200, { "Content-Type": "application/atom+xml; charset=utf-8", "Cache-Control": PUBLIC_CACHE }) as never;
@@ -113,13 +104,11 @@ export function registerStatusPublicRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(badge, async (c) => {
 		await limitReads(c, deps);
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		const data = await status().publicPage(c.req.valid("param").slug);
 		return c.body(buildBadgeSvg(data.state), 200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=60", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" }) as never;
 	});
 
 	v1.openapi(subscribe, async (c) => {
-		await requirePageOn(c, deps, c.req.valid("param").slug);
 		return c.json(await status().subscribe(c.req.valid("param").slug, c.req.valid("json").email, clientIp(c)), 200);
 	});
 }
@@ -198,7 +187,6 @@ export function registerStatusHtmlRoutes(app: App, deps: AppDeps): void {
 			c,
 			async () => {
 				await limit(c);
-				await requirePageOn(c, deps, c.req.param("slug"));
 				return renderStatusPage(await status().publicPage(c.req.param("slug")), notice);
 			},
 			notice ? "no-store" : PUBLIC_CACHE,
@@ -208,7 +196,6 @@ export function registerStatusHtmlRoutes(app: App, deps: AppDeps): void {
 	app.get("/status/:slug/history", (c) =>
 		htmlOr(c, async () => {
 			await limit(c);
-			await requirePageOn(c, deps, c.req.param("slug"));
 			return renderHistoryPage(await status().publicHistory(c.req.param("slug")));
 		}),
 	);
@@ -216,7 +203,6 @@ export function registerStatusHtmlRoutes(app: App, deps: AppDeps): void {
 	app.get("/status/:slug/incidents/:id", (c) =>
 		htmlOr(c, async () => {
 			await limit(c);
-			await requirePageOn(c, deps, c.req.param("slug"));
 			return renderIncidentPage(await status().publicIncident(c.req.param("slug"), c.req.param("id")));
 		}),
 	);
@@ -229,7 +215,6 @@ export function registerStatusHtmlRoutes(app: App, deps: AppDeps): void {
 		const email = EMAIL.safeParse(typeof form.email === "string" ? form.email.trim() : "");
 		if (!email.success) return back("invalid_email");
 		try {
-			await requirePageOn(c, deps, slug);
 			await status().subscribe(slug, email.data, clientIp(c));
 			return back("sent");
 		} catch (err) {

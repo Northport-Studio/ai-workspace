@@ -4,37 +4,13 @@ import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { WS_URL } from "#lib/env.ts";
 import { directFailed, directTicket } from "#lib/realtime/direct.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
+import { xtermTheme } from "@yard/shared/ui/editor-themes.ts";
 import { appearance, themeVar } from "#lib/state/appearance.svelte.ts";
 import { TerminalClient } from "./client.ts";
 
-/** The terminal's colours from the theme variables, light or dark, whichever is shown. */
-function terminalTheme() {
-	const background = themeVar("--surface", "#ffffff");
-	return {
-		background,
-		foreground: themeVar("--text", "#1b211e"),
-		cursor: themeVar("--accent-text", "#4f630c"),
-		cursorAccent: background,
-		selectionBackground: themeVar("--surface-active", "#dfe3dc"),
-		selectionForeground: themeVar("--text", "#1b211e"),
-		black: themeVar("--gray-12"),
-		red: themeVar("--danger-text"),
-		green: themeVar("--ok-text"),
-		yellow: themeVar("--warn-text"),
-		blue: themeVar("--info-text"),
-		magenta: themeVar("--code-tag"),
-		cyan: themeVar("--info-text"),
-		white: themeVar("--gray-11"),
-		brightBlack: themeVar("--gray-11"),
-		brightRed: themeVar("--danger-text"),
-		brightGreen: themeVar("--ok-text"),
-		brightYellow: themeVar("--warn-text"),
-		brightBlue: themeVar("--info-text"),
-		brightMagenta: themeVar("--code-tag"),
-		brightCyan: themeVar("--info-text"),
-		brightWhite: themeVar("--gray-12"),
-	};
-}
+/** The terminal's colours: Pane's xterm theme (`@yard/pane/themes/xterm.ts`) for the light or dark shown. */
+const terminalTheme = () => xtermTheme(appearance.resolved);
 
 /** Yard's own fallback for the boxes, blocks and symbols agent TUIs draw (`terminal-symbols.css`). */
 const SYMBOLS = "Yard Terminal Symbols";
@@ -62,27 +38,23 @@ export const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(na
 
 /** Puts text on the clipboard; where the browser refuses the async clipboard, the old copy command does it. */
 async function writeClipboard(text: string): Promise<boolean> {
+	if (await copyText(text)) return true;
+	const area = document.createElement("textarea");
+	area.value = text;
+	area.setAttribute("readonly", "");
+	area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+	document.body.appendChild(area);
+	const focused = document.activeElement as HTMLElement | null;
+	area.select();
+	let ok = false;
 	try {
-		await navigator.clipboard.writeText(text);
-		return true;
+		ok = document.execCommand("copy");
 	} catch {
-		const area = document.createElement("textarea");
-		area.value = text;
-		area.setAttribute("readonly", "");
-		area.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
-		document.body.appendChild(area);
-		const focused = document.activeElement as HTMLElement | null;
-		area.select();
-		let ok = false;
-		try {
-			ok = document.execCommand("copy");
-		} catch {
-			ok = false;
-		}
-		area.remove();
-		focused?.focus();
-		return ok;
+		ok = false;
 	}
+	area.remove();
+	focused?.focus();
+	return ok;
 }
 
 /**
@@ -113,6 +85,9 @@ export class TerminalSession {
 	#noticeTimer: ReturnType<typeof setTimeout> | null = null;
 	/** The browser lets this page read the clipboard without asking. Otherwise the paste keys are left to the browser's own paste. */
 	#mayRead = false;
+	/** Text typed for the person (`type`) before the shell was open: sent once it is. */
+	#pending: string[] = [];
+	#open = false;
 
 	constructor(
 		private readonly workspaceId: string,
@@ -200,6 +175,7 @@ export class TerminalSession {
 
 	#state(state: "connecting" | "open" | "waiting" | "ended", detail?: string): void {
 		if (this.#disposed) return;
+		this.#open = state === "open";
 		if (state === "open") {
 			// Every attach replays the shell's recent output, and after a runner restart it is a new shell: start from a
 			// blank screen, or each reconnect stacks the replay (a prompt per restart) on what is already there. Written
@@ -208,6 +184,8 @@ export class TerminalSession {
 			this.direct = this.#directNow;
 			this.message = null;
 			this.canReconnect = false;
+			// After the replay's reset, so the command is not wiped from the screen.
+			for (const text of this.#pending.splice(0)) this.#client?.write(text);
 		} else if (state === "connecting") {
 			// A reconnect keeps what is on screen visible unless a message is already up.
 			if (this.message !== null) this.message = this.message === "The shell exited." ? "Starting shell…" : this.message;
@@ -321,6 +299,12 @@ export class TerminalSession {
 	activate(focus = true): void {
 		this.#measure();
 		if (focus) this.#term?.focus();
+	}
+
+	/** Types `text` into the shell as if the person had (the Code app's Run tests); held until the shell is open. */
+	type(text: string): void {
+		if (this.#open && this.#client) this.#client.write(text);
+		else this.#pending.push(text);
 	}
 
 	reconnect(): void {

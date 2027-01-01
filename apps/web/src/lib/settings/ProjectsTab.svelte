@@ -2,15 +2,16 @@
 	/* Projects: the open ones with what can be done to each, and the closed ones: reopen, delete one, or delete them all. */
 	import { untrack } from "svelte";
 	import { Banner, Button, ConfirmDialog, EmptyState, Select, SettingRow, SettingsSection, Status, TextField, containerStatusInfo, worktreePrs } from "@yard/shared/ui";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import { statusCriteria, statusShip } from "#lib/container/progress.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 	import { bytes } from "./format.ts";
 	import { CHECKOUT_CHOICES, RETENTION_CHOICES, type ProjectsSettings } from "./projects.svelte.ts";
 	import type { ResourcesState } from "./resources.svelte.ts";
 
+
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		projects: ProjectsSettings;
 		resources: ResourcesState;
 	}
@@ -28,12 +29,13 @@
 	/** What has to be typed before every closed project is deleted. */
 	const PHRASE = "delete closed projects";
 	let typed = $state(""); // ui-state: the confirmation phrase being typed
+
 </script>
 
 <SettingsSection title="Checkout" description="How a new project gets each repository it changes. Each project keeps the choice it was made with.">
 	<div class="flex flex-col gap-[6px]" data-checkout-mode={projects.checkoutMode}>
-		<span class="text-body text-fg">Checkout</span>
-		<span class="text-small text-fg-muted">
+		<span class="text-(length:--text-md)/(--lh) text-fg">Checkout</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">
 			{projects.checkoutMode === "direct"
 				? "The project works in repos/<repo> itself, on the workspace branch: no files are copied. One project holds a repository at a time, and a person pushes its commits."
 				: "Each project gets a worktree of its own on ctr/<slug>, from the repository's clone. Best when several projects change the same repository."}
@@ -52,7 +54,7 @@
 					{#snippet actions()}
 						{#if projects.canEdit}
 							{#if container.agentState === "running" || container.agentState === "background"}<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.stop(container)}>Stop agent</Button>{/if}
-							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeContainer(container.id, container.slug)}>Close</Button>
+							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.closeRun(container.id, container.slug)}>Close</Button>
 						{/if}
 					{/snippet}
 				</SettingRow>
@@ -65,11 +67,11 @@
 
 <SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened until they are deleted. Deleting one removes it for good.">
 	{#snippet aside()}
-		{#if archived !== null && projects.closed.length > 0}<span class="text-small text-fg-muted" data-closed-size>{bytes(archived)} on disk</span>{/if}
+		{#if archived !== null && projects.closed.length > 0}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-closed-size>{bytes(archived)} on disk</span>{/if}
 	{/snippet}
 	<div class="flex flex-col gap-[6px]" data-closed-retention={projects.retentionDays ?? "never"}>
-		<span class="text-body text-fg">Delete closed projects automatically</span>
-		<span class="text-small text-fg-muted">Counted from when each project was closed. Branches that were pushed and pull requests stay on GitHub.</span>
+		<span class="text-(length:--text-md)/(--lh) text-fg">Delete closed projects automatically</span>
+		<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Counted from when each project was closed. Branches that were pushed and pull requests stay on GitHub.</span>
 		<Select label="Delete closed projects automatically" hideLabel full value={projects.retentionDays === null ? "never" : String(projects.retentionDays)} options={RETENTION_CHOICES} disabled={!session.isOwner || projects.savingRetention} onchange={(value) => void projects.setRetention(value)} />
 	</div>
 	<div class="flex min-w-0 flex-col gap-[6px]" data-closed-projects data-count={projects.closed.length}>
@@ -79,7 +81,7 @@
 					{#snippet actions()}
 						{#if projects.canEdit}
 							<Button variant="secondary" size="sm" disabled={projects.isBusy(container.id)} onclick={() => projects.reopen(container)}>Reopen</Button>
-							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteContainer(container.id, container.slug)}>Delete forever</Button>
+							<Button variant="danger" size="sm" disabled={projects.isBusy(container.id)} onclick={() => session.deleteRun(container.id, container.slug)}>Delete forever</Button>
 						{/if}
 					{/snippet}
 				</SettingRow>
@@ -89,15 +91,16 @@
 		{/each}
 	</div>
 	{#if session.isOwner && projects.closed.length > 0}
-		<div class="flex flex-wrap items-center gap-[12px] rounded-panel border border-danger px-[12px] py-[10px]" data-purge>
+		<div class="flex flex-wrap items-center gap-[12px] rounded-(--r-3) border border-danger px-[12px] py-[10px]" data-purge>
 			<div class="flex min-w-0 flex-1 basis-[200px] flex-col gap-[2px]">
-				<span class="text-body font-medium text-danger-text">Delete all closed projects</span>
-				<span class="text-small text-fg-muted">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the computer to be online."}</span>
+				<span class="text-(length:--text-md)/(--lh) font-medium text-danger-text">Delete all closed projects</span>
+				<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{projects.canPurge ? "Removes every closed project and its files for good. Open projects are not touched." : "Needs the computer to be online."}</span>
 			</div>
 			<Button variant="danger" size="sm" disabled={!projects.canPurge} onclick={() => ((typed = ""), (projects.purgeError = null), (projects.confirmingPurge = true))}>Delete all…</Button>
 		</div>
 	{/if}
 </SettingsSection>
+
 
 {#if projects.confirmingPurge}
 	{@const count = projects.closed.length}

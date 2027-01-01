@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { adminClaim, agentUsage, auditEvent, feedback, user, workspace } from "../db/schema/index.ts";
+import { adminClaim, auditEvent, feedback, user, workspace } from "../db/schema/index.ts";
 import { caps, claimAdmin, claimCode, createTestApp, type TestApp } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -17,14 +17,14 @@ describe("claiming the first admin", () => {
 		const alex = await t.signUp("alex@northport.dev");
 		const sam = await t.signUp("sam@northport.dev");
 		expect(await (await alex.get("/v1/admin/claim")).json()).toEqual({ open: true, method: "code", isAdmin: false, isOwner: false });
-		expect((await alex.get("/v1/admin/overview")).status).toBe(403);
+		expect((await alex.get("/v1/admin/system")).status).toBe(403);
 
 		const code = await claimCode(alex);
 		// Another person cannot use alex's code.
 		expect((await sam.post("/v1/admin/claim", { code })).status).toBe(409);
 		expect((await alex.post("/v1/admin/claim", { code })).status).toBe(200);
 		expect(await (await alex.get("/v1/admin/claim")).json()).toMatchObject({ open: false, isAdmin: true, isOwner: true });
-		expect((await alex.get("/v1/admin/overview")).status).toBe(200);
+		expect((await alex.get("/v1/admin/system")).status).toBe(200);
 		// Closed for everyone after that.
 		expect((await sam.post("/v1/admin/claim/request")).status).toBe(409);
 		const [entry] = await t.deps.db.select().from(auditEvent).where(eq(auditEvent.action, "admin.claimed"));
@@ -101,10 +101,10 @@ describe("the admin panel", () => {
 		expect(listed.users).toEqual([expect.objectContaining({ disabled: true })]);
 		// The owner removes an admin.
 		expect((await alex.patch(`/v1/admin/users/${sam.id}`, { isAdmin: false })).status).toBe(200);
-		expect((await sam.get("/v1/admin/overview")).status).toBe(403);
+		expect((await sam.get("/v1/admin/system")).status).toBe(403);
 	});
 
-	test("a test email is logged without its text, admin actions land in the audit log, and AI usage is summed by organization, person, provider, model and day", async () => {
+	test("a test email is logged without its text, and admin actions land in the audit log", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");
 		await claimAdmin(alex);
@@ -114,23 +114,6 @@ describe("the admin panel", () => {
 		expect(JSON.stringify(list)).not.toContain("If you can read it");
 		const events = (await (await alex.get("/v1/admin/audit")).json()) as { events: { action: string }[] };
 		expect(events.events.map((e) => e.action)).toEqual(["email.test", "admin.claimed"]);
-
-		const orgId = ((await (await alex.post("/v1/orgs", { name: "Northport" })).json()) as { id: string }).id;
-		const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug: "w", name: "W", status: "ready", createdBy: alex.id }).returning();
-		const row = { orgId, workspaceId: ws!.id, userId: alex.id, provider: "claude", model: "opus", accountKind: "signin" as const, durationMs: 1000 };
-		await t.deps.db.insert(agentUsage).values([
-			{ ...row, inputTokens: 100, outputTokens: 50, costUsd: 0.5, ok: "ok" },
-			{ ...row, inputTokens: 10, outputTokens: 5, costUsd: 0.25, ok: "error" },
-			{ ...row, provider: "codex", model: null, accountKind: "key", inputTokens: 1, outputTokens: 1, costUsd: null, ok: "ok" },
-		]);
-		const byOrg = (await (await alex.get("/v1/admin/usage/ai?groupBy=org")).json()) as { rows: { label: string; turns: number; inputTokens: number; costUsd: number; errors: number }[] };
-		expect(byOrg.rows).toEqual([expect.objectContaining({ label: "Northport", turns: 3, inputTokens: 111, costUsd: 0.75, errors: 1 })]);
-		const byProvider = (await (await alex.get("/v1/admin/usage/ai?groupBy=provider")).json()) as { rows: { key: string; turns: number }[] };
-		expect(byProvider.rows.map((r) => [r.key, r.turns])).toEqual([["claude", 2], ["codex", 1]]);
-		const byModel = (await (await alex.get("/v1/admin/usage/ai?groupBy=model")).json()) as { rows: { label: string; turns: number }[] };
-		expect(byModel.rows.map((r) => [r.label, r.turns])).toEqual([["opus", 2], ["(not recorded)", 1]]);
-		const overview = (await (await alex.get("/v1/admin/overview")).json()) as { turnsLastDay: number; orgs: number };
-		expect(overview).toMatchObject({ turnsLastDay: 3, orgs: 1 });
 	});
 
 	test("feedback keeps the page and only the ids its sender may see; admins mark it seen and done; environment feedback carries the workspace's runner, filled by the API", async () => {
@@ -153,14 +136,14 @@ describe("the admin panel", () => {
 		expect(fromAlex.status).toBe("new");
 		expect((await (await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, { status: "done" })).json()) as object).toEqual({ id: fromAlex.id, status: "done", archivedAt: null });
 
-		// Archived feedback leaves the inbox and the overview count, and comes back when unarchived.
+		// Archived feedback leaves the inbox, and comes back when unarchived.
 		expect((await alex.patch(`/v1/admin/feedback/${fromAlex.id}`, {})).status).toBe(400);
 		const archived = (await (await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: true })).json()) as { status: string; archivedAt: string | null };
 		expect(archived).toMatchObject({ status: "new", archivedAt: expect.any(String) });
 		const titles = async (query: string) => ((await (await alex.get(`/v1/admin/feedback${query}`)).json()) as { feedback: { title: string }[] }).feedback.map((f) => f.title);
 		expect(await titles("")).toEqual(["Dark mode"]);
 		expect(await titles("?archived=true")).toEqual(["It broke"]);
-		expect(((await (await alex.get("/v1/admin/overview")).json()) as { openFeedback: number }).openFeedback).toBe(0);
+
 		expect((await mallory.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false })).status).toBe(403);
 		await alex.patch(`/v1/admin/feedback/${fromMallory.id}`, { archived: false });
 		expect(await titles("")).toEqual(["Dark mode", "It broke"]);

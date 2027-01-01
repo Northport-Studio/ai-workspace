@@ -56,19 +56,19 @@
 	let picked = $state<string | null>(null);
 	const retryOn = $derived(picked && runners.some((r) => r.id === picked) ? picked : (runners.find((r) => r.id !== login.runner?.id) ?? runners[0])?.id);
 
-	const STEP = "grid size-6 flex-none place-items-center rounded-full bg-surface-active text-small font-semibold text-fg";
+	const STEP = "grid size-6 flex-none place-items-center rounded-full bg-(--press) text-(length:--text-sm)/(--lh) font-semibold text-fg";
 </script>
 
 <!-- The provider's page opens in a new tab. -->
 {#snippet open(label: string, primary = true)}
 	{#if login.url}
-		<Button variant={primary ? "primary" : "secondary"} size="md" href={login.url} external>{label}<Icon name="external" size={16} /></Button>
+		<Button variant={primary ? "primary" : "secondary"} size="md" href={login.url} external>{label}<Icon name="external-link" size={16} /></Button>
 	{/if}
 {/snippet}
 
 <div class="flex flex-col gap-[14px] text-fg" data-login-phase={phase} aria-live="polite">
 	{#if phase === "starting" || phase === "none"}
-		<div class="flex items-center gap-2.5 rounded-panel bg-bg-subtle px-3.5 py-3.5 text-body text-fg-muted">
+		<div class="flex items-center gap-2.5 rounded-(--r-3) bg-bg-subtle px-3.5 py-3.5 text-(length:--text-md)/(--lh) text-(--text-2)">
 			<Spinner size={16} />
 			<span>Starting the {agentName} sign-in on {login.runner ? login.runner.name : "a computer"}…</span>
 		</div>
@@ -76,22 +76,22 @@
 		<div class="flex gap-[11px]">
 			<span class={STEP}>1</span>
 			<div class="flex min-w-0 flex-1 flex-col items-start gap-[9px]">
-				<span class="text-body">Open the {agentName} sign-in page and approve access.</span>
+				<span class="text-(length:--text-md)/(--lh)">Open the {agentName} sign-in page and approve access.</span>
 				<!-- Submit is this view's one primary action. -->
 				{@render open("Open the sign-in page", false)}
-				{#if login.url}<span class="max-w-full select-all truncate font-mono text-small text-fg-muted" title={login.url}>{login.url}</span>{/if}
+				{#if login.url}<span class="max-w-full select-all truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={login.url}>{login.url}</span>{/if}
 			</div>
 		</div>
 		<div class="flex gap-[11px]">
 			<span class={STEP}>2</span>
 			<div class="flex min-w-0 flex-1 flex-col gap-[9px]">
-				<span class="text-body">Paste the code it shows you.</span>
+				<span class="text-(length:--text-md)/(--lh)">Paste the code it shows you.</span>
 				<div class="flex items-start gap-[8px]">
 					<TextField class="min-w-0 flex-1" size="sm" mono name="agent-login-code" autocomplete="off" placeholder="Paste the code" value={code} oninput={oncodechange} onenter={() => code.trim() && onsubmit()} />
 					<Button variant="primary" size="lg" loading={busy} disabled={!code.trim()} onclick={() => onsubmit()}>Submit</Button>
 				</div>
 				{#if phase === "verifying"}
-					<div class="flex items-center gap-[8px] text-small {stale ? 'text-warn-text' : 'text-fg-muted'}" role="status">
+					<div class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) {stale ? 'text-warn-text' : 'text-(--text-2)'}" role="status">
 						<Spinner size={14} />
 						<span>{stale ? "Still checking… paste the code again if it was wrong." : "Checking the code…"}</span>
 					</div>
@@ -99,22 +99,22 @@
 			</div>
 		</div>
 	{:else if phase === "awaiting_device"}
-		<span class="text-body">Open the {agentName} sign-in page and enter this code. The sign-in finishes on its own once you approve.</span>
-		<div class="flex flex-wrap items-center gap-[10px] rounded-panel border border-line bg-bg-subtle px-3.5 py-3">
+		<span class="text-(length:--text-md)/(--lh)">Open the {agentName} sign-in page and enter this code. The sign-in finishes on its own once you approve.</span>
+		<div class="flex flex-wrap items-center gap-[10px] rounded-(--r-3) border border-line bg-bg-subtle px-3.5 py-3">
 			<span class="min-w-0 flex-1 select-all break-all font-mono text-h2 font-semibold" data-login-user-code>{login.userCode ?? "None"}</span>
 			{#if oncopy && login.userCode}<Button variant="secondary" size="sm" onclick={() => oncopy(login.userCode ?? "")}>Copy</Button>{/if}
 		</div>
 		<div class="flex flex-wrap items-center gap-x-[12px] gap-y-[8px]">
 			{@render open("Open the sign-in page")}
-			<span class="flex items-center gap-[8px] text-small text-fg-muted" role="status"><Spinner size={14} />Waiting for approval…</span>
+			<span class="flex items-center gap-[8px] text-(length:--text-sm)/(--lh) text-(--text-2)" role="status"><Spinner size={14} />Waiting for approval…</span>
 		</div>
 	{:else if phase === "authorized"}
-		<div class="flex items-center gap-2.5 rounded-panel bg-ok-bg px-3.5 py-3 text-body text-ok-text">
-			<Icon name="check-circle" size={20} class="flex-none" />
+		<div class="flex items-center gap-2.5 rounded-(--r-3) bg-ok-bg px-3.5 py-3 text-(length:--text-md)/(--lh) text-ok-text">
+			<Icon name="circle-check" size={20} class="flex-none" />
 			<span>Signed in to {agentName}. Its chats and projects now run as you.</span>
 		</div>
 	{:else}
-		<div class="flex flex-col gap-[6px] rounded-panel border border-danger bg-danger-bg px-3.5 py-3 text-body text-danger-text" role="alert">
+		<div class="flex flex-col gap-[6px] rounded-(--r-3) border border-danger bg-danger-bg px-3.5 py-3 text-(length:--text-md)/(--lh) text-danger-text" role="alert">
 			<span>{login.error ?? (phase === "expired" ? "The sign-in took too long. Start again." : "The sign-in did not finish.")}</span>
 			{#if login.runner}<span class="text-fg">Ran on {login.runner.name}.</span>{/if}
 			{#if runnersHref}<a href={runnersHref} class="self-start underline underline-offset-2">Open Computers</a>{/if}

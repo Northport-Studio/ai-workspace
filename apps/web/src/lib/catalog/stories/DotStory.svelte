@@ -11,9 +11,9 @@
 </script>
 
 <!-- The dot beside its word, as every caller draws it; then each tone at that size. -->
-<div class="flex flex-col gap-4 text-small text-fg">
+<div class="flex flex-col gap-4 text-(length:--text-sm)/(--lh) text-fg">
 	<span class="inline-flex items-center gap-1.5"><Dot {tone} {size} />{word}</span>
-	<span class="flex flex-wrap items-center gap-4 text-fg-muted">
+	<span class="flex flex-wrap items-center gap-4 text-(--text-2)">
 		{#each STATUS_TONES as each (each)}<span class="inline-flex items-center gap-1.5"><Dot tone={each} {size} />{each}</span>{/each}
 	</span>
 </div>

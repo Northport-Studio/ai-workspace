@@ -4,6 +4,7 @@
  */
 import type { ControlLevel, RequestedBy, RunnerControlState } from "./protocol/control.ts";
 import type { RunnerErrorReport } from "./runner-errors.ts";
+import type { RemoteRunPreview } from "./needs.ts";
 
 /** `yard runner check`: what this computer has and lacks for a runner. */
 export type CheckId = "resources" | "disk" | "git" | "python" | "engine" | "wsl" | "virtualization" | "image";
@@ -84,6 +85,16 @@ export interface Isolation {
  */
 export type ServerKind = "official" | "custom" | "local";
 
+/**
+ * The three ways to use Yard, as people read them: the desktop's server choice (ServerChoice), the web's download page
+ * and docs/public/getting-started.md#modes say the same thing in the same order.
+ */
+export const SERVER_MODES: readonly { kind: ServerKind; label: string; description: string }[] = [
+	{ kind: "local", label: "This computer", description: "Everything runs here: Yard, your accounts and your projects. Nothing leaves this computer. You can add other computers as runners later." },
+	{ kind: "official", label: "Yard online", description: "The official Yard at useyard.app, open from any device. Your projects still run on your own computers, which keep their files in step with each other." },
+	{ kind: "custom", label: "Your own server", description: "A Yard your team or company runs on another machine. Enter its address." },
+];
+
 export interface ServerChoice {
 	kind: ServerKind;
 	apiUrl: string;
@@ -91,6 +102,42 @@ export interface ServerChoice {
 	webUrl: string | null;
 	/** The server answers `/v1/health`. */
 	reachable: boolean;
+}
+
+/** The official Yard's updater manifest (the fallback in tauri.conf.json too). */
+export const OFFICIAL_UPDATE_FEED = "https://api.useyard.app/v1/desktop/latest/latest.json";
+
+/**
+ * Where the desktop app looks for its own updates, following the server in use: your own server's
+ * `/v1/desktop/latest/latest.json` (which serves its own builds or passes the official manifest on), the official feed
+ * for Yard online. This computer uses the official feed only after explicit online-update consent. Custom servers
+ * require HTTPS; HTTP and invalid addresses disable updates instead of falling back externally. Only a build signed
+ * with the key the app was built with installs.
+ */
+export function updateFeed(server: Pick<ServerChoice, "kind" | "apiUrl"> | null, onlineLocal = false): string | null {
+	if (!server) return null;
+	if (server.kind === "local") return onlineLocal ? OFFICIAL_UPDATE_FEED : null;
+	if (server.kind === "official") return OFFICIAL_UPDATE_FEED;
+	try {
+		const url = new URL(server.apiUrl);
+		if (url.protocol !== "https:" || url.username || url.password) return null;
+		return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1/desktop/latest/latest.json`;
+	} catch {
+		return null;
+	}
+}
+
+/** The desktop app's last look for a newer build of itself ("Check for updates" in Settings › About). */
+export interface UpdateCheck {
+	/** When it checked, in milliseconds since 1970 (the shell's clock). */
+	at: number;
+	/** The manifest it asked. */
+	feed: string;
+	result: "up_to_date" | "available" | "failed";
+	/** With `available`: the newer version. */
+	version?: string;
+	/** With `failed`: why, in the updater's words. */
+	error?: string;
 }
 
 /** What the control socket's `status` answers: the *This computer* page. */
@@ -122,7 +169,7 @@ export interface MachineStatus {
 }
 
 /** What a call waits on the owner for. */
-export type AskKind = "workspace" | "terminal" | "agent-login" | "turn" | "tests";
+export type AskKind = "workspace" | "terminal" | "agent-login" | "turn" | "tests" | "remote-run";
 
 export interface PendingApproval {
 	id: string;
@@ -132,6 +179,8 @@ export interface PendingApproval {
 	requestedBy: RequestedBy | null;
 	at: string;
 	expiresAt: string;
+	/** `remote-run`: what the run would do here (the permission prompt); answered with a choice, not yes or no. */
+	remoteRun?: RemoteRunPreview;
 }
 
 /** The control socket's `control` answer: local control as the owner sees it. */

@@ -5,6 +5,13 @@
  */
 import { api, unwrap } from "#lib/api.ts";
 
+/** The context the docs layout shares with the article: who is reading (the Ask and feedback links) and the feedback. */
+export const DOCS_CHROME = Symbol("docs-chrome");
+export interface DocsChrome {
+	readonly signedIn: boolean;
+	readonly feedback: DocFeedback;
+}
+
 export type DocAnswer = "yes" | "no";
 /** `sent`: it went through. `signin`: signed out, nothing was sent. `failed`: it could not be sent. */
 export type DocAnswerStatus = "idle" | "sending" | "sent" | "signin" | "failed";

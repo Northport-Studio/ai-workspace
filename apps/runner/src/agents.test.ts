@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { addBlock, deleteBlocks, docIds, noteFragmentName, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
-import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerArchive, ContainerReport, Notification } from "@yard/shared/contract";
+import type { AgentAccount, AgentLimits, AgentLoginState, Chat, ChatMessage, ChatSummary, ChatUsage, Container, ContainerReport, Notification } from "@yard/shared/contract";
 import { buildConflictPrompt } from "@yard/shared/chat";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { HubSocket, type HubEvent } from "@yard/shared/realtime";
@@ -55,7 +55,11 @@ async function newProject(json: Record<string, unknown>, status = "draft"): Prom
 	await until(async () => (await container(made.id)).status === status, 40_000, `the project to be ${status}`);
 	return made;
 }
-const removeProject = (id: string) => alex.json(`/v1/containers/${id}?force=true`, { method: "DELETE" });
+/** Deletes a project and waits for the API's background half of the delete (the runner's cleanup) to finish. */
+const removeProject = async (id: string) => {
+	await alex.json(`/v1/containers/${id}?force=true`, { method: "DELETE" });
+	await stack.api.deps.containers.removed(id);
+};
 /** Records the prompt of every agent turn the API starts, until `stop()`. */
 function recordPrompts(): { prompts: string[]; stop: () => void } {
 	const prompts: string[] = [];
@@ -684,6 +688,8 @@ describe("containers", () => {
 		expect(await git(join(dir("bulk-select"), "atlas"), "rev-parse", "HEAD")).toBe(await git(join(home, "repos", "atlas"), "rev-parse", "origin/bulk-select"));
 
 		expect((await alex.request(`/v1/containers/${first.id}`, { method: "DELETE" })).status).toBe(200);
+		// The API answers once the project is marked deleting; the runner's cleanup finishes in the background.
+		await stack.api.deps.containers.removed(first.id);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers`)).containers).toEqual([]);
 		expect((await alex.request(`/v1/containers/${first.id}`)).status).toBe(404);
 		expect(existsSync(dir("bulk-select"))).toBe(false);
@@ -741,7 +747,7 @@ describe("containers", () => {
 
 		// Closing: refused while a worktree holds work that is nowhere else; then it is archived, not deleted.
 		expect(await refusal(await alex.request(`/v1/containers/${created.id}/close`, { method: "POST" }))).toEqual([409, "unpushed_changes"]);
-		expect(await refusal(await alex.request(`/v1/containers/${created.id}/archive`))).toEqual([409, "not_closed"]);
+
 		const closed = await alex.json<Container>(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
 		expect(closed.closedAt).toBeTruthy();
 		expect(existsSync(dir(created.slug))).toBe(false);
@@ -750,12 +756,7 @@ describe("containers", () => {
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([created.id]);
 		expect((await workspaceDoc<ReturnType<typeof readBlocks>>((doc) => readBlocks(doc))).some((b) => b.type === "container" && b.containerId === created.id)).toBe(false);
 		expect((await alex.json<Container>(`/v1/containers/${created.id}`)).closedAt).toBeTruthy();
-		// A closed project stays readable: its spec and the blocks of its document come from the archive.
-		const archived = await alex.json<ContainerArchive>(`/v1/containers/${created.id}/archive`);
-		expect(archived.spec).toContain("- [ ] Uploads resume");
-		expect(archived.savedAt).toBeTruthy();
-		expect(archived.blocks.every((b) => !!b.id && !!b.type && typeof b.title === "string")).toBe(true);
-		expect((await hannah.request(`/v1/containers/${created.id}/archive`)).status).toBe(200);
+
 		for (const res of [await say(alex, created.chatId, "still there?"), await alex.request(`/v1/containers/${created.id}/start`, { json: {} })]) {
 			expect(await refusal(res)).toEqual([409, "container_closed"]);
 		}
@@ -772,6 +773,7 @@ describe("containers", () => {
 		await alex.json(`/v1/containers/${scrap.id}/close`, { method: "POST" });
 		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(true);
 		expect((await alex.request(`/v1/containers/${scrap.id}`, { method: "DELETE" })).status).toBe(200);
+		await stack.api.deps.containers.removed(scrap.id);
 		expect(existsSync(join(home, ".archived", scrap.slug))).toBe(false);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers.map((c) => c.id)).toEqual([busy.id, created.id]);
 
@@ -786,6 +788,7 @@ describe("containers", () => {
 		// Close it again, and clear out everything that is closed.
 		await alex.json(`/v1/containers/${created.id}/close?force=true`, { method: "POST" });
 		expect(await alex.json<{ deleted: number }>(`/v1/workspaces/${wsId}/containers/purge-closed`, { method: "POST" })).toEqual({ deleted: 2 });
+		for (const id of [busy.id, created.id]) await stack.api.deps.containers.removed(id);
 		expect((await alex.json<{ containers: Container[] }>(`/v1/workspaces/${wsId}/containers?closed=true`)).containers).toEqual([]);
 		expect(existsSync(join(home, ".archived", created.slug))).toBe(false);
 		expect((await alex.request(`/v1/containers/${created.id}`)).status).toBe(404);
@@ -971,7 +974,9 @@ describe("containers", () => {
 		// Another chat of the project is still working: nothing is pushed yet, and the chat says why; that chat's end pushes.
 		const said = async (chatId: string, text: string) => (await chatOf(alex, chatId)).messages.some((m) => m.role === "system" && m.text.includes(text));
 		const other = await alex.json<Chat>(`/v1/workspaces/${wsId}/chats?container=${made.id}`, { method: "POST" });
-		await say(alex, made.chatId, "@@say Thinking.\n@@sleep 8000\n@@say Done.");
+		// Longer than the API holds a second turn of the same agent account back (`REFRESH_WINDOW_MS`, 8 s, while the
+		// first may refresh its tokens): the other chat's turn runs and ends while this one still works.
+		await say(alex, made.chatId, "@@say Thinking.\n@@sleep 16000\n@@say Done.");
 		await until(async () => !!(await chatOf(alex, made.chatId)).live, 15_000, "the first chat to be working");
 		await say(alex, other.id, "@@write atlas/SECOND.md\nfrom the other chat\n@@end\n@@run cd atlas && git add -A && git commit -q -m 'Second'\n@@say Committed.");
 		await until(() => said(other.id, "Nothing was pushed automatically: another chat of this project is still working"), 20_000, "why nothing was pushed");

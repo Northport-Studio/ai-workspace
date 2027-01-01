@@ -21,6 +21,14 @@ import { activeMods, getKv, kvChanged, setKv, type ModEntry, type ModPlace } fro
 import { HttpStepError, runHttpStep } from "./outside.ts";
 import { AiStepError, runAiStep, runScriptStep } from "./steps.ts";
 import { checkCoreCaller, coreAction, isCoreAction, runCoreAction } from "./core-actions.ts";
+import { upsertExternalItem } from "../items/external.ts";
+
+/**
+ * `create` with `kind: item` (W24): an item of the project kept in step with an outside thing, for a mod that lists
+ * `core.item.upsert` under needs (an org admin allows it for mods that are not Yard's own). It needs `match: Link`.
+ */
+export const ITEM_KIND = "item";
+export const ITEM_UPSERT_NEED = "core.item.upsert";
 
 const MAX_DEPTH = 4;
 const MAX_STEPS = 50;
@@ -123,9 +131,11 @@ function whereFilters(where: Record<string, unknown> | undefined, scope: Scope):
 	return out;
 }
 
-/** May the mod write entities of this kind: its own, or any with `core.entity.set` under needs. */
+/** May the mod write entities of this kind: its own, or any with `core.entity.set` under needs; items with `core.item.upsert`. */
 function mayWriteKind(entry: ModEntry, kind: string): boolean {
-	return kind.startsWith(`${entry.id}.`) || (entry.checked.manifest?.needs ?? []).includes("core.entity.set");
+	const needs = entry.checked.manifest?.needs ?? [];
+	if (kind === ITEM_KIND) return needs.includes(ITEM_UPSERT_NEED);
+	return kind.startsWith(`${entry.id}.`) || needs.includes("core.entity.set");
 }
 
 /** May the mod set these components on an entity of another kind: each must be listed under `writes`. */
@@ -179,6 +189,27 @@ async function runSteps(deps: RunDeps, input: RunInput, entry: ModEntry, unit: U
 						const changed = raw === undefined || raw === null || raw === "" ? null : Date.parse(String(raw));
 						if (step.updated && changed !== null && Number.isNaN(changed)) throw new StepFailure(`updated: "${String(raw).slice(0, 60)}" is not a time`);
 						if (link && changed !== null) components.Link = { ...link, syncedAt: new Date(changed).toISOString() };
+						if (step.kind === ITEM_KIND) {
+							if (!link) throw new StepFailure("kind: item needs match: Link");
+							const text = (components.Title as { text?: unknown } | undefined)?.text;
+							const status = components.Status as { state?: unknown; label?: unknown } | undefined;
+							const linkUrl = (link as { url?: unknown }).url;
+							const kept = await upsertExternalItem(
+								deps,
+								{ orgId: place.orgId, projectId: place.workspaceId, mod: entry.id, createdBy: input.by.startsWith("agent:") || input.by.startsWith("mod:") ? null : input.by },
+								{
+									service: String(link.service),
+									externalId: String(link.externalId),
+									url: typeof linkUrl === "string" ? linkUrl : null,
+									title: typeof text === "string" ? text : String(link.externalId),
+									changed,
+									state: status?.state === undefined || status.state === null ? null : String(status.state),
+									label: status?.label === undefined || status.label === null ? null : String(status.label),
+								},
+							);
+							// Not in `touched`: that list is the entity store's outbox; items publish on the project topic themselves.
+							return kept.skipped ? { id: kept.id, kind: ITEM_KIND, matched: true, skipped: true } : kept.made ? { id: kept.id, kind: ITEM_KIND } : { id: kept.id, kind: ITEM_KIND, matched: true };
+						}
 						if (link) {
 							const where = [
 								{ type: "Link", field: "service", value: String(link.service) },

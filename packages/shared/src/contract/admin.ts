@@ -14,18 +14,6 @@ export const AdminClaimState = z
 	})
 	.meta({ id: "AdminClaimState" });
 
-export const AdminOverview = z
-	.object({
-		users: z.number().int(),
-		orgs: z.number().int(),
-		workspaces: z.number().int(),
-		runners: z.object({ online: z.number().int(), total: z.number().int(), pendingDevices: z.number().int(), /** Requests to make a runner official, waiting for an instance admin. */ pendingPromotions: z.number().int() }),
-		turnsLastDay: z.number().int(),
-		openFeedback: z.number().int(),
-		failedEmailsLastDay: z.number().int(),
-	})
-	.meta({ id: "AdminOverview" });
-
 export const AdminOrg = z
 	.object({
 		id: z.string(),
@@ -68,9 +56,6 @@ export const UpdateAdminUserBody = z
 export const AdminRunner = Runner.extend({ org: z.object({ id: z.string(), name: z.string() }).nullable() }).meta({ id: "AdminRunner" });
 
 export const AiUsageGroup = z.enum(["org", "user", "provider", "model", "day"]);
-export const AiUsageRow = z
-	.object({ key: z.string(), label: z.string(), turns: z.number().int(), inputTokens: z.number(), outputTokens: z.number(), cacheReadTokens: z.number(), cacheWriteTokens: z.number(), costUsd: z.number().nullable(), errors: z.number().int() })
-	.meta({ id: "AiUsageRow" });
 
 export const EmailEventDto = z
 	.object({ id: z.string(), to: z.string(), kind: z.string(), subject: z.string(), transport: z.string(), status: z.enum(["sent", "failed", "logged"]), error: z.string().nullable(), at: z.string() })
@@ -91,10 +76,46 @@ export const AdminSystem = z
 		directTickets: z.boolean(),
 		/** Early access: new accounts wait for an admin's approval (`signup.requiresApproval`). */
 		signupRequiresApproval: z.boolean(),
+		/** The instance's stored settings (the `setting` table): each key, its value as short JSON (at most 200 characters), and when it changed. */
+		settings: z.array(z.object({ key: z.string(), value: z.string(), updatedAt: z.string() })),
+		/** Who runs this instance (`user.isAdmin`/`isOwner`) and the first-admin claim (`admin_claim`). */
+		admins: z.object({
+			people: z.array(z.object({ id: z.string(), name: z.string(), email: z.string(), isOwner: z.boolean() })),
+			/** How a first admin is claimed: a code from the API's console, or a button (IGNORE_INITIAL_ADMIN). */
+			claimMethod: z.enum(["code", "button"]),
+			/** Claim codes asked for that have not expired. */
+			openClaims: z.number().int(),
+			lastClaimAt: z.string().nullable(),
+		}),
 	})
 	.meta({ id: "AdminSystem" });
 
 export const UpdateAdminSignupBody = z.object({ requiresApproval: z.boolean() }).meta({ id: "UpdateAdminSignupBody" });
+
+/**
+ * An instance setting that used to be only an environment variable (apps/api/src/lib/instance-settings.ts). `value` is
+ * written as the variable would be (`on`, `true`, `a,b`); `source` says where the value in force comes from: the
+ * variable (it wins over the panel, and the panel cannot change it), the panel, or the default. `restart`: a change
+ * takes effect when the API restarts.
+ */
+export const InstanceSetting = z
+	.object({
+		key: z.string(),
+		label: z.string(),
+		description: z.string(),
+		kind: z.enum(["switch", "choice", "list", "text"]),
+		options: z.array(z.string()).nullable(),
+		value: z.string(),
+		source: z.enum(["env", "panel", "default"]),
+		restart: z.boolean(),
+		updatedAt: z.string().nullable(),
+	})
+	.meta({ id: "InstanceSetting" });
+export type InstanceSetting = z.infer<typeof InstanceSetting>;
+export const InstanceSettings = z.object({ settings: z.array(InstanceSetting) }).meta({ id: "InstanceSettings" });
+export type InstanceSettings = z.infer<typeof InstanceSettings>;
+/** `value` as the variable would be written; empty: back to the default. */
+export const UpdateInstanceSettingBody = z.object({ value: z.string().max(2000) }).meta({ id: "UpdateInstanceSettingBody" });
 
 /**
  * Admin insights: every number for a period (`days`, ending now) next to the same number for the period it is
@@ -165,6 +186,19 @@ export const AiUsageInsightRow = z
 	})
 	.meta({ id: "AiUsageInsightRow" });
 
+/** Remote-run minutes this calendar month (UTC) and the one before, with the organizations that used most this month. */
+export const AdminRunMinutes = z
+	.object({
+		/** `YYYY-MM`. */
+		period: z.string(),
+		minutes: z.number().int(),
+		/** The part that ran on a box. */
+		boxMinutes: z.number().int(),
+		previous: z.object({ period: z.string(), minutes: z.number().int(), boxMinutes: z.number().int() }),
+		orgs: z.array(z.object({ id: z.string(), name: z.string(), minutes: z.number().int(), boxMinutes: z.number().int(), previousMinutes: z.number().int() })),
+	})
+	.meta({ id: "AdminRunMinutes" });
+
 export const AdminUsageInsights = z
 	.object({
 		range: AdminInsightRange,
@@ -180,6 +214,8 @@ export const AdminUsageInsights = z
 		}),
 		/** Agents that report no cost, and their turns in the period. */
 		uncosted: z.array(z.object({ provider: z.string(), label: z.string(), turns: z.number().int() })),
+		/** Remote-run minutes (`run_minute_usage`). They are counted by calendar month, not by the period. */
+		runMinutes: AdminRunMinutes,
 	})
 	.meta({ id: "AdminUsageInsights" });
 

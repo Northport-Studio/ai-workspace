@@ -2,35 +2,9 @@ import { defineStory } from "../story.ts";
 import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
-const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
-const modes = ["ask", "work", "prototype", "investigate", "refine"];
-const openArg = { open: { control: "action", target: "open", label: "Open" } } as const;
+const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone", "run", "run failed", "run card", "app", "app crashing"];
 
 export default [
-	defineStory({
-		component: "Composer",
-		title: "Composer: over a doc",
-		section,
-		note: "the work variant floating over a doc: attachments, repository and file chips, the modes, where the project goes, Create a spec first; Prototype with Specify; Refine on an open round; offline",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: {
-			mode: { control: "select", options: modes },
-			value: { control: "text" },
-			specFirst: { control: "boolean", label: "Spec first" },
-			attachments: { control: "boolean" },
-			chips: { control: "boolean" },
-			offline: { control: "boolean" },
-		},
-		args: { kind: "Composer", mode: "work", value: "Build the new navigation: one sidebar with a splitter, no Work or Boards headers.", specFirst: true, attachments: true, chips: true, offline: false },
-		presets: {
-			Work: {},
-			Prototype: { mode: "prototype" },
-			Refine: { mode: "refine", value: "", attachments: false, chips: false },
-			Ask: { mode: "ask", value: "Which screens does this touch?" },
-			Offline: { mode: "ask", offline: true, attachments: false },
-		},
-	}),
 	defineStory({
 		component: "DocEmbed",
 		title: "DocEmbed",
@@ -63,36 +37,5 @@ export default [
 		argTypes: { answerAge: { control: "text", label: "Age" }, canChange: { control: "boolean", label: "Can change" } },
 		args: { kind: "DocAnswered", answerAge: "just now", canChange: true },
 		presets: { "Can change": {}, "Read-only": { canChange: false, answerAge: "yesterday" } },
-	}),
-	defineStory({
-		component: "FiledCard",
-		title: "FiledCard",
-		section,
-		note: "under a reply that filed things: the board's rules it followed, Open the write-up, Link it in the open doc",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: {},
-		args: { kind: "FiledCard" },
-	}),
-	defineStory({
-		component: "FilingRulesDialog",
-		title: "FilingRulesDialog",
-		section,
-		note: "a board's filing rules, edited in a dialog",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: openArg,
-		args: { kind: "FilingRulesDialog", open: false },
-	}),
-	defineStory({
-		component: "LinkedWorkBand",
-		title: "LinkedWorkBand",
-		section,
-		note: "the projects started from a doc, the active ones first: a band, or inline as the doc's Used by lines",
-		render: MiscBoards,
-		surface: "deep",
-		argTypes: { tone: { control: "select", options: ["info", "warn"], label: "Second item tone" }, inline: { control: "boolean", label: "Used by (in the doc)" } },
-		args: { kind: "LinkedWorkBand", tone: "warn", inline: false },
-		presets: { Band: {}, "Used by": { inline: true } },
 	}),
 ];

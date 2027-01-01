@@ -44,7 +44,7 @@
 
 	const tile = $derived(
 		cx(
-			"relative flex min-h-[54px] min-w-0 flex-col justify-start overflow-hidden rounded-panel border border-line bg-surface p-2 text-left text-small text-fg transition-[opacity,border-color] duration-150",
+			"relative flex min-h-[54px] min-w-0 flex-col justify-start overflow-hidden rounded-(--r-3) border border-line bg-(--panel) p-2 text-left text-(length:--text-sm)/(--lh) text-fg transition-[opacity,border-color] duration-150",
 			item.kind === "image" && "p-[5px]!",
 			fill && "h-full w-full min-h-0!",
 			item.lifted && "opacity-35",
@@ -57,24 +57,24 @@
 {#snippet content()}
 	<span class="block w-full min-w-0">
 		{#if item.kind === "note"}
-			<b class={cx("line-clamp-2 break-words text-small font-semibold", item.linked && "pr-5")}>{item.title}</b>
-			{#if item.text}<span class="mt-[3px] line-clamp-3 whitespace-pre-line break-words text-fg-muted">{item.text}</span>{/if}
+			<b class={cx("line-clamp-2 break-words text-(length:--text-sm)/(--lh) font-semibold", item.linked && "pr-5")}>{item.title}</b>
+			{#if item.text}<span class="mt-[3px] line-clamp-3 whitespace-pre-line break-words text-(--text-2)">{item.text}</span>{/if}
 		{:else if item.kind === "image"}
-			<span class={cx("block h-[58px] w-full overflow-hidden rounded-control", !item.src && "placeholder-stripes")}>
+			<span class={cx("block h-[58px] w-full overflow-hidden rounded-(--r-2)", !item.src && "placeholder-stripes")}>
 				{#if item.src}<img src={item.src} alt={item.title} draggable="false" loading="lazy" class="h-full w-full select-none object-cover" />{/if}
 			</span>
-			<span class="mt-1 block truncate px-1 text-small text-fg-muted">{item.title}</span>
+			<span class="mt-1 block truncate px-1 text-(length:--text-sm)/(--lh) text-(--text-2)">{item.title}</span>
 		{:else}
-			<span class="flex items-center gap-1.5 text-small text-fg-muted">
+			<span class="flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<Icon name={ICON[item.kind]} size={14} class="flex-none" />{LABEL[item.kind]}
 			</span>
-			<b class="mt-[3px] line-clamp-2 break-words text-small font-semibold text-fg">{item.title}</b>
-			{#if item.meta}<span class={cx("mt-[3px] block truncate text-small text-fg-muted", MONO_META.has(item.kind) && "font-mono")}>{item.meta}</span>{/if}
+			<b class="mt-[3px] line-clamp-2 break-words text-(length:--text-sm)/(--lh) font-semibold text-fg">{item.title}</b>
+			{#if item.meta}<span class={cx("mt-[3px] block truncate text-(length:--text-sm)/(--lh) text-(--text-2)", MONO_META.has(item.kind) && "font-mono")}>{item.meta}</span>{/if}
 		{/if}
 	</span>
 	{#if item.linked}
 		<!-- Over the corner, whatever the tile shows: this block came from the workspace canvas. -->
-		<span class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-control border border-line bg-surface text-fg-muted" title="Linked from the workspace" data-linked>
+		<span class="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-(--r-2) border border-line bg-(--panel) text-(--text-2)" title="Linked from the workspace" data-linked>
 			<Icon name="link" size={12} />
 			<span class="sr-only">Linked from the workspace</span>
 		</span>
@@ -82,7 +82,7 @@
 {/snippet}
 
 {#if onclick}
-	<button type="button" {...rest} class={cx(tile, "hover:border-line-strong hover:bg-surface-hover")} onclick={() => onclick()}>{@render content()}</button>
+	<button type="button" {...rest} class={cx(tile, "hover:border-line-strong hover:bg-(--hover)")} onclick={() => onclick()}>{@render content()}</button>
 {:else}
 	<div {...rest} class={tile}>{@render content()}</div>
 {/if}

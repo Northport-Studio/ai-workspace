@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { cx } from "./cx.ts";
-
 	interface Props {
 		value: string;
 		label?: string;
@@ -32,6 +30,7 @@
 
 	let { value, label, placeholder, rows = 3, disabled = false, bare = false, autosize = false, maxRows = 10, ariaLabel, autofocus = false, class: klass = "", oninput, onkeydown, onpaste, onkeyup, onclick, onfocus, onblur, onfield, data = {} }: Props = $props();
 
+	// ui-state: the bound text box, read by the autosize and focus effects and handed to `onfield`.
 	let field = $state<HTMLTextAreaElement>();
 
 	$effect(() => {
@@ -80,8 +79,7 @@
 	});
 </script>
 
-<label class="flex flex-col gap-1.5 text-small text-fg">
-	{#if label}<span class="font-medium">{label}</span>{/if}
+{#snippet box()}
 	<textarea
 		bind:this={field}
 		{rows}
@@ -97,13 +95,40 @@
 		{onclick}
 		{onfocus}
 		{onblur}
-		class={cx(
-			"w-full resize-none text-fg placeholder:text-fg-muted",
-			bare
-				? "border-none bg-transparent p-0 outline-none"
-				: "rounded-control border border-gray-9 bg-surface px-3 py-2 text-body transition-colors duration-150 focus:border-focus",
-			disabled && "opacity-60",
-			klass,
-		)}
+		class={[bare && "bare", klass]}
 	></textarea>
+{/snippet}
+
+<label class="p-field">
+	{#if label}<span class="p-field-label">{label}</span>{/if}
+	{#if bare}
+		{@render box()}
+	{:else}
+		<span class={["p-input", "area", disabled && "is-disabled"]}>{@render box()}</span>
+	{/if}
 </label>
+
+<style>
+	/* `rows` sets the height, not Pane's 60px floor (a one-row composer stays one row). */
+	.p-input.area textarea {
+		min-height: 0;
+	}
+	.p-input.area:focus-within,
+	textarea.bare:focus-visible {
+		outline: none;
+	}
+	textarea.bare {
+		width: 100%;
+		resize: none;
+		border: 0;
+		padding: 0;
+		background: transparent;
+		color: var(--text);
+		font: inherit;
+		line-height: var(--lh);
+	}
+	textarea.bare::placeholder {
+		color: var(--text-3);
+		opacity: 1;
+	}
+</style>

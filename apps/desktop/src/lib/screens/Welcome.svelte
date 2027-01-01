@@ -30,24 +30,24 @@
 	<Logo size={40} markOnly />
 	<div class="flex flex-col gap-2">
 		<h1 class="m-0 text-h1 font-bold">Yard is installed</h1>
-		<p class="m-0 text-fg-muted">Add this computer to your workspace: use Yard from its terminal and, if you want, run workspaces and agents on it. In Get started this is the Computer step; signing in to an AI comes next.</p>
+		<p class="m-0 text-(--text-2)">Connect, then sign in or create your account in the browser. This computer becomes your first machine: your projects' files stay here and agents work here, each in its own container. Nothing goes to the cloud unless you turn it on.</p>
 	</div>
 
 	{#if connecting}
-		<div class="flex w-full flex-col items-center gap-2 rounded-panel border border-line bg-surface px-4 py-5" data-connect-code>
-			<p class="m-0 text-small text-fg-muted">Check that your browser shows this code, then confirm there:</p>
+		<div class="flex w-full flex-col items-center gap-2 rounded-(--r-3) border border-line bg-(--panel) px-4 py-5" data-connect-code>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Check that your browser shows this code, then confirm there:</p>
 			<p class="m-0 font-mono text-h2 font-bold tracking-widest">{connecting.code}</p>
-			<a class="text-small font-semibold text-accent-text underline" href={connecting.verifyUrl} target="_blank" rel="noreferrer">Open the page again</a>
+			<a class="text-(length:--text-sm)/(--lh) font-semibold text-accent-text underline" href={connecting.verifyUrl} target="_blank" rel="noreferrer">Open the page again</a>
 		</div>
-		<p class="m-0 text-small text-fg-muted">Nothing is shared until you confirm there.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Nothing is shared until you confirm there.</p>
 	{:else if connect?.running}
 		<p class="m-0" data-connect-progress>
 			<Status label={confirmed ? (step && step.type === "step" ? `Confirmed. ${step.step}: ${step.detail}` : "Confirmed. Setting up this computer") : "Asking Yard for a code"} tone="info" spin />
 		</p>
 	{:else}
 		<Button variant="primary" size="lg" full onclick={onconnect} disabled={switching || unreachable} data-connect>Connect</Button>
-		{#if failed}<p class="m-0 text-small text-danger-text" data-connect-failed>{failed}</p>{/if}
-		<p class="m-0 text-small text-fg-muted">Your browser opens and shows a code. Nothing is shared until you confirm there.</p>
+		{#if failed}<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" data-connect-failed>{failed}</p>{/if}
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Your browser opens and shows a code. Nothing is shared until you confirm there.</p>
 	{/if}
 
 	<div class="w-full pt-2 text-left">

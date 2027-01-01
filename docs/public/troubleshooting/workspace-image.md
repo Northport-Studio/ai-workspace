@@ -4,7 +4,7 @@ slug: troubleshooting/workspace-image
 description: Downloading or building the image every workspace starts from failed.
 section: Reference
 order: 41
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/cli.ts
@@ -19,6 +19,6 @@ covers:
 
 ## If it keeps failing
 
-- Check free space: see [YRD-DISK-001](/docs/troubleshooting/disk-space).
+- Check free space: see [YRD-DISK-001](disk-space.md).
 - A company proxy or VPN can block the download: try another network once.
-- Docker Desktop must be running: see [YRD-DOCKER-002](/docs/troubleshooting/docker-not-running).
+- Docker Desktop must be running: see [YRD-DOCKER-002](docker-not-running.md).

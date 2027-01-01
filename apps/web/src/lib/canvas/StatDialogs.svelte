@@ -8,6 +8,7 @@
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
 	import { STAT_REFRESH } from "./stat-blocks.svelte.ts";
+	import { STAT_ADD_BUTTON, statFormHangs } from "./stat-dialogs.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -19,7 +20,7 @@
 	const stats = $derived(canvas.stats);
 	const form = $derived(stats.form);
 	/** The Add button the form hangs from; without it (a phone, the canvas menu, a stat that exists) it is a dialog. */
-	const anchor = $derived(form && !form.blockId && !form.at && !phone ? document.querySelector<HTMLElement>("[data-view='canvas'] [data-tool='add']") : null);
+	const anchor = $derived(statFormHangs(form, phone) ? document.querySelector<HTMLElement>(STAT_ADD_BUTTON) : null);
 
 	function close() {
 		// A press on the database list (drawn outside the form) is not a press away from the form.

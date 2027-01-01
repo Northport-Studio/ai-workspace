@@ -9,8 +9,8 @@
 			label: "Repositories",
 			count: 2,
 			items: [
-				{ id: "r1", title: "northport/atlas", icon: "repo", mono: true, detail: "2 highlights", meta: "On Dev, Alex, 3 days ago" },
-				{ id: "r2", title: "northport/design-tokens", icon: "repo", mono: true, meta: "On Dev, Hannah, last week" },
+				{ id: "r1", title: "northport/atlas", icon: "book-marked", mono: true, detail: "2 highlights", meta: "On Dev, Alex, 3 days ago" },
+				{ id: "r2", title: "northport/design-tokens", icon: "book-marked", mono: true, meta: "On Dev, Hannah, last week" },
 			],
 		},
 		{
@@ -58,10 +58,10 @@
 <div class="w-full max-w-[760px]">
 	<BoardList {label} {sections} {selected} {folded} onselect={(ids) => (selected = new Set(ids))} onfold={fold} onopen={() => {}}>
 		{#snippet trailing(item)}
-			{#if actions}<IconButton label="Remove {item.title}" size={36} onclick={() => {}}><Icon name="close" size={16} /></IconButton>{/if}
+			{#if actions}<IconButton label="Remove {item.title}" size={36} onclick={() => {}}><Icon name="x" size={16} /></IconButton>{/if}
 		{/snippet}
 		{#snippet sectionAction(section)}
-			{#if actions && section.id === "repos"}<button type="button" class="min-h-9 rounded-control border-none bg-transparent px-2 text-small font-medium text-fg hover:bg-surface-hover">Add a repository</button>{/if}
+			{#if actions && section.id === "repos"}<button type="button" class="min-h-9 rounded-(--r-2) border-none bg-transparent px-2 text-(length:--text-sm)/(--lh) font-medium text-fg hover:bg-(--hover)">Add a repository</button>{/if}
 		{/snippet}
 	</BoardList>
 </div>

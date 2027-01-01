@@ -74,11 +74,3 @@ export const SetStoredComponent = z
 	})
 	.meta({ id: "SetStoredComponent" });
 export type SetStoredComponent = z.infer<typeof SetStoredComponent>;
-
-export const ComponentTypeDto = z
-	.object({ type: z.string(), ownerMod: z.string(), storage: z.string(), indexed: z.array(z.string()), about: z.string(), personal: z.boolean(), schema: z.unknown() })
-	.meta({ id: "ComponentType" });
-export type ComponentTypeDto = z.infer<typeof ComponentTypeDto>;
-
-export const ComponentTypeList = z.object({ types: z.array(ComponentTypeDto) }).meta({ id: "ComponentTypeList" });
-export type ComponentTypeList = z.infer<typeof ComponentTypeList>;

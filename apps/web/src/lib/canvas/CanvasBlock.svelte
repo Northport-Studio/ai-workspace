@@ -21,7 +21,7 @@
 	import Report from "./blocks/Report.svelte";
 	import Goal from "./blocks/Goal.svelte";
 	import type { CanvasState } from "./canvas.svelte.ts";
-	import { startResize } from "./gestures.ts";
+	import { startResize } from "./resize-gesture.ts";
 
 	interface Props {
 		canvas: CanvasState;
@@ -143,10 +143,10 @@
 
 {#if projectDrop}
 	<!-- Blocks are held over this project's block: what letting go does. Above the block, so it never covers where they land. -->
-	<div class="pointer-events-none absolute flex flex-col gap-1 rounded-panel border border-accent-text bg-surface p-3 text-small text-fg shadow-overlay" style="left:{rect.x}px;top:{rect.y - 12}px;width:{Math.max(rect.w, 260)}px;transform:translateY(-100%);z-index:40" role="status" data-project-drop={projectDrop.containerId} data-project-drop-attach={projectDrop.attach ? "" : undefined}>
+	<div class="pointer-events-none absolute flex flex-col gap-1 rounded-(--r-3) border border-accent-text bg-(--panel) p-3 text-(length:--text-sm)/(--lh) text-fg shadow-overlay" style="left:{rect.x}px;top:{rect.y - 12}px;width:{Math.max(rect.w, 260)}px;transform:translateY(-100%);z-index:40" role="status" data-project-drop={projectDrop.containerId} data-project-drop-attach={projectDrop.attach ? "" : undefined}>
 		<span class="flex items-center gap-1.5 font-bold"><Icon name={projectDrop.attach ? "chat" : "link"} size={14} class="flex-none text-accent-text" />{projectDrop.attach ? `Attach to ${projectDrop.title}'s next message` : projectDrop.fresh === 0 ? `Already in ${projectDrop.title}` : `Add ${projectDrop.count === 1 ? "it" : `${projectDrop.count} blocks`} to ${projectDrop.title}`}</span>
-		<span class="text-fg-muted">{projectDrop.attach ? "Not added to the project: the agent reads a link to it with the next message in its chat." : "It is linked, not moved: it stays on this canvas, and the project's agent is told it was added."}</span>
-		{#if !projectDrop.attach}<span class="text-fg-muted">Hold <kbd class="rounded-control border border-line px-1 font-mono">⌥</kbd> to attach it to the next message only.</span>{/if}
+		<span class="text-(--text-2)">{projectDrop.attach ? "Not added to the project: the agent reads a link to it with the next message in its chat." : "It is linked, not moved: it stays on this canvas, and the project's agent is told it was added."}</span>
+		{#if !projectDrop.attach}<span class="text-(--text-2)">Hold <kbd class="rounded-(--r-2) border border-line px-1 font-mono">⌥</kbd> to attach it to the next message only.</span>{/if}
 	</div>
 {/if}
 

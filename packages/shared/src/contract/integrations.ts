@@ -85,3 +85,65 @@ export const TranscribeBody = z
 	.meta({ id: "TranscribeBody" });
 
 export const Transcription = z.object({ text: z.string() }).meta({ id: "Transcription" });
+
+// ---------------------------------------------------------------------------
+// Integrations built by agents (plan A, A64): `.yard/integrations/<name>/` folders an agent writes and tests in a box.
+// ---------------------------------------------------------------------------
+
+/** How an integration's tests did: `writing` until a build left one, `flaky` when a retry passed what failed first. */
+export const BuiltIntegrationTests = z.enum(["passing", "failing", "flaky", "writing", "untested"]).meta({ id: "BuiltIntegrationTests" });
+export type BuiltIntegrationTests = z.infer<typeof BuiltIntegrationTests>;
+
+export const BuiltIntegration = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		title: z.string(),
+		projectId: z.string(),
+		/** `.yard/integrations/<name>`, in the project's home. */
+		path: z.string(),
+		version: z.number().int(),
+		prompt: z.string(),
+		buildState: z.enum(["idle", "building", "failed"]),
+		buildError: z.string().nullable(),
+		tests: z.object({ state: BuiltIntegrationTests, total: z.number().int(), passed: z.number().int(), flaky: z.number().int(), testedAt: z.string().nullable() }),
+		/** Secret names its manifest reads (never their values) and the vault login it signs in with. */
+		secrets: z.array(z.string()),
+		loginId: z.string().nullable(),
+		createdBy: z.string().nullable(),
+		createdAt: z.string(),
+		updatedAt: z.string(),
+	})
+	.meta({ id: "BuiltIntegration" });
+export type BuiltIntegration = z.infer<typeof BuiltIntegration>;
+
+export const BuiltIntegrationList = z.object({ integrations: z.array(BuiltIntegration) }).meta({ id: "BuiltIntegrationList" });
+export type BuiltIntegrationList = z.infer<typeof BuiltIntegrationList>;
+
+export const BuiltIntegrationDetail = BuiltIntegration.extend({ testsLog: z.string().nullable(), chatId: z.string().nullable() }).meta({ id: "BuiltIntegrationDetail" });
+export type BuiltIntegrationDetail = z.infer<typeof BuiltIntegrationDetail>;
+
+export const CreateBuiltIntegrationBody = z
+	.object({
+		/** The project whose box builds it and whose home keeps the folder. */
+		project: z.string().min(1).max(100),
+		name: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/, "lower-case letters, digits and dashes, starting with a letter"),
+		title: z.string().trim().min(1).max(200),
+		/** What it should do: the agent builds it from this. */
+		prompt: z.string().trim().min(1).max(8000),
+		agentId: z.string().max(64).optional(),
+	})
+	.meta({ id: "CreateBuiltIntegrationBody" });
+export type CreateBuiltIntegrationBody = z.infer<typeof CreateBuiltIntegrationBody>;
+
+/** Ask the agent to change (or fix) it; without a prompt it builds again from the one it has. */
+export const BuildIntegrationBody = z.object({ prompt: z.string().trim().min(1).max(8000).optional(), agentId: z.string().max(64).optional() }).meta({ id: "BuildIntegrationBody" });
+export type BuildIntegrationBody = z.infer<typeof BuildIntegrationBody>;
+
+export const BuiltIntegrationVersion = z
+	.object({ id: z.string(), number: z.number().int(), prompt: z.string(), testsTotal: z.number().int().nullable(), testsPassed: z.number().int().nullable(), createdBy: z.string().nullable(), createdAt: z.string() })
+	.meta({ id: "BuiltIntegrationVersion" });
+export type BuiltIntegrationVersion = z.infer<typeof BuiltIntegrationVersion>;
+
+export const BuiltIntegrationVersions = z.object({ versions: z.array(BuiltIntegrationVersion) }).meta({ id: "BuiltIntegrationVersions" });
+export type BuiltIntegrationVersions = z.infer<typeof BuiltIntegrationVersions>;

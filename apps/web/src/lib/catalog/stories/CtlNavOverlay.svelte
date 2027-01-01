@@ -32,7 +32,7 @@
 </script>
 
 <span bind:this={anchor} class="inline-flex"><Button variant="secondary" onclick={() => (shown = !shown)}>Open the menu of a {itemKind}</Button></span>
-<p class="mt-3 text-small text-fg-muted">last: {note}</p>
+<p class="mt-3 text-(length:--text-sm)/(--lh) text-(--text-2)">last: {note}</p>
 {#if shown}
 	<NavItemMenu
 		{anchor}

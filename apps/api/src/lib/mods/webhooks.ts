@@ -16,7 +16,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { eventOutbox, modInstall, modWebhook, workspace } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { findMod, getKv, isOn, installsOf, setKv } from "./catalog.ts";
+import { findMod, foldedInto, getKv, isOn, installsOf, setKv } from "./catalog.ts";
 import { runModSystem, type RunDeps } from "./runner.ts";
 
 export const WEBHOOK_EVENT = "webhook.received" as const;
@@ -304,7 +304,9 @@ export async function runDueSchedules(deps: RunDeps, now = Date.now()): Promise<
 		for (const workspaceId of workspaces) {
 			const place = { orgId: install.orgId, workspaceId, userId: install.installedBy ?? "", projectId: null };
 			const entry = await findMod(deps.db, place, install.modId).catch(() => null);
-			const systems = entry?.checked.manifest?.systems ?? {};
+			// A folded mod's systems stop (plan O59): the core app it went to does that work now.
+			if (!entry || foldedInto(entry, [install])) continue;
+			const systems = entry.checked.manifest?.systems ?? {};
 			for (const [name, def] of Object.entries(systems)) {
 				const period = Math.min(...def.on.map(everyMs).filter((n): n is number => n !== null));
 				if (!Number.isFinite(period)) continue;
@@ -313,7 +315,7 @@ export async function runDueSchedules(deps: RunDeps, now = Date.now()): Promise<
 				const last = await getKv(deps.db, kv, key);
 				if (last && typeof last.value === "string" && Date.parse(last.value) + period > now) continue;
 				await setKv(deps.db, kv, key, new Date(now).toISOString());
-				await runModSystem(deps, { place, by: install.installedBy ?? `mod:${install.modId}`, entry: entry!, system: name, trigger: `every ${Math.round(period / 60_000)} min`, args: {} }).catch((err: unknown) =>
+				await runModSystem(deps, { place, by: install.installedBy ?? `mod:${install.modId}`, entry, system: name, trigger: `every ${Math.round(period / 60_000)} min`, args: {} }).catch((err: unknown) =>
 					console.error(JSON.stringify({ tag: "mod_schedule_failed", mod: install.modId, system: name, error: String(err) })),
 				);
 				ran++;

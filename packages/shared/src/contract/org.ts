@@ -9,6 +9,21 @@ export const OrgSlug = z
 	.toLowerCase()
 	.regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "Use lowercase letters, numbers and dashes");
 
+/** An IANA time zone name such as `Europe/Berlin` or `UTC`. */
+export const TimeZone = z
+	.string()
+	.trim()
+	.min(1)
+	.max(64)
+	.refine((v) => {
+		try {
+			new Intl.DateTimeFormat("en", { timeZone: v });
+			return true;
+		} catch {
+			return false;
+		}
+	}, "Unknown time zone");
+
 export const RetentionDays = z.union([z.literal(0), z.literal(3), z.literal(7), z.literal(14), z.literal(30), z.literal(90), z.literal(365)]);
 
 /** `example.com`: an email domain, lowercased, without the `@`. */
@@ -37,7 +52,17 @@ export const Org = z
 		publicReadableNames: z.boolean(),
 		/** Docs may be shared with a view-only link anyone can open (docs/public/features/sharing-and-roles.md); on by default. */
 		allowPublicDocLinks: z.boolean(),
+		description: z.string(),
+		/** IANA zone; only an owner changes it. */
+		timeZone: z.string(),
+		/** Project (workspace id) new members join; null = none. */
+		startMembersIn: z.string().nullable(),
+		/** Where new runs go by default. */
+		runDefault: z.enum(["own_machine", "remote_box"]),
+		/** Wake a sleeping remote box when work needs it. */
+		wakeOfflineBoxes: z.boolean(),
 		role: OrgRole,
+		/** Members, guests not counted (guests are free seats). */
 		memberCount: z.number().int(),
 		createdAt: z.string(),
 	})
@@ -58,9 +83,21 @@ export const UpdateOrgBody = z
 		agentFeedback: z.boolean(),
 		publicReadableNames: z.boolean(),
 		allowPublicDocLinks: z.boolean(),
+		description: z.string().trim().max(280),
+		/** Owner only. */
+		timeZone: TimeZone,
+		startMembersIn: z.string().nullable(),
+		runDefault: z.enum(["own_machine", "remote_box"]),
+		wakeOfflineBoxes: z.boolean(),
 	})
 	.partial()
 	.meta({ id: "UpdateOrgBody" });
+
+/** Hand the org to another member: they become owner, the caller stays an admin. Owner only. */
+export const TransferOrgBody = z.object({ userId: z.string().min(1) }).meta({ id: "TransferOrgBody" });
+
+/** Deleting an org needs its slug typed back. */
+export const DeleteOrgBody = z.object({ confirm: z.string() }).meta({ id: "DeleteOrgBody" });
 
 export const Member = z
 	.object({
@@ -96,9 +133,12 @@ export const CreateInviteBody = z
 	.object({
 		/** Omit to create a link anyone with it can use. */
 		email: Email.optional(),
-		/** `viewer` reads everything and writes nothing. */
-		role: z.enum(["admin", "member", "viewer"]).default("member"),
+		/** `viewer` reads everything and writes nothing. `guest` sees only the project it is granted (`workspaceId`, required for a guest). */
+		role: z.enum(["admin", "member", "viewer", "guest"]).default("member"),
 		maxUses: z.number().int().min(1).max(500).optional(),
+		/** A project the person joins on accepting, with this role on it. */
+		workspaceId: z.string().optional(),
+		workspaceRole: z.enum(["editor", "viewer"]).optional(),
 	})
 	.meta({ id: "CreateInviteBody" });
 

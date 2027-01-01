@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Pane - Collections</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<link rel="stylesheet" href="../../web/pane-specimen.css">
+<style>
+.pk-body { grid-template-columns: 400px 1fr 330px; grid-template-rows: 400px 1fr; }
+.box { border-radius: 4px; box-shadow: 0 0 0 1px var(--line); background: var(--raised); min-width: 0; overflow: hidden; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair .box { padding: 4px; } .pair .p-row { border-radius: 3px; padding: 0 8px; }
+.states { display: grid; grid-template-columns: 1fr; gap: 2px; }
+.states .p-row { border-radius: 3px; }
+.st { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: 8px; }
+.issues { position: relative; flex: 1; min-height: 0; }
+.tree-box { flex: 1; min-height: 0; padding: 4px 0; }
+</style></head>
+<body>
+<div class="pk-sheet">
+  <header class="pk-head">
+    <span class="pk-title"><span class="p-appmark"><img src="../../assets/logo/yard-mark.svg" alt=""></span>Pane - Collections</span>
+    <span class="pk-q">Lists, multi-select, table, tree. Click, Cmd-click, Shift-click, arrows, F2. Solid selection only where the keyboard is.</span>
+    <nav><a href="foundations.html">Foundations</a><a href="components-actions.html">Actions</a><a href="components-menus.html">Menus</a><a href="components-inputs.html">Inputs</a><a href="components-collections.html" aria-current="page">Collections</a><a href="components-feedback.html">Feedback</a><a href="components-objects.html">Objects</a><a href="components-dark.html">Dark</a><a href="index.html">All examples</a></nav><button class="p-ib" data-theme-toggle data-tip="Switch theme"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-contrast"/></svg></button>
+  </header>
+  <main class="pk-body">
+    <!-- 1 - focused vs unfocused -->
+    <section class="pk-cell" style="grid-column:1;grid-row:1">
+      <div class="pk-label"><b>Selection follows focus</b> click either list to move focus</div>
+      <div class="pair">
+        <div class="p-vstack" style="gap:6px"><span class="pk-state">Focused list - solid accent</span>
+          <div class="box p-list is-focus" data-selectable tabindex="0">
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg><span class="p-row-title">Inbox</span><span class="p-row-meta">4</span></div>
+            <div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-row-title">My items</span><span class="p-row-meta">12</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">Docs</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg><span class="p-row-title">Prototypes</span></div>
+            <div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-row-title">Runs</span><span class="p-row-meta">2</span></div>
+          </div></div>
+        <div class="p-vstack" style="gap:6px"><span class="pk-state">Unfocused list - soft tint</span>
+          <div class="box p-list" data-selectable tabindex="0">
+            <div class="p-row"><span class="p-pdot p-hue6" aria-hidden="true"></span><span class="p-row-title">Yard</span><span class="p-row-meta">YARD</span></div>
+            <div class="p-row"><span class="p-pdot p-hue5" aria-hidden="true"></span><span class="p-row-title">Shed</span><span class="p-row-meta">SHED</span></div>
+            <div class="p-row"><span class="p-pdot p-hue1" aria-hidden="true"></span><span class="p-row-title">Ferry</span><span class="p-row-meta">FERRY</span></div>
+            <div class="p-row is-selected"><span class="p-pdot p-hue4" aria-hidden="true"></span><span class="p-row-title">Harbor CMS</span><span class="p-row-meta">HAR</span></div>
+            <div class="p-row"><span class="p-pdot p-hue3" aria-hidden="true"></span><span class="p-row-title">Fjord Bikes</span><span class="p-row-meta">FJB</span></div>
+          </div></div>
+      </div>
+      <div class="pk-note">Hover is a neutral grey in both. The unfocused pane keeps normal text colour so it stays readable next to the active one.</div>
+    </section>
+
+    <!-- 2 - multi-select items -->
+    <section class="pk-cell alt" style="grid-column:2;grid-row:1">
+      <div class="pk-label"><b>Multi-select with bulk actions</b> checkbox or Cmd-click adds - Shift-click selects a range - bar appears from two</div>
+      <div class="box issues">
+        <div class="p-list" data-selectable tabindex="0" data-bulk="bulk1" style="height:100%">
+          <div class="p-list-head"><label class="p-check"><input type="checkbox" data-select-all aria-label="Select all"><span class="p-box"></span></label><span class="p-grow">Harbor CMS - In progress</span><span>Assignee</span><span style="width:52px;text-align:right">Updated</span></div>
+          <div class="p-group-head"><svg class="p-i p-t-warning" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>In progress <span class="p-c3">6</span></div>
+          <div class="p-row is-selected"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-214</span><span class="p-row-title">Runs stall when the remote box sleeps</span><span class="p-label-tag" style="--c:#2c74d6">Remote runs</span><span class="p-avatar sm p-hue2">AL</span><span class="p-row-meta" style="width:52px;text-align:right">2h</span></div>
+          <div class="p-row is-selected"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-224</span><span class="p-row-title">Webhook retries flood the log</span><span class="p-label-tag" style="--c:#cf3426">Bug</span><span class="p-avatar sm p-hue4">IR</span><span class="p-row-meta" style="width:52px;text-align:right">5h</span></div>
+          <div class="p-row is-hover"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-235</span><span class="p-row-title">Agent summary cuts off long docs</span><span class="p-row-actions"><button class="p-ib xs" data-tip="Assign"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-plus"/></svg></button><button class="p-ib xs" data-tip="More"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span><span class="p-row-meta" style="width:52px;text-align:right">6h</span></div>
+          <div class="p-row is-selected"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-219</span><span class="p-row-title">Content model editor loses focus on save</span><span class="p-avatar sm p-hue3">MB</span><span class="p-row-meta" style="width:52px;text-align:right">1d</span></div>
+          <div class="p-row"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-226</span><span class="p-row-title">Draft badge missing on cards</span><span class="p-label-tag" style="--c:#b97900">Needs design</span><span class="p-avatar sm p-hue4">IR</span><span class="p-row-meta" style="width:52px;text-align:right">1d</span></div>
+          <div class="p-row"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-229</span><span class="p-row-title">Rich text paste keeps Word styles</span><span class="p-avatar sm p-hue2">AL</span><span class="p-row-meta" style="width:52px;text-align:right">2d</span></div>
+          <div class="p-group-head"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle"/></svg>Todo <span class="p-c3">1</span></div>
+          <div class="p-row"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label><span class="p-c3 p-mono">HAR-231</span><span class="p-row-title">Schema diff for migrations</span><span class="p-avatar sm p-hue4">IR</span><span class="p-row-meta" style="width:52px;text-align:right">2d</span></div>
+          <div class="p-bulkbar float" id="bulk1" hidden>
+            <span class="p-bulk-count" data-bulk-count>3 selected</span>
+            <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-user-round"/></svg>Assign</button>
+            <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Status</button>
+            <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-tag"/></svg>Label</button>
+            <button class="p-tbtn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg>Move</button>
+            <span class="p-vsep"></span>
+            <button class="p-tbtn danger" data-toast="Deleted 3 items" data-toast-kind="delete" data-toast-action="Undo" data-toast-undo="Restored 3 items"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg>Delete...</button>
+            <button class="p-ib sm" data-tip="Clear selection" data-tip-kbd="esc" aria-label="Clear selection"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 - tree -->
+    <section class="pk-cell" style="grid-row:1/3;grid-column:3">
+      <div class="pk-label"><b>Tree</b> Left Right collapse and expand - 14px indent</div>
+      <div class="box tree-box">
+        <div class="p-tree" data-selectable tabindex="0">
+          <div class="p-row" aria-expanded="true" style="--lvl:0"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg><span class="p-row-title">harbor-cms</span></div>
+          <div class="p-tree-group">
+            <div class="p-row" aria-expanded="true" style="--lvl:1"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg><span class="p-row-title">apps</span></div>
+            <div class="p-tree-group">
+              <div class="p-row" aria-expanded="true" style="--lvl:2"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg><span class="p-row-title">editor</span></div>
+              <div class="p-tree-group">
+                <div class="p-row" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">content-model.tsx</span><span class="p-badge warning" style="height:16px">M</span></div>
+                <div class="p-row is-selected" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title"><span class="p-inline" data-inline-edit>field-list.tsx</span></span></div>
+                <div class="p-row" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">slug-field.tsx</span><span class="p-badge success" style="height:16px">A</span></div>
+                <div class="p-row" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">rich-text.tsx</span></div>
+              </div>
+              <div class="p-row" aria-expanded="false" style="--lvl:2"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">preview</span></div>
+              <div class="p-tree-group">
+                <div class="p-row" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">locale-switch.tsx</span></div>
+              </div>
+              <div class="p-row" aria-expanded="false" style="--lvl:2"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">webhooks</span></div>
+              <div class="p-tree-group">
+                <div class="p-row" style="--lvl:3"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">retry.ts</span></div>
+              </div>
+            </div>
+            <div class="p-row" aria-expanded="true" style="--lvl:1"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder-open"/></svg><span class="p-row-title">tests</span></div>
+            <div class="p-tree-group">
+              <div class="p-row" style="--lvl:2"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-row-title">checkout.spec.ts</span><span class="p-status danger"></span></div>
+              <div class="p-row" style="--lvl:2"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-row-title">content-model.spec.ts</span><span class="p-status ok"></span></div>
+              <div class="p-row" style="--lvl:2"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg><span class="p-row-title">webhooks.spec.ts</span><span class="p-status ok"></span></div>
+            </div>
+            <div class="p-row" aria-expanded="false" style="--lvl:1"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">packages</span></div>
+            <div class="p-tree-group">
+              <div class="p-row" style="--lvl:2"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">schema.ts</span></div>
+            </div>
+            <div class="p-row" aria-expanded="false" style="--lvl:1"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">docs</span></div>
+            <div class="p-tree-group">
+              <div class="p-row" style="--lvl:2"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">runbook.md</span></div>
+            </div>
+            <div class="p-row" style="--lvl:1"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">package.json</span></div>
+            <div class="p-row" style="--lvl:1"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg><span class="p-row-title">yard.config.ts</span></div>
+            <div class="p-row" style="--lvl:1"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">README.md</span></div>
+          </div>
+          <div class="p-row" aria-expanded="false" style="--lvl:0"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">shed</span></div>
+          <div class="p-tree-group">
+            <div class="p-row" style="--lvl:1"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">README.md</span></div>
+          </div>
+          <div class="p-row" aria-expanded="false" style="--lvl:0"><span class="p-tw"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-right"/></svg></span><svg class="p-i folder" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-folder"/></svg><span class="p-row-title">ferry-game</span></div>
+          <div class="p-tree-group">
+            <div class="p-row" style="--lvl:1"><span class="p-tw"></span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brief.md</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="pk-label"><b>Grouped, two-line rows</b></div>
+      <div class="box">
+        <div class="p-list" data-selectable tabindex="0">
+          <div class="p-row tall unread"><span class="p-avatar p-hue4">IR</span><span class="p-row-main"><span class="p-row-title">Ines commented on HAR-214</span><span class="p-row-sub">'Seen it twice on gpu-box today.'</span></span><span class="p-row-meta">9:41</span></div>
+          <div class="p-row tall"><span class="p-avatar agent ag-codex" title="Codex">Cx</span><span class="p-row-main"><span class="p-row-title">Run 1182 failed - 41 of 42 passed</span><span class="p-row-sub">Codex - gpu-box - 1 test failed</span></span><span class="p-row-meta">9:12</span></div>
+          <div class="p-row tall"><span class="p-avatar p-hue3">MB</span><span class="p-row-main"><span class="p-row-title">Mo shared Checkout v3</span><span class="p-row-sub">Fjord Bikes</span></span><span class="p-row-meta">Mon</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 - row states -->
+    <section class="pk-cell alt" style="grid-column:1;grid-row:2">
+      <div class="pk-label"><b>Row states</b> 28px desktop - 48px phone - never shift layout</div>
+      <div class="states">
+        <div class="st"><span class="pk-state">Default</span><div class="p-row"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div></div>
+        <div class="st"><span class="pk-state">Hover - actions</span><div class="p-row is-hover"><svg class="p-i p-grip" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-grip-vertical"/></svg><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-actions"><button class="p-ib xs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-share-2"/></svg></button><button class="p-ib xs"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg></button></span></div></div>
+        <div class="st"><span class="pk-state">Selected - focused</span><div class="p-list is-focus" style="pointer-events:none"><div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div></div></div>
+        <div class="st"><span class="pk-state">Selected - unfocused</span><div class="p-list"><div class="p-row is-selected"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div></div></div>
+        <div class="st"><span class="pk-state">Keyboard cursor</span><div class="p-row is-cursor"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div></div>
+        <div class="st"><span class="pk-state">Dragging</span><div class="p-row is-dragging"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md</span><span class="p-row-meta">12 KB</span></div></div>
+        <div class="st"><span class="pk-state">Disabled</span><div class="p-row is-disabled"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg><span class="p-row-title">brand-voice.md - syncing</span><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg></div></div>
+        <div class="st"><span class="pk-state">Danger</span><div class="p-row danger"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-trash-2"/></svg><span class="p-row-title">Empty trash - 14 items</span></div></div>
+      </div>
+    </section>
+
+    <!-- 5 - table -->
+    <section class="pk-cell" style="grid-row:2;grid-column:2">
+      <div class="pk-label"><b>Table</b> click a header to sort - numbers right-aligned - selection like lists</div>
+      <div class="box" style="flex:1">
+        <table class="p-table" data-selectable tabindex="0" data-count-target="tcount">
+          <colgroup><col style="width:34px"><col><col style="width:90px"><col style="width:76px"><col style="width:120px"><col style="width:84px"></colgroup>
+          <thead><tr><th class="chk"><label class="p-check"><input type="checkbox" aria-label="Select all"><span class="p-box"></span></label></th>
+            <th data-sort>Name<svg class="p-i p-sort" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up"/></svg></th><th data-sort>Kind<svg class="p-i p-sort" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up"/></svg></th><th data-sort class="r">Size<svg class="p-i p-sort" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up"/></svg></th><th data-sort>Ran on<svg class="p-i p-sort" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up"/></svg></th><th data-sort aria-sort="descending" class="r">Modified<svg class="p-i p-sort" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-arrow-up"/></svg></th></tr></thead>
+          <tbody>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-image"/></svg>hero-landing@2x.png</td><td class="p-c2">Image</td><td class="r">1.8 MB</td><td class="p-c2">-</td><td class="r p-c2" data-v="9">Today</td></tr>
+            <tr class="is-selected"><td class="chk"><label class="p-check"><input type="checkbox" checked><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-test-tube"/></svg>checkout.spec.ts</td><td class="p-c2">Test</td><td class="r">6 KB</td><td class="p-c2">gpu-box</td><td class="r p-c2" data-v="8">Today</td></tr>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg>brand-voice.md</td><td class="p-c2">Doc</td><td class="r">12 KB</td><td class="p-c2">-</td><td class="r p-c2" data-v="7">Yesterday</td></tr>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-frame"/></svg>checkout-flow-v3</td><td class="p-c2">Prototype</td><td class="r">340 KB</td><td class="p-c2">Web</td><td class="r p-c2" data-v="6">Dec 27</td></tr>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-video"/></svg>product-loop.mp4</td><td class="p-c2">Video</td><td class="r">14 MB</td><td class="p-c2">-</td><td class="r p-c2" data-v="5">Dec 22</td></tr>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-code"/></svg>tokens.json</td><td class="p-c2">Code</td><td class="r">4 KB</td><td class="p-c2">Studio Mac</td><td class="r p-c2" data-v="4">Dec 19</td></tr>
+            <tr><td class="chk"><label class="p-check"><input type="checkbox"><span class="p-box"></span></label></td><td><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-file-text"/></svg>sizing-guide.pdf</td><td class="p-c2">PDF</td><td class="r">880 KB</td><td class="p-c2">-</td><td class="r p-c2" data-v="3">Dec 12</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pk-note" id="tcount">1 selected</div>
+    </section>
+  </main>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

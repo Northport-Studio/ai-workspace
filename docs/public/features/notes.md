@@ -5,7 +5,7 @@ description: Write notes made of blocks, attach images, files and links, and mov
 section: How-to
 group: Plan in docs
 order: 2
-updated: 2026-12-07
+updated: 2026-12-30
 covers:
   - apps/web/src/lib/editor/**
   - apps/web/src/lib/canvas/note-dnd.ts
@@ -15,12 +15,12 @@ covers:
   - packages/shared/ui/canvas/NoteBlock.svelte
   - packages/shared/ui/canvas/NoteAttachment.svelte
 ---
-> In the workspace, notes are placed in docs (see [docs](canvas.md#docs)), and a doc itself is written like a note, with **/** for Blocks. On a sheet (listed in [Everything](everything.md), or a project's), notes are blocks as described here.
+> In a project, notes are placed in [docs](docs.md), and a doc itself is written like a note, with **/** for Blocks. On a [canvas](canvas.md), notes are blocks as described here.
 
 A note is a page of text on a [canvas](canvas.md#canvas). It is made of blocks in
 order: paragraphs, headings, lists, to-dos, quotes, code, dividers, and
 attachments such as an image, a file or a link card. Each note is saved as a
-Markdown file in the workspace, so agents can read and write it too.
+Markdown file in the project, so agents can read and write it too.
 
 ## Writing a note
 
@@ -63,7 +63,7 @@ nothing.
 
 In a doc the menu starts with **Blocks** (Decisions, Schema, Cards, Image or video,
 File, Code from a repository, Link, Project and Table; see
-[docs](canvas.md#docs)), and Schema is listed there instead. The views of the mods you have on that fit a doc follow
+[docs](docs.md)), and Schema is listed there instead. The views of the mods you have on that fit a doc follow
 under **Blocks** too, each saying which mod it is from; one draws live in the doc (see
 [views in a doc](../mods/views.md#doc-block)). On a Table block the handle's menu has **Add row**,
 **Add column**, **Delete last row** and **Delete last column**.
@@ -129,7 +129,7 @@ to add a block below it.
 Images, files and link cards can live inside a note as blocks of their own.
 Add one with **+ Image or file**, the slash menu, or **Attach image or file
 below…** in a block's options. You can also paste an image or drop files
-straight onto the note. Uploaded files are stored in the workspace's
+straight onto the note. Uploaded files are stored in the project's
 `uploads/` folder.
 
 ## Moving blocks between notes and the canvas
@@ -159,18 +159,18 @@ A note an agent writes can name a repository file as a chip
 (`[[code:<repo>/<path>]](name)` in its Markdown, with `#L10-40` for some
 lines). Pressing it opens the file in [Files](files.md): in a project that
 has a worktree of that repository, the worktree; anywhere else, the
-workspace's read-only copy. A chip for a repository the workspace does not
+project's read-only copy. A chip for a repository the project does not
 have is shown as missing.
 
 A doc can also hold cards for a project, prototype, canvas or research item,
 a branch or a pull request, and `::<ref>` after a code chip's path reads the
 file at that branch, tag or commit. Drop such an object from the sidebar or
-[Everything](everything.md) onto a doc to add its card; a chart, a task or a
+[Files](files.md) onto a doc to add its card; a chart, an item or a
 mod's thing dropped in is drawn live. If it cannot be referenced there
 (a doc in itself), a message says why. A prototype's card can be folded to
 one row and unfolded again.
 
-A doc can point at another doc of the workspace the same way:
+A doc can point at another doc of the project the same way:
 `[[doc:<id>]](title)` in its Markdown. It shows as a **Doc** card, and
 pressing it opens that doc. A doc that was deleted, or that you may not open, shows as
 missing.
@@ -178,7 +178,7 @@ missing.
 ## Questions from the agent {#questions}
 
 When something about a doc is open that only you can decide, the
-workspace's agent asks in the doc itself, in the section the question is about. Its Markdown
+project's agent asks in the doc itself, in the section the question is about. Its Markdown
 is a fenced block named `question`:
 
 ````markdown
@@ -208,7 +208,7 @@ Where the doc is read-only, the options show but cannot be picked.
 Several people can write in the same note at once. Everyone's changes appear
 as they type, and nothing is overwritten. If an agent changes a note's file
 while someone is typing in it, Yard merges the two. Changes are saved to the
-workspace's [history](history.md) like everything else in the workspace.
+project's [history](history.md) like everything else in the project.
 
 Viewers, and everyone while the computer is offline, can read notes but not
 change them.

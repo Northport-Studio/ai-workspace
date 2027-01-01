@@ -1,7 +1,7 @@
 import { api, unwrap } from "#lib/api.ts";
 import type { ContainerDto } from "#lib/state/containers.svelte.ts";
 import { errorText } from "#lib/format/nav.ts";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { agentLine } from "#lib/state/containers.svelte.ts";
 import type { ResourcesState } from "./resources.svelte.ts";
 
@@ -38,16 +38,16 @@ export class ProjectsSettings {
 	savingCheckout = $state(false);
 
 	constructor(
-		private readonly session: WorkspaceSession,
+		private readonly session: ProjectContext,
 		private readonly resources: ResourcesState,
 	) {}
 
 	get open(): ContainerDto[] {
-		return this.session.containers;
+		return this.session.runs;
 	}
 
 	get closed(): ContainerDto[] {
-		return this.session.containerState?.closed ?? [];
+		return this.session.runState?.closed ?? [];
 	}
 
 	get canEdit(): boolean {
@@ -60,12 +60,12 @@ export class ProjectsSettings {
 	}
 
 	isBusy(id: string): boolean {
-		return !!this.session.containerState?.isBusy(id);
+		return !!this.session.runState?.isBusy(id);
 	}
 
 	/** What a new project gets for each repository: a worktree (the default), or the repository's own checkout. */
 	get checkoutMode(): "worktree" | "direct" {
-		return this.session.workspace?.checkoutMode ?? "worktree";
+		return this.session.project?.checkoutMode ?? "worktree";
 	}
 
 	/** Saved at once (owners only). Projects made before keep the checkout they were made with. */
@@ -85,7 +85,7 @@ export class ProjectsSettings {
 
 	/** Days a closed project is kept before it is deleted for good; null keeps them. */
 	get retentionDays(): number | null {
-		return this.session.workspace?.closedProjectRetentionDays ?? null;
+		return this.session.project?.closedProjectRetentionDays ?? null;
 	}
 
 	/** Saved at once (owners only): the tab has no Save button. */
@@ -123,19 +123,19 @@ export class ProjectsSettings {
 
 	/** Reads both lists and the disk again: the tab was opened, or something was deleted. */
 	refresh(): void {
-		void this.session.containerState?.loadClosed();
+		void this.session.runState?.loadClosed();
 		void this.resources.refresh();
 	}
 
 	async stop(container: ContainerDto): Promise<void> {
-		const projects = this.session.containerState;
+		const projects = this.session.runState;
 		if (!projects) return;
 		if (await projects.stop(container.id)) this.session.toast(`Stopped the agent of "${container.title}"`);
 		else this.session.toast(projects.error ?? "The agent could not be stopped.", "error");
 	}
 
 	async reopen(container: ContainerDto): Promise<void> {
-		const projects = this.session.containerState;
+		const projects = this.session.runState;
 		if (!projects) return;
 		if (await projects.reopen(container.id)) {
 			this.session.toast(`Reopened "${container.title}"`);
@@ -145,7 +145,7 @@ export class ProjectsSettings {
 
 	/** Deletes every closed project for good. True when it went through. */
 	async purge(): Promise<boolean> {
-		const id = this.session.workspace?.id;
+		const id = this.session.project?.id;
 		if (!id) return false;
 		this.purging = true;
 		this.purgeError = null;
@@ -153,8 +153,8 @@ export class ProjectsSettings {
 			const { deleted } = await unwrap(api.POST("/v1/workspaces/{ws}/containers/purge-closed", { params: { path: { ws: id } } }));
 			this.confirmingPurge = false;
 			this.session.toast(deleted === 1 ? "Deleted 1 closed project" : `Deleted ${deleted} closed projects`);
-			await this.session.containerState?.loadClosed();
-			void this.session.containerState?.loadChatLogs();
+			await this.session.runState?.loadClosed();
+			void this.session.runState?.loadChatLogs();
 			void this.resources.refresh();
 			return true;
 		} catch (err) {

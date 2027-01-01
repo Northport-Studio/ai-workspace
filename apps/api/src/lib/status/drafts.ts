@@ -1,8 +1,9 @@
 import { newId, RequestError } from "@yard/shared";
-import type { DraftField, IncidentDraft, IncidentDraftContent, IncidentDraftDetail } from "@yard/shared/contract";
+import type { AcceptIncidentDraftBody, DraftField, IncidentDraft, IncidentDraftContent, IncidentDraftDetail, IncidentDraftKind } from "@yard/shared/contract";
 import { INCIDENT_STATUS } from "@yard/shared/status";
 import { and, asc, desc, eq, gte, inArray, lte } from "drizzle-orm";
 import {
+	automation,
 	cronExecution,
 	cronMonitor,
 	cronPing,
@@ -193,16 +194,47 @@ export class IncidentDrafts {
 	}
 
 	/**
+	 * The health blocks' states now, for an `update` draft: each affected component's state, and what each of its
+	 * automations' `health` block said on its last run (the page's own project only).
+	 */
+	async health(row: IncidentRow, page: PageRow, now = new Date()): Promise<EvidenceInput[]> {
+		const { db } = this.deps;
+		const comps = await db.select().from(statusComponent).where(eq(statusComponent.pageId, row.pageId));
+		const chosen = row.componentIds.length ? comps.filter((c) => row.componentIds.includes(c.id)) : comps;
+		const states = await this.status.componentStates(page, chosen, now);
+		const ids = [...new Set(chosen.flatMap((c) => c.automationIds))];
+		const autos = ids.length
+			? await db.select({ id: automation.objectId, slug: automation.slug, lastHealth: automation.lastHealth, lastRunAt: automation.lastRunAt, enabled: automation.enabled }).from(automation).where(and(eq(automation.projectId, page.workspaceId), inArray(automation.objectId, ids)))
+			: [];
+		const auto = new Map(autos.map((a) => [a.id, a]));
+		return chosen.map((c) => ({
+			sourceType: "health",
+			sourceId: c.id,
+			occurredAt: now.toISOString(),
+			title: `${c.name} is ${states.get(c.id) ?? "unknown"} now`,
+			detail: {
+				state: states.get(c.id) ?? "unknown",
+				healthBlocks: c.automationIds.flatMap((id) => {
+					const a = auto.get(id);
+					return a ? [{ automation: a.slug, health: a.lastHealth ?? "unknown", lastRunAt: iso(a.lastRunAt), enabled: a.enabled }] : [];
+				}),
+			},
+		}));
+	}
+
+	/**
 	 * Collects and stores the evidence, then answers with the pending draft while the agent writes it. Refused up
 	 * front when the workspace's runner is offline.
 	 */
-	async request(row: IncidentRow, page: PageRow, kind: "brief" | "postmortem", userId: string): Promise<DraftRow> {
+	async request(row: IncidentRow, page: PageRow, kind: IncidentDraftKind, userId: string): Promise<DraftRow> {
 		const { db, limiter } = this.deps;
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		if (!ws) throw new RequestError(404, "incident_not_found");
 		const runnerId = requireLive({ workspace: ws }, (id) => this.deps.links.isOnline(id));
 		await limiter.hit(`incident-draft:${userId}`, DRAFT_LIMIT);
-		const { items, contentHash } = await this.redacted(await this.collect(row), { orgId: page.orgId, workspaceId: row.workspaceId, runnerId });
+		const events = await this.collect(row);
+		if (kind === "update") events.push(...(await this.health(row, page)));
+		const { items, contentHash } = await this.redacted(events, { orgId: page.orgId, workspaceId: row.workspaceId, runnerId });
 		const [ev] = await db.insert(incidentEvidence).values({ id: newId("iev"), incidentId: row.id, contentHash, items }).returning();
 		const [draft] = await db.insert(incidentDraft).values({ id: newId("idrf"), incidentId: row.id, evidenceId: ev!.id, kind, status: "pending", requestedBy: userId }).returning();
 		const job = this.write(draft!, row, items, { runnerId, workspaceId: row.workspaceId, userId }).finally(() => this.running.delete(job));
@@ -212,21 +244,23 @@ export class IncidentDrafts {
 
 	private async write(draft: DraftRow, row: IncidentRow, evidence: EvidenceItem[], ctx: { runnerId: string; workspaceId: string; userId: string }): Promise<void> {
 		const { db } = this.deps;
+		// A draft discarded while it was being written stays discarded.
+		const stillPending = and(eq(incidentDraft.id, draft.id), eq(incidentDraft.status, "pending"));
 		try {
 			const prompt = draftPrompt(draft.kind, { title: row.title, status: row.status, impact: row.impact, startedAt: row.startedAt.toISOString(), resolvedAt: iso(row.resolvedAt) }, evidence);
 			const answer = await askOnce(this.deps, { ...ctx, prompt, timeoutMs: 120_000 });
 			const parsed = firstJsonObject(answer.text);
 			if (!parsed) {
-				await db.update(incidentDraft).set({ status: "error", error: "The agent's answer was not a JSON object.", agent: answer.provider, model: answer.model }).where(eq(incidentDraft.id, draft.id));
+				await db.update(incidentDraft).set({ status: "error", error: "The agent's answer was not a JSON object.", agent: answer.provider, model: answer.model }).where(stillPending);
 				return;
 			}
 			const { draft: content, dropped } = validateDraft(parsed, evidence);
-			await db.update(incidentDraft).set({ status: "ready", draft: content, dropped, agent: answer.provider, model: answer.model }).where(eq(incidentDraft.id, draft.id));
+			await db.update(incidentDraft).set({ status: "ready", draft: content, dropped, agent: answer.provider, model: answer.model }).where(stillPending);
 		} catch (err) {
 			await db
 				.update(incidentDraft)
 				.set({ status: "error", error: (err instanceof Error ? err.message : String(err)).slice(0, 500) })
-				.where(eq(incidentDraft.id, draft.id))
+				.where(stillPending)
 				.catch(() => {});
 		}
 	}
@@ -260,6 +294,32 @@ export class IncidentDrafts {
 			.set({ status: "applied", reviewedBy: row.reviewedBy ?? userId, reviewedAt: row.reviewedAt ?? new Date() })
 			.where(eq(incidentDraft.id, row.id))
 			.returning();
+		return updated!;
+	}
+
+	/**
+	 * Accept an `update` draft: posts it as the incident's next update, with the person's edits when they made any
+	 * (the text and the status), and marks the draft applied.
+	 */
+	async accept(row: DraftRow, incidentRow: IncidentRow, page: PageRow, edits: AcceptIncidentDraftBody, userId: string) {
+		if (row.kind !== "update") throw new RequestError(409, "draft_not_update", "Only an update draft can be accepted; apply a brief or postmortem instead.");
+		if (row.status !== "ready" && row.status !== "reviewed") throw new RequestError(409, "draft_not_ready", row.status === "applied" ? "This draft was posted already." : row.status === "pending" ? "The draft is still being written." : "Only a ready draft can be accepted.");
+		const content = (row.draft ?? {}) as IncidentDraftContent;
+		const body = (edits.body ?? content.update ?? "").trim();
+		if (!body) throw new RequestError(400, "nothing_to_apply", "The draft has no update text; write one before posting.");
+		const update = await this.status.addUpdate(incidentRow, page, { status: edits.status ?? content.nextStatus ?? incidentRow.status, body }, userId);
+		const [updated] = await this.deps.db
+			.update(incidentDraft)
+			.set({ status: "applied", reviewedBy: row.reviewedBy ?? userId, reviewedAt: row.reviewedAt ?? new Date() })
+			.where(eq(incidentDraft.id, row.id))
+			.returning();
+		return { draft: updated!, update };
+	}
+
+	/** Throw a draft away: it stays listed as discarded, and nothing is posted or applied. */
+	async discard(row: DraftRow, userId: string): Promise<DraftRow> {
+		if (row.status === "applied") throw new RequestError(409, "draft_applied", "This draft was applied already.");
+		const [updated] = await this.deps.db.update(incidentDraft).set({ status: "discarded", reviewedBy: userId, reviewedAt: new Date() }).where(eq(incidentDraft.id, row.id)).returning();
 		return updated!;
 	}
 

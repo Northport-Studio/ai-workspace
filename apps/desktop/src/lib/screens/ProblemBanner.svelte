@@ -24,11 +24,11 @@
 </script>
 
 <section class="flex items-start gap-4 rounded-xl border border-danger/30 bg-danger-bg p-4" role="alert" data-problem={problem.code}>
-	<span aria-hidden="true" class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-surface font-bold text-danger-text">!</span>
+	<span aria-hidden="true" class="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-(--panel) font-bold text-danger-text">!</span>
 	<div class="min-w-0 flex-1">
-		<h2 class="m-0 text-body font-semibold">{problem.title}</h2>
-		<p class="m-0 mt-1 text-small">{problem.explain}</p>
-		<p class="m-0 mt-2 text-small text-fg-muted">
+		<h2 class="m-0 text-(length:--text-md)/(--lh) font-semibold">{problem.title}</h2>
+		<p class="m-0 mt-1 text-(length:--text-sm)/(--lh)">{problem.explain}</p>
+		<p class="m-0 mt-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<span class="font-mono">Error {problem.code}</span>
 			{#if problem.detail}<span class="font-mono"> · {problem.detail}</span>{/if}
 			· <a class="font-semibold text-accent-text underline" href={problem.guide} target="_blank" rel="noreferrer">Open the guide</a>

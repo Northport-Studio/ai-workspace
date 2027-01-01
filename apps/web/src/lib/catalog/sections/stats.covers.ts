@@ -1,1 +1,1 @@
-export const covers = ["StatBlock", "StatForm", "FirstRun", "ColumnAccessList", "StatMenu"];
+export const covers = ["StatBlock", "StatForm", "ColumnAccessList", "StatMenu", "KpiTile", "RunsChart", "RunsTable", "RunStatusLabel", "MachineMeter", "PinsCard", "TurnRunCard", "RunMenu", "ToolCallRow", "TestSummary", "DiagnosisAlert", "RunStepTimeline", "RunMoveLine", "RunLog", "RunningRow", "OutputReport", "OutputScreenshots", "OutputCompare", "RecordingCard", "CapturePopover"];

@@ -24,12 +24,12 @@
 	let { author, where, when, excerpt, href = null, loading = false, missing = false, onremove }: Props = $props();
 </script>
 
-<div class="relative mb-1.5 w-full max-w-[440px] rounded-r-control border-l-2 border-line-strong bg-surface-hover px-3 py-1.5 text-small" data-quoted-message aria-busy={loading || undefined}>
-	<p class="truncate pr-5 text-fg-muted">
+<div class="relative mb-1.5 w-full max-w-[440px] rounded-r-(--r-2) border-l-2 border-line-strong bg-(--hover) px-3 py-1.5 text-(length:--text-sm)/(--lh)" data-quoted-message aria-busy={loading || undefined}>
+	<p class="truncate pr-5 text-(--text-2)">
 		{#if href}<a class="font-medium text-fg hover:underline" {href}>{author}</a>{:else}<span class="font-medium text-fg">{author}</span>{/if}{#if where}&nbsp;in {where}{/if}{#if when}&nbsp;· {when}{/if}
 	</p>
 	<p class="line-clamp-2 text-fg">{missing ? "This message is not available." : loading ? "…" : excerpt}</p>
 	{#if onremove}
-		<button type="button" class="absolute right-1 top-1 grid size-5 place-items-center rounded-control text-fg-muted hover:bg-surface-active hover:text-fg" aria-label="Stop quoting" title="Stop quoting" onclick={onremove}><Icon name="close" size={12} /></button>
+		<button type="button" class="absolute right-1 top-1 grid size-5 place-items-center rounded-(--r-2) text-(--text-2) hover:bg-(--press) hover:text-fg" aria-label="Stop quoting" title="Stop quoting" onclick={onremove}><Icon name="x" size={12} /></button>
 	{/if}
 </div>

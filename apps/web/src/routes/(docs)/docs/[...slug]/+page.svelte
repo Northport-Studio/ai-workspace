@@ -4,4 +4,4 @@
 	let { data } = $props();
 </script>
 
-<DocsArticle page={data.page} prev={data.prev} next={data.next} />
+<DocsArticle page={data.page} prev={data.prev} next={data.next} backlinks={data.backlinks} />

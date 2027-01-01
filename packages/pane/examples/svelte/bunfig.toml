@@ -1,0 +1,3 @@
+[test]
+# *.spec.ts files are vitest specs (npm test); bun test runs only *.test.ts.
+pathIgnorePatterns = ["**/*.spec.ts", "node_modules/**"]

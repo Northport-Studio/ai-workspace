@@ -24,24 +24,24 @@
 </script>
 
 {#snippet body()}
-	<span class="text-small text-fg-muted">{label}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{label}</span>
 	<div class="flex min-w-0 items-center justify-between gap-2">
-		<span class={cx("flex-none whitespace-nowrap text-h3 font-semibold", stale ? "text-fg-muted" : "text-fg")}>{value}</span>
+		<span class={cx("flex-none whitespace-nowrap text-h3 font-semibold", stale ? "text-(--text-2)" : "text-fg")}>{value}</span>
 		{#if trend}{@render trend()}{/if}
 	</div>
-	{#if detail}<span class="text-small text-fg-muted">{detail}</span>{/if}
+	{#if detail}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{detail}</span>{/if}
 	{#if children}{@render children()}{/if}
 {/snippet}
 
 {#if onselect}
 	<button
 		type="button"
-		class={cx("flex min-w-0 cursor-pointer flex-col gap-1 rounded-panel border px-4 py-3 text-left transition-colors duration-150", selected ? "border-line-strong bg-surface-active" : "border-line bg-surface hover:bg-surface-hover")}
+		class={cx("flex min-w-0 cursor-pointer flex-col gap-1 rounded-(--r-3) border px-4 py-3 text-left transition-colors duration-150", selected ? "border-line-strong bg-(--press)" : "border-line bg-(--panel) hover:bg-(--hover)")}
 		aria-pressed={selected}
 		data-stat={label}
 		data-stale={stale || undefined}
 		onclick={onselect}>{@render body()}</button
 	>
 {:else}
-	<div class="flex min-w-0 flex-col gap-1 rounded-panel border border-line bg-surface px-4 py-3" data-stat={label} data-stale={stale || undefined}>{@render body()}</div>
+	<div class="flex min-w-0 flex-col gap-1 rounded-(--r-3) border border-line bg-(--panel) px-4 py-3" data-stat={label} data-stale={stale || undefined}>{@render body()}</div>
 {/if}

@@ -59,10 +59,10 @@
 		<svg {width} {height} viewBox="0 0 {width} {height}" role="img" aria-label={label} class="block overflow-visible" onpointermove={move} onpointerleave={() => (hover = null)}>
 			{#each steps as s (s)}
 				<line x1={PAD.left} x2={width - PAD.right} y1={y(s) + 0.5} y2={y(s) + 0.5} class="stroke-line" stroke-width="1" />
-				<text x={PAD.left - 8} y={y(s) + 4} text-anchor="end" class="fill-fg-muted text-small tabular-nums">{(formatAxis ?? format)(s)}</text>
+				<text x={PAD.left - 8} y={y(s) + 4} text-anchor="end" class="fill-fg-muted text-(length:--text-sm)/(--lh) tabular-nums">{(formatAxis ?? format)(s)}</text>
 			{/each}
 			{#each axisIndexes(n, width < 420 ? 3 : 5) as i (i)}
-				<text x={x(i)} y={height - 6} text-anchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} class="fill-fg-muted text-small">{ax[i]}</text>
+				<text x={x(i)} y={height - 6} text-anchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"} class="fill-fg-muted text-(length:--text-sm)/(--lh)">{ax[i]}</text>
 			{/each}
 			{#if shaded}<path d={shaded} class="fill-fg" opacity="0.06" />{/if}
 			{#each series as s (s.name)}
@@ -79,11 +79,11 @@
 			{/if}
 		</svg>
 		{#if hover !== null}
-			<div class="pointer-events-none absolute top-0 z-10 flex w-max -translate-x-1/2 flex-col gap-0.5 rounded-control border border-line bg-surface px-2.5 py-1.5 text-small shadow-overlay" style="left:{tipLeft}%" role="status">
+			<div class="pointer-events-none absolute top-0 z-10 flex w-max -translate-x-1/2 flex-col gap-0.5 rounded-(--r-2) border border-line bg-(--panel) px-2.5 py-1.5 text-(length:--text-sm)/(--lh) shadow-overlay" style="left:{tipLeft}%" role="status">
 				<span class="font-medium text-fg">{labels[hover]}</span>
 				{#each series as s (s.name)}
 					{@const v = s.values[hover]}
-					<span class={s.dashed ? "text-fg-muted" : "text-fg"}>{s.name}: {v === undefined ? "None" : format(v)}</span>
+					<span class={s.dashed ? "text-(--text-2)" : "text-fg"}>{s.name}: {v === undefined ? "None" : format(v)}</span>
 				{/each}
 			</div>
 		{/if}

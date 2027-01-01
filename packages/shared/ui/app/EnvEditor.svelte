@@ -73,7 +73,7 @@
 		onchange(entries.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 	}
 
-	const field = "h-8 min-w-0 rounded-control border border-line-strong bg-surface px-2 font-mono text-small text-fg placeholder:text-fg-muted disabled:opacity-60";
+	const field = "h-8 min-w-0 rounded-(--r-2) border border-line-strong bg-(--panel) px-2 font-mono text-(length:--text-sm)/(--lh) text-fg placeholder:text-(--text-2) disabled:opacity-60";
 </script>
 
 <div class="flex flex-col gap-[8px] text-fg" data-env-editor data-env-count={entries.length}>
@@ -82,14 +82,14 @@
 			{#each groups as group (group.key)}
 				<div class="flex flex-col gap-[6px]" data-env-group={group.title}>
 					<div class="flex min-h-6 flex-wrap items-center gap-x-[8px]">
-						<span class={group.app || group.repo ? "font-mono text-small font-medium text-fg-muted" : "text-small font-medium text-fg-muted"}>{group.title}</span>
+						<span class={group.app || group.repo ? "font-mono text-(length:--text-sm)/(--lh) font-medium text-(--text-2)" : "text-(length:--text-sm)/(--lh) font-medium text-(--text-2)"}>{group.title}</span>
 						{#if group.app && group.repo && onopenapp}
 							{@const [repo, app] = [group.repo, group.app]}
 							<Button variant="ghost" size="sm" onclick={() => onopenapp(repo, app)}>Everything {app} gets</Button>
 						{/if}
 					</div>
 					{#each group.rows as { row, index: i } (i)}
-						<div class="flex flex-wrap items-center gap-[6px] rounded-panel border border-line bg-surface px-[8px] py-[6px]" data-env-row={row.name} data-env-needs-value={needsValue(row) ? "" : undefined}>
+						<div class="flex flex-wrap items-center gap-[6px] rounded-(--r-3) border border-line bg-(--panel) px-[8px] py-[6px]" data-env-row={row.name} data-env-needs-value={needsValue(row) ? "" : undefined}>
 							<input class="{field} flex-[1_1_140px]" aria-label="Name" placeholder="Name" spellcheck="false" value={row.name} disabled={readOnly} oninput={(event) => update(i, { name: event.currentTarget.value.trim() })} />
 							<input
 								class="{field} flex-[2_1_180px]"
@@ -102,8 +102,8 @@
 								disabled={readOnly}
 								oninput={(event) => update(i, { value: event.currentTarget.value })}
 							/>
-							{#if needsValue(row)}<span class="flex flex-none items-center gap-1 text-small text-warn-text" data-env-needs><Icon name="alert" size={14} class="flex-none" />Needs a value</span>{/if}
-							<span class="flex flex-none items-center gap-[6px] px-[2px] text-small text-fg-muted">
+							{#if needsValue(row)}<span class="flex flex-none items-center gap-1 text-(length:--text-sm)/(--lh) text-warn-text" data-env-needs><Icon name="circle-alert" size={14} class="flex-none" />Needs a value</span>{/if}
+							<span class="flex flex-none items-center gap-[6px] px-[2px] text-(length:--text-sm)/(--lh) text-(--text-2)">
 								<Checkbox checked={row.secret} label="Secret" size={14} disabled={readOnly} onchange={(secret) => update(i, secret ? { secret } : { secret, value: row.value ?? "", set: false })} />
 								<span aria-hidden="true">Secret</span>
 							</span>
@@ -118,7 +118,7 @@
 								</select>
 							{/if}
 							{#if !readOnly}
-								<IconButton label="Remove {row.name || 'variable'}" size={28} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="close" size={16} /></IconButton>
+								<IconButton label="Remove {row.name || 'variable'}" size={28} variant="bare" onclick={() => onchange(entries.filter((_, j) => j !== i))}><Icon name="x" size={16} /></IconButton>
 							{/if}
 						</div>
 					{/each}
@@ -126,18 +126,18 @@
 			{/each}
 		</div>
 	{:else}
-		<p class="m-0 text-body text-fg-muted">No variables.</p>
+		<p class="m-0 text-(length:--text-md)/(--lh) text-(--text-2)">No variables.</p>
 	{/if}
 
 	{#if error || (dirty && problem)}
-		<p class="m-0 text-small text-danger-text" data-env-problem>{error ?? problem}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-danger-text" data-env-problem>{error ?? problem}</p>
 	{/if}
 
 	{#if !readOnly}
 		<div class="flex flex-wrap items-center gap-[8px]">
 			<Button variant="ghost" size="sm" onclick={() => onchange([...entries, { name: "", value: "", secret: false, set: false, repo: null, app: null }])}><Icon name="plus" size={16} />Add variable</Button>
 			<span class="flex-1"></span>
-			{#if dirty}<span class="text-small text-fg-muted">Unsaved</span>{/if}
+			{#if dirty}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Unsaved</span>{/if}
 			<Button variant="primary" size="sm" loading={saving} disabled={!dirty || !!problem} onclick={() => onsave()}>Save</Button>
 		</div>
 	{/if}

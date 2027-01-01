@@ -1,25 +1,27 @@
 /**
- * Plan 05: Yard's features are By Yard mods. Turning one off takes its pages, rows, box commands and agent rules away
- * and leaves the core and the feature's data alone; turning it on brings it all back; a copy stays the feature.
+ * D5: mods are add-ons only. Calendar, insights, feedback and preview are part of Yard and switched in Settings ›
+ * Features, for the org and for a project; off takes their box commands, agent rules and pages away and keeps their
+ * data, on brings them back. The composer, sidebar, messages and checklist are always on. None of these is a mod.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ModDetail, ModDraftDto, ModSummary } from "@yard/shared/contract";
+import type { FeatureStateList, ModSummary } from "@yard/shared/contract";
 import { BoxCliOp } from "@yard/shared/protocol";
 import { BoxCli } from "../lib/box-cli.ts";
 import { buildPrompt, type PromptInput } from "../lib/chat/prompt.ts";
 import { RequestError } from "@yard/shared";
 import { createTestApp, okJson, type TestApp, type TestUser } from "../testing/harness.ts";
 
-describe("Yard's features as mods", () => {
+describe("Yard's features, switched in Settings › Features", () => {
 	let t: TestApp;
 	let alex: TestUser;
+	let orgId: string;
 	let wsId: string;
 	let runnerId: string;
 	let base: string;
 	let cli: BoxCli;
 	const json = okJson;
 	const off = async () => (await json<{ featuresOff: string[] }>(alex.get(`${base}/active-mods`))).featuresOff;
-	const turn = (mod: string, enabled: boolean) => json<ModSummary>(alex.put(`${base}/mods/${mod}/enabled`, { scope: "workspace", enabled }));
+	const setFeature = (feature: string, enabled: boolean | null, project?: string) => json<FeatureStateList>(alex.put(`/v1/orgs/${orgId}/features/${feature}`, { enabled, project: project ?? null }));
 	/** A command from the workspace's box in an agent turn: its error code, or ok. */
 	async function box(request: Record<string, unknown>): Promise<string> {
 		const session = t.deps.boxSessions.issue({ userId: alex.id, workspaceId: wsId, container: null, kind: "turn", ref: "turn-1", ttlMs: 60_000 });
@@ -40,7 +42,7 @@ describe("Yard's features as mods", () => {
 	beforeAll(async () => {
 		t = await createTestApp();
 		alex = await t.signUp("alex@northport.dev", "Alex Kim");
-		const orgId = await t.createOrg(alex, "Northport");
+		orgId = await t.createOrg(alex, "Northport");
 		runnerId = await t.addRunner(orgId, { name: "northport-01" });
 		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", runnerId });
 		base = `/v1/workspaces/${wsId}`;
@@ -48,80 +50,104 @@ describe("Yard's features as mods", () => {
 	});
 	afterAll(() => t.close());
 
-	test("every feature is a By Yard mod, on by default", async () => {
+	test("the Mods list has add-ons only; Yard's own parts are not mods and can't be switched as one", async () => {
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`${base}/mods`));
-		for (const id of ["actions", "insights", "health-checks", "feedback", "prototypes", "hosting", "plan", "messages", "docs", "sidebar", "composer", "preview", "running", "everything"]) {
-			expect(mods.find((m) => m.id === id)).toMatchObject({ source: "byyard", on: true });
+		const ids = mods.map((m) => m.id);
+		for (const id of ["calendar", "insights", "feedback", "preview", "composer", "sidebar", "messages", "checklist", "plan", "docs", "running"]) expect(ids, id).not.toContain(id);
+		expect(mods.every((m) => !m.foldedInto)).toBe(true);
+		for (const id of ["composer", "checklist"]) {
+			const res = await alex.put(`${base}/mods/${id}/enabled`, { scope: "workspace", enabled: false });
+			expect(res.status, id).toBe(409);
+			expect(await res.json()).toMatchObject({ code: "mod_core" });
 		}
 		expect(await off()).toEqual([]);
 	});
 
-	test("a feature's page is its mod's page view: on, the view is there; off, it goes (plan 17)", async () => {
-		const pageOf = async () => {
-			const { mods } = await json<{ mods: { id: string; views: { path: string; view: { id?: string; slots: unknown } }[] }[] }>(alex.get(`${base}/active-mods`));
-			return mods.find((m) => m.id === "actions")?.views.find((v) => v.path === "views/page.json") ?? null;
-		};
-		expect(await pageOf()).toMatchObject({ view: { id: "page", slots: ["pane.tab"] } });
-		await turn("actions", false);
-		expect(await pageOf()).toBeNull();
-		await turn("actions", true);
-		expect(await pageOf()).not.toBeNull();
+	test("an old client's mod switch of a feature lands on its switch, and reads come from it (CLI ≤ 0.73)", async () => {
+		const project = async () => (await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`))).features.find((f) => f.key === "insights")!;
+		// The workspace scope is the project's switch.
+		const offed = await json<ModSummary>(alex.put(`${base}/mods/insights/enabled`, { scope: "workspace", enabled: false }));
+		expect(offed).toMatchObject({ id: "insights", on: false, source: "byyard", installs: [{ scope: "workspace", scopeId: wsId, enabled: false }] });
+		expect(await project()).toMatchObject({ enabled: false, org: true, project: false });
+		expect(await off()).toEqual(["insights"]);
+		expect((await json<ModSummary>(alex.get(`${base}/mods/insights`))).on).toBe(false);
+		// Nothing is written to the old installs.
+		const { modInstall } = await import("../db/schema/index.ts");
+		const { eq } = await import("drizzle-orm");
+		expect(await t.deps.db.select().from(modInstall).where(eq(modInstall.modId, "insights"))).toEqual([]);
+		// The org scope is the org's switch; a person's own switch hides it for them alone.
+		await json(alex.put(`${base}/mods/insights/enabled`, { scope: "workspace", enabled: true }));
+		await json(alex.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: false }));
+		expect((await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features`))).features.find((f) => f.key === "calendar")).toMatchObject({ enabled: false, org: false });
+		await json(alex.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: true }));
+		await json(alex.put(`${base}/mods/feedback/enabled`, { scope: "user", enabled: false }));
+		expect(await off()).toEqual(["feedback"]);
+		expect((await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`))).features.find((f) => f.key === "feedback")).toMatchObject({ enabled: true, org: true });
+		const sam = await t.addMember(alex, orgId, "sam@northport.dev", "Sam");
+		expect((await sam.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: false })).status).toBe(403);
+		await json(alex.put(`${base}/mods/feedback/enabled`, { scope: "user", enabled: true }));
+		expect(await off()).toEqual([]);
+		// The project follows the org again, for the tests after.
+		await setFeature("insights", null, wsId);
 	});
 
-	test("turning Health checks off takes its commands and rules away, and the core keeps working; on brings them back", async () => {
-		const before = await box({ op: "monitors.flows.list" });
-		expect(before).not.toBe("feature_off");
-		expect(prompt([])).toContain("# Monitors");
+	test("every feature is on until it is switched off; the list names the five", async () => {
+		const { features } = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`));
+		expect(features.map((f) => f.key)).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
+		expect(features.every((f) => f.enabled && f.org && f.project === null)).toBe(true);
+	});
 
-		await turn("health-checks", false);
-		expect(await off()).toEqual(["health"]);
-		expect(await box({ op: "monitors.flows.list" })).toBe("feature_off");
-		expect(prompt(["health"])).not.toContain("# Monitors");
-		// The core, and the other features, carry on.
+	test("off for the org hides a feature's box commands and rules, and back on brings them", async () => {
 		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
+		await setFeature("insights", false);
+		expect(await off()).toEqual(["insights"]);
+		expect(await box({ op: "insights.list" })).toBe("feature_off");
+		// The core and the other features carry on.
 		expect(await box({ op: "mods.list" })).toBe("ok");
-		expect(prompt(["health"])).toContain("# Setting up apps");
-
-		await turn("health-checks", true);
+		await setFeature("insights", true);
 		expect(await off()).toEqual([]);
-		expect(await box({ op: "monitors.flows.list" })).toBe(before);
-	});
-
-	test("the shell's parts are mods too: off, each is listed off for the page to hide, and back on when turned on", async () => {
-		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, false);
-		expect([...(await off())].sort()).toEqual(["composer", "everything", "preview", "running", "sidebar"]);
-		// They own no routes: the core and the other features carry on.
-		expect(await box({ op: "mods.list" })).toBe("ok");
 		expect(await box({ op: "insights.list" })).not.toBe("feature_off");
-		for (const mod of ["sidebar", "composer", "preview", "running", "everything"]) await turn(mod, true);
+	});
+
+	test("a project follows the org until it sets its own, and follows it again after", async () => {
+		await setFeature("feedback", false);
+		expect(await off()).toEqual(["feedback"]);
+		let list = await setFeature("feedback", true, wsId);
+		expect(list.features.find((f) => f.key === "feedback")).toMatchObject({ enabled: true, org: false, project: true });
+		expect(await off()).toEqual([]);
+		list = await setFeature("feedback", null, wsId);
+		expect(list.features.find((f) => f.key === "feedback")).toMatchObject({ enabled: false, project: null });
+		expect(await off()).toEqual(["feedback"]);
+		await setFeature("feedback", true);
 		expect(await off()).toEqual([]);
 	});
 
-	test("Prototypes is a mod: on, the agent is told how to make one; off, that goes, and on brings it back", async () => {
-		expect(prompt(await off())).toContain("# Prototypes");
-		await turn("prototypes", false);
-		expect(await off()).toContain("prototypes");
-		expect(prompt(await off())).not.toContain("# Prototypes");
-		await turn("prototypes", true);
-		expect(await off()).not.toContain("prototypes");
-		expect(prompt(await off())).toContain("# Prototypes");
+	test("a person can hide a feature for themselves alone, and cannot turn on what the org turned off", async () => {
+		const mine = (enabled: boolean | null) => json<FeatureStateList>(alex.put(`/v1/orgs/${orgId}/features/calendar`, { enabled, me: true }));
+		let list = await mine(false);
+		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ enabled: true, org: true, user: false });
+		expect(await off()).toEqual(["calendar"]);
+		// The org's answer is still on: only Alex's own switch hides it.
+		list = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features`));
+		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ enabled: true, user: false });
+		list = await mine(null);
+		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ user: null });
+		expect(await off()).toEqual([]);
+		await setFeature("calendar", false);
+		await mine(true);
+		expect(await off()).toEqual(["calendar"]);
+		await setFeature("calendar", true);
 	});
 
-	test("each feature's rules leave the prompt with it", () => {
-		expect(prompt(["hosting"])).not.toContain("# Setting up apps");
-		expect(prompt(["feedback"])).not.toContain("# Connecting an app to this workspace's feedback");
-		expect(prompt([]).length).toBeGreaterThan(prompt(["actions", "insights", "health", "feedback", "prototypes", "hosting", "plan", "messages", "canvas", "docs"]).length);
+	test("the checklist is always on: its view is among the active ones, its actions keep their names", async () => {
+		const { mods } = await json<{ mods: { id: string; views: unknown[] }[] }>(alex.get(`${base}/active-mods`));
+		expect(mods.find((m) => m.id === "checklist")?.views.length).toBeGreaterThan(0);
 	});
 
-	test("a copy of Health checks, changed through a draft, is still the feature", async () => {
-		const draft = await json<ModDraftDto>(alex.post(`${base}/mods/health-checks/drafts`, { summary: "Our own rules", files: { "rules.md": "Name every check after the page it watches." } }));
-		await json(alex.post(`${base}/mods/health-checks/drafts/${draft.id}/decision`, { decision: "approve" }));
-		const copy = await json<ModDetail>(alex.get(`${base}/mods/health-checks`));
-		expect(copy).toMatchObject({ source: "local", copiedFrom: { id: "health-checks" } });
-		expect(await off()).toEqual([]);
-		await turn("health-checks", false);
-		expect(await off()).toEqual(["health"]);
-		await turn("health-checks", true);
-		expect(await off()).toEqual([]);
+	test("Prototypes and Monitors are part of Yard: the agent is told of them whatever is off", () => {
+		for (const off of [[], ["feedback", "insights", "calendar", "preview"]]) {
+			expect(prompt(off)).toContain("# Prototypes");
+			expect(prompt(off)).toContain("# Monitors");
+		}
 	});
 });

@@ -13,18 +13,14 @@
 	import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { BLOCK_KIND } from "#lib/container/project-page.ts";
-	import { libraryDocsProps } from "#lib/library/nav-props.svelte.ts";
-	import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
+	import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 	import ContextBlocksPane from "./ContextBlocksPane.svelte";
 	import { repoChoice } from "#lib/code/repo-choice.ts";
-	import { api, unwrap } from "#lib/api.ts";
+	import type { ContextFeedback } from "#lib/state/context-feedback.svelte.ts";
 	import { CATEGORIES, choiceKey, ContextChoice, countsOf, filterItems, linkItem, MORE_CATEGORIES, withChosen, type CatalogCategory, type CatalogItem } from "./context-dialog.svelte.ts";
 
-	import { investigationOf } from "./investigations.ts";
-	import { prototypeRows } from "./nav-items.svelte.ts";
-
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		title?: string;
 		description?: string;
 		/** What is in the context when it opens. */
@@ -41,6 +37,8 @@
 		above?: Snippet;
 		/** Also feedback and links (a pasted address): what a ticket's "+ Add context" takes. */
 		more?: boolean;
+		/** With `more`: the workspace's open feedback, a system the caller makes (`ContextFeedback`). */
+		feedback?: ContextFeedback;
 		onconfirm: (refs: WorkRef[]) => void;
 		onclose: () => void;
 	}
@@ -57,34 +55,21 @@
 		busy = false,
 		above,
 		more = false,
+		feedback,
 		onconfirm,
 		onclose,
 	}: Props = $props();
 
-	const workspace = $derived(session.workspace!);
+	const workspace = $derived(session.project!);
 	const sheets = $derived(session.sheets);
 	const sources = $derived(sourcesOf(workspace.id));
 	$effect(() => sources.use());
 	const files = $derived(chatFilesOf(workspace.id, null));
 	$effect(() => files.use());
 
-	/** The open feedback of the workspace, read once when the dialog is asked for it. */
-	let feedback = $state.raw<CatalogItem[]>([]); // server-cache: the workspace's open feedback, for `more`
+	// The open feedback of the workspace, read once while the dialog is open and asked for it.
 	$effect(() => {
-		if (!more) return;
-		const ws = workspace.id;
-		let gone = false;
-		unwrap(api.GET("/v1/workspaces/{ws}/entities", { params: { path: { ws }, query: { kind: "feedback", where: "Status.state:new|seen|in_progress", limit: 200 } } }))
-			.then(({ entities }) => {
-				if (gone) return;
-				feedback = entities.map((entity): CatalogItem => {
-					const title = (entity.components.Title?.data as { text?: string } | undefined)?.text;
-					const id = entity.id.startsWith("feedback:") ? entity.id : `feedback:${entity.id}`;
-					return { category: "feedback", ref: { kind: "entity", id, label: title || "Feedback" } };
-				});
-			})
-			.catch(() => (feedback = []));
-		return () => (gone = true);
+		if (more && feedback) return feedback.use(workspace.id);
 	});
 	const categories = $derived(more ? CATEGORIES : CATEGORIES.filter((item) => !MORE_CATEGORIES.includes(item.id)));
 
@@ -105,27 +90,22 @@
 		const items: CatalogItem[] = [];
 		/** Where a doc or prototype is kept, when it is not the workspace's own docs. */
 		const where = (home: string | null) => (home ? sheets?.byId(home)?.name : undefined);
-		// The docs on screen as they are now (a doc made a moment ago is in), then the rest of the library.
-		const open = session.library;
-		const openHome = open ? open.library.host.homeId() : undefined;
 		const seen = new Set<string>();
-		const docs = [...(open ? libraryDocsProps(open).docs.map((doc) => ({ id: doc.id, title: doc.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.docs ?? [])];
-		for (const doc of docs) {
+		for (const doc of sheets?.library.docs ?? []) {
 			if (seen.has(doc.id)) continue;
 			seen.add(doc.id);
 			items.push({ category: "docs", ref: { kind: "doc", id: doc.id, label: doc.title || "Untitled", sheetId: doc.sheetId ?? null }, where: where(doc.sheetId) });
 		}
-		const prototypes = [...(open ? prototypeRows(open, "").map((row) => ({ id: row.id, title: row.title, sheetId: openHome ?? null })) : []), ...(sheets?.library.prototypes ?? [])];
-		for (const row of prototypes) {
+		for (const row of sheets?.library.prototypes ?? []) {
 			if (seen.has(row.id)) continue;
 			seen.add(row.id);
 			items.push({ category: "prototypes", ref: { kind: "prototype", id: row.id, label: row.title || "Prototype", sheetId: row.sheetId, blockType: "prototype" }, where: where(row.sheetId) });
 		}
+		// An investigation: a question an agent answers in a doc of the project.
 		for (const sheet of sheets?.investigations ?? []) {
-			const item = investigationOf(sheet, sheets);
-			if (item) items.push({ category: "research", ref: { kind: "research", id: item.sheetId, label: item.title || "Research project" } });
+			if (sheet.id && sheet.kind === "investigation" && sheet.investigation) items.push({ category: "research", ref: { kind: "research", id: sheet.id, label: sheet.investigation.question || sheet.name || "Research project" } });
 		}
-		for (const container of session.containers) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
+		for (const container of session.runs) items.push({ category: "projects", ref: { kind: "project", id: container.id, label: container.title || container.slug }, kind: container.agentState === "running" ? "Running" : undefined });
 		// Its clone state, where it is not ready: "Cloning 45%", "Could not be cloned" (a project leaves a failed one out).
 		for (const mounted of sources.repos) {
 			const choice = repoChoice(mounted);
@@ -133,7 +113,7 @@
 		}
 		for (const entry of session.blockIndex.contextual) items.push({ category: "blocks", ref: { kind: "block", id: entry.block.id, label: entry.title, sheetId: entry.sheet.id, blockType: entry.block.type }, where: entry.tab, kind: entry.block.type });
 		for (const path of files.paths) items.push({ category: "files", ref: { kind: "file", id: path, path, label: path.split("/").pop() ?? path }, where: path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : undefined });
-		if (more) items.push(...feedback);
+		if (more && feedback) items.push(...feedback.items);
 		return withChosen(items, choice.chosen);
 	});
 
@@ -164,13 +144,13 @@
 	function confirmAll() {
 		onconfirm(choice.chosen);
 	}
-	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-control border-none px-2 text-left text-body text-fg max-sm:min-h-11";
+	const LEFT = "flex min-h-9 w-full min-w-0 items-center gap-2 rounded-(--r-2) border-none px-2 text-left text-(length:--text-md)/(--lh) text-fg max-sm:min-h-11";
 </script>
 
 <Modal width={only ? 1080 : 1000} height={660} sheet label={title} onclose={() => !busy && onclose()}>
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
-		class={["relative flex min-h-0 flex-1 flex-col", over && "outline outline-2 -outline-offset-2 outline-focus"]}
+		class={["relative flex min-h-0 flex-1 flex-col", over && "outline outline-2 -outline-offset-2 outline-accent"]}
 		data-dialog={only ? "context-picker" : "context-selector"}
 		ondragover={(event) => {
 			if (!dragKinds(event.dataTransfer?.types).items) return;
@@ -188,16 +168,16 @@
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
 			{#if !only}
 				<nav aria-label="Categories" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-selector-categories>
-					<button type="button" class={[LEFT, category === "all" ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={category === "all" ? "true" : undefined} data-selector-category="all" onclick={() => (category = "all")}>
-						<Icon name="layers" size={16} class="flex-none text-fg-muted" /><span class="min-w-0 flex-1 truncate">Everything</span><span class="flex-none text-small font-normal text-fg-muted">{matching.length}</span>
+					<button type="button" class={[LEFT, category === "all" ? "bg-(--press) font-semibold" : "bg-transparent hover:bg-(--hover)"]} aria-current={category === "all" ? "true" : undefined} data-selector-category="all" onclick={() => (category = "all")}>
+						<Icon name="layers" size={16} class="flex-none text-(--text-2)" /><span class="min-w-0 flex-1 truncate">Everything</span><span class="flex-none text-(length:--text-sm)/(--lh) font-normal text-(--text-2)">{matching.length}</span>
 					</button>
 					{#each categories as item (item.id)}
 						{@const picked = choice.chosen.filter((ref) => categoryOfRef(ref) === item.id).length}
-						<button type="button" class={[LEFT, category === item.id ? "bg-surface-active font-semibold" : "bg-transparent hover:bg-surface-hover"]} aria-current={category === item.id ? "true" : undefined} data-selector-category={item.id} onclick={() => (category = item.id)}>
-							<Icon name={item.icon} size={16} class="flex-none text-fg-muted" />
+						<button type="button" class={[LEFT, category === item.id ? "bg-(--press) font-semibold" : "bg-transparent hover:bg-(--hover)"]} aria-current={category === item.id ? "true" : undefined} data-selector-category={item.id} onclick={() => (category = item.id)}>
+							<Icon name={item.icon} size={16} class="flex-none text-(--text-2)" />
 							<span class="min-w-0 flex-1 truncate">{item.label}</span>
-							{#if picked > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-small font-normal text-fg">{picked}</span>{/if}
-							{#if item.id !== "blocks"}<span class="flex-none text-small font-normal text-fg-muted">{counts[item.id]}</span>{/if}
+							{#if picked > 0}<span class="flex-none rounded-full bg-accent-subtle px-1.5 text-(length:--text-sm)/(--lh) font-normal text-fg">{picked}</span>{/if}
+							{#if item.id !== "blocks"}<span class="flex-none text-(length:--text-sm)/(--lh) font-normal text-(--text-2)">{counts[item.id]}</span>{/if}
 						</button>
 					{/each}
 				</nav>
@@ -207,7 +187,7 @@
 			{:else}
 				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 					<div class="flex h-10 flex-none items-center gap-2 border-b border-line px-4">
-						<h3 class="m-0 min-w-0 flex-1 truncate text-body font-semibold">{current?.label ?? "Everything"}</h3>
+						<h3 class="m-0 min-w-0 flex-1 truncate text-(length:--text-md)/(--lh) font-semibold">{current?.label ?? "Everything"}</h3>
 						{#if visible.length > 0}
 							<span class="flex flex-none" data-selector-all><Button variant="ghost" size="sm" onclick={() => (allOn ? choice.remove(visible.map((item) => choiceKey(item.ref))) : choice.add(visible.map((item) => item.ref)))}>{allOn ? "Clear these" : `Select ${visible.length}`}</Button></span>
 						{/if}
@@ -216,10 +196,10 @@
 						{#each visible as item (choiceKey(item.ref))}
 							<ResourceRow variant="pick" pickMode="checkbox" label={item.ref.label} tag={item.kind ?? labelOf(item.category)} tagIcon={iconOf(item.category)} aside={[item.where].filter((w): w is string => !!w)} picked={choice.has(item.ref)} pickDrag ondragstart={(event) => setRefDrag(event.dataTransfer, item.ref)} data-selector-row={item.ref.id} data-picked={choice.has(item.ref) || undefined} ontoggle={() => choice.toggle(item.ref)} />
 						{:else}
-							<p class="m-0 p-4 text-body text-fg-muted" data-selector-empty>{query ? `Nothing matches “${query}”.` : onlySelected ? "Nothing selected yet." : (current?.empty ?? "Nothing here yet.")}</p>
+							<p class="m-0 p-4 text-(length:--text-md)/(--lh) text-(--text-2)" data-selector-empty>{query ? `Nothing matches “${query}”.` : onlySelected ? "Nothing selected yet." : (current?.empty ?? "Nothing here yet.")}</p>
 						{/each}
 						{#if visibleAll.length > LIMIT}
-							<p class="m-0 p-3 text-small text-fg-muted">Showing {LIMIT} of {visibleAll.length}. Search to narrow the list.</p>
+							<p class="m-0 p-3 text-(length:--text-sm)/(--lh) text-(--text-2)">Showing {LIMIT} of {visibleAll.length}. Search to narrow the list.</p>
 						{/if}
 					</div>
 				</div>
@@ -227,12 +207,12 @@
 		</div>
 		<DialogFooter justify="between">
 			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" data-picker-chosen={choice.chosen.length}>
-				{#if choice.chosen.length > 0}<span class="text-small text-fg-muted">In context</span>{/if}
+				{#if choice.chosen.length > 0}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">In context</span>{/if}
 				{#each choice.chosen as ref (choiceKey(ref))}
 					{@const block = ref.kind === "block" || ref.kind === "prototype"}
 					<ResourceChip label={ref.label} note={block ? (BLOCK_KIND[ref.blockType ?? ""] ?? "Block") : undefined} icon={block ? undefined : iconOf(categoryOfRef(ref))} removable onremove={() => choice.remove([choiceKey(ref)])} class="min-w-0 flex-none" data-picker-chip={choiceKey(ref)} />
 				{:else}
-					<span class="text-small text-fg-muted" data-picker-none>{only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-none>{only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}</span>
 				{/each}
 			</div>
 			<div class="flex flex-none items-center gap-2">

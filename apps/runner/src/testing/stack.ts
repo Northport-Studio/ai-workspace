@@ -27,9 +27,9 @@ export interface TestStack {
 	signUp(email: string, name?: string): Promise<Person>;
 	/** Registers an org runner through the API and connects a real runner process-driver instance to it. `token` is the runner token it was given for the setup token. */
 	/** `env`: the runner's own settings (`RUNNER_*`). */
-	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting">): Promise<{ runnerId: string; token: string; test: TestRunner }>;
+	startRunner(owner: Person, orgId: string, name?: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting" | "control">): Promise<{ runnerId: string; token: string; test: TestRunner }>;
 	/** Connects a real runner with a token registered some other way (an official runner, say). */
-	connectRunner(token: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting">): Promise<TestRunner>;
+	connectRunner(token: string, env?: Record<string, string>, options?: Pick<RunnerOptions, "hosting" | "control">): Promise<TestRunner>;
 	/** Stops the HTTP server and starts a new one on the same port and database, as a deploy would. */
 	restartApi(): Promise<void>;
 	/** Boots another API process on the same database (several processes behind one load balancer). */

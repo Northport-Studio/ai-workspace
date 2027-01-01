@@ -1,1 +1,1 @@
-export const covers = ["ConflictList", "ConflictHunk", "ConflictContext", "ConflictFilePick"];
+export const covers = ["ConflictFilePick"];

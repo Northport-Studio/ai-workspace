@@ -21,8 +21,8 @@
 	});
 
 	const ALL_TILES: AddTile[] = [
-		{ id: "note", name: "Note, upload or link", icon: "note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
-		{ id: "repo", name: "Repository", icon: "repo", detail: "A repository of this workspace, to read or to give projects as a worktree." },
+		{ id: "note", name: "Note, upload or link", icon: "sticky-note", detail: "Anything you want to keep. Pasting onto the board does the same.", more: [{ id: "upload", label: "Upload files" }, { id: "link", label: "Link" }] },
+		{ id: "repo", name: "Repository", icon: "book-marked", detail: "A repository of this workspace, to read or to give projects as a worktree." },
 		{ id: "prototype", name: "Prototype", icon: "layers", detail: "The agent mocks a change on your own pages. You review the screens, then make a spec from them." },
 		{ id: "spec", name: "Spec", icon: "file-text", detail: "A document for one piece of work. Link blocks to it, then make a project from it." },
 		{ id: "stat", name: "Stat", icon: "table", detail: "Ask a question of a database. It stays on the board as a number, graph or table." },
@@ -53,45 +53,45 @@
 			<SpecBlock title={p.title} paragraph={p.paragraph} counts={p.counts} />
 		{/if}
 	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "SpecPanel"}
 	{#if p.panel === "loading"}
-		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">
+		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-(--r-3) border border-line">
 			<SpecPanel project={{ label: "Writing spec", tone: "info" }} where="Project: Folder permissions" loading links={[]} onclose={() => {}}><span></span></SpecPanel>
 		</div>
 	{:else if p.panel === "error"}
-		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">
+		<div class="h-[160px] w-full max-w-[560px] overflow-hidden rounded-(--r-3) border border-line">
 			<SpecPanel project={{ label: "Failed", tone: "danger" }} where="Project: Monitors for atlas" error="The project's spec cannot be opened right now: the computer is offline." onclose={() => {}}><span></span></SpecPanel>
 		</div>
 	{:else if p.panel === "project"}
-		<div class="h-[300px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">
+		<div class="h-[300px] w-full max-w-[560px] overflow-hidden rounded-(--r-3) border border-line">
 			<SpecPanel project={{ label: "Working", tone: "info" }} where="Project: Export as CSV" onclose={() => {}}>
 				<div class="paper-doc">
 					<h1>Export as CSV</h1>
 					<p>People export what they selected.</p>
 				</div>
 				{#snippet extra()}
-					<section class="flex flex-col gap-1 rounded-panel border border-line p-3">
-						<span class="text-small font-medium text-fg-muted">Plan and progress</span>
-						<span class="text-small text-fg">Step 2 of 5: add the export endpoint</span>
+					<section class="flex flex-col gap-1 rounded-(--r-3) border border-line p-3">
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-(--text-2)">Plan and progress</span>
+						<span class="text-(length:--text-sm)/(--lh) text-fg">Step 2 of 5: add the export endpoint</span>
 					</section>
 				{/snippet}
 				{#snippet footer()}
 					<div class="flex items-center justify-end gap-3">
-						<p class="m-0 flex-1 text-small text-fg-muted">The agent is working.</p>
+						<p class="m-0 flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">The agent is working.</p>
 						<Button variant="secondary" onclick={() => (note = "stop")}>Stop</Button>
 					</div>
 				{/snippet}
 			</SpecPanel>
 		</div>
 	{:else}
-		<div class="h-[520px] w-full max-w-[560px] overflow-hidden rounded-panel border border-line">
+		<div class="h-[520px] w-full max-w-[560px] overflow-hidden rounded-(--r-3) border border-line">
 			<SpecPanel where="On tab Context" {links} {picking} onlink={(id) => (note = `show ${id}`)} onunlink={(id) => (links = links.filter((link) => link.id !== id))} onpick={() => (picking = !picking)} onclose={() => (note = "close")}>
 				<div class="paper-doc">
 					<h1>Add bulk select to the asset library</h1>
 					<h2>Goal</h2>
 					<p>People select a batch of assets, then delete them or move them to a folder. Reuse the bulk action bar from the users table, and offer Undo after a delete.</p>
-					<p><img src={SKETCH} alt="A grid of assets with two selected" class="w-full rounded-control border border-line" /></p>
+					<p><img src={SKETCH} alt="A grid of assets with two selected" class="w-full rounded-(--r-2) border border-line" /></p>
 					<h2>Acceptance criteria</h2>
 					<ul data-type="taskList">
 						<li data-checked="false"><label><input type="checkbox" disabled aria-label="Not done" /></label><div><p>Shift-click selects a range of assets</p></div></li>
@@ -100,7 +100,7 @@
 				</div>
 				{#snippet footer()}
 					<div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-						<p class="m-0 min-w-[200px] flex-1 text-small text-fg-muted">Makes a project with atlas as a worktree. Its agent completes this spec, then waits for you.</p>
+						<p class="m-0 min-w-[200px] flex-1 text-(length:--text-sm)/(--lh) text-(--text-2)">Makes a project with atlas as a worktree. Its agent completes this spec, then waits for you.</p>
 						<Button variant="secondary" onclick={() => (note = "start work")}>Start work</Button>
 						<Button variant="primary" onclick={() => (note = "write spec")}>Write spec</Button>
 					</div>
@@ -108,10 +108,10 @@
 			</SpecPanel>
 		</div>
 	{/if}
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {:else if kind === "AddMenu"}
-	<div class="w-[400px] max-w-full rounded-panel border border-line bg-surface {p.disabled ? '' : 'shadow-overlay'}">
+	<div class="w-[400px] max-w-full rounded-(--r-3) border border-line bg-(--panel) {p.disabled ? '' : 'shadow-overlay'}">
 		<AddMenu {tiles} extras={p.extras ? [{ id: "group", label: "Frame" }, { id: "tree", label: "Tree" }] : undefined} disabled={!!p.disabled} onadd={(id) => (note = `add ${id}`)} />
 	</div>
-	<span class="text-small text-fg-muted">Last action: {note}</span>
+	<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Last action: {note}</span>
 {/if}

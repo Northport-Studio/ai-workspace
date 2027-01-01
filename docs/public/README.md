@@ -62,6 +62,19 @@ Link to another page by its file, relative to this one:
 `[the canvas](../features/canvas.md#groups)`. A link to a page that does not
 exist fails the build.
 
+Code blocks next to each other that each name a tab after the language
+(`sh tab="Windows"`) are one block with a tab per system, the first showing:
+
+````markdown
+```sh tab="macOS and Linux"
+curl -fsSL https://api.useyard.app/install.sh | sh
+```
+
+```sh tab="Windows"
+irm https://api.useyard.app/install.ps1 | iex
+```
+````
+
 A live block is a fenced block whose language is `demo` followed by its id.
 The demos run on sample data in the page; `desktop-downloads` is live, the
 desktop app's downloads read from this Yard's public releases:

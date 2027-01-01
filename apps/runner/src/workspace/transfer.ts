@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { RUNTIME_DIR, USER_HOME_DIR } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import type { StreamContext } from "../rpc.ts";
 
@@ -24,6 +24,9 @@ export const TRANSFER_EXCLUDES = ["node_modules", ".cache", ".venv", "__pycache_
  * latter also covers archives from runners that still pack it.
  */
 export const MOUNT_POINT_EXCLUDE = `--exclude=./${USER_HOME_DIR}/workspace`;
+/** The same mount point in a home on layout v2 (`.yard/runtime/userhome/workspace`). */
+const V2_USER_HOME = `${RUNTIME_DIR}/userhome`;
+export const MOUNT_POINT_EXCLUDE_V2 = `--exclude=./${V2_USER_HOME}/workspace`;
 
 /** What a failed `tar` said: its first line that is not the closing "Exiting with failure status". */
 export function tarError(stderr: string): string {
@@ -36,7 +39,7 @@ export function tarError(stderr: string): string {
  * behind): the package managers' and the dependencies parked from dropped worktrees (`container/deps-cache.ts`), so the
  * first install after a move is a copy from the cache, not a download. Worktrees' own `node_modules` stay behind.
  */
-export const TRANSFER_CACHES = [".cache/bun", ".cache/npm", ".cache/pnpm", ".cache/yard"].map((dir) => `./${USER_HOME_DIR}/${dir}`);
+export const TRANSFER_CACHES = [USER_HOME_DIR, V2_USER_HOME].flatMap((userHome) => [".cache/bun", ".cache/npm", ".cache/pnpm", ".cache/yard"].map((dir) => `./${userHome}/${dir}`));
 
 /** `$1` the home, then the first tar's exclusions. Two archives, one after the other, in one gzip stream. */
 const EXPORT_SCRIPT = `set -o pipefail
@@ -47,13 +50,13 @@ for d in ${TRANSFER_CACHES.join(" ")}; do if [ -d "$d" ] && [ ! -L "$d" ]; then 
 { tar -cf - "$@" . && if [ \${#kept[@]} -gt 0 ]; then tar -cf - "\${kept[@]}"; fi; } | gzip -c`;
 
 /** What packs a home: everything but what is rebuilt by installing and the mount point, then the package caches. */
-export const exportArgs = (home: string) => ["bash", "-c", EXPORT_SCRIPT, "yard-export", home, MOUNT_POINT_EXCLUDE, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name])];
+export const exportArgs = (home: string) => ["bash", "-c", EXPORT_SCRIPT, "yard-export", home, MOUNT_POINT_EXCLUDE, MOUNT_POINT_EXCLUDE_V2, ...TRANSFER_EXCLUDES.flatMap((name) => ["--exclude", name])];
 
 /**
  * The `tar` that unpacks one. `-o`: files belong to the workspace user here, whoever owned them on the other machine.
  * `-i`: an archive is two, one after the other (an older runner's is one, which reads the same).
  */
-export const importArgs = (home: string) => ["tar", "-xizf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE];
+export const importArgs = (home: string) => ["tar", "-xizf", "-", "-C", home, "-o", MOUNT_POINT_EXCLUDE, MOUNT_POINT_EXCLUDE_V2];
 
 const CHUNK_BYTES = 192 * 1024;
 /** How many chunks may be on their way before the source waits for the target to catch up. */
@@ -62,9 +65,9 @@ const WINDOW = 16;
 export type ExportChunk = { type: "data"; data: string } | { type: "end"; bytes: number } | { type: "error"; message: string };
 export type ImportChunk = { type: "ack"; n: number } | { type: "done"; bytes: number } | { type: "error"; message: string };
 
-/** Streams the home out. Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
-export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
-	const handle = driver.exec(spec, exportArgs(home));
+/** Streams the home out (or what `argv` prints: a run move's archive). Chunks in are `{ type: "ack", n }`: how many data chunks the target has written. */
+export function exportWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void, argv: string[] = exportArgs(home)): void {
+	const handle = driver.exec(spec, argv);
 	let sent = 0;
 	let acked = 0;
 	let bytes = 0;
@@ -150,7 +153,7 @@ exit 0
  */
 const MANIFEST = `
 cd "$1" || exit 2
-skip() { find . \\( -path ./${USER_HOME_DIR}/workspace ${TRANSFER_EXCLUDES.map((name) => `-o -name '${name}'`).join(" ")} \\) -prune -o "$@"; }
+skip() { find . \\( -path ./${USER_HOME_DIR}/workspace -o -path ./${V2_USER_HOME}/workspace ${TRANSFER_EXCLUDES.map((name) => `-o -name '${name}'`).join(" ")} \\) -prune -o "$@"; }
 skip -type d -printf 'd\\t%P\\0' -o -type l -printf 'l\\t%P\\t%l\\0' -o -type f -printf 'f\\t%P\\t%s\\t%m\\0' || exit 3
 printf 'H\\0'
 skip -type f -print0 | xargs -0 -r sha256sum -z || exit 4
@@ -220,11 +223,14 @@ export async function manifestOf(driver: BoxDriver, spec: BoxSpec, home: string,
  */
 const CLEAR_HOME = `
 [ -n "$1" ] && [ "$1" != / ] && cd "$1" || exit 2
-find . -mindepth 1 -depth ! -path ./.yard ! -path ./${USER_HOME_DIR} ! -path ./${USER_HOME_DIR}/workspace ! -path './${USER_HOME_DIR}/workspace/*' -delete
+find . -mindepth 1 -depth ! -path ./.yard ! -path ./${USER_HOME_DIR} ! -path ./${USER_HOME_DIR}/workspace ! -path './${USER_HOME_DIR}/workspace/*' ! -path ./${RUNTIME_DIR} ! -path ./${V2_USER_HOME} ! -path ./${V2_USER_HOME}/workspace ! -path './${V2_USER_HOME}/workspace/*' -delete
 `;
 
-/** Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. */
-export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void): void {
+/**
+ * Unpacks what an export sends. Chunks in are `{ type: "data", data }` then `{ type: "end" }`. With `argv`, the bytes go
+ * to that command's stdin instead (a run move's archive), and the home is neither emptied first nor repaired after.
+ */
+export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, stream: StreamContext, onDone?: () => void, argv?: string[]): void {
 	let handle: ExecHandle | null = null;
 	let written = 0;
 	let bytes = 0;
@@ -232,10 +238,10 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 	let stderr = "";
 
 	const start = async () => {
-		const cleared = await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
+		const cleared = argv ? { code: 0, stderr: "" } : await runInBox(driver, spec, ["sh", "-c", CLEAR_HOME, "sh", home], { timeoutMs: 10 * 60_000 });
 		if (cleared.code !== 0) throw new Error(`could not empty the new home before unpacking: ${cleared.stderr.trim().split("\n")[0]?.slice(0, 300) ?? ""}`);
 		if (finished) return;
-		const tar = driver.exec(spec, importArgs(home), { interactive: true });
+		const tar = driver.exec(spec, argv ?? importArgs(home), { interactive: true });
 		handle = tar;
 		void (async () => {
 			for await (const part of tar.stderr as unknown as AsyncIterable<Uint8Array>) if (stderr.length < 2000) stderr += Buffer.from(part).toString("utf8");
@@ -274,7 +280,7 @@ export function importWorkspace(driver: BoxDriver, spec: BoxSpec, home: string, 
 				handle.closeStdin?.();
 				const code = await handle.exited;
 				if (code !== 0) return finish({ type: "error", message: `unpacking failed (tar exit ${code}): ${tarError(stderr)}` });
-				await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
+				if (!argv) await runInBox(driver, spec, ["sh", "-c", REPAIR_WORKTREES, "sh", home], { timeoutMs: 120_000 });
 				finish({ type: "done", bytes });
 			});
 		}

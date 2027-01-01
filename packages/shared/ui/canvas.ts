@@ -61,3 +61,7 @@ export { default as PrototypeScreenCard, type PrototypeCard } from "./canvas/Pro
 export { default as PrototypeScreenView, type ScreenPin, type ScreenThumb } from "./canvas/PrototypeScreenView.svelte";
 export { default as ScreenComments } from "./canvas/ScreenComments.svelte";
 export { default as ZoomImage } from "./canvas/ZoomImage.svelte";
+// A49: Pane's canvas ground, the lines between blocks and the minimap.
+export { default as Ground } from "./canvas/Ground.svelte";
+export { default as Minimap } from "./canvas/Minimap.svelte";
+export { arrowHead, connectorPath, minimapLayout, minimapPan, viewBox as groundViewBox, type GroundBox, type GroundViewport, type MinimapLayout } from "./canvas/ground.ts";

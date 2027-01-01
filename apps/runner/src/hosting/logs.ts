@@ -133,6 +133,11 @@ export class AppLogs {
 		return source.filter((l) => l.seq > since).slice(-tail);
 	}
 
+	/** The instances with a log in memory now (the ones this runner started since it came up). */
+	ids(): string[] {
+		return [...this.logs.keys()];
+	}
+
 	/** Reset: the ring and the file go. */
 	clear(instanceId: string): void {
 		this.logs.delete(instanceId);

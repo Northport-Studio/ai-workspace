@@ -53,8 +53,56 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 		ref: z.string().min(3).max(600).regex(/^[a-z][a-z0-9-]*:.+$/),
 		label: z.string().max(200).optional(),
 	}),
+	// Comments on any object (DM16): the thread's `objectId` says which; these say where in it.
+	/** The object as a whole (an item, a run, a message, an automation). */
+	z.object({ kind: z.literal("object") }),
+	/** A rectangle of an image, a page of a PDF, or a canvas area, as fractions of its size (0–1). */
+	z.object({ kind: z.literal("region"), x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1), page: z.number().int().min(1).optional() }),
+	/**
+	 * A prototype's frame (its screen), optionally a point on it (fractions): a pin. A prototype's pins also say the
+	 * moment (`at`, seconds) and the `round` they were dropped in.
+	 */
+	z.object({
+		kind: z.literal("frame"),
+		frameId: z.string().min(1).max(200),
+		x: z.number().min(0).max(1).optional(),
+		y: z.number().min(0).max(1).optional(),
+		at: z.number().min(0).max(31_536_000).optional(),
+		round: z.number().int().min(1).max(10_000).optional(),
+	}),
+	/** Lines of a file (in the project home, not a diff), with the first line as it read. */
+	z.object({ kind: z.literal("line"), path: z.string().min(1).max(1000), line: z.number().int().min(1).max(10_000_000), endLine: z.number().int().min(1).max(10_000_000).optional(), quote: z.string().max(300).default("") }),
+	/** A moment of a run's log or a recording, in seconds from its start; on a prototype, of which `round`. */
+	z.object({ kind: z.literal("time"), at: z.number().min(0).max(31_536_000), end: z.number().min(0).max(31_536_000).optional(), round: z.number().int().min(1).max(10_000).optional() }),
+	/** A cell of a table or sheet (0-based row and column), optionally a range to `rowEnd`/`colEnd`; `sheet` names the tab when there are several. */
+	z.object({
+		kind: z.literal("cell"),
+		sheet: z.string().max(200).optional(),
+		row: z.number().int().min(0).max(10_000_000),
+		col: z.number().int().min(0).max(100_000),
+		rowEnd: z.number().int().min(0).max(10_000_000).optional(),
+		colEnd: z.number().int().min(0).max(100_000).optional(),
+	}),
 ]);
+/** The anchors that only make sense with an object (`objectId`). */
+export const OBJECT_ANCHOR_KINDS = ["object", "region", "frame", "line", "time", "cell"] as const;
 export type CommentAnchor = z.infer<typeof CommentAnchor>;
+
+/** The reactions a comment may take (`thumbs-up`, …): what `POST /v1/comments/{id}/reactions` toggles. */
+export const COMMENT_REACTIONS = ["thumbs-up", "heart", "check", "eyes"] as const;
+export const CommentReactionId = z.enum(COMMENT_REACTIONS);
+export type CommentReactionId = z.infer<typeof CommentReactionId>;
+
+/**
+ * One reaction on a comment: how many gave it, and whether the reader did. Live updates (`comment.thread`) go to
+ * everyone, so there `mine` is false; the reader's own answer says it.
+ */
+export const CommentReactionDto = z.object({ id: CommentReactionId, count: z.number().int(), mine: z.boolean() }).meta({ id: "CommentReaction" });
+export type CommentReactionDto = z.infer<typeof CommentReactionDto>;
+
+export const CommentReactBody = z.object({ reaction: CommentReactionId }).meta({ id: "CommentReactBody" });
+/** Mute a thread for yourself: its replies and mentions no longer notify you. */
+export const CommentThreadMuteBody = z.object({ muted: z.boolean() }).meta({ id: "CommentThreadMuteBody" });
 
 export const CommentDto = z
 	.object({
@@ -66,6 +114,8 @@ export const CommentDto = z
 		deleted: z.boolean(),
 		/** Files, docs and blocks it attaches, as a prototype's comments do. */
 		attachments: z.array(CommentAttachmentDto).default([]),
+		/** Its reactions, the ones someone gave (none: none given, or a writer that does not say). */
+		reactions: z.array(CommentReactionDto).optional(),
 	})
 	.meta({ id: "Comment" });
 export type CommentDto = z.infer<typeof CommentDto>;
@@ -91,6 +141,8 @@ export const CommentThread = z
 		workspaceId: z.string(),
 		/** The project whose canvas or spec it is on; null on the workspace canvas. */
 		containerId: z.string().nullable(),
+		/** The object it is on (DM16); null for a thread from before, not backfilled yet. */
+		objectId: z.string().nullable().optional(),
 		anchor: CommentAnchor,
 		resolved: z.boolean(),
 		/** A person, or a project's agent that resolved it with `yard comments resolve` (`agent: true`, its name as it was then). */
@@ -99,6 +151,8 @@ export const CommentThread = z
 		comments: z.array(CommentDto),
 		/** Last sent to the project's agent; null when it never was. */
 		sent: CommentThreadSent.nullable(),
+		/** The reader muted it (false in live updates, which go to everyone; none: not muted). */
+		muted: z.boolean().optional(),
 	})
 	.meta({ id: "CommentThread" });
 export type CommentThread = z.infer<typeof CommentThread>;
@@ -115,6 +169,11 @@ export const StartThreadBody = z
 	.object({ container: z.string().max(80).optional(), anchor: CommentAnchor, ...Said })
 	.refine(saysSomething, "a comment needs words or an attachment")
 	.meta({ id: "StartThreadBody" });
+/** A thread on an object (`POST /v1/objects/{id}/comments`): where in it, and the first comment. */
+export const StartObjectThreadBody = z
+	.object({ anchor: CommentAnchor.default({ kind: "object" }), ...Said })
+	.refine(saysSomething, "a comment needs words or an attachment")
+	.meta({ id: "StartObjectThreadBody" });
 export const ReplyBody = z.object(Said).refine(saysSomething, "a comment needs words or an attachment").meta({ id: "ReplyBody" });
 export const EditCommentBody = z.object({ body: Body }).meta({ id: "EditCommentBody" });
 

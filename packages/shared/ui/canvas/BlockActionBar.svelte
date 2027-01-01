@@ -60,15 +60,15 @@
 		aria-haspopup={action.menu ? "menu" : undefined}
 		aria-expanded={action.menu ? (action.expanded ?? false) : undefined}
 		class={cx(
-			"flex h-8 min-w-8 items-center justify-center gap-1 rounded-control border-none text-small font-medium transition-colors duration-150 hover:bg-surface-hover",
+			"flex h-8 min-w-8 items-center justify-center gap-1 rounded-(--r-2) border-none text-(length:--text-sm)/(--lh) font-medium transition-colors duration-150 hover:bg-(--hover)",
 			action.icon ? "px-2" : "px-2.5",
-			action.expanded ? "bg-surface-active" : "bg-transparent",
+			action.expanded ? "bg-(--press)" : "bg-transparent",
 			action.tone === "danger" ? "text-danger-text" : "text-fg",
 		)}
 		onclick={(event) => onaction(action.id, event.currentTarget)}
 	>
 		{#if action.icon}<Icon name={action.icon} size={16} />{:else}{action.label}{/if}
-		{#if action.menu}<Icon name="chevron-down" size={14} class="flex-none text-fg-muted" />{/if}
+		{#if action.menu}<Icon name="chevron-down" size={14} class="flex-none text-(--text-2)" />{/if}
 	</button>
 {/snippet}
 
@@ -76,9 +76,9 @@
 	role="toolbar"
 	aria-label="Block actions"
 	data-nodrag="1"
-	class="flex gap-0.5 whitespace-nowrap rounded-panel border border-line bg-surface p-1 shadow-overlay"
+	class="flex gap-0.5 whitespace-nowrap rounded-(--r-3) border border-line bg-(--panel) p-1 shadow-overlay"
 >
-	{#if label}<span class="flex h-8 max-w-[240px] items-center truncate px-2 text-small font-medium text-fg" data-action-label>{label}</span>{/if}
+	{#if label}<span class="flex h-8 max-w-[240px] items-center truncate px-2 text-(length:--text-sm)/(--lh) font-medium text-fg" data-action-label>{label}</span>{/if}
 	{#each quick as action (action.id)}
 		{@render button(action)}
 	{/each}
@@ -90,10 +90,10 @@
 			aria-label="More actions"
 			aria-haspopup="menu"
 			aria-expanded={moreOpen}
-			class={cx("flex h-8 w-8 items-center justify-center rounded-control border-none text-fg transition-colors duration-150 hover:bg-surface-hover", moreOpen ? "bg-surface-active" : "bg-transparent")}
+			class={cx("flex h-8 w-8 items-center justify-center rounded-(--r-2) border-none text-fg transition-colors duration-150 hover:bg-(--hover)", moreOpen ? "bg-(--press)" : "bg-transparent")}
 			onclick={(event) => onaction("more", event.currentTarget)}
 		>
-			<Icon name="dots" size={16} />
+			<Icon name="ellipsis" size={16} />
 		</button>
 	{/if}
 	{#each trailing as action (action.id)}

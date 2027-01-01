@@ -1,0 +1,89 @@
+/*
+ * The public site on narrow windows. Pane's site layer (patterns/site.css) draws the desktop page and a phone frame
+ * (.p-site-phone) for its mock-ups; these rules make the real pages fold at a phone's width: the bar keeps the mark,
+ * Download and the menu button, grids stack, and the phone menu is the full-height .p-site-msheet. Tokens only.
+ */
+.site-menu-btn { display: none; }
+.site-menu-pos { position: fixed; }
+
+.site-shot img { display: block; width: 100%; height: auto; }
+.site-shot-visual { padding: 0; min-height: 0; }
+.site-shot-visual img { display: block; width: 100%; height: auto; }
+
+.site-whatsnew-tools { display: flex; flex-direction: row !important; gap: 8px; justify-content: flex-end; align-items: center; flex-wrap: wrap; }
+
+.site-plans-head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 24px; flex-wrap: wrap; }
+.site-addon { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 24px; align-items: center; margin-top: 16px; padding: 20px 24px;
+  border-radius: var(--r-3); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.site-addon b { font-weight: 600; }
+.site-addon p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.site-addon-price { font-size: 13px; color: var(--text-2); white-space: nowrap; }
+.site-addon-price b { font-size: 20px; color: var(--text); }
+.site-footnote { margin: 14px 0 0; font-size: 13px; color: var(--text-3); line-height: 1.5; }
+/* The table's heads stick under the bar, so the wrapper is no scroll box on a wide screen: a scroll box would hold
+   them 60px down inside the table, over the first rows. A phone scrolls the table sideways and the heads stay put. */
+.site-compare-wrap { overflow-x: visible; }
+.site-ask { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: center; padding: 28px; border-radius: var(--r-3);
+  background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.site-ask p { margin: 6px 0 0; color: var(--text-2); }
+.site-ask p a { color: inherit; }
+/* "Still deciding?": the question typed in place, with Ask (Pane's composer). */
+.site-ask .ask-composer { margin: 0; width: min(440px, 100%); }
+.site-ask .ask-composer textarea { font-size: 14px; }
+.site-ask .ask-note { padding-left: 6px; font-size: 12px; }
+
+.site-download { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+
+@media (max-width: 1100px) {
+  .p-site-links { display: none; }
+  .site-menu-btn { display: inline-flex; }
+  .p-site-nav-end .site-wide { display: none; }
+}
+
+@media (max-width: 760px) {
+  .p-site-wrap { padding: 0 20px; }
+  .p-site-nav { height: 56px; }
+  .p-site-nav > .p-site-wrap { padding: 0 8px 0 16px; gap: 8px; }
+  .p-site-hero { padding: 48px 0 32px; }
+  .p-site-display { font-size: 40px; }
+  .p-site-lede { font-size: 16px; }
+  .p-site-stage { padding: 12px; }
+  .p-site-logos { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .p-site-logo-row { flex-wrap: wrap; justify-content: flex-start; gap: 16px 24px; }
+  .p-site-section { padding: 64px 0; }
+  .p-site-section.tight { padding: 32px 0; }
+  .p-site-sechead, .p-site-feature, .p-site-feature.flip, .p-site-cta, .site-ask, .site-addon, .site-download { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .p-site-feature.flip > .p-site-feature-text { order: 0; }
+  .p-site-feature + .p-site-feature { margin-top: 64px; }
+  .p-site-grid.cols-2, .p-site-grid.cols-3, .p-site-grid.cols-4 { grid-template-columns: minmax(0, 1fr); }
+  .p-site-tile { padding: 20px; }
+  .p-site-cta { padding: 28px; }
+  .site-whatsnew-tools { justify-content: flex-start; }
+  .p-site-log-row { grid-template-columns: 64px minmax(0, 1fr) 16px; gap: 10px; }
+  .p-site-log-row .ver, .p-site-log-row .p-chips { display: none; }
+  .p-site-foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .p-site-foot-grid > :first-child { grid-column: 1 / -1; }
+  .p-site-foot-bottom { flex-wrap: wrap; }
+  .p-site-plans { grid-template-columns: minmax(0, 1fr); }
+  .p-site-plan + .p-site-plan { box-shadow: inset 0 1px 0 var(--line); }
+  .p-site-plan.featured { box-shadow: inset 0 1px 0 var(--line), inset 2px 0 0 var(--accent); }
+  .p-site-compare { min-width: 620px; }
+  .site-compare-wrap { overflow-x: auto; }
+  .p-site-compare th { position: static; }
+  .p-site-nav-end .p-btn.lg { height: var(--row-touch); padding: 0 12px; }
+  .p-site-nav-end .site-signin { display: none; }
+  .p-site-actions .p-btn.xl { width: 100%; height: var(--row-touch); justify-content: center; }
+  .p-site-faq summary { min-height: 56px; }
+  .p-site-msheet-foot { position: sticky; bottom: 0; }
+  /* Tap targets: the menu button and the site's links are a finger high (44px). */
+  .p-site-nav-end .site-menu-btn { width: 44px; height: 44px; }
+  .p-site-link, .p-site-foot-col a, .p-site-foot-bottom a, .p-site-brand { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+.p-site-msheet-foot { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg); box-shadow: inset 0 1px 0 var(--line); }
+.p-site-msheet-foot .p-btn { height: 48px; justify-content: center; }
+.p-sheet.p-site-msheet { position: fixed; inset: 0; z-index: 71; }
+
+/* Pricing: the buttons sit under the prices in one row, whatever the length of each plan's list. */
+.p-site-plan > .p-btn { margin-top: 0; }

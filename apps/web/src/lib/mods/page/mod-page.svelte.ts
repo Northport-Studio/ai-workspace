@@ -10,7 +10,8 @@ import { ModSetupState } from "../mod-setup.svelte.ts";
 import { ModSwitchAsk } from "../switch-ask.svelte.ts";
 import { ModWebhooksState } from "../mod-webhooks.svelte.ts";
 import { ReportBrokenState } from "../report-broken.svelte.ts";
-import { pipelinesOf, type Pipeline } from "./mod-page.ts";
+import { timeAgo } from "@yard/shared";
+import { MOD_TABS, pipelinesOf, type ModTab, type Pipeline } from "./mod-page.ts";
 
 export class ModPageState {
 	mod = $state.raw<ModDetail | null>(null);
@@ -80,6 +81,31 @@ export class ModPageState {
 	}
 	get run() {
 		return this.runs?.runs.find((r) => r.id === this.selectedRun) ?? null;
+	}
+	/** The tabs shown: Set up only when the mod asks for anything. */
+	get tabs(): ModTab[] {
+		return MOD_TABS.filter((t) => t !== "setup" || this.hasSetup);
+	}
+	/** The small words after a tab's name (`1 new`, `2 of 4`, `14 failed`); `warn` for one that needs a look. */
+	get counts(): Partial<Record<ModTab, { text: string; warn?: boolean }>> {
+		const out: Partial<Record<ModTab, { text: string; warn?: boolean }>> = {};
+		const progress = this.setup.progress;
+		if (this.openDrafts.length) out.overview = { text: `${this.openDrafts.length} new` };
+		if (progress.total) out.setup = { text: `${progress.done} of ${progress.total}`, warn: progress.done < progress.total };
+		if (this.pipelines.length) out.how = { text: String(this.pipelines.length) };
+		if (this.kv?.entries.length) out.data = { text: String(this.kv.entries.length) };
+		const keys = (this.setup.setup?.secrets.length ?? 0) + (this.setup.setup?.oauth.length ?? 0);
+		if (this.setup.reauth?.mine.length) out.keys = { text: "Sign in again", warn: true };
+		else if (keys) out.keys = { text: String(keys) };
+		if (this.webhooks.hooks.length) out.webhooks = { text: String(this.webhooks.hooks.length) };
+		if (this.runs?.failedToday) out.runs = { text: `${this.runs.failedToday} failed`, warn: true };
+		else if (this.runs?.runs.length) out.runs = { text: String(this.runs.runs.length) };
+		return out;
+	}
+	/** When it last ran, for the header. */
+	get lastRun(): { ago: string; ok: boolean } | null {
+		const newest = this.runs?.runs[0];
+		return newest ? { ago: timeAgo(newest.createdAt), ok: newest.status !== "failed" } : null;
 	}
 
 	/** Loads the mod. `pending`: it is still being made, and its editor is where it is. */

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-updates"
+description = "The window turns the shell's automatic updates on or off, says which server's update manifest to follow (https only; signatures stay required), checks for updates and reads the last check, and asks for an update now."
+commands.allow = ["set_auto_update", "update_now", "set_update_feed", "check_updates", "last_update_check"]

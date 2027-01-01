@@ -31,7 +31,7 @@
 
 <!-- A runner of the organization without access to its vault: it cannot open the org's secrets until an admin approves it. -->
 <div
-	class={cx("flex min-w-0 flex-col gap-[10px] rounded-panel border bg-surface p-[14px] outline-none", highlight ? "border-focus shadow-selected" : "border-line")}
+	class={cx("flex min-w-0 flex-col gap-[10px] rounded-(--r-3) border bg-(--panel) p-[14px] outline-none", highlight ? "border-accent shadow-selected" : "border-line")}
 	data-runner-vault-approval={runner}
 	data-highlighted={highlight ? "" : undefined}
 	role="group"
@@ -40,19 +40,19 @@
 	use:reveal={highlight}
 >
 	<div class="flex flex-col gap-[3px]">
-		<span class="text-body font-semibold text-fg">{runner} has no vault access</span>
-		<span class="text-body text-fg-muted">
+		<span class="text-(length:--text-md)/(--lh) font-semibold text-fg">{runner} has no vault access</span>
+		<span class="text-(length:--text-md)/(--lh) text-(--text-2)">
 			It cannot open this organization's secrets (agent sign-ins, app and monitor secrets) until you approve it. Compare the key fingerprint with the <span class="font-mono">encryptionKey</span> that <span class="font-mono">yard runner status</span> prints on that machine first.
 		</span>
 	</div>
-	<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-[14px] gap-y-[4px] rounded-panel bg-bg px-[12px] py-[10px] text-small">
-		<dt class="text-fg-muted">Machine</dt>
-		<dd class="m-0 truncate font-mono text-fg-muted">{hostname ?? "Unknown"}</dd>
-		<dt class="text-fg-muted">Key fingerprint</dt>
+	<dl class="m-0 grid grid-cols-[auto_1fr] gap-x-[14px] gap-y-[4px] rounded-(--r-3) bg-bg px-[12px] py-[10px] text-(length:--text-sm)/(--lh)">
+		<dt class="text-(--text-2)">Machine</dt>
+		<dd class="m-0 truncate font-mono text-(--text-2)">{hostname ?? "Unknown"}</dd>
+		<dt class="text-(--text-2)">Key fingerprint</dt>
 		<dd class="m-0 truncate font-mono text-fg" data-vault-fingerprint>{fingerprint ?? "None yet: update the computer"}</dd>
 	</dl>
 	<div class="flex flex-wrap items-center gap-[8px]">
 		<Button variant="primary" size="sm" loading={busy} disabled={busy || !fingerprint} onclick={onapprove}>Approve vault access</Button>
-		{#if !online}<span class="text-small text-fg-muted">Offline: it gets the key when it connects.</span>{/if}
+		{#if !online}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Offline: it gets the key when it connects.</span>{/if}
 	</div>
 </div>

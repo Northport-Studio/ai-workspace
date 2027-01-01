@@ -7,7 +7,7 @@ import { RpcError } from "../rpc.ts";
 import { orgRoot, type RunnerConfig } from "../config.ts";
 import { log } from "../log.ts";
 import { stateFile, type StateFile } from "../state.ts";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { containerDir, userHomeDir } from "../fs/layout.ts";
 import { boxHome } from "./docker.ts";
 import { type DockerSidecars, workspaceNetwork } from "./docker-sidecar.ts";
 import { asMember, type BoxDriver, type BoxMember, type BoxSpec } from "./driver.ts";
@@ -296,13 +296,14 @@ export class BoxManager {
 			uid: account.uid,
 			gid: account.gid,
 			home: account.home,
-			workdir: container ? join(account.home, container) : account.home,
+			// A project's own directory: `<slug>/` on v1, its item bundle on layout v2 (its worktrees are under `.yard/worktrees/`).
+			workdir: container ? containerDir(account, container) : account.home,
 			runDir: join(orgRoot(this.config), "run", id),
 			membersDir: membersDirOf(account.home),
 			peers: this.members?.(account.workspaceId) ?? [],
 			gpu: this.gpuAvailable && (options.gpu ?? !!this.prefs.get().gpu[account.workspaceId]),
 			hostDisplay: this.config.shareHostDisplay && process.env.DISPLAY ? process.env.DISPLAY : undefined,
-			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, USER_HOME_DIR)), ...limitsEnv(limits) },
+			env: { YARD_WORKSPACE: account.workspaceId, ...(container ? { YARD_CONTAINER: container } : {}), ...cacheEnv(this.driver.name === "docker" ? boxHome(account) : join(account.home, userHomeDir(account.home))), ...limitsEnv(limits) },
 			hostname: this.prefs.get().hostnames?.[account.workspaceId],
 			limits: limitsFor(limits),
 			...(this.lxcfsDir ? { lxcfs: this.lxcfsDir } : {}),

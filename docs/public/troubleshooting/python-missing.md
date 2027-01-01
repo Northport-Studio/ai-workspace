@@ -4,7 +4,7 @@ slug: troubleshooting/python-missing
 description: Running without containers on Windows needs Python 3 for terminals.
 section: Reference
 order: 38
-updated: 2026-12-06
+updated: 2026-12-30
 covers:
   - packages/shared/src/runner-errors.ts
   - apps/runner/src/windows/tools.ts

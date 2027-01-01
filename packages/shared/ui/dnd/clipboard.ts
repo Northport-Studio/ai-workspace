@@ -51,11 +51,20 @@ export async function copyItems(items: readonly DragItem[], doc: Document = docu
 		doc.removeEventListener("copy", listener, true);
 	}
 	if (written) return true;
-	const text = items.map((item) => linkOfItem(item) ?? item.label).join("\n");
+	return copyText(items.map((item) => linkOfItem(item) ?? item.label).join("\n"));
+}
+
+/** Copies text to the clipboard; false when the browser refuses (no permission, insecure context, no clipboard). */
+export async function copyText(text: string): Promise<boolean> {
 	try {
 		await navigator.clipboard.writeText(text);
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/** `copyText` for a caller that takes a refusal as a failure: rejects when the browser will not copy. */
+export async function writeText(text: string): Promise<void> {
+	if (!(await copyText(text))) throw new Error("The browser would not copy to the clipboard");
 }

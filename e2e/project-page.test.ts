@@ -1,510 +1,247 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Glob } from "bun";
-import { openCanvasDoc } from "../apps/web/scripts/canvas-doc.ts";
 import type { Page } from "@playwright/test";
 import { type E2E, startE2E, until } from "./harness.ts";
-import { nextButton, boardRequest, byId, gotoProject, journey, keepShot, openCanvas, requestFromBoard, selectionOf, specTab, toast, TOP } from "./helpers.ts";
+import { gotoScope, journey, keepShot, makeItem, seededProject } from "./helpers.ts";
 
 /**
- * A project's two pages, each with its chat as a fixed column at the right.
- *
- * The spec page (the spec is written or waits for its review): the request, the spec in its editor, the chat and
- * "Context N" as tabs of the column, Discard and "Start work" at the foot. A message in that chat changes the spec, and
- * the page shows the change as it is written.
- *
- * The project page (the work is started): the stage line, the next step, the tabs Overview, Plan, Changes, Files, Apps
- * and Context, the Overview's cards Spec, Progress, Changes and Git (App only once an app was started), and the agent's
- * chat with Stop and Steer while it works. A block added with "Add blocks" and a file attached with "Attach" are listed
- * on the Context tab, and the agent has both at its next turn. The chat's Attach › Blocks opens the block picker: it
- * lists the library's items and its whole things, shows a canvas as itself, where a dragged box picks blocks, and
- * adds what is picked.
+ * A project's home, `/<org>/<KEY>` (`lib/project-home`): the head (the project's name and key, Playtest, Ask and the
+ * split "Run locally" with its menu), where the project is stored, and the cards Prototypes, Items, Docs, Repos and
+ * worktrees, Apps, Automations and Activity, each drawn from `GET /v1/projects/{project}/home`. ⌘R runs the project on
+ * this computer and ⌥⌘R on the org's box (`run.local`, `run.box`); without an app to run, Run says to deploy one first.
+ * "C" makes a new item here. One person, one page: later tests use what earlier ones opened.
  */
 let e2e: E2E;
 let alex: Page;
+let project: { id: string; key: string; name: string };
+let item: { id: string; key: string };
 const T = { timeout: 20_000 };
+const pages = () => [alex];
+const ITEM_TITLE = "Keyboard: select all visible assets";
 
-interface Ctr {
-	id: string;
-	slug: string;
-	title: string;
-	status: string;
-	flow: string;
-	agentState: string;
-	chatId: string;
-	links: string[];
-	attachments: { id: string; name: string; path: string; attachedBy: { name: string } | null }[];
-	repos: { slug: string; branch: string; dirty: number; commits: number }[];
+/** What the page reads, as far as these journeys check it. */
+interface Home {
+	project: { key: string | null; name: string; canEdit: boolean; defaultAgent: string | null };
+	storage: { folder: string; yardFolder: string; docs: number; prototypes: number; apps: number };
+	prototypes: { count: number; rows: { id: string; title: string }[] };
+	items: { count: number; rows: { id: string; ref: string; title: string }[] };
+	docs: { count: number; rows: { id: string; title: string }[] };
+	worktrees: { id: string; repo: string; branch: string; container: string; pr: { url: string | null } | null }[];
+	repos: { id: string; slug: string; defaultBranch: string }[];
+	apps: { id: string; title: string }[];
+	automations: { id: string; title: string }[];
+	run: { app: { id: string } | null; local: { name: string } | null; box: { name: string } | null };
 }
-const ws = () => e2e.seeded.workspace!.id;
-const containerOf = (id: string) => e2e.api<Ctr>("alex", `/v1/containers/${id}`);
-const bySlug = (slug: string) => e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers/by-slug/${slug}`);
-const view = () => alex.locator("[data-view='container']");
-const card = (id: "spec" | "progress" | "app" | "context" | "changes" | "git") => alex.locator(`[data-view='container'] [data-project-panel] [data-project-card='${id}']`);
-/** A tab of the started project's page. */
-async function projectTab(id: "plan" | "changes" | "files" | "apps" | "context" | "overview") {
-	await alex.goto(`${alex.url().split("?")[0]!.split("#")[0]}?tab=${id}`, { waitUntil: "domcontentloaded" });
-	await view().locator(`[data-project-panel='${id}']`).waitFor(T);
-}
-/** The project's chat: a column of the page, never a window over it. */
-const chat = () => alex.locator("[data-chat-window][data-chat-pinned]");
-const editor = () => alex.locator("[data-spec-page] [data-spec-pane] [data-spec-editor]");
-const head = () => alex.locator("[data-project-header]").first();
-/** Files of a project on the runner's disk, by a pattern under its directory. */
-const filesOf = (slug: string, pattern: string) => [...new Glob(`**/${slug}/${pattern}`).scanSync({ cwd: e2e.stack.dataDir, absolute: true, dot: true })].filter((file) => !file.includes("/.archived/"));
-const specOf = async (slug: string) => {
-	const file = filesOf(slug, "spec.md")[0];
-	return file ? Bun.file(file).text().catch(() => "") : "";
-};
-const agentSaid = async (chatId: string) => (await e2e.api<{ messages: { role: string; text: string }[] }>("alex", `/v1/chats/${chatId}`)).messages.filter((message) => message.role === "agent").map((message) => message.text);
-async function say(text: string) {
-	await chat().locator("textarea").fill(text);
-	await chat().getByRole("button", { name: "Send", exact: true }).click();
+const readHome = () => e2e.api<Home>("alex", `/v1/projects/${project.id}/home`);
+
+const head = () => alex.locator("[data-project-head]");
+const body = () => alex.locator("[data-page='project-home']");
+const card = (name: string) => body().locator(`[data-card='${name}']`);
+const runMenu = () => alex.getByRole("menu", { name: `Run ${project.name}` });
+
+async function openHome(): Promise<void> {
+	await gotoScope(e2e, alex, project.key);
+	await card("items").waitFor(T);
 }
 
 beforeAll(async () => {
 	e2e = await startE2E();
-	alex = await openCanvas(e2e, "alex");
-}, 120_000);
-afterAll(() => e2e?.stop());
+	project = await seededProject(e2e);
+	// An open item, so the Items card has a row to open.
+	item = await makeItem(e2e, project.id, ITEM_TITLE);
+	const context = await e2e.context("alex", undefined, { docs: true });
+	alex = await context.newPage();
+	await openHome();
+}, 180_000);
 
-describe("the spec page", () => {
-	const REQUEST = "Keyboard shortcuts for the asset grid. Cmd+A selects every visible asset.";
-	let spec: Ctr;
-
-	test(
-		"a planned spec opens on Plan: the request, the editable spec, the chat at the right, Context as a tab, Discard and Start work",
-		journey("spec-page", () => [alex], async () => {
-			const { brief, thread } = e2e.seeded.blocks!;
-			spec = await e2e.api<Ctr>("alex", `/v1/workspaces/${ws()}/containers`, { json: { title: "Keyboard shortcuts for the asset grid", instructions: REQUEST, blockIds: [brief, thread], repos: [{ repoId: e2e.seeded.repos!.atlas!.id, mode: "worktree" }] } });
-			expect(spec.flow).toBe("spec");
-			await until("the spec is planned", () => containerOf(spec.id), (c) => c.status === "draft" && c.agentState !== "running", 60_000);
-			await gotoProject(e2e, alex, spec.slug);
-			await alex.locator("[data-view='container'][data-project-form='spec'] [data-spec-page='draft']").waitFor(T);
-
-			// The head, in the chat's column: its name, and that the spec waits for a review; the plan says what is saved.
-			expect(await head().locator("[data-project-title]").innerText()).toBe("Keyboard shortcuts for the asset grid");
-			expect(await head().locator("[data-status-pill]").innerText()).toBe("Spec to review");
-			await until("the plan says the spec is saved", () => view().locator("[data-spec-saved]").innerText().catch(() => ""), (line) => /^Planned by the agent .*Saved\.$/.test(line), 15_000);
-			// Pressing the name renames it, where it stands.
-			await head().locator("[data-project-title] button").click();
-			await head().getByRole("textbox", { name: "Project name" }).waitFor(T);
-			await alex.keyboard.press("Escape");
-
-			// The request it was planned from: whose, the text, and how much context it had.
-			const request = view().locator("[data-spec-request]");
-			expect(await request.innerText()).toContain("Your request");
-			expect(await request.locator("[data-spec-request-text]").innerText()).toBe(REQUEST);
-			await until("the request counts its context", () => request.locator("[data-spec-request-context]").innerText(), (text) => /^\d+ attached$/.test(text.trim()));
-
-			// The spec, in its editor: what is typed there is in the file the agent reads.
-			await editor().locator(".paper-doc h1").filter({ hasText: "Keyboard shortcuts for the asset grid" }).waitFor(T);
-			expect(await editor().locator(".ProseMirror").getAttribute("contenteditable")).toBe("true");
-			expect(await editor().innerText()).toContain("Acceptance criteria");
-			await editor().locator(".paper-doc h1").click();
-			await alex.keyboard.press("End");
-			await alex.keyboard.type(", typed here");
-			await until("spec.md has what was typed", () => specOf(spec.slug), (text) => /^# Keyboard shortcuts for the asset grid, typed here$/m.test(text), 15_000);
-			expect((await view().locator("[data-spec-saved]").innerText()).trim()).toMatch(/Saved\.$/);
-
-			// At the right: the project's chat, a column that cannot be put away. The work has Context as a tab.
-			await chat().waitFor(T);
-			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
-			expect(await chat().locator("[data-sidebar='right']").getAttribute("data-chat-id")).toBe(spec.chatId);
-			// The one composer names the place it writes in.
-			expect(await chat().locator("textarea").getAttribute("placeholder")).toMatch(/^Message the .+ project…$/);
-			// Context: the two linked blocks with where they are from, what adds more, and the repository it will work in.
-			await specTab(alex, "context");
-			const context = alex.locator("[data-project-section='context']");
-			expect((await context.locator("[data-context-block]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-context-block")))).sort()).toEqual([brief, thread].sort());
-			expect(await context.locator(`[data-context-block='${brief}'] [data-project-row-sub]`).innerText()).toMatch(/^In /);
-			expect(await context.locator(`[data-context-block='${brief}'] [data-context-unlink]`).getByRole("button", { name: /^Remove .+ from the context$/ }).count()).toBe(1);
-			expect((await context.locator("[data-context-add]").innerText()).trim()).toBe("Add blocks");
-			const worktrees = alex.locator("[data-project-section='worktrees']");
-			expect(await worktrees.locator("[data-worktree-row='atlas'] [data-project-row-sub]").innerText()).toContain(`${spec.slug}`);
-			await specTab(alex, "chat");
-
-			// The next step: what starting does, Discard, and the one primary button.
-			const foot = view().locator("[data-spec-actions] [data-spec-foot]");
-			await foot.waitFor(T);
-			expect((await foot.locator("[data-next-text]").innerText()).trim()).toBe("Nothing is built until you start. The agent then works in its own branch of atlas.");
-			expect((await foot.locator("[data-next-action]").allInnerTexts()).map((label) => label.trim())).toEqual(["Start work"]);
-			// Discard asks first; nothing is lost by looking.
-			await nextButton(alex, "Discard").click();
-			const confirm = alex.locator("[role='dialog']").filter({ hasText: `Delete project "${spec.title}"?` });
-			await confirm.waitFor(T);
-			await confirm.getByRole("button", { name: "Cancel" }).click();
-			await confirm.waitFor({ state: "detached", ...T });
-			expect((await containerOf(spec.id)).status).toBe("draft");
-			await keepShot(alex, "impl-spec-page");
-		}),
-		120_000,
-	);
-
-	test(
-		"a message in the spec's chat changes the spec, and the page shows the change without a reload",
-		journey("spec-page-chat", () => [alex], async () => {
-			const CRITERION = "Keyboard users can reach every bulk action";
-			// A mark on this page load: it is gone after any reload.
-			await alex.evaluate(() => ((window as unknown as { __sameLoad: boolean }).__sameLoad = true));
-			const before = (await agentSaid(spec.chatId)).length;
-			expect(await editor().innerText()).not.toContain(CRITERION);
-			// The scripted agent does what a line that starts with `@@` says: here, what a real one would do with the sentence above it.
-			// (Under a heading of its own: the planned spec ends with a bullet list the line would otherwise join.)
-			await say(`Add a criterion for keyboard users.\n@@append spec.md\n@@append spec.md ## Keyboard\n@@append spec.md - [ ] ${CRITERION}`);
-			await chat().locator("[data-chat-message='user']").filter({ hasText: "Add a criterion for keyboard users." }).waitFor(T);
-			// The agent wrote the file; the editor on the page has the new criterion, as an unticked to-do.
-			await until("spec.md has the criterion", () => specOf(spec.slug), (text) => text.includes(`- [ ] ${CRITERION}`), 30_000);
-			await editor().locator("ul[data-type='taskList'] li").filter({ hasText: CRITERION }).waitFor(T);
-			expect(await alex.evaluate(() => (window as unknown as { __sameLoad?: boolean }).__sameLoad === true)).toBe(true);
-			// What was typed by hand before is still there: the message changed the spec, it did not replace the page's copy.
-			expect(await editor().locator(".paper-doc h1").innerText()).toContain("typed here");
-			await until("the agent answered in the chat", () => agentSaid(spec.chatId), (said) => said.length > before, 30_000);
-			// Still a spec to review: a message changes the spec, it does not start the work.
-			const after = await until("the turn ended", () => containerOf(spec.id), (c) => c.agentState !== "running", 30_000);
-			expect(after.status).toBe("draft");
-			expect(await view().getAttribute("data-project-form")).toBe("spec");
-			expect(await view().locator("[data-spec-foot]").getByRole("button", { name: "Start work", exact: true }).isEnabled()).toBe(true);
-		}),
-		120_000,
-	);
+afterAll(async () => {
+	await e2e?.stop();
 });
 
-describe("the project page", () => {
-	const ATTACHED = "notes-for-the-agent.txt";
-	const NOTE = "The export must keep the column order.";
-	let project: Ctr;
-
+describe("the project home", () => {
 	test(
-		"Start work in the board's work composer opens the project page: its head, its tabs, the next step, Changes, Context and Plan, and the agent chat with Stop and Steer while it works",
-		journey("project-page", () => [alex], async () => {
-			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}`, { waitUntil: "domcontentloaded" });
-			await alex.waitForSelector("[data-view='canvas'] [data-canvas][data-sync='synced'] [data-bid]", T);
-			const { brief } = e2e.seeded.blocks!;
-			// The brief and the repository's block: the project gets a branch of every repository its context names.
-			await byId(alex, brief).locator("[data-note-head]").click();
-			await alex.locator(TOP).filter({ hasText: "northport/atlas" }).filter({ hasNotText: "support.northport.dev" }).first().click({ position: { x: 30, y: 10 }, modifiers: ["Shift"] });
-			await until("two blocks selected", () => selectionOf(alex), (ids) => ids.length === 2);
-			await boardRequest(alex).waitFor(T);
-			await boardRequest(alex).waitFor({ timeout: 15_000 });
-			expect(await boardRequest(alex).locator("[data-composer-chip]").count()).toBe(2);
-			// The scripted agent's turn: a plan with its first step done, a file changed in the worktree, then long enough at work to look at the page.
-			await requestFromBoard(alex, "work", ["Tidy the asset grid export.", "@@todo Read the request | Change the export | Check the columns", "@@step 1", "@@run cd atlas && echo changed > export-notes.md", "@@sleep 45000"].join("\n"));
-			// Straight to the project's page: no dialog, and no spec to review first.
-			await alex.waitForURL(/\/c\/[^/?]+$/, T);
-			expect(await alex.locator("[data-dialog]").count()).toBe(0);
-			project = await bySlug(new URL(alex.url()).pathname.split("/").pop()!);
-			expect(project.flow).toBe("direct");
-			await alex.locator("[data-view='container'][data-project-form='project'][data-container-status='ready'][data-container-agent='running']").waitFor({ timeout: 60_000 });
-			expect(await alex.locator("[data-spec-page], [data-spec-foot]").count()).toBe(0);
+		"the head, where the project is stored, and every card, as the home API has them",
+		journey("project-home-cards", pages, async () => {
+			const home = await readHome();
+			await expect(head().innerText()).resolves.toContain(home.project.name);
+			await expect(head().locator(".p-scope-key").innerText()).resolves.toBe(project.key);
+			await expect(head().getByRole("button", { name: "Playtest" }).count()).resolves.toBe(1);
+			await expect(head().getByRole("button", { name: home.project.defaultAgent ? `Ask ${home.project.defaultAgent}` : "Ask", exact: true }).count()).resolves.toBe(1);
+			await expect(head().locator("[data-run-menu]").getByRole("button", { name: "Run locally" }).count()).resolves.toBe(1);
 
-			// The head: the name, one status.
-			expect((await head().locator("[data-project-title]").innerText()).trim().length).toBeGreaterThan(0);
-			expect(await head().locator("[data-status-pill]").count()).toBe(1);
-			expect(await head().locator("[data-status-pill]").innerText()).toBe("Working");
-			// The tabs: what it has. A direct project has no Plan until it has a plan. Overview leads the row and the
-			// project opens on it. No Docs tab; Context and Crew are in the project menu.
-			// A tab's label, without what follows it (a count, line changes, a badge).
-			const tabNames = () => view().locator("[data-project-tabs] a").allInnerTexts().then((names) => names.map((name) => name.trim().split(/[\s\d+−,]/)[0]!));
-			await until("the tabs", tabNames, (names) => names[0] === "Overview" && names[1] === "Changes" && names.includes("Files") && names.includes("App") && !names.includes("Crew") && !names.includes("Docs"));
-			await view().locator("[data-project-panel='overview'] [data-project-overview]").waitFor(T);
-			await view().locator("[data-project-overview] [data-overview-card='git'] [data-overview-repo='atlas']").waitFor(T);
-			await keepShot(alex, "project-overview");
-			// Open Changes on its Git changes card goes to the Changes tab.
-			await view().locator("[data-overview-open='changes']").click();
-			await view().locator("[data-project-panel='changes']").waitFor(T);
-			// Back returns to Overview.
-			await alex.goBack();
-			await view().locator("[data-project-panel='overview']").waitFor(T);
-			await projectTab("changes");
-			// What moves it on: the agent is working, with Stop, on every tab.
-			const next = view().locator("[data-spec-actions]");
-			await next.locator("[data-working-bar='ready']").filter({ hasText: "Agent working" }).waitFor(T);
-			expect(await next.locator("[data-next-action='stop'] button").isEnabled()).toBe(true);
+			// Where it is stored: its folder, Yard's own folder, and Files one press away.
+			const strip = body().locator("[data-storage-strip]");
+			await expect(strip.getAttribute("aria-label")).resolves.toBe(`Where ${home.project.name} is stored`);
+			const stripText = await strip.innerText();
+			expect(stripText).toContain(home.storage.folder);
+			expect(stripText).toContain(home.storage.yardFolder);
+			await expect(strip.getByRole("link", { name: "Open in Files" }).getAttribute("href")).resolves.toBe(`/${e2e.seeded.org.slug}/${project.key}/files`);
 
-			// Changes: the file the agent changed in its worktree, and the branch it goes into.
-			const branch = (await containerOf(project.id)).repos.find((repo) => repo.slug === "atlas")!.branch;
-			await view().locator("[data-worktree='atlas'] [data-file-path='export-notes.md']").waitFor({ timeout: 30_000 });
-			expect(await next.locator("[data-next-where]").innerText()).toBe(`${branch} into main`);
+			for (const name of ["prototypes", "items", "docs", "repos", "apps", "automations", "activity"]) await expect(card(name).count()).resolves.toBe(1);
 
-			// Context: the block it started from with where it is from, what adds more, and the worktree with its branch.
-			await projectTab("context");
-			await card("context").locator(`[data-context-block='${brief}']`).waitFor(T);
-			expect(await card("context").locator(`[data-context-block='${brief}'] [data-project-row-sub]`).innerText()).toMatch(/^In /);
-			expect((await card("context").locator("[data-context-add]").innerText()).trim()).toBe("Add blocks");
-			expect((await card("context").locator("[data-context-attach]").innerText()).trim()).toBe("Attach");
-			expect(await card("context").innerText()).toContain("The agent reads what you add at its next step.");
-			const atlas = view().locator("[data-project-section='worktrees'] [data-worktree-row='atlas']");
-			expect(await atlas.innerText()).toContain("northport/atlas");
-			expect(await atlas.innerText()).toContain(branch);
+			// Items: the open count, and the item made above, linking to its page.
+			expect(home.items.rows.map((r) => r.ref)).toContain(item.key);
+			await expect(card("items").locator(".p-card-head").innerText()).resolves.toContain(`${home.items.count} open`);
+			const row = card("items").locator("a.p-row, .p-row > a.row-link", { hasText: ITEM_TITLE });
+			await expect(row.innerText()).resolves.toContain(item.key);
+			await expect(row.getAttribute("href")).resolves.toBe(`/${e2e.seeded.org.slug}/${project.key}/items/${item.key}`);
+			await expect(card("items").getByRole("link", { name: "New item" }).getAttribute("href")).resolves.toBe(`/${e2e.seeded.org.slug}/${project.key}/items?new=1`);
 
-			// Plan: its steps once it has them, one step done, the next in progress.
-			await projectTab("plan");
-			await until("the plan's first step is done", () => view().locator("[data-project-panel='plan']").innerText(), (text) => /1 of 3/.test(text), 30_000);
-			await view().locator("[data-project-panel='plan']").getByText("Change the export").first().waitFor(T);
+			// Docs and prototypes: their counts and rows, or their empty states.
+			await expect(card("docs").locator(".p-card-head").innerText()).resolves.toContain(String(home.docs.count));
+			await expect(card("docs").locator("a.p-row").count()).resolves.toBe(home.docs.rows.length);
+			if (!home.docs.rows.length) await expect(card("docs").innerText()).resolves.toContain("No docs yet");
+			await expect(card("prototypes").locator("a.p-row").count()).resolves.toBe(home.prototypes.rows.length);
+			if (!home.prototypes.rows.length) await expect(card("prototypes").innerText()).resolves.toContain("No prototypes yet");
+			await expect(card("apps").locator("a.p-row").count()).resolves.toBe(home.apps.length);
+			if (!home.apps.length) await expect(card("apps").innerText()).resolves.toContain("No apps");
+			await expect(card("automations").locator("a.p-row").count()).resolves.toBe(home.automations.length);
 
-			// At the right: the agent's chat, a column that cannot be put away, saying what the agent is at, with Stop.
-			await chat().locator(`[data-sidebar='right'][data-chat-id='${project.chatId}'][data-chat-status='running']`).waitFor(T);
-			expect(await chat().getByRole("button", { name: "Minimise chat" }).count()).toBe(0);
-			expect((await head().locator("[data-project-title]").innerText()).trim()).toBe(project.title);
-			expect(await chat().locator("textarea").getAttribute("placeholder")).toBe(`Message the ${project.title} project…`);
-			expect(await chat().getByRole("button", { name: "Stop", exact: true }).isEnabled()).toBe(true);
-			// Steer is there once there is something to steer with, and pushes it into the running turn.
-			expect(await chat().getByRole("button", { name: "Steer", exact: true }).count()).toBe(0);
-			await chat().locator("textarea").fill("Keep the header row.");
-			await chat().getByRole("button", { name: "Steer", exact: true }).click();
-			await chat().locator("[data-chat-message='user']").filter({ hasText: "Keep the header row." }).waitFor(T);
-			await keepShot(alex, "impl-project-page");
-
-			expect((await containerOf(project.id)).agentState).toBe("running");
-		}),
-		180_000,
-	);
-
-	test(
-		"Context says how the project started: by whom, from how many blocks in which place, with the way back to that place",
-		journey("project-started", () => [alex], async () => {
-			// "Started by <who> from N blocks in <place>, <when>.": the project was started from two blocks selected in the
-			// workspace's docs.
-			await projectTab("context");
-			const started = view().locator("[data-project-started]");
-			const line = (await started.innerText()).replace(/\s+/g, " ");
-			expect(line).toMatch(/^Started by Alex \S+ from 2 blocks in the docs, .+\./);
-			expect((await started.locator("[data-spec-source]").innerText()).trim()).toBe("Open it");
+			// Repos: one row per worktree, or why there is none.
+			await expect(card("repos").locator("[data-worktree]").count()).resolves.toBe(home.worktrees.length);
+			if (!home.worktrees.length) await expect(card("repos").innerText()).resolves.toContain(home.repos.length ? "No worktrees" : "No repositories");
+			await keepShot(alex, "project-home");
 		}),
 		60_000,
 	);
 
 	test(
-		"a block added with Add blocks and a file attached with Attach are listed on the Context tab, and the agent has both at its next turn",
-		journey("project-context", () => [alex], async () => {
-			const { thread } = e2e.seeded.blocks!;
-			await projectTab("context");
-			const context = card("context");
-			expect(await context.locator(`[data-context-block='${thread}']`).count()).toBe(0);
-			expect(await context.locator("[data-context-attachment]").count()).toBe(0);
-
-			// Add blocks: the picker, with what the project already has marked.
-			await context.locator("[data-context-add]").click();
-			const picker = alex.locator("[data-dialog='context-picker']");
-			await picker.waitFor(T);
-			await picker.locator(`[data-pick-block='${e2e.seeded.blocks!.brief}'][data-linked]`).waitFor(T);
-			await picker.locator(`[data-pick-block='${thread}']`).click();
-			await picker.locator(`[data-pick-block='${thread}'][data-picked]`).waitFor(T);
-			await keepShot(alex, "project-add-from-library");
-			await picker.locator("[data-picker-confirm] button").click();
-			await toast(alex, "Added 1 block to the project").waitFor(T);
-			const added = context.locator(`[data-context-block='${thread}']`);
-			await added.waitFor(T);
-			expect(await added.locator("[data-project-row-title]").innerText()).toContain("Support thread #4471");
-			expect(await added.locator("[data-project-row-sub]").innerText()).toMatch(/^In /);
-			expect((await containerOf(project.id)).links).toContain(thread);
-
-			// Attach: a file from the desktop becomes a row, and one of the project's files.
-			expect(await context.locator("[data-context-attach]").isEnabled()).toBe(true);
-			await alex.locator("[data-context-attach-input]").setInputFiles({ name: ATTACHED, mimeType: "text/plain", buffer: Buffer.from(`${NOTE}\n`) });
-			await toast(alex, "Attached 1 file. The agent reads it at its next step.").waitFor(T);
-			const file = context.locator("[data-context-attachment]");
-			await file.waitFor(T);
-			expect(await file.locator("[data-project-row-title]").innerText()).toBe(ATTACHED);
-			expect(await file.locator("[data-project-row-sub]").innerText()).toMatch(/^Attached by Alex/);
-			expect(await file.locator("[data-context-detach]").getByRole("button", { name: `Remove ${ATTACHED} from the context` }).count()).toBe(1);
-			const attached = (await containerOf(project.id)).attachments;
-			expect(attached.map((item) => item.name)).toEqual([ATTACHED]);
-			const path = attached[0]!.path;
-			expect(path).toMatch(/^\.yard\/attachments\//);
-			await until("the file is in the project's directory", () => filesOf(project.slug, path).length, (n) => n === 1, 15_000);
-			// Both survive a reload: they are the project's, not this page's.
-			await alex.reload({ waitUntil: "domcontentloaded" });
-			await card("context").locator(`[data-context-block='${thread}']`).waitFor(T);
-			await card("context").locator("[data-context-attachment]").filter({ hasText: ATTACHED }).waitFor(T);
-
-			// The turn that was running when they were added ends; the agent answered what was steered into it.
-			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
-			await until("the agent answered the steered message", () => agentSaid(project.chatId), (said) => said.some((text) => text.includes("Steered: Keep the header row.")), 20_000);
-			// Its next turn: it says which blocks it was given, and copies the attached file from where the project keeps it.
-			const before = (await agentSaid(project.chatId)).length;
-			await say(`What do you have?\n@@context\n@@run cp ${path} read-by-the-agent.txt`);
-			const said = await until("the agent listed its context", () => agentSaid(project.chatId), (texts) => texts.length > before && texts.slice(before).some((text) => text.includes("Support thread #4471")), 60_000);
-			expect(said.slice(before).join("\n")).toContain("Bulk select in the asset library");
-			await until("the agent read the attached file", async () => {
-				const copy = filesOf(project.slug, "read-by-the-agent.txt")[0];
-				return copy ? Bun.file(copy).text().catch(() => "") : "";
-			}, (text) => text.trim() === NOTE, 30_000);
-			await chat().locator("[data-chat-message='agent']").filter({ hasText: "Support thread #4471" }).first().waitFor(T);
-
-			// Removing the file takes its row away again.
-			await card("context").locator("[data-context-attachment] [data-context-detach] button").click();
-			await until("the attachment is gone", () => containerOf(project.id), (c) => c.attachments.length === 0, 15_000);
-			await until("its row is gone", () => card("context").locator("[data-context-attachment]").count(), (n) => n === 0);
-		}),
-		240_000,
-	);
-
-	test(
-		"the chat's attach menu links a block from a board to the project, shows it as a chip, and the next turn names it as newly added",
-		journey("project-chat-add-context", () => [alex], async () => {
-			await until("the turn ends", () => containerOf(project.id), (c) => c.agentState !== "running" && c.agentState !== "background", 90_000);
-			// The paperclip is a menu in a project's chat: this device, a workspace file, a board's blocks, a repository.
-			await chat().locator("[data-composer-attach]").click();
-			const menu = alex.locator("[role='menu'][aria-label='Attach']");
+		"Run's menu offers Run locally (⌘R), Run on box (⌥⌘R), Build for playtest and Deploy demo",
+		journey("project-home-run-menu", pages, async () => {
+			const home = await readHome();
+			await head().locator("[data-run-menu]").getByRole("button", { name: `Run ${project.name}` }).click();
+			const menu = runMenu();
 			await menu.waitFor(T);
-			// The same menu as every chat (this device, a workspace file, a screenshot where the browser can, a repository, the search), and this room's own row.
-			expect((await menu.locator("[data-attach-from]").evaluateAll((els) => els.map((el) => el.getAttribute("data-attach-from")))).filter((id) => id !== "screenshot")).toEqual(["device", "workspace", "repository", "blocks"]);
-			expect(await menu.locator("[data-attach-search]").count()).toBe(1);
-			await keepShot(alex, "project-chat-attach-menu");
-			await menu.locator("[data-attach-from='blocks']").click();
-			const picker = alex.locator("[data-dialog='context-picker']");
-			await picker.waitFor(T);
-			const questions = picker.locator("[data-pick-block][aria-label^='Open questions']").first();
-			await questions.waitFor(T);
-			// The library is a list of its items, not the docs' old canvas.
-			expect(await picker.locator("[data-picker-library='workspace']").count()).toBe(1);
-			expect(await picker.locator("[data-mini-board]").count()).toBe(0);
-			await keepShot(alex, "project-chat-add-blocks");
-			const blockId = (await questions.getAttribute("data-pick-block"))!;
-			await questions.click();
-			await picker.locator("[data-picker-confirm] button").click();
-			await toast(alex, "Added 1 block to the project").waitFor(T);
-			await until("it is linked to the project", () => containerOf(project.id), (c) => c.links.includes(blockId));
-			// A chip in the composer until the next message.
-			const chip = chat().locator(`[data-composer-chip='${blockId}']`);
-			await chip.waitFor(T);
-			expect(await chip.innerText()).toContain("Open questions");
-			const before = (await agentSaid(project.chatId)).length;
-			await say("Look at what I added.\n@@context");
-			const said = await until("the agent was told what is new", () => agentSaid(project.chatId), (texts) => texts.slice(before).some((text) => text.includes("Newly added to this project since the last message")), 60_000);
-			expect(said.slice(before).join("\n")).toContain(`block “Open questions” (\`${blockId}\`)`);
-			await until("the chip is gone once sent", () => chip.count(), (n) => n === 0);
+			const rows = menu.getByRole("menuitem");
+			const labels = (await rows.allInnerTexts()).map((t) => t.trim());
+			expect(labels.some((l) => l.startsWith("Run locally"))).toBe(true);
+			expect(labels.some((l) => l.startsWith(home.run.box ? `Run on ${home.run.box.name}` : "Run on box"))).toBe(true);
+			expect(labels.some((l) => l.startsWith("Build for playtest"))).toBe(true);
+			expect(labels.some((l) => l.startsWith("Deploy demo"))).toBe(true);
+			const local = menu.getByRole("menuitem", { name: /^Run locally/ });
+			if (!home.run.app) {
+				// Nothing to run yet: the row stays, disabled, and says why instead of its key.
+				await expect(local.getAttribute("aria-disabled")).resolves.toBe("true");
+				await expect(local.innerText()).resolves.toContain("Deploy a demo first");
+			} else if ((await local.getAttribute("aria-disabled")) !== "true") {
+				await expect(local.innerText()).resolves.toContain("⌘R");
+			}
+			await alex.keyboard.press("Escape");
+			await menu.waitFor({ state: "detached", timeout: 10_000 });
 		}),
-		180_000,
+		60_000,
 	);
 
 	test(
-		"the chat's Attach › Blocks picks with a click and from a whole thing, says how many are picked where, Cancel changes nothing, and Add N blocks links them all",
-		journey("project-chat-picker", () => [alex], async () => {
-			const { brief } = e2e.seeded.blocks!;
-			// Four notes in the workspace's own library: two research notes and two support threads.
-			const main = await openCanvasDoc({ apiUrl: e2e.apiUrl, origin: e2e.baseUrl, cookie: e2e.seeded.cookies.alex, docId: `ws:${ws()}` });
-			const research = [main.add({ type: "note", x: 80, y: 2400, title: "" }, "# Interview notes\n\nPeople want bulk actions.\n"), main.add({ type: "note", x: 480, y: 2400, title: "" }, "# Competitors\n\nTwo of three have it.\n")];
-			const support = [main.add({ type: "note", x: 2400, y: 80, title: "" }, "# Thread 4502\n\nRead-only folders.\n"), main.add({ type: "note", x: 2400, y: 480, title: "" }, "# Thread 4610\n\nShared folders.\n")];
-			// Written to the runner before the socket goes.
-			await new Promise((r) => setTimeout(r, 1500));
-			main.close();
+		"⌘R and ⌥⌘R are the project's Run keys: listed in the palette, and the browser does not reload",
+		journey("project-home-run-keys", pages, async () => {
+			const home = await readHome();
+			// Both commands can run here, so the palette lists them by their titles.
+			const palette = alex.locator(".p-palette[role='dialog']");
+			await alex.keyboard.press("ControlOrMeta+k");
+			await palette.waitFor(T);
+			const search = palette.getByRole("combobox");
+			await search.fill("Run locally");
+			await palette.locator("[role='option']", { hasText: "Run locally" }).first().waitFor(T);
+			await search.fill("Run on box");
+			await palette.locator("[role='option']", { hasText: "Run on box" }).first().waitFor(T);
+			await alex.keyboard.press("Escape");
+			await palette.waitFor({ state: "detached", timeout: 10_000 });
 
-			const picker = alex.locator("[data-dialog='context-picker']");
-			const chosen = () => picker.locator("[data-picker-chosen]").getAttribute("data-picker-chosen").then(Number);
-			const chips = () => picker.locator("[data-picker-chosen] [data-picker-chip]").evaluateAll((els) => els.map((el) => el.getAttribute("data-picker-chip")!));
-			const block = (id: string) => picker.locator(`[data-picker-library='workspace'] [data-pick-block='${id}']`);
-			const openPicker = async () => {
-				await chat().locator("[data-composer-attach]").click();
-				await alex.locator("[role='menu'][aria-label='Attach'] [data-attach-from='blocks']").click();
-				await picker.waitFor(T);
-			};
-			const before = (await containerOf(project.id)).links;
-
-			// It opens on the workspace's library with nothing picked; what the project has already is marked as in.
-			await openPicker();
-			await block(research[0]!).waitFor(T);
-			expect(await chosen()).toBe(0);
-			await block(brief).and(picker.locator("[data-linked]")).waitFor(T);
-			// A click picks a block.
-			await block(research[0]!).click();
-			await block(research[1]!).click();
-			await until("both notes are picked", chosen, (n) => n === 2);
-			await block(research[0]!).and(picker.locator("[data-picked]")).waitFor(T);
-			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Add 2 blocks");
-			// A click takes a block out, and puts it back.
-			await block(research[1]!).click();
-			await until("the note is out", chosen, (n) => n === 1);
-			expect(await block(research[1]!).getAttribute("data-picked")).toBeNull();
-			await block(research[1]!).click();
-			await until("the note is back", chosen, (n) => n === 2);
-			// The library says how many of its blocks are picked.
-			expect((await picker.locator("[data-picker-home='workspace'] [data-picker-home-count]").innerText()).trim()).toBe("2 selected");
-
-			await block(support[0]!).click();
-			await until("the thread is picked", chosen, (n) => n === 3);
-			// A whole thing, the repositories: the one the project works in is in already, and cannot be picked again.
-			await picker.locator("[data-picker-whole='repositories']").click();
-			await picker.locator("[data-picker-whole-list='repositories'] [data-linked]").first().waitFor(T);
-			expect(await picker.locator("[data-picker-whole-list='repositories'] [data-pick-row]").count()).toBe(0);
-
-			// Cancel changes nothing.
-			await picker.getByRole("button", { name: "Cancel" }).click();
-			await picker.waitFor({ state: "detached", ...T });
-			expect((await containerOf(project.id)).links.slice().sort()).toEqual(before.slice().sort());
-
-			// Again: it starts from nothing picked. The four notes, then "Add 4 blocks" links them all.
-			await openPicker();
-			await block(research[0]!).waitFor(T);
-			expect(await chosen()).toBe(0);
-			for (const id of [...research, ...support]) await block(id).click();
-			await until("the four notes are picked", chips, (ids) => ids.slice().sort().join() === [...research, ...support].sort().join());
-			expect((await picker.locator("[data-picker-confirm] button").innerText()).trim()).toBe("Add 4 blocks");
-			await picker.locator("[data-picker-confirm] button").click();
-			await toast(alex, "Added 4 blocks to the project").waitFor(T);
-			await picker.waitFor({ state: "detached", ...T });
-			await until("they are linked to the project", () => containerOf(project.id), (c) => [...research, ...support].every((id) => c.links.includes(id)));
-			// The next time they are marked as in.
-			await openPicker();
-			await block(research[0]!).and(picker.locator("[data-linked]")).waitFor(T);
-			await picker.getByRole("button", { name: "Cancel" }).click();
-			await picker.waitFor({ state: "detached", ...T });
+			if (home.run.app) return; // A key would really move the app: what it does then is the apps journey's.
+			// A marker on the window: a reload (the browser's own ⌘R) would lose it.
+			await alex.evaluate(() => ((window as unknown as { __stayed: boolean }).__stayed = true));
+			await body().click({ position: { x: 4, y: 4 } });
+			await alex.keyboard.press("ControlOrMeta+r");
+			await alex.keyboard.press("ControlOrMeta+Alt+r");
+			await alex.waitForTimeout(500);
+			await expect(alex.evaluate(() => (window as unknown as { __stayed?: boolean }).__stayed === true)).resolves.toBe(true);
+			await expect(card("items").count()).resolves.toBe(1);
+			// With nothing to run the keys do nothing: no error is shown for them.
+			await expect(body().locator("[data-run-error]").count()).resolves.toBe(0);
 		}),
-		120_000,
+		60_000,
 	);
 
 	test(
-		"Changes: Uncommitted, the commit box, All changes without what is uncommitted; Changed and All files; a highlighted diff; discard and revert",
-		journey("project-changes", () => [alex], async () => {
-			const seeded = e2e.seeded.container!;
-			const put = (path: string, content: string) =>
-				e2e.api("alex", `/v1/workspaces/${ws()}/fs/file?scope=worktree&container=${seeded.slug}&repo=atlas&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
-			const tree = alex.locator("[data-worktree='atlas']");
-			await put("apps/web/src/new-file.ts", "export const one: number = 1;\n");
-			await put("notes-to-throw-away.md", "away\n");
-			await gotoProject(e2e, alex, seeded.slug, "?tab=changes");
-			const toggle = alex.locator("[data-changes-list-toggle] button");
-			await toggle.waitFor(T);
-			if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
-			const picker = tree.locator("[data-commit-picker]");
-			await picker.locator("[data-commit-row='uncommitted']").waitFor(T);
-			await tree.and(alex.locator("[data-git-selected='uncommitted']")).waitFor(T);
-			await tree.locator("[data-file-path='apps/web/src/new-file.ts']").waitFor(T);
-			await until("highlighted diff", () => tree.locator("[data-git-diff] .hljs-keyword").count(), (n) => n > 0, 15_000);
-
-			await tree.locator("[data-file-path='notes-to-throw-away.md']").getByRole("button", { name: /Discard/ }).click();
-			await alex.getByRole("dialog").getByRole("button", { name: "Discard" }).click();
-			await tree.locator("[data-file-path='notes-to-throw-away.md']").waitFor({ state: "detached", ...T });
-
-			await tree.locator("textarea").fill("Add a new file");
-			await tree.getByRole("button", { name: /^Commit/ }).click();
-			await picker.locator("[data-commit-row]", { hasText: "Add a new file" }).waitFor(T);
-			await picker.locator("[data-commit-row='uncommitted']").waitFor({ state: "detached", ...T });
-
-			// All changes holds what is committed, and leaves out what is written after it.
-			await put("still-uncommitted.md", "not yet\n");
-			await picker.locator("[data-commit-row='uncommitted']").waitFor(T);
-			await picker.locator("[data-commit-row='all']").click();
-			await tree.locator("[data-file-path='apps/web/src/new-file.ts']").waitFor(T);
-			expect(await tree.locator("[data-git-diff] [data-file-path='still-uncommitted.md']").count()).toBe(0);
-
-			const head = tree.locator("[data-changes-files-head]");
-			await head.getByRole("tab", { name: "All files" }).click();
-			await alex.locator("[data-changed-files='all']").getByText("README.md").waitFor(T);
-			await head.getByRole("tab", { name: "Changed" }).click();
-			await alex.locator("[data-changed-files='changed']").waitFor(T);
-			expect(await tree.locator("[data-changed-files]").getByText("README.md").count()).toBe(0);
-
-			await picker.locator("[data-commit-row]", { hasText: "Add a new file" }).click();
-			await alex.locator("[data-commit-revert] button").click();
-			await alex.getByRole("dialog").getByRole("button", { name: "Revert commit" }).click();
-			await picker.locator("[data-commit-row]", { hasText: /Revert/ }).waitFor(T);
+		"Run locally with no app says to deploy a demo first",
+		journey("project-home-run-no-app", pages, async () => {
+			const home = await readHome();
+			if (home.run.app) return; // Only the seed without an app: running a real one is the apps journey's.
+			await head().locator("[data-run-menu]").getByRole("button", { name: "Run locally", exact: true }).click();
+			const error = body().locator("[data-run-error]");
+			await error.waitFor(T);
+			await expect(error.innerText()).resolves.toContain("Deploy a demo first");
 		}),
-		180_000,
+		60_000,
 	);
-});
 
-test("the project pages logged no errors", () => {
-	expect(e2e.errors.filter((error) => !/Failed to load resource/.test(error))).toEqual([]);
+	test(
+		"the repos card: a worktree's menu, and + Worktree per repository",
+		journey("project-home-repos", pages, async () => {
+			const home = await readHome();
+			const tree = home.worktrees[0];
+			if (tree) {
+				await card("repos").locator(`[data-tree-menu='${tree.branch}']`).first().click();
+				const menu = alex.getByRole("menu", { name: `Worktree ${tree.branch}` });
+				await menu.waitFor(T);
+				const labels = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
+				expect(labels).toContain("Open in editor");
+				expect(labels).toContain("Rename branch");
+				expect(labels.some((l) => l.startsWith("Open pull request"))).toBe(true);
+				expect(labels.some((l) => l.startsWith("Hand to"))).toBe(true);
+				expect(labels).toContain("Remove worktree");
+				// Open in editor: the Code app, at that worktree.
+				await menu.getByRole("menuitem", { name: "Open in editor" }).click();
+				await alex.waitForURL((url) => url.pathname === `/${e2e.seeded.org.slug}/${project.key}/code` && (url.searchParams.get("root") ?? "").startsWith(`worktree:${tree.container}:`), T);
+				await openHome();
+			}
+			const repo = home.repos[0];
+			const add = card("repos").locator("[data-branch-new]");
+			if (!repo) {
+				await expect(add.isDisabled()).resolves.toBe(true);
+				return;
+			}
+			await add.click();
+			const menu = alex.getByRole("menu", { name: "New worktree" });
+			await menu.waitFor(T);
+			const from = `From ${repo.defaultBranch} in ${repo.slug}`;
+			await expect(menu.getByRole("menuitem").allInnerTexts()).resolves.toContain(from);
+			// A worktree belongs to an item: the row starts a new item in that repository.
+			await menu.getByRole("menuitem", { name: from }).click();
+			await alex.waitForURL((url) => url.pathname.endsWith(`/${project.key}/items`) && url.searchParams.get("new") === "1" && url.searchParams.get("repo") === repo.slug, T);
+			await openHome();
+		}),
+		90_000,
+	);
+
+	test(
+		"Ask opens the right panel on Ask; C makes a new item; an item's row opens its page",
+		journey("project-home-actions", pages, async () => {
+			await head().getByRole("button", { name: /^Ask/ }).click();
+			const ask = alex.locator("[data-mount='right-panel']").getByRole("tab", { name: "Ask", exact: true });
+			await ask.waitFor(T);
+			await until("the Ask tab is the one shown", () => ask.getAttribute("aria-selected"), (v) => v === "true");
+			await alex.keyboard.press("Escape");
+
+			// "New" (C) here is a new item of this project.
+			await body().click({ position: { x: 4, y: 4 } });
+			await alex.keyboard.press("c");
+			await alex.waitForURL((url) => url.pathname === `/${e2e.seeded.org.slug}/${project.key}/items` && url.searchParams.get("new") === "1", T);
+
+			await openHome();
+			await card("items").locator("a.p-row, .p-row > a.row-link", { hasText: ITEM_TITLE }).click();
+			await alex.locator(`[data-item-page='${item.key}']`).waitFor(T);
+			expect(new URL(alex.url()).pathname).toBe(`/${e2e.seeded.org.slug}/${project.key}/items/${item.key}`);
+		}),
+		60_000,
+	);
+
+	test(
+		"the tab is titled after the project",
+		journey("project-home-title", pages, async () => {
+			await openHome();
+			await until("the tab is titled after the project", () => alex.title(), (t) => t === `${project.name} · Yard`);
+		}),
+		30_000,
+	);
 });

@@ -37,7 +37,7 @@
 	{/if}
 	{#if spec.body}
 		<Field label={spec.body.label}>
-			<div class="min-h-40 rounded-control border border-line bg-surface px-3 py-2 focus-within:border-focus" data-frame-compose-body>
+			<div class="min-h-40 rounded-(--r-2) border border-line bg-(--panel) px-3 py-2 focus-within:border-accent" data-frame-compose-body>
 				{#if LoadedEditor}
 					<LoadedEditor
 						fragment={draft.fragment}
@@ -59,7 +59,7 @@
 		{#if field.type === "toggle"}
 			<div class="flex flex-col gap-1">
 				<Toggle checked={draft.fields[field.name] === true} label={field.label} onchange={(on) => draft.setField(field.name, on)} />
-				{#if field.hint}<p class="m-0 text-small text-fg-muted">{field.hint}</p>{/if}
+				{#if field.hint}<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{field.hint}</p>{/if}
 			</div>
 		{:else if field.type === "choice"}
 			<Field label={field.label} hint={field.hint}>
@@ -88,7 +88,7 @@
 		<Banner tone="red" data-frame-compose-error="">{draft.error}</Banner>
 	{/if}
 	{#snippet foot()}
-		{#if draft.uploading}<span class="text-small text-fg-muted">Uploading {draft.uploading === 1 ? "a file" : `${draft.uploading} files`}…</span>{/if}
+		{#if draft.uploading}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Uploading {draft.uploading === 1 ? "a file" : `${draft.uploading} files`}…</span>{/if}
 		<div class="ml-auto flex gap-2">
 			<Button variant="ghost" disabled={draft.busy} onclick={() => draft.cancel()}>Cancel</Button>
 			<Button variant="primary" loading={draft.busy} disabled={draft.uploading > 0} data-frame-compose-submit onclick={() => void draft.submit()}>{spec.submit}</Button>

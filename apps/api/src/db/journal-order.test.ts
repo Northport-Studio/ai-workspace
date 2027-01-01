@@ -26,10 +26,10 @@ test("journal timestamps only go up", () => {
 });
 
 const kvmColumn = async (client: PGlite) =>
-	(await client.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'workspace' and column_name = 'use_kvm'`)).rows.map((r) => r.column_name);
+	(await client.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'project' and column_name = 'use_kvm'`)).rows.map((r) => r.column_name);
 
 const runnerColumns = async (client: PGlite) =>
-	(await client.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'runner' and column_name like 'token_rotated_%' order by column_name`)).rows.map((r) => r.column_name);
+	(await client.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name in ('runner', 'machine') and column_name like 'token_rotated_%' order by column_name`)).rows.map((r) => r.column_name);
 
 test("a database that skipped 0074 gets its columns from 0075", async () => {
 	const before = tempDir("yard-mig-");
@@ -55,7 +55,7 @@ test("0075 is a no-op where 0074 already ran", async () => {
 	try {
 		await migrate(drizzle(client), { migrationsFolder: MIGRATIONS });
 		expect(await runnerColumns(client)).toEqual(["token_rotated_at", "token_rotated_by"]);
-		const fks = (await client.query(`select 1 from pg_constraint where conname = 'runner_token_rotated_by_user_id_fk'`)).rows;
+		const fks = (await client.query(`select 1 from pg_constraint where conname = 'machine_token_rotated_by_user_id_fk'`)).rows;
 		expect(fks).toHaveLength(1);
 		expect(await kvmColumn(client)).toEqual(["use_kvm"]);
 	} finally {

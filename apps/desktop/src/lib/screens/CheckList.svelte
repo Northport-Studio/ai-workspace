@@ -29,20 +29,20 @@
 	}
 </script>
 
-<ul class="m-0 list-none rounded-xl border border-line bg-surface p-0" data-checks>
+<ul class="m-0 list-none rounded-xl border border-line bg-(--panel) p-0" data-checks>
 	{#each checks as c (c.id)}
 		{@const r = running(c)}
 		<li class="grid grid-cols-[28px_1fr_auto] items-start gap-3 border-t border-line px-4 py-3 first:border-t-0" data-check={c.id} data-check-state={c.state}>
-			<span aria-hidden="true" class="mt-0.5 grid size-6 place-items-center rounded-full text-small font-bold {c.state === 'ready' ? 'bg-ok-bg text-ok-text' : c.state === 'failed' ? 'bg-danger-bg text-danger-text' : r ? 'bg-info-bg text-info-text' : 'bg-surface-hover text-fg-muted'}">{r ? "↓" : STATE[c.state].mark}</span>
+			<span aria-hidden="true" class="mt-0.5 grid size-6 place-items-center rounded-full text-(length:--text-sm)/(--lh) font-bold {c.state === 'ready' ? 'bg-ok-bg text-ok-text' : c.state === 'failed' ? 'bg-danger-bg text-danger-text' : r ? 'bg-info-bg text-info-text' : 'bg-(--hover) text-(--text-2)'}">{r ? "↓" : STATE[c.state].mark}</span>
 			<div class="min-w-0">
 				<p class="m-0 font-semibold">{c.title}</p>
-				<p class="m-0 text-small text-fg-muted">{r ? `${r.label}…` : c.detail}</p>
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{r ? `${r.label}…` : c.detail}</p>
 				{#if r}
-					<div class="mt-2 h-1.5 overflow-hidden rounded bg-surface-hover" role="progressbar" aria-label={r.label} aria-valuenow={r.percent ?? undefined}>
+					<div class="mt-2 h-1.5 overflow-hidden rounded bg-(--hover)" role="progressbar" aria-label={r.label} aria-valuenow={r.percent ?? undefined}>
 						<div class="h-full bg-info {r.percent === null ? 'w-1/3 animate-pulse' : ''}" style={r.percent === null ? "" : `width:${r.percent}%`}></div>
 					</div>
 				{:else if c.error && c.state !== "ready"}
-					<p class="m-0 mt-1 text-small text-fg-muted">
+					<p class="m-0 mt-1 text-(length:--text-sm)/(--lh) text-(--text-2)">
 						{c.error.explain}
 						<a class="font-semibold text-accent-text underline" href={c.error.guide} target="_blank" rel="noreferrer">Guide ({c.error.code})</a>
 					</p>

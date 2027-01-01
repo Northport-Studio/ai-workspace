@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { ModFiles } from "../contract/mod.ts";
-import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, modSurfaces, newModNeeds } from "./index.ts";
+import { applyModChanges, checkModFiles, mergeModUpdate, modChanges, newModNeeds } from "./index.ts";
 
 const parse = (_path: string, text: string) => Bun.YAML.parse(text);
 
@@ -76,14 +76,7 @@ describe("checkModFiles", () => {
 		}
 	});
 
-	test("the checklist mod has its kind, actions, view, steps and rules", () => {
-		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/checklist")), parse, "checklist");
-		expect(Object.keys(checked.manifest?.entities ?? {})).toEqual(["checklist.item"]);
-		expect(checked.views.map((v) => v.view.id)).toEqual(["checklist"]);
-		expect(checked.steps["actions/add.yaml"]?.[0]?.type).toBe("create");
-		expect(checked.rules).toContain("checklist.toggle");
-		expect(modSurfaces(checked)).toEqual(["agent.rules", "agent.tools", "doc.block", "project.tab", "sidebar.section"]);
-	});
+	// The checklist is core now (spec D5): its files and their test are in apps/api/src/lib/checklist.
 
 	test("an action that writes without asking keeps to the store", () => {
 		const files = (steps: string, write = true) => ({ ...minimal({ actions: { "demo.go": { steps: "go.yaml", write, asks: false } } }), "go.yaml": steps });
@@ -93,12 +86,14 @@ describe("checkModFiles", () => {
 		expect(checkModFiles(files("steps: []", false), parse).problems[0]?.message).toContain("one that reads never asks");
 	});
 
-	test("the studio mod's actions do not ask first, and its page and Uses from Studio views are there", () => {
+	test("the studio mod's actions do not ask first, and its page, Uses from Studio and hover card views are there", () => {
 		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/studio")), parse, "studio");
 		expect(checked.problems).toEqual([]);
 		expect(Object.entries(checked.manifest?.actions ?? {}).filter(([, a]) => a.asks).map(([name]) => name)).toEqual([]);
 		expect(Object.keys(checked.manifest?.entities ?? {}).sort()).toEqual(["studio.clip", "studio.output", "studio.phrase", "studio.showcase", "studio.template", "studio.video"]);
-		expect(checked.views.map((v) => v.path).sort()).toEqual(["views/page.json", "views/uses.yaml"]);
+		// One hover card per entity kind (O36), the page and the item tab.
+		const hovers = ["clip", "output", "phrase", "showcase", "template", "video"].map((k) => `views/hover-${k}.json`);
+		expect(checked.views.map((v) => v.path).sort()).toEqual([...hovers, "views/page.json", "views/uses.yaml"]);
 		expect(checked.rules).toContain("studio.link");
 	});
 

@@ -12,8 +12,10 @@ import { RunnerControlState } from "./control.ts";
  * 1 for one release, unpinned.
  * 3: hosting on the runner link (`hosting.ts`): the app methods, `hosting.configure` and its events. A runner that
  * says 2 has no hosting.
+ * 4: sync v2 and layout v2 (`sync.ts`): `layout.*`, `sync.*`, the `sync.receive` stream and `sync.changed`. A runner
+ * that says 3 is left to the bucket sync, and its homes stay on layout v1.
  */
-export const LINK_PROTOCOL_VERSION = 3;
+export const LINK_PROTOCOL_VERSION = 4;
 /** The oldest protocol the API still accepts. */
 export const LINK_PROTOCOL_MIN = 1;
 
@@ -83,6 +85,18 @@ export type LinkDevice = z.infer<typeof LinkDevice>;
 /** What the runner signs with its device key to answer a challenge. */
 export const deviceProofMessage = (nonce: string): string => `yard-runner-device:v1:${nonce}`;
 
+/** `aa:bb:cc:dd:ee:ff`, lower case. */
+export const MacAddress = z.string().regex(/^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
+export const Ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/);
+
+/**
+ * How a machine can be woken, as it reports itself (`RunnerCapabilities.wake`, `machine-local.ts`): the hardware
+ * address of its main interface and that network's broadcast address. Machines with the same broadcast are on one
+ * network, so one of them can send the packet.
+ */
+export const WakeInfo = z.object({ mac: MacAddress, broadcast: Ipv4, gatewayMac: MacAddress.nullable().optional() });
+export type WakeInfo = z.infer<typeof WakeInfo>;
+
 export const RunnerCapabilities = z.object({
 	os: z.string(),
 	arch: z.string(),
@@ -103,7 +117,18 @@ export const RunnerCapabilities = z.object({
 	/** Why Docker on the host cannot see this runner's data directory (a container runner with a RUNNER_DATA_DIR outside its shared volume); boxes are refused while it is set. */
 	dataDirProblem: z.string().max(1000).nullable().optional(),
 	/** Hosting (protocol 3): whether Docker is there for apps, and how many app instances this machine offers. */
-	hosting: z.object({ docker: z.boolean(), maxApps: z.number().int().min(0), /** Runs an app's `release` step before its start. */ release: z.boolean().optional() }).optional(),
+	hosting: z
+		.object({
+			docker: z.boolean(),
+			maxApps: z.number().int().min(0),
+			/** Runs an app's `release` step before its start. */
+			release: z.boolean().optional(),
+			/** Copies a volume to and from a bucket (`app.volume.export`, `app.volume.import`): an app moves with its saves. Since 0.70.0. */
+			volumes: z.boolean().optional(),
+			/** Logs the proxy's requests per app (`proxy` lines in `app.logs`). Since 0.70.0. */
+			proxyLog: z.boolean().optional(),
+		})
+		.optional(),
 	/** The org vault (decision 22): this runner has an encryption key, opens sealed secrets and answers the `vault.*` methods. */
 	vault: z.boolean().optional(),
 	/** A sign-in's CLI can be opened as a terminal (`pty.open` with `terminalId: "login-<loginId>"` attaches to it, never starts a shell). */
@@ -139,6 +164,14 @@ export const RunnerCapabilities = z.object({
 	control: RunnerControlState.optional(),
 	/** Runs commands of other workspaces' projects (`remote.run`) and unpacks run output into projects (`container.remoteArtifacts`). Whether it may take them is the runner's `acceptsRemoteRuns` setting in Yard. */
 	remoteRuns: z.boolean().optional(),
+	/** Checkpoints and resumes live runs (`run.checkpoint` / `run.restore`, DM34). Absent: Move is disabled ("Update <machine> to move runs"). */
+	runMove: z.boolean().optional(),
+	/** How another machine on its network wakes it (Wake-on-LAN). Null: no interface to wake it by. Since 0.74.0. */
+	wake: WakeInfo.nullable().optional(),
+	/** Set up by the desktop app: a person sits at it, so Reveal can show its files. Since 0.74.0. */
+	desktop: z.boolean().optional(),
+	/** Versioned features (`objects@1`, `photos@1`): the API answers `runner_outdated` for a route whose feature is missing. */
+	features: z.array(z.string().max(40)).max(64).optional(),
 });
 export type RunnerCapabilities = z.infer<typeof RunnerCapabilities>;
 

@@ -25,6 +25,17 @@ export interface CommentAttachmentChip {
  */
 export type CommentState = "open" | "resolved" | "sent" | "used";
 
+/** A reaction on a comment (Pane's `.p-react`): its icon, how many gave it, and whether the reader did (`.on`). */
+export interface CommentReaction {
+	/** `thumbs-up`, `heart`, …: what `onreact` is told. */
+	id: string;
+	icon: IconName;
+	/** In words, for the button's name ("Thumbs up"). */
+	label: string;
+	count: number;
+	mine?: boolean;
+}
+
 export interface CommentItem {
 	id: string;
 	/** Who wrote it, in words ("Someone who left" when the account is gone). */
@@ -46,6 +57,8 @@ export interface CommentItem {
 	edited?: boolean;
 	/** Written by the agent. */
 	agent?: boolean;
+	/** Its reactions, drawn under the words of a `thread`. */
+	reactions?: CommentReaction[];
 }
 
 /** Someone `@` in a comment tells: offered while `@` is typed. `handle` is what goes in the text (`@Henrik`). */

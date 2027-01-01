@@ -6,9 +6,8 @@
  * Pure: the sidebar, the palette and the phone's bar read it, and the tests call it directly.
  */
 import type { ActiveMod, ModNavRow } from "@yard/shared/contract";
-import { ICON_NAMES, type IconName } from "@yard/shared/ui/icons.ts";
+import { isIconName, type IconName } from "@yard/shared/ui/icons.ts";
 import { moduleRefs, type ViewNode } from "@yard/shared/view";
-import type { WorkspaceSession } from "#lib/state/workspace.svelte.ts";
 
 /** What a row says beside it: a count, or a few words in a tone ("2 failing"). */
 export interface NavBadge {
@@ -45,21 +44,9 @@ export interface NavRow {
 /** The registry key of a mod's view at `path` in its folder: `views/hover.json` of `notes` is `notes/hover`. */
 export const viewKey = (mod: string, path: string): string => `${mod}/${path.replace(/^views\//, "").replace(/\.(ya?ml|json)$/, "")}`;
 
-/**
- * What a mod's `lib/Nav.svelte` is drawn with (it draws nothing): the mod it speaks for (a copy's own id), the
- * workspace's session, where the person is (it changes on every move between places), and `set`, which says
- * something beside one of the mod's own rows (by its id in `mod.json`).
- */
-export interface NavHookProps {
-	mod: { id: string; workspaceId: string };
-	session: WorkspaceSession;
-	place: string;
-	set: (row: string, badge: NavBadge | null) => void;
-}
-
 export const navKey = (mod: string, row: string): string => `${mod}/${row}`;
 
-const iconOf = (name: string | null | undefined): IconName | null => (name && (ICON_NAMES as string[]).includes(name) ? (name as IconName) : null);
+const iconOf = (name: string | null | undefined): IconName | null => (isIconName(name) ? name : null);
 
 /** The person is at `page` (an address under the workspace, its query left aside), or under it. */
 export function atPage(page: string, path: string | null): boolean {
@@ -100,6 +87,22 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 		}
 	}
 	return rows.sort((a, b) => a.order - b.order || a.label.localeCompare(b.label));
+}
+
+/**
+ * The badges of the rows whose `mod.json` asks for one (`badge`), from the sidebar's counts (`/counts`, keyed by the
+ * mod's id: Studio's is new Worth showing and videos to review). A row the counts know nothing of says nothing.
+ */
+export function countBadges(mods: readonly ActiveMod[], count: (app: string) => number): Record<string, NavBadge> {
+	const out: Record<string, NavBadge> = {};
+	for (const mod of mods) {
+		for (const row of mod.nav ?? []) {
+			if (!row.badge) continue;
+			const n = count(mod.id);
+			if (n > 0) out[navKey(mod.id, row.id)] = { count: n, ...(row.badge.tone ? { tone: row.badge.tone } : {}) };
+		}
+	}
+	return out;
 }
 
 /** Where the person moved mods' rows (`sidebar.placement` in their preferences), by key. */

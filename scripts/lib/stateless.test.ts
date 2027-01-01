@@ -66,4 +66,13 @@ describe("stateless rules", () => {
 		expect(codeOnly('a("x\\"y") // z\n/* q\n */b')).toBe('a("") \n\nb');
 		expect(specifiers('import type { A } from "a";\nimport { b } from "b";\nimport "c";\nconst d = await import("d");')).toEqual(["b", "c", "d"]);
 	});
+
+	test("the ported Pane components' marks: the first line of a longer comment, a block comment, a shared module list", () => {
+		expect(stateCalls("// ui-state: the dialog panel element,\n// used for the focus trap\nlet dialog = $state();").map((s) => s.marked)).toEqual([true]);
+		expect(stateCalls("/* ui-state: which row is open */\nlet open = $state(null);").map((s) => s.marked)).toEqual([true]);
+		expect(stateCalls("// the rows\nlet rows = $state([]);").map((s) => s.marked)).toEqual([false]);
+		expect(stateCalls("let a = $state(0); // ui-state: a\n// more about b\nlet b = $state(1);").map((s) => s.marked)).toEqual([true, false]);
+		const toasts = moduleInstances("// ui-state: toasts on screen, oldest first.\nexport const toasts = $state<Toast[]>([]);\nexport const store = $state({});");
+		expect([...toasts.names]).toEqual(["store"]);
+	});
 });

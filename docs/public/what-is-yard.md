@@ -1,88 +1,106 @@
 ---
 title: What Yard is
 slug: what-is-yard
-description: Yard is a shared workspace for a product team, with coding agents that work in their own containers and leave pull requests to review.
+description: Yard keeps a team's items, docs, chat, files, prototypes and runs in one place, with coding agents that work on your own machines and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-12-09
+updated: 2026-12-30
 covers:
   - apps/web/src/lib/marketing/content.ts
+  - apps/web/src/lib/shell/places.ts
+  - apps/web/src/lib/shell/phone/PhoneTabBar.svelte
   - docs/architecture.md
 ---
 
-Yard is a shared workspace for everyone working on a product. Each workspace
-holds **docs** where people gather notes, images, files, links and
-repositories, and edit them together in real time. When a piece of it is
-ready to build, you pick what describes it, say what you want
-and choose what comes back: a **project** whose coding agent gets that
-context, works in its own container and ends with pull requests for someone
-to review, a spec to edit first, a prototype, or a research project that
-answers a question in a doc of its own.
+Yard is one place for everyone working on a product. Items, docs, chat,
+files, prototypes and runs live together in **projects** and link to each
+other. When a piece of work is ready, you hand it to a coding agent: it plans
+it for you to approve, works in its own container on a machine of yours, and
+ends with pull requests for someone to review, or with files.
 
 ## The parts
 
-- **Organizations** hold people, settings, computers and storage. You belong
-  to one or more and switch between them from the top of the sidebar.
-- **Workspaces** live inside an organization. Each one has its own docs,
-  prototypes, projects, canvas, files, history and members.
-- **Docs** are the pages of a workspace: text with blocks placed in it,
-  which gather what a piece of work needs.
-- **Blocks** are what sits in a doc or on a canvas: notes, images, files,
-  links, repositories and projects.
-- **Projects** are pieces of work handed to an agent. A project starts from
-  a spec (a note describing the goal and its acceptance criteria), runs in
-  its own container with a worktree of each repository on its own branch,
-  and finishes with a push and pull requests.
-- **Computers** are the machines that do the work: a server, a cloud VM or a
-  desktop with a GPU you register, or one Yard provides. Files, containers,
-  terminals and agents live on the computer; the website and the API never run
-  your code.
+- **Organizations** hold people, settings, machines and storage. You belong
+  to one or more and switch between them from the menu at the top of the
+  sidebar.
+- **Projects** live inside an organization. Each has a key (`AL`) and its own
+  items, docs, files, prototypes, canvases, automations, apps, repositories
+  and members. **All projects** shows every project's work at once. See [the
+  project home](projects/project-home.md).
+- **Machines** are the computers that do the work: your laptop through Yard
+  Desktop, a server or a cloud VM you connect, or one Yard provides. Files,
+  containers, terminals and agents live on the machine; the website and the
+  API never run your code. See [Machines](computers/machines.md).
 - **Agents** are Claude Code, Codex and Cursor, with Grok as Experimental.
-  Each person signs in with their own account, and agents only ever run inside containers.
-  An agent can call another agent, also on another computer, and its work streams into the same
-  chat ([Agents calling agents](projects/agents-calling-agents.md)).
-- **Mods** are everything past the core: Yard's own features (actions, monitors, plan, prototypes
-  and more) are mods you can turn off, and you can add one from GitHub, have an agent make one, or
-  keep one in a project's `.yard/mods` folder. See [What a mod is](mods/mods.md).
+  Each person signs in with their own account, and agents only ever run
+  inside containers. An agent can call another agent, also on another
+  machine, and its work streams into the same chat ([Agents calling
+  agents](projects/agents-calling-agents.md)).
+- **Mods** are add-ons: integrations such as Jira, and custom additions
+  anyone can make. Turn one on, add one from GitHub, have an agent make one,
+  or keep one in a project's `.yard/mods` folder. See [What a mod
+  is](mods/mods.md).
+
+## The apps
+
+Each app is on the rail, for one project or for all of them:
+
+- **Items**: every piece of work, with a key (`AL-12`), as a list, a board,
+  cycles and a backlog. An agent plans an item, you approve, it builds. See
+  [Items](features/items.md).
+- **Inbox**: what needs you, from mentions to review requests and failed
+  tests. See [Inbox](features/inbox.md).
+- **Chat**: channels, direct messages and chats with agents. See
+  [chat](features/chat.md).
+- **Runs**: what agents, tests and the merge queue are doing. See
+  [Runs](features/runs.md).
+- **Docs**: pages the team writes together, live. See [Docs](features/docs.md).
+- **Files**: every file of a project, with history and trash. See
+  [files](features/files.md).
+- **Code**: the project's repositories, with an editor, git and terminals.
+  See [Code](features/code.md).
+- **Photos**: pictures and screenshots, to pin, crop and comment on. See
+  [Photos](features/photos.md).
+- **Prototypes**: clickable screens an agent builds, to present and review.
+  See [prototypes](features/prototypes.md).
+- **Canvas**: boards of notes, pictures, links and blocks. See [canvas
+  basics](tutorials/canvas-basics.md).
+- **Automations**: schedules, triggers and checks that run agents or scripts.
+  See [Automations](features/automations.md).
+- **Apps**: what a project hosts, with its deploys and logs. See
+  [apps](features/apps.md).
+
+**People** and **Agents** list who works in the organization.
+**Calendar**, **Insights** and **Feedback** are apps too, and with
+**Preview** they can be turned off in Settings › Features. See [Features
+you can turn off](features/features.md).
+
+On a phone, Home, Inbox, Items and Chat are tabs at the bottom and the rest
+are under **More**. See [Yard on your phone](install/phone.md).
 
 ## What makes it different
 
-- **Everything is files with history.** Docs, canvases, specs, notes and
-  uploads are files under git on the computer. You can see who changed what
-  and revert anything.
-- **Your machines, your storage.** Register your own computers and keep files
+- **Everything is files with history.** Docs, canvases, items and uploads are
+  files on the machine. You can see who changed what and revert anything.
+- **Your machines, your storage.** Connect your own machines and keep files
   in your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket.
 - **Agents never push.** You push branches and open, review and merge pull
   requests from Yard, and they are made as you.
 - **Agents ask when they are missing context.** Questions show up in the
-  project's chat as a short form, and the person who started the work is
-  told.
+  item's conversation, and the person who started the work is told.
 
 ## Where to go next
 
 - **Start:** [getting started](getting-started.md) sets up an organization
-  and your first workspace.
-- **Install:** [the `yard` CLI](install/cli.md) and [connecting a
-  computer](install/runner.md).
+  and your first project.
+- **Install:** [the `yard` CLI](install/cli.md), [connecting a
+  computer](install/runner.md) and [Yard on your phone](install/phone.md).
 - **Mods:** [what a mod is](mods/mods.md), [mods by Yard](mods/by-yard.md),
-  [make one with AI](mods/make-with-ai.md) and the [mod reference](mods/reference.md).
-- **Features:** [Everything](features/everything.md), [docs, prototypes and canvases](features/canvas.md), [notes](features/notes.md),
-  [files](features/files.md), [link blocks](features/link-blocks.md),
-  [repositories and git](features/repositories-and-git.md), [projects and
-  specs](features/projects-and-specs.md), [agents](features/agents.md),
-  [chat](features/chat.md), [terminals](features/terminals.md), [canvas and
-  context](features/groups-and-contexts.md), [history](features/history.md),
-  [sharing and roles](features/sharing-and-roles.md),
-  [comments](features/comments.md), [API keys](features/api-keys.md),
-  [storage](features/storage.md), [feedback](features/feedback.md),
-  [a workspace's feedback](features/feedback-inbox.md),
-  [research projects](features/investigations.md),
-  [prototypes](features/prototypes.md), [monitors](features/monitors.md),
-  [stats and Insights](features/stats.md) and [apps](features/apps.md).
+  [make one with AI](mods/make-with-ai.md) and the [mod
+  reference](mods/reference.md).
 - **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first
-  project](tutorials/first-project.md) and [pointing an agent at
-  blocks](tutorials/pointing-agents.md), each with a demo you can try on the
-  page.
+  item](tutorials/first-project.md) and [pointing an agent at
+  things](tutorials/pointing-agents.md).
 - **Reference:** the [API](api.md), the [CLI](reference/cli.md) and the
   [hotkeys](reference/hotkeys.md).
 - **Examples and tips:** [example uses and prompts](examples.md) and

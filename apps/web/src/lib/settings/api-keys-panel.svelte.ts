@@ -1,6 +1,6 @@
 /** The API keys panel's own words and its Copy: what `ApiKeysPanel` draws over `ApiKeysState`. */
 import { SCOPE_INFO } from "#lib/format/api-keys.ts";
-import { copyText } from "#lib/format/nav.ts";
+import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import type { ApiKey, ApiKeysState } from "#lib/state/api-keys.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import { relativeTime } from "#lib/workspace/time.ts";

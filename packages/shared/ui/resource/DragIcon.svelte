@@ -26,7 +26,7 @@
 	</span>
 	{#if draggable}
 		<span data-drag-handle class="absolute inset-0 inline-grid place-items-center opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100">
-			<Icon name="grip" {size} />
+			<Icon name="grip-vertical" {size} />
 		</span>
 	{/if}
 </span>

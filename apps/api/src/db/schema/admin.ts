@@ -59,6 +59,10 @@ export const agentUsage = pgTable(
 		model: text("model"),
 		/** `signin`: an account signed in through the CLI; `key`: an API key the person added. */
 		accountKind: text("account_kind", { enum: ["signin", "key"] }).notNull(),
+		/** The agent account the turn ran on (plan D, DM28): a month's spend against its cap is summed from this. Null for an agent without one. */
+		accountId: text("account_id"),
+		/** The named agent (`agent`) it ran as, once known (DM27). */
+		agentId: text("agent_id"),
 		inputTokens: integer("input_tokens").notNull().default(0),
 		outputTokens: integer("output_tokens").notNull().default(0),
 		/** Tokens read from and written to the provider's prompt cache (not in `inputTokens`). */
@@ -69,5 +73,5 @@ export const agentUsage = pgTable(
 		ok: text("ok", { enum: ["ok", "error", "cancelled"] }).notNull(),
 		at: createdAt(),
 	},
-	(t) => [index("agent_usage_at_idx").on(t.at), index("agent_usage_org_idx").on(t.orgId)],
+	(t) => [index("agent_usage_at_idx").on(t.at), index("agent_usage_org_idx").on(t.orgId), index("agent_usage_account_idx").on(t.accountId, t.at)],
 );

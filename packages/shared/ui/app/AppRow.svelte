@@ -166,8 +166,8 @@
 {#snippet linkNote()}
 	<!-- A random address whose certificate is issued for that host alone: certificate logs make it public. -->
 	{#if linkWarning}
-		<div class="flex items-start gap-2 text-small text-warn-text" data-app-link-warning>
-			<Icon name="alert" size={14} class="mt-[2px] flex-none" />
+		<div class="flex items-start gap-2 text-(length:--text-sm)/(--lh) text-warn-text" data-app-link-warning>
+			<Icon name="circle-alert" size={14} class="mt-[2px] flex-none" />
 			<span class="min-w-0 break-words">{linkWarning}</span>
 		</div>
 	{/if}
@@ -176,8 +176,8 @@
 {#snippet renameNote()}
 	<!-- An address that looks like a domain: kept as it is until someone renames it, because the old one stops working. -->
 	{#if hostRename}
-		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-warn-text" data-app-host-rename={hostRename.to}>
-			<Icon name="alert" size={14} class="flex-none" />
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-(length:--text-sm)/(--lh) text-warn-text" data-app-host-rename={hostRename.to}>
+			<Icon name="circle-alert" size={14} class="flex-none" />
 			<span class="min-w-0 break-words">This address looks like a domain, so browsers may warn about it: <span class="font-mono">{hostRename.from}</span>. A rename gives <span class="font-mono">{hostRename.to}</span>; the old address stops working.</span>
 			{#if onrename && !readOnly}<Button variant="secondary" size="sm" disabled={!!busy || blocked} onclick={() => onrename?.()}>Rename</Button>{/if}
 		</div>
@@ -187,11 +187,11 @@
 {#snippet envCount()}
 	<!-- What the app's env still lacks; opens its Environment when the row can be edited. -->
 	{#if onenv && !readOnly}
-		<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-control border-none bg-transparent p-0 text-left text-small text-warn-text underline-offset-2 hover:underline" data-app-env-issues={envIssues} onclick={() => onenv()}>
-			<Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value
+		<button type="button" class="inline-flex min-h-6 items-center gap-1 rounded-(--r-2) border-none bg-transparent p-0 text-left text-(length:--text-sm)/(--lh) text-warn-text underline-offset-2 hover:underline" data-app-env-issues={envIssues} onclick={() => onenv()}>
+			<Icon name="circle-alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value
 		</button>
 	{:else}
-		<span class="inline-flex items-center gap-1 text-small text-warn-text" data-app-env-issues={envIssues}><Icon name="alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value</span>
+		<span class="inline-flex items-center gap-1 text-(length:--text-sm)/(--lh) text-warn-text" data-app-env-issues={envIssues}><Icon name="circle-alert" size={14} class="flex-none" />{envIssues} {envIssues === 1 ? "needs" : "need"} a value</span>
 	{/if}
 {/snippet}
 
@@ -199,27 +199,27 @@
 	<!-- One app as a row of a list: what it is, where it runs from, its address, its state. -->
 	<!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
 	<!-- On a phone: the name over its state, the buttons at the right; where it runs from and its address are left out. -->
-	<div class="group relative flex cursor-grab flex-col gap-1 py-2 pl-6 pr-3 text-small text-fg transition-colors duration-150 hover:bg-surface-hover max-sm:px-3" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
+	<div class="group relative flex cursor-grab flex-col gap-1 py-2 pl-6 pr-3 text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150 hover:bg-(--hover) max-sm:px-3" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source} data-app-layout="line">
 		<div class="grid min-h-10 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,220px)_200px_180px]">
 			<span class="flex min-w-0 flex-col" title={summary && detail ? summary : undefined}>
 				{#if href}
-					<a {href} class="truncate text-body font-medium text-fg no-underline hover:underline">{name}</a>
+					<a {href} class="truncate text-(length:--text-md)/(--lh) font-medium text-fg no-underline hover:underline">{name}</a>
 				{:else}
-					<span class="truncate text-body font-medium">{name}</span>
+					<span class="truncate text-(length:--text-md)/(--lh) font-medium">{name}</span>
 				{/if}
-				{#if detail || summary}<span class={["truncate text-fg-muted max-sm:hidden", detail && !database && "font-mono"]} data-app-detail>{detail || summary}</span>{/if}
+				{#if detail || summary}<span class={["truncate text-(--text-2) max-sm:hidden", detail && !database && "font-mono"]} data-app-detail>{detail || summary}</span>{/if}
 			</span>
 			<span class="min-w-0 truncate max-sm:hidden" data-app-address={address ? shortUrl(address.url) : ""}>
 				{#if address && phase === "running"}
 					<a href={address.href ?? address.url} target="_blank" rel="noopener noreferrer" class="block truncate font-mono text-fg no-underline hover:underline" title={opensFor(address.visibility)}>{shortUrl(address.url)}</a>
 				{:else if address}
-					<span class="block truncate font-mono text-fg-muted">{shortUrl(address.url)}</span>
+					<span class="block truncate font-mono text-(--text-2)">{shortUrl(address.url)}</span>
 				{:else if internal || database}
-					<span class="text-fg-muted">Internal only</span>
+					<span class="text-(--text-2)">Internal only</span>
 				{:else if notOnBranch}
-					<span class="text-fg-muted" title={`Missing: ${missing.join(", ")}`}>Not on this branch yet</span>
+					<span class="text-(--text-2)" title={`Missing: ${missing.join(", ")}`}>Not on this branch yet</span>
 				{:else}
-					<span class="text-fg-muted">Gets its address when it starts</span>
+					<span class="text-(--text-2)">Gets its address when it starts</span>
 				{/if}
 			</span>
 			<span class="flex min-w-0 max-sm:col-start-1 max-sm:row-start-2" title={lineStatus === info ? undefined : info.label} data-app-status={lineStatus.tone}>
@@ -243,7 +243,7 @@
 						{/if}
 						{#if hasMenu}
 							<span bind:this={more} class="inline-flex" data-app-more>
-								<IconButton label="More for {name}" variant="outline" haspopup="menu" expanded={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="dots" size={16} /></IconButton>
+								<IconButton label="More for {name}" variant="outline" haspopup="menu" expanded={menuOpen} onclick={() => ((point = undefined), (menuOpen = !menuOpen))}><Icon name="ellipsis" size={16} /></IconButton>
 							</span>
 						{/if}
 					</span>
@@ -251,7 +251,7 @@
 			</span>
 		</div>
 		{#if phase === "error" && error}
-			<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
+			<p class="m-0 line-clamp-3 font-mono text-(length:--text-sm)/(--lh) text-danger-text" data-app-error>{error}</p>
 		{/if}
 		{@render renameNote()}
 	{@render linkNote()}
@@ -279,10 +279,10 @@
 
 <!-- One app of a project: its state, its hosted URLs and what can be done with it. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -- a right-click opens the menu its More button opens -->
-<div class="group relative flex cursor-grab flex-col gap-2 rounded-panel border border-line bg-surface px-3 py-2.5 text-fg" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source}>
+<div class="group relative flex cursor-grab flex-col gap-2 p-card px-3 py-2.5 text-fg" {...resourceDrag(appRef)} data-app-row="{repo}/{name}" oncontextmenu={menuAt} data-app-state={phase ?? "none"} data-app-source={source}>
 	<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
 		<span class="flex min-w-0 flex-[1_1_160px] items-center gap-2">
-			<span class="min-w-0 truncate text-body font-semibold">{name}</span>
+			<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{name}</span>
 			<Tag>{kind.charAt(0).toUpperCase() + kind.slice(1)}</Tag>
 		</span>
 		<span class="inline-flex" title={overrides ? `Replaces the ${overrides} app of the same name` : `Set up in the ${source} layer`} data-app-layer={source}>
@@ -297,24 +297,24 @@
 	</div>
 
 	{#if detail}
-		<span class="truncate font-mono text-small text-fg-muted">{detail}</span>
+		<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{detail}</span>
 	{/if}
 
 	{#if urls.length && phase === "running"}
 		<div class="flex flex-col gap-1" data-app-urls>
 			{#each urls as link (link.url)}
-				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-small text-accent-text no-underline hover:underline" data-app-url={link.where ?? ""}>
-					{#if new Set(urls.map((u) => u.port)).size > 1}<span class="flex-none font-mono text-small text-fg-muted">{link.port}</span>{/if}
+				<a href={link.href ?? link.url} target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-baseline gap-2 text-(length:--text-sm)/(--lh) text-accent-text no-underline hover:underline" data-app-url={link.where ?? ""}>
+					{#if new Set(urls.map((u) => u.port)).size > 1}<span class="flex-none font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{link.port}</span>{/if}
 					<span class="min-w-0 truncate font-mono">{shortUrl(link.url)}</span>
-					{#if link.where}<span class="flex-none text-small text-fg-muted">{link.where}</span>{/if}
-					{#if link.visibility === "team"}<span class="flex-none text-small text-fg-muted">Team only</span>{:else if link.visibility === "link"}<span class="flex-none text-small text-fg-muted" data-app-url-link>Anyone with the link</span>{/if}
+					{#if link.where}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{link.where}</span>{/if}
+					{#if link.visibility === "team"}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">Team only</span>{:else if link.visibility === "link"}<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)" data-app-url-link>Anyone with the link</span>{/if}
 				</a>
 			{/each}
 		</div>
 	{/if}
 
 	{#if phase === "error" && error}
-		<p class="m-0 line-clamp-3 font-mono text-small text-danger-text" data-app-error>{error}</p>
+		<p class="m-0 line-clamp-3 font-mono text-(length:--text-sm)/(--lh) text-danger-text" data-app-error>{error}</p>
 	{/if}
 	{@render renameNote()}
 	{@render linkNote()}

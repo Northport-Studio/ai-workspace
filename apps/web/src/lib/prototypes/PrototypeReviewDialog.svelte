@@ -38,6 +38,7 @@
 				phone={review.phone}
 				actions={{
 					onrefine: proto.canEdit ? () => proto.refineNow() : undefined,
+					oninsert: proto.docInsert ? () => proto.insert() : undefined,
 					onfiles: proto.onfiles ?? undefined,
 					onstart: board ? () => proto.startWork() : undefined,
 					onspec: board ? () => proto.writeSpec() : undefined,

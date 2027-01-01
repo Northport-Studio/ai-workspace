@@ -7,7 +7,7 @@ import { Extension } from "@tiptap/core";
 import type { Node as PmNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
-import { ICONS } from "@yard/shared/ui/icons.ts";
+import { INLINE_ICONS } from "@yard/shared/ui/icons.ts";
 import { GITHUB_PILL_ICONS, type GithubPillKind } from "@yard/shared/ui/github-pill.ts";
 import { usePeekLayer } from "#lib/github/peek-layer.ts";
 import type { EditorFiles } from "./attachments.svelte.ts";
@@ -17,7 +17,7 @@ const key = new PluginKey<DecorationSet>("githubLinks");
 /** The kind's glyph as a CSS mask, so the chip's icon is part of the decoration (no extra node in the text). */
 const iconStyle = (kind: GithubPillKind): string => {
 	const name = GITHUB_PILL_ICONS[kind];
-	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${INLINE_ICONS[name]}</svg>`;
 	return `--gh-icon: url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 };
 

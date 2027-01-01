@@ -1,4 +1,4 @@
-import type { CitedClaim, IncidentDraftContent } from "@yard/shared/contract";
+import type { CitedClaim, IncidentDraftContent, IncidentDraftKind, IncidentStatus } from "@yard/shared/contract";
 import type { EvidenceItem } from "../../db/schema/status.ts";
 
 /**
@@ -8,7 +8,8 @@ import type { EvidenceItem } from "../../db/schema/status.ts";
  */
 
 export const MAX_CLAIMS = 20;
-const TEXT_FIELDS = ["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons"] as const;
+const TEXT_FIELDS = ["summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons", "update"] as const;
+const STATUSES: readonly IncidentStatus[] = ["investigating", "identified", "monitoring", "resolved"];
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -45,6 +46,8 @@ export function validateDraft(raw: unknown, evidence: Pick<EvidenceItem, "id">[]
 		const text = textOf(input[key]);
 		if (text) draft[key] = text.slice(0, 10_000);
 	}
+	const next = typeof input.status === "string" ? input.status : input.nextStatus;
+	if (typeof next === "string" && (STATUSES as readonly string[]).includes(next.trim().toLowerCase())) draft.nextStatus = next.trim().toLowerCase() as IncidentStatus;
 	if (Array.isArray(input.actionItems)) {
 		draft.actionItems = input.actionItems
 			.map((x) => (typeof x === "string" ? x : isObj(x) && typeof x.title === "string" ? x.title : ""))
@@ -56,14 +59,17 @@ export function validateDraft(raw: unknown, evidence: Pick<EvidenceItem, "id">[]
 }
 
 /** The prompt: the mode marker first (the scripted test agent keys on it), the rules, then the evidence as JSON. */
-export function draftPrompt(kind: "brief" | "postmortem", incident: { title: string; status: string; impact: string; startedAt: string; resolvedAt: string | null }, evidence: EvidenceItem[]): string {
+export function draftPrompt(kind: IncidentDraftKind, incident: { title: string; status: string; impact: string; startedAt: string; resolvedAt: string | null }, evidence: EvidenceItem[]): string {
 	const fields =
 		kind === "brief"
 			? `"summary": a short status brief for the team (what is affected, since when, what is known)`
-			: `"summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons" (strings) and "actionItems" (an array of short strings)`;
+			: kind === "update"
+				? `"update": the next public update for the status page, two or three plain sentences for customers (what is affected now, what is being done; no internal names or guesses), and "status": the incident status it moves to (investigating, identified, monitoring or resolved), judged from the health evidence`
+				: `"summary", "impact", "rootCause", "contributingFactors", "resolution", "lessons" (strings) and "actionItems" (an array of short strings)`;
+	const what = kind === "brief" ? "brief" : kind === "update" ? "public status update" : "postmortem draft";
 	return [
 		"<!-- yard:mode=incident-draft -->",
-		`Write a ${kind === "brief" ? "brief" : "postmortem draft"} for an incident, from the evidence below and nothing else.`,
+		`Write a ${what} for an incident, from the evidence below and nothing else.`,
 		"Answer with one JSON object and no other text:",
 		`{ "observations": [{ "text": "…", "citations": ["ev1"] }], "hypotheses": [{ "text": "…", "citations": ["ev2"] }], ${fields} }`,
 		"Rules:",

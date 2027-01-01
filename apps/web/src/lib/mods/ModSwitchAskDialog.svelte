@@ -15,10 +15,10 @@
 		{#if ask.conflict?.mods.length}
 			<ul class="m-0 flex list-none flex-col gap-1 p-0" data-switch-mods>
 				{#each ask.conflict.mods as mod (mod.id)}
-					<li class="flex items-center gap-2 text-small">
-						<span class="size-1.5 shrink-0 rounded-full {mod.on ? 'bg-ok' : 'bg-fg-muted'}"></span>
+					<li class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
+						<span class="size-1.5 shrink-0 rounded-full {mod.on ? 'bg-ok' : 'bg-(--text-2)'}"></span>
 						<span class="font-medium text-fg">{mod.name}</span>
-						<span class="text-fg-muted">{mod.on ? "on" : "off"}</span>
+						<span class="text-(--text-2)">{mod.on ? "on" : "off"}</span>
 					</li>
 				{/each}
 			</ul>

@@ -54,6 +54,16 @@ export class WorkbenchState {
 	/** Uncommitted changes by path, for the `A` / `M` / `D` badges. Empty where the root is not under git. */
 	#badges = $state.raw<ReadonlyMap<string, Badge>>(new Map());
 
+	/** Uncommitted changes by path (`A` / `M` / `D`), for the Code app's tree and its Changes count. */
+	get changes(): ReadonlyMap<string, Badge> {
+		return this.#badges;
+	}
+
+	/** Reads the change badges again (after a commit). */
+	reloadChanges(): void {
+		this.#loadBadges();
+	}
+
 	/** The path picked in the tree; `file` catches up when it has loaded. */
 	path = $state<string | null>(null);
 	file = $state.raw<OpenFile | null>(null);
@@ -136,7 +146,7 @@ export class WorkbenchState {
 		// Gone from the list (deleted, or moved to another root): there is nothing to read; what is on screen stays until the person moves on.
 		if (!this.truncated && !this.listError && !this.files.includes(open.path)) return;
 		try {
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } }));
 			if (this.file !== open || file.binary || file.truncated || file.content === open.saved) return;
 			if (this.dirty) {
 				this.stale = true;
@@ -151,7 +161,7 @@ export class WorkbenchState {
 
 	/** The change badges, after the listing: the tree does not wait for them (on a busy runner they take several git commands). */
 	#loadBadges(): void {
-		void unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
+		void unwrap(api.GET("/v1/projects/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
 			// Not every root is a git checkout; without one there are simply no badges.
 			.catch(() => ({ files: [] }))
 			.then((changes) => {
@@ -161,7 +171,7 @@ export class WorkbenchState {
 
 	async loadFiles(): Promise<void> {
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: this.#params }));
 			// The runner's own bookkeeping is never shown, hidden files on or off.
 			this.files = list.files.filter((file) => !INTERNAL.test(file));
 			this.truncated = list.truncated;
@@ -302,7 +312,7 @@ export class WorkbenchState {
 				this.draft = "";
 				return;
 			}
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path } } }));
 			if (request !== this.#request) return;
 			this.file = { path, kind: file.binary ? "binary" : file.truncated ? "large" : "text", saved: file.binary || file.truncated ? "" : file.content, size: file.size };
 			this.draft = this.file.saved;
@@ -333,7 +343,7 @@ export class WorkbenchState {
 		const toast = this.options.toast ?? ((text, tone) => void toasts.show(text, tone));
 		try {
 			// Sent with what was loaded: when someone (an agent) changed the file since, the runner merges the two instead of writing over theirs.
-			const result = await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } }, body: { content: text, base: open.saved } }));
+			const result = await unwrap(api.PUT("/v1/projects/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } }, body: { content: text, base: open.saved } }));
 			const conflict = result.conflict;
 			if (conflict) {
 				// Nothing was written: the file keeps the other version, and this one is kept with the conflict. The editor keeps it too.
@@ -345,7 +355,7 @@ export class WorkbenchState {
 			}
 			if (result.merged) {
 				// Written merged with the other change: the editor shows the file as it is now, unless typing went on.
-				const fresh = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } })).catch(() => null);
+				const fresh = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: this.#params.path, query: { ...this.#params.query, path: open.path } } })).catch(() => null);
 				if (fresh && this.file === open) {
 					this.file = { ...open, saved: fresh.content, size: fresh.size };
 					if (this.draft === text) this.draft = fresh.content;

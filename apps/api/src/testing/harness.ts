@@ -134,6 +134,7 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
 		},
 		close: async () => {
 			deps.chats.shutdown();
+			await deps.remoteRuns.shutdown();
 			await dbHandle.close();
 			await database.drop();
 		},

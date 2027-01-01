@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { AgentProposalDto, ApprovalRuleDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
+import type { AgentProposalDto, ChatSummaryDto, ConversationDto, ConversationMessageDto, ConversationMessages } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { agentAccount, agentProposal, approvalRule, chat, chatMessage, container } from "../db/schema/index.ts";
+import { agentAccount, agentProposal, approvalRule, chat, chatMessage, chatSummary, container, conversationMessage, item } from "../db/schema/index.ts";
 import { insertMessage } from "../lib/conversations.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
@@ -93,36 +93,32 @@ describe("agents in conversations", () => {
 		expect(miaChat?.containerId).toBe(ctrId);
 		expect(sent.at(-1)!.text).toContain("Add empty state");
 
-		const rules = await json<ApprovalRuleDto[]>(mia.get(`/v1/containers/${ctrId}/approval-rules`));
-		expect(rules.map((r) => [r.forUser.id, r.scope])).toEqual([[alex.id, "project"]]);
-		expect(await json<ApprovalRuleDto[]>(alex.get(`/v1/containers/${ctrId}/approval-rules`))).toEqual([]);
-		expect((await alex.delete(`/v1/approval-rules/${rules[0]!.id}`)).status).toBe(404);
+		const rules = await t.deps.db.select().from(approvalRule).where(eq(approvalRule.containerId, ctrId));
+		expect(rules.map((r) => [r.ownerId, r.forUserId, r.scope])).toEqual([[mia.id, alex.id, "project"]]);
 
 		const undone = await json<AgentProposalDto>(mia.post(`/v1/agent-proposals/${row.id}/undo`, {}));
 		expect(undone.state).toBe("cancelled");
 		expect(sent.at(-1)!.text).toStartWith("Undo the change");
-
-		expect((await mia.delete(`/v1/approval-rules/${rules[0]!.id}`)).status).toBe(200);
-		const [revoked] = await t.deps.db.select().from(approvalRule).where(eq(approvalRule.id, rules[0]!.id));
-		expect(revoked?.revokedAt).not.toBeNull();
+		await t.deps.db.update(approvalRule).set({ revokedAt: new Date() }).where(eq(approvalRule.id, rules[0]!.id));
 	});
 
-	test("a shared summary: only its owner shares it; everyone on the project reads it", async () => {
+	test("a shared summary: everyone on the project reads it", async () => {
 		const miaChat = await t.deps.chats.ensure(wsId, ctrId, mia.id);
-		expect((await alex.put(`/v1/chats/${miaChat.id}/summary`, { summary: "Alex tries" })).status).toBe(404);
-		const shared = await json<ChatSummaryDto>(mia.put(`/v1/chats/${miaChat.id}/summary`, { summary: "Settled on tabs for history." }));
-		expect(shared.mine).toBe(true);
+		await t.deps.db.insert(chatSummary).values({ chatId: miaChat.id, containerId: ctrId, userId: mia.id, summary: "Settled on tabs for history.", sharedAt: new Date() });
 		const seen = await json<ChatSummaryDto[]>(alex.get(`/v1/containers/${ctrId}/summaries`));
 		expect(seen.map((s) => [s.user.name, s.summary, s.mine])).toEqual([["Mia Chen", "Settled on tabs for history.", false]]);
 		expect(await t.deps.conversationAgents.summariesFor(ctrId, alex.id)).toEqual([{ who: "Mia Chen", summary: "Settled on tabs for history." }]);
-		expect((await mia.delete(`/v1/chats/${miaChat.id}/summary`)).status).toBe(200);
+		await t.deps.db.delete(chatSummary).where(eq(chatSummary.chatId, miaChat.id));
 	});
 
 	test("@fake-agent with a signed-in agent: it gets the last messages and their references, reads more, proposes, and answers signed with what it read", async () => {
 		await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "fake", label: "Fake", status: "active", isActive: true });
 		t.deps.chats.turnOf = ((turnId: string) => (turnId === "turn_live" ? { chatId: sent.at(-1)!.chatId, agent: null, userId: alex.id } : null)) as never;
 		const caller = { workspaceId: wsId, userId: alex.id, kind: "turn" as const, ref: "turn_live" };
-		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#history", members: [mia.id] }));
+		// A group DM of its own: in a channel a top-level @agent message makes a task instead (W35, below).
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const noa = await t.addMember(alex, ws!.orgId, "noa@northport.dev", "Noa Berg");
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "dm", members: [mia.id, noa.id] }));
 		for (const body of ["one", "two", "tabs or a list?"]) await mia.post(`/v1/conversations/${channel.id}/messages`, { body });
 		await alex.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent start a project for [[task:tsk_0123456789abcdefghjkmnpqrs]](T-44)" });
 		await settle();
@@ -175,5 +171,61 @@ describe("agents in conversations", () => {
 		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${dm.id}/messages`));
 		const agentMessages: ConversationMessageDto[] = page.messages.filter((m) => m.agent);
 		expect(agentMessages.every((m) => m.agent!.read.length > 0 || m.body.startsWith("Could not"))).toBe(true);
+	});
+
+	test("W35: @agent in a channel makes an item with the message's files, starts work on the sender's account, answers in the thread", async () => {
+		// The container start code, without a runner: a ready container row.
+		t.deps.containers.create = (async (ws: { id: string }, by: { id: string }, body: { title?: string; instructions?: string }) =>
+			(await t.deps.db.insert(container).values({ workspaceId: ws.id, slug: `task-${Date.now()}`, title: body.title ?? "Task", instructions: body.instructions ?? "", status: "ready", createdBy: by.id }).returning())[0]) as never;
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#shed", members: [mia.id, sam.id] }));
+		const dir = `uploads/messages/${channel.id}/`;
+		const res = await alex.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent fix the empty state", attachments: [`${dir}a.png`, `${dir}b.pdf`] });
+		expect(res.status).toBe(200);
+		const msg = (await res.json()) as ConversationMessageDto;
+		await settle();
+		const [m] = await t.deps.db.select().from(conversationMessage).where(eq(conversationMessage.id, msg.id));
+		expect(m!.taskItemId).toBeTruthy();
+		const [it] = await t.deps.db.select().from(item).where(eq(item.id, m!.taskItemId!));
+		expect(it!.title).toBe("fix the empty state");
+		expect(it!.body).toContain(`${dir}a.png`);
+		expect(it!.body).toContain(`${dir}b.pdf`);
+		expect(it!.startedBy).toBe(alex.id);
+		expect(it!.containerId).toBeTruthy();
+		const replies = await t.deps.db.select().from(conversationMessage).where(eq(conversationMessage.threadRootId, msg.id));
+		expect(replies.map((r) => [r.taskItemId, r.body.includes("fix the empty state")])).toEqual([[it!.id, true]]);
+	});
+
+	test("W35: someone who cannot edit the project cannot hand work to an agent", async () => {
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const vic = await t.addMember(alex, ws!.orgId, "vic@northport.dev", "Vic Viewer", "viewer");
+		await t.deps.db.insert(agentAccount).values({ userId: vic.id, provider: "fake", label: "Fake", status: "active", isActive: true });
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#guests", members: [vic.id] }));
+		await vic.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent rewrite the pricing page" });
+		await settle();
+		expect(await t.deps.db.select().from(item).where(eq(item.title, "rewrite the pricing page"))).toEqual([]);
+	});
+
+	test("an agent DM: the agent in it answers every message, mentioned or not; elsewhere only a mention asks it", async () => {
+		const [ws] = await t.deps.db.query.workspace.findMany({ where: (w, { eq }) => eq(w.id, wsId) });
+		const [account] = await t.deps.db.insert(agentAccount).values({ userId: alex.id, provider: "codex", label: "Codex", status: "active", isActive: false }).returning();
+		const dm = await json<ConversationDto>(alex.post(`/v1/orgs/${ws!.orgId}/conversations`, { kind: "dm", members: [], visibility: "members" }));
+		expect((await alex.post(`/v1/conversations/${dm.id}/agents`, { agentAccountId: account!.id })).status).toBe(200);
+		const before = sent.length;
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "what is left on the history page?" });
+		await settle();
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "and after that" });
+		await settle();
+		const asked = sent.slice(before);
+		expect(asked.map((s) => s.text.includes("what is left on the history page?") || s.text.includes("and after that"))).toEqual([true, true]);
+		expect(asked.every((s) => s.userId === alex.id)).toBe(true);
+		// Mentioning it as well asks it once, not twice.
+		await alex.post(`/v1/conversations/${dm.id}/messages`, { body: "@codex one more" });
+		await settle();
+		expect(sent.length).toBe(before + 3);
+		// A DM with a person and no agent in it: a message without a mention asks nobody.
+		const people = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "dm", members: [sam.id] }));
+		await alex.post(`/v1/conversations/${people.id}/messages`, { body: "lunch?" });
+		await settle();
+		expect(sent.length).toBe(before + 3);
 	});
 });

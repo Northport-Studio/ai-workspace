@@ -60,7 +60,7 @@
 </script>
 
 {#if kind === "ColumnAccessList"}
-	<div class="w-[336px] max-w-full rounded-panel border border-line bg-surface px-3 py-1">
+	<div class="w-[336px] max-w-full rounded-(--r-3) border border-line bg-(--panel) px-3 py-1">
 		<ColumnAccessList {columns} label="Columns of Newest customers" {disabled} onchange={setAccess} />
 	</div>
 {:else if kind === "StatMenu"}
@@ -69,7 +69,7 @@
 		<StatMenu {anchor} title="Newest customers" {columns} {canEdit} onedit={say("edit the query")} onaccess={setAccess} onsettings={say("all tables in Settings")} onclose={() => (shown = false)} />
 	{/if}
 {:else}
-	<div class="w-[366px] max-w-full rounded-panel border border-line bg-surface p-4">
+	<div class="w-[366px] max-w-full rounded-(--r-3) border border-line bg-(--panel) p-4">
 		<StatForm
 			heading={formState === "change" ? "Change the question" : undefined}
 			sources={formState === "no database" ? [] : SOURCES}
@@ -87,4 +87,4 @@
 		/>
 	</div>
 {/if}
-{#if note}<p class="m-0 mt-2 font-mono text-small text-fg-muted" data-catalog-event>last: {note}</p>{/if}
+{#if note}<p class="m-0 mt-2 font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" data-catalog-event>last: {note}</p>{/if}

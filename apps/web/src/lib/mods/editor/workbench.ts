@@ -98,3 +98,53 @@ export function withKeyScope(text: string, name: string, scope: ModSecretScope):
 	next[index] = after;
 	return `${JSON.stringify({ ...manifest, needs: next }, null, "\t")}\n`;
 }
+
+/** A node of the files tree: a folder (`views/`) holds its files; a file's id is its path. */
+export interface FileNode {
+	id: string;
+	label: string;
+	icon?: "file-json" | "file-code" | "file-text" | "file";
+	children?: FileNode[];
+}
+
+const fileIcon = (path: string): FileNode["icon"] => {
+	const ext = path.split(".").pop()?.toLowerCase() ?? "";
+	if (ext === "json") return "file-json";
+	if (["js", "ts", "svelte", "css", "html", "yaml", "yml"].includes(ext)) return "file-code";
+	if (ext === "md") return "file-text";
+	return "file";
+};
+
+/**
+ * The mod's files as a tree, `mod.json` first, then folders, then files, each by name. A folder's id ends in `/`
+ * (`views/`), so it never collides with a file's path.
+ */
+export function fileTree(paths: readonly string[]): FileNode[] {
+	const root: FileNode[] = [];
+	for (const path of paths) {
+		const parts = path.split("/");
+		let level = root;
+		for (let i = 0; i < parts.length - 1; i++) {
+			const id = `${parts.slice(0, i + 1).join("/")}/`;
+			let folder = level.find((n) => n.id === id);
+			if (!folder) {
+				folder = { id, label: parts[i]!, children: [] };
+				level.push(folder);
+			}
+			level = folder.children!;
+		}
+		level.push({ id: path, label: parts[parts.length - 1]!, icon: fileIcon(path) });
+	}
+	const sort = (nodes: FileNode[]): FileNode[] =>
+		nodes
+			.sort((a, b) => (a.id === "mod.json" ? -1 : b.id === "mod.json" ? 1 : !!a.children !== !!b.children ? (a.children ? -1 : 1) : a.label.localeCompare(b.label)))
+			.map((n) => (n.children ? { ...n, children: sort(n.children) } : n));
+	return sort(root);
+}
+
+/** The folders that hold `path` (`views/`, `views/cards/`): opened so the open file shows in the tree. */
+export function foldersOf(path: string | null): string[] {
+	if (!path) return [];
+	const parts = path.split("/");
+	return parts.slice(0, -1).map((_, i) => `${parts.slice(0, i + 1).join("/")}/`);
+}

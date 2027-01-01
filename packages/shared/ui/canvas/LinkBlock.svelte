@@ -41,16 +41,16 @@
 </script>
 
 {#if view === "web"}
-	<div class="flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface" data-link-view="web">
+	<div class="flex h-full flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel)" data-link-view="web">
 		<!-- The bar is the block's handle while the page below takes the pointer. -->
-		<div class="@container flex flex-none items-center gap-2 border-b border-line px-3 py-1.5 text-small text-fg-muted">
+		<div class="@container flex flex-none items-center gap-2 border-b border-line px-3 py-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<Tag>Link</Tag>
-			{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-control" />{/if}
-			<span class="min-w-0 flex-1 truncate text-small font-medium text-fg" title={title}>{site || title}</span>
-			<span class="hidden min-w-0 max-w-[45%] truncate font-mono text-small text-fg-muted @[360px]:inline">{url}</span>
+			{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-(--r-2)" />{/if}
+			<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) font-medium text-fg" title={title}>{site || title}</span>
+			<span class="hidden min-w-0 max-w-[45%] truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2) @[360px]:inline">{url}</span>
 			{#if loading}<Spinner size={12} />{/if}
 			{#if onopen}
-				<button type="button" title="Open in a new tab" class="flex h-6 flex-none items-center gap-1 rounded-control border-none bg-transparent px-1.5 text-small font-medium text-fg-muted transition-colors duration-150 hover:bg-surface-hover hover:text-fg" onclick={() => onopen()}>Open<Icon name="external" size={14} /></button>
+				<button type="button" title="Open in a new tab" class="flex h-6 flex-none items-center gap-1 rounded-(--r-2) border-none bg-transparent px-1.5 text-(length:--text-sm)/(--lh) font-medium text-(--text-2) transition-colors duration-150 hover:bg-(--hover) hover:text-fg" onclick={() => onopen()}>Open<Icon name="external-link" size={14} /></button>
 			{/if}
 		</div>
 		<div class="min-h-0 flex-1">
@@ -58,24 +58,24 @@
 		</div>
 	</div>
 {:else}
-	<div class="link-card flex h-full flex-col overflow-hidden rounded-panel border border-line bg-surface">
+	<div class="link-card flex h-full flex-col overflow-hidden rounded-(--r-3) border border-line bg-(--panel)">
 		{#if cover}
 			<div class="link-cover" data-link-cover>
 				<img src={cover} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" draggable="false" onerror={() => (broken = cover)} />
 			</div>
 		{/if}
 		<div class="flex flex-none flex-col gap-1.5 p-3">
-			<span class="flex min-w-0 items-center gap-2 text-small text-fg-muted">
+			<span class="flex min-w-0 items-center gap-2 text-(length:--text-sm)/(--lh) text-(--text-2)">
 				<Tag>Link</Tag>
-				{#if site}<span class="min-w-0 truncate text-small text-fg-muted" data-link-site>{site}</span>{/if}
+				{#if site}<span class="min-w-0 truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-link-site>{site}</span>{/if}
 				{#if loading}<Spinner size={12} />{/if}
 			</span>
-			<span class="flex items-center gap-2 text-body font-semibold">
-				{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-control" />{/if}
+			<span class="flex items-center gap-2 text-(length:--text-md)/(--lh) font-semibold">
+				{#if favicon}<img src={favicon} alt="" draggable="false" class="h-4 w-4 flex-none rounded-(--r-2)" />{/if}
 				<span class="min-w-0 flex-1 break-words" data-link-title>{title}</span>
 			</span>
-			{#if description}<span class="line-clamp-2 break-words text-small text-fg-muted" data-link-description>{description}</span>{/if}
-			<span class="truncate font-mono text-small text-fg-muted">{url}</span>
+			{#if description}<span class="line-clamp-2 break-words text-(length:--text-sm)/(--lh) text-(--text-2)" data-link-description>{description}</span>{/if}
+			<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{url}</span>
 		</div>
 	</div>
 {/if}

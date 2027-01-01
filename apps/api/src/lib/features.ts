@@ -1,18 +1,17 @@
 /**
- * Yard's features answer 404 where their mod is off (plan 05, docs/public/mods/by-yard.md). A route is a feature's when
- * its mod added it (`mods/<mod>/api/`, `lib/mods/routes.ts`), or when `FEATURE_DEFS[…].routes` in `@yard/shared/mod`
- * names it among the core's routes; the place is the one the tenant check already resolved
+ * Yard's switchable features (calendar, insights, feedback, preview; spec D5) answer 404 where Settings › Features
+ * turned them off (`feature-switch.ts`, docs/public/features/features.md). A route is a feature's when
+ * `FEATURE_DEFS[…].routes` in `@yard/shared/mod` names it; the place is the one the tenant check already resolved
  * from the request's rows (the workspace, the org, the person, and the project for `/containers/{id}/…`), so a
  * request field never picks where a feature is on. `requireWorkspace`, `requireSheet` and `requireOrgMember` call
  * this after they authorised the caller; the public routes of a feature call it with their row's workspace.
  */
 import { RequestError } from "@yard/shared";
-import { featureOffMessage, featureOfRoute, featureOfSheet, type FeatureKey } from "@yard/shared/mod";
+import { featureOffMessage, featureOfRoute, type FeatureKey } from "@yard/shared/mod";
 import type { Context, MiddlewareHandler } from "hono";
 import { routePath } from "hono/route";
 import type { AppEnv } from "../app.ts";
 import { featuresOff, type ModPlace } from "./mods/catalog.ts";
-import { featureOfModRoute } from "./mods/routes.ts";
 
 /** What is off, once per request and place: a handler may pass the tenant check more than once. */
 const seen = new WeakMap<Request, Map<string, Promise<FeatureKey[]>>>();
@@ -22,7 +21,8 @@ const refused = new WeakMap<Request, FeatureKey>();
 function offAt(c: Context<AppEnv>, place: ModPlace): Promise<FeatureKey[]> {
 	let byPlace = seen.get(c.req.raw);
 	if (!byPlace) seen.set(c.req.raw, (byPlace = new Map()));
-	const key = `${place.orgId}|${place.workspaceId}|${place.userId}|${place.projectId ?? ""}`;
+	// The org and the project decide (Settings › Features), and a person's own switch can hide it for them.
+	const key = `${place.orgId}|${place.workspaceId}|${place.userId}`;
 	let found = byPlace.get(key);
 	if (!found) byPlace.set(key, (found = featuresOff(c.get("deps").db, place)));
 	return found;
@@ -37,20 +37,17 @@ const currentRoute = (c: Context<AppEnv>): string => {
 	}
 };
 
-/**
- * The feature a route belongs to: the mod's that added it (`mods/<mod>/api/`), else `FEATURE_DEFS[…].routes` for the
- * feature routes the core still serves (a feature's part of a shared resource, such as `/containers/{id}/apps`).
- */
-export const featureOfApiRoute = (method: string, route: string): FeatureKey | null => featureOfModRoute(method, route) ?? featureOfRoute(method, route);
+/** The feature a route belongs to: `FEATURE_DEFS[…].routes` (calendar, insights and feedback routes). */
+export const featureOfApiRoute = (method: string, route: string): FeatureKey | null => featureOfRoute(method, route);
 
 /**
  * Refuses with 404 `feature_off` when the route being handled belongs to a feature that is off at `place`. A route of
- * the core passes without a lookup. `sheetKind`: the sheet a `/sheets/{id}` route acts on, which is its kind's.
+ * the core passes without a lookup. `_sheetKind` is kept for callers; no sheet kind is a feature any more.
  */
-export async function requireFeatureOn(c: Context<AppEnv>, place: Omit<ModPlace, "projectId"> & { projectId?: string | null }, sheetKind?: string): Promise<void> {
+export async function requireFeatureOn(c: Context<AppEnv>, place: Omit<ModPlace, "projectId"> & { projectId?: string | null }, _sheetKind?: string): Promise<void> {
 	const route = currentRoute(c);
 	if (!route) return;
-	const feature = featureOfApiRoute(c.req.method, route) ?? (sheetKind && /^\/v1\/sheets\//.test(route) ? featureOfSheet(sheetKind) : null);
+	const feature = featureOfApiRoute(c.req.method, route);
 	if (!feature) return;
 	// A project's routes are where its own installs decide too.
 	const projectId = place.projectId ?? (/^\/v1\/containers\/\{id\}(\/|$)/.test(route) ? (c.req.param("id") ?? null) : null);

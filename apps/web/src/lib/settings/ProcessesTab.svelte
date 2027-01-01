@@ -36,7 +36,7 @@
 			<div class="flex justify-center py-[24px]"><Spinner size={14} /></div>
 		{:else if !list.supported}
 			<EmptyState title="Processes are not listed here">
-				<span data-processes-unsupported>This computer works in direct mode: the workspace runs on the machine itself, without a container around it, so its processes cannot be told apart from the machine's.</span>
+				<span data-processes-unsupported>This machine runs the project straight on itself, without a container around it (direct mode), so the project's processes cannot be told apart from the rest of the machine's.</span>
 			</EmptyState>
 		{:else if list.processes.length === 0}
 			<EmptyState><span data-processes-empty>Nothing is running in {processes.targetName === "Workspace" ? "the workspace's container" : `"${processes.targetName}"`}.</span></EmptyState>
@@ -53,7 +53,7 @@
 		<Button variant="secondary" size="sm" disabled={!processes.canStopAll} loading={processes.stoppingAll} onclick={() => (processes.stopAllAsked = true)}><span data-stop-all>Stop all</span></Button>
 	{/snippet}
 	{#if !processes.canStopAll}
-		<p class="m-0 text-small text-fg-muted">{processes.live ? "Workspace owners can do this." : "The computer is offline."}</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">{processes.live ? "Workspace owners can do this." : "The computer is offline."}</p>
 	{/if}
 </SettingsSection>
 

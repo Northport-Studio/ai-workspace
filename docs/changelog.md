@@ -4,6 +4,199 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.77.0: Merge review fixes (2027-01-01)
+
+Remote permission answers are atomic, and runner dispatch records prevent duplicate execution after a restart.
+Description clearing and legacy edits preserve version history. New items have bundles and older unbundled items
+are materialized when their computer reconnects. Chat resolves attachments and restores generated-image galleries.
+Project settings no longer advertise an unsupported API-key scope; Repos uses one column on desktop.
+Phone Chat has one title and accessible message actions. Files PDF export draws math and keeps code spans literal.
+Local online updates require consent; custom HTTP servers never use an external fallback. Feedback validates its
+destination, retries durable anonymous deliveries and has a built-in receiver on the official server. Wake uses
+gateway identity when no trusted public IP is available. Marketing product shots show the rewritten app.
+
+## 0.76.0: Item descriptions, rich conversations, phone layouts, setup and remote run permission (2027-01-01)
+
+### Items and conversations
+
+- **Items have a Description.** A versioned document at the top of the item page, edited with the Docs editor,
+  separate from the spec, reports and conversation. Existing bodies become version 1. A stale save gets
+  `description_conflict` and offers to save again. Agents use `yard item show` and `yard item describe`, and Ask
+  includes the descriptions of linked items.
+- **Item conversations draw like Chat.** Images, `view` cards, file previews and attachments render inline, and the
+  run card shows the agent's current tool step.
+- **3D models and research examples inline.** Model files (glb, gltf, obj, stl, ply and more) get a "View in 3D" card
+  in conversations and Files; research examples get a card that opens the viewer in place.
+- **More references.** `#` and `@` resolve runs, apps, automations, docs, research, files, prototypes, canvases and
+  examples into chips with previews. Docs get run and app embed cards.
+
+### Phone
+
+- Compact item header (two-line title, one chip row, overflow menu, foldable criteria banner), one header and stacked
+  sections in Settings with tables as lists, and a single Items bar with a Filter sheet. Icon-only buttons stay square.
+
+### Setup, updates and feedback
+
+- The three setup choices read "This computer", "Yard online" and "Your own server", from one source for the desktop
+  and the download page.
+- The desktop updater follows the chosen server; your own server serves or passes on the signed feed. Settings › About
+  has "Check for updates".
+- Self-hosted servers can "Also send feedback to the Yard team" (Admin › Feedback, off by default, no name or email).
+
+### Remote runs and instance settings
+
+- **Nothing runs on another computer before someone answers.** Remote runs and `yard agent call --computer` sessions
+  show a preview (computer, command or task, files sent, what comes back, time limit) with Run once, Always for this
+  project, Always on this computer or Deny. Answers are recorded; unanswered prompts end after 30 minutes. Existing
+  computer allowances ask once after the upgrade.
+- Eight environment variables are now instance settings on Admin › System (an env value still wins), and
+  `.env.example` is grouped into Required, Public hosting and Optional overrides.
+- The `/v1/workspaces` cleanup gate moves to CLI 0.77.0: this release still calls workspace-only paths.
+
+## 0.75.0: Follow-ups to research and machines (2027-01-01)
+
+### Research
+
+- **Shader errors point at your line.** The shader playground maps the compiler's line numbers past three.js's
+  prelude and shows the line from the example's own shader, naming the vertex or fragment shader.
+- **Tablet width** in the web sandbox has its own icon (`i-tablet` in Pane's icon set).
+- **Research used.** The Ask panel's run card lists the research docs the run read, with their version, among the
+  ones the viewer may open.
+- **Every format opens.** An example with no 3D scene or web page no longer shows "No viewer". Models (STL, PLY,
+  FBX, DAE, 3MF, PCD as well as glTF and OBJ) open in the 3D stage, HTML in the web sandbox, CSV and TSV as a table
+  with a Chart switch, JSON as a tree, notebooks as their saved cells and outputs (never run), and images, SVG,
+  video, audio, PDF, Markdown and code in the Files previews. Anything else gets a file list with Open, Download and
+  Open in Files. A file switcher picks which file is shown, and the inspector's file list opens any of them.
+- **Viewer field.** `example.json` and `yard research example add --viewer` may force the viewer: `auto`, `three`,
+  `web`, `files` or a mod's `<mod>/<view>`. Old manifests stay valid.
+- **Playgrounds report back.** A playground page may post `yard:measure` and `yard:log` messages; the inspector
+  shows them live under Live. Messages are checked for their frame, origin and size.
+- **Mod viewers.** A mod view in the new `research.example` slot, with `for: [".las", "pointcloud"]`, draws the
+  formats or kinds it names, and may be chosen with `viewer`.
+
+### Machines and Files
+
+- **Keep downloaded on** another machine from the web: the file inspector lists the computers you manage.
+- **Wake from another network.** Wake picks a relay on the sleeping machine's network (same subnet and public
+  address first), from org machines or your own; when none can reach it the refusal names the machines online
+  elsewhere, or says the relay needs an update (`waker_outdated`).
+- **Wake on the org home** machines card.
+
+### Items and Inbox
+
+- Board cards show labels, the blocked chip and the run, like list rows.
+- Run diffstats count files too ("+120 −14 · 6 files").
+
+### Docs and Files export
+
+- **Word equations.** Math in a doc exports to Word as real equations (OMML); TeX that can't be converted keeps the
+  code-font fallback.
+- The PDF of a note in Files draws its math.
+
+### Cleanup
+
+- **Clients call `/v1/projects`.** The web app and the `yard` CLI (`yard workspace pull|push`,
+  `yard agent run --new`) call a project's archive, logo, repositories, GitHub previews, files, git, code and chats at
+  `/v1/projects/{ws}/…`. The API still answers the same routes at `/v1/workspaces/{ws}/…` for older clients; other
+  project routes keep their workspace path for now (docs/public/api.md#base-address).
+
+## 0.74.0: Mods are add-ons (2026-12-31)
+
+Mods are now only add-ons: integrations and custom additions anyone can make. The parts of Yard that used to be mods
+are just Yard, and the ones a team may not want can be switched off.
+
+### Mods
+
+- **Add-ons only.** The Mods page lists Jira, Local models, Studio and any mod you add or make, in the sections Being
+  made, By Yard and Added, with Make a mod with AI, install and publish. Yard's own parts are not listed and are
+  never called mods (docs/public/mods/mods.md, docs/public/mods/by-yard.md).
+- **Old mod addresses.** An old mod id that is part of Yard now answers `409 mod_folded` and its old links open the
+  app it became (docs/public/mods/mods.md#part-of-yard-now).
+
+### Features
+
+- **Switch off Calendar, Insights, Feedback and Preview.** Per organization at `/<org>/settings/features` and per
+  project at `/<org>/<KEY>/settings/features`; the project's switch wins. Off hides their places, commands, agent
+  tools and inbox sources and keeps their data. `yard feature list [--project <KEY>]` and
+  `yard feature on|off <feature> [--project <KEY>]`; `GET /v1/orgs/{org}/features` and
+  `PUT /v1/orgs/{org}/features/{feature}` (docs/public/features/features.md).
+- **Always on.** The composer, sidebar, messages and checklist. The checklist tools keep their names
+  (`checklist.add`, `checklist.toggle`, `checklist.open`; `yard mod run checklist.add` still works).
+- **Nothing lost.** The data those mods kept moved to the apps they are part of, as it was.
+- **Calendar on the phone.** The calendar opens as a list of days with a full-width entry form.
+
+### Items, not tickets
+
+- Tickets are Items everywhere: in the app, commands, palette, CLI help, agent prompts and docs. An old `T-42`
+  reference still opens the item it became.
+
+### Cleanup
+
+- **Runner.** The unused `container.switchToWorktree` link method and the git helper behind it are gone; nothing
+  called them since the shell moved to Pane.
+- **API.** The project paths have `/v1/projects/{ws}/…` twins (archive, logo, repos, GitHub peek, files, git, code,
+  chats), the same routes under the new name. The rest stay under `/v1/workspaces/{ws}/…` until DM44 ends the
+  alias: their API-key rules match that path, or they are raw file routes outside the OpenAPI spec.
+- **Shared UI.** `@yard/shared/ui/container/` is now `@yard/shared/ui/work/`.
+- Durations and file sizes read the same everywhere: the copies of the two helpers are now `formatDuration` and
+  `formatBytes` from `@yard/shared`. Incident durations in a postmortem read `1 h 30 min`, as on the status page.
+
+## 0.73.0: Yard on Pane (2026-12-30)
+
+Yard is rebuilt on the Pane design system. Every page was redrawn, the data moved to a new model, and many features
+that were mods became parts of Yard's own apps. The public docs (docs/public) were rewritten for it.
+
+### The new Yard, by area
+
+- **The frame.** A rail of apps on the left, a sidebar, the pages as tabs in panes you can split and pin, a right
+  panel for Ask and chat (⌘J), a bottom panel for the terminal, output and problems (Ctrl+\`), and one palette: ⌘K
+  searches everything, ⌘P switches project, ⇧⌘P runs commands, ⌘O opens a file. Every key is in one table, and `?`
+  lists the ones that work on the page (docs/public/reference/hotkeys.md). The classic view (`?shell=old`) is gone.
+- **The apps.** Home, Inbox, Items, Chat, Runs, Docs, Files, Code, Photos, Prototypes, Canvas, Automations (with
+  status pages) and Apps, each with its own page under `/<org>/<project or all>/<app>`. A project's home runs it
+  locally (⌘R) or on a box (⌥⌘R), and shows its prototypes, items, docs, repos, apps, automations and activity.
+- **Projects.** A project is what a workspace was: new projects start from templates (Client website among them),
+  and people get access through grants.
+- **Settings.** One Settings page for the account, the organization and each project, searchable, with Members,
+  Machines, Agents, Items, Automations, API keys, Mods and the rest as sections. Share is a menu (who can open, copy
+  link, add people).
+- **Machines.** Settings → Machines lists every computer, which one is primary and which keep a backup; a new
+  computer joins with a code (`yard machines add <name> --code <code>`).
+- **Mods.** A mod fills named slots of the frame (a rail app, a sidebar section, a pane tab, an item tab,
+  `entity.hover` and others). Inspect (⌥I) shows which mod fills each part of the page.
+- **The phone.** The same apps in a phone layout, installable as an app. Offline it still opens and says so, instead
+  of the browser's error page; your data is not kept on the phone.
+- **The site and the docs.** The public site and the docs are drawn with Pane too; the docs have new pages for each
+  app, projects, machines and the phone.
+- **Admin.** The instance admin pages moved to Pane, with the data migration's pages among them.
+
+### The data migration (DM44)
+
+- Workspaces became projects. Tasks and project containers became **items** (`KEY-n`), with their plans,
+  criteria and sub-items. Runners became machines of the organization.
+- Every object (item, doc, file, chat, run, automation) has an entry in one object registry, so search, links and
+  hover cards work the same for all of them. Old ids and names keep working as aliases.
+- A project's folder on its computer moves to layout v2, with a backup kept for 30 days
+  (`yard runner layout status|rollback|prune-backups`).
+- Orgs are moved one at a time by an instance admin, can be rolled back, and the old tables stay until a 30-day soak
+  with no rollback has passed (docs/runbooks/migration-rollout.md).
+
+### Folded into Yard's apps
+
+These were By Yard mods and are now parts of an app. Their old pages redirect, and `yard feature list` shows them as
+`(part of <app>)`:
+
+- Plan and Tickets → **Items**. Everything → **Files**. Hosting → **Apps**. Actions and health checks →
+  **Automations** and status pages. Running → **Runs**. Docs → **Docs**. Prototypes → **Prototypes**.
+- The calendar is a mod of its own now, `yard:calendar`.
+
+### Redirects
+
+Every old address goes to its new one (`packages/shared/src/redirects.ts`): workspace pages to the project, a
+project container or task to its item, docs, canvases, prototypes and automation runs to their new pages. A row only
+applies once its new page exists, so no address redirects to a page that is not there. Status pages, shared doc
+links, feedback links, `/open-app`, hooks and `<label>.yrd.sh` addresses did not change.
+
 ## Decisions
 
 ### Components kept apart on purpose

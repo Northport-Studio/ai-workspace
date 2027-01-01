@@ -12,8 +12,8 @@ describe("repoNodes", () => {
 	test("a repository is one row until it is unfolded, with its branch at the end", () => {
 		const nodes = repoNodes(repos, () => undefined, () => false);
 		expect(nodes.map((node) => [node.path, node.name, node.meta, node.icon, node.open])).toEqual([
-			["atlas", "atlas", "main", "repo", false],
-			["design-system", "design-system", "Cloning…", "repo", false],
+			["atlas", "atlas", "main", "book-marked", false],
+			["design-system", "design-system", "Cloning…", "book-marked", false],
 		]);
 	});
 

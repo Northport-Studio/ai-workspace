@@ -173,14 +173,10 @@ Alone on a line it is a card (`reference` node); inside text it is a chip
 (`mention` node). The form cannot be read as an ordinary link, the target is
 validated by its kind when the markdown is parsed (`BlockPath` rules,
 `isWebUrl`, `BlockId`, the repo-slug pattern) and anything that fails stays
-literal text; the grammar is at the top of `doc/schema.ts`. The editor
-resolves a reference live against the project's canvas document
-(`apps/web/src/lib/container/spec-refs.svelte.ts`): a renamed note is
-renamed in the spec, a block that is gone shows as missing with the label it
-was given. Dragging a canvas block over the spec inserts a reference and
-leaves the block where it is; a workspace block picked from the reference
-picker is linked into the project first, so what the spec names is always
-in the project directory. Project prompts explain the form and where
+literal text; the grammar is at the top of `doc/schema.ts`. A reference
+that no longer resolves shows as missing with the label it was given. The
+item's Plan tab lists what its spec links (`specRefs` in
+`apps/web/src/lib/items/plan.svelte.ts`). Project prompts explain the form and where
 each kind lives (`apps/api/src/lib/chat/prompt.ts`).
 
 When two writers change one file from the same starting point (a project
@@ -288,24 +284,32 @@ view lists them. The web page (`apps/web/src/lib/studio`) marks outdated footage
 opens: clips on a build older than the newest get a tag, and the outputs of unpublished videos that
 use them need a look, with the reason.
 
-## Links, search, messages, plan and calendar
+## Links, search, items, inbox and runs
 
-Everything a team makes is an entity (`doc:<id>`, `task:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
-`conversation:<id>`, `conversation-message:<id>`, `person:<id>`, `date:<yyyy-mm-dd>`, files, projects, pull
-requests), and four Postgres tables relate them across features:
+Everything a team makes is an entity (`item:<KEY-n>`, `doc:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
+`conversation:<id>`, `conversation-message:<id>`, `inbox:<thread>`, `run:<id>`, `person:<id>`, `date:<yyyy-mm-dd>`,
+files, pull requests), and these Postgres tables relate them across apps:
 
 | Table | What it holds | Written by | Read by |
 | --- | --- | --- | --- |
-| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, tasks, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
-| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the workspace), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs (the API's replica), comments, messages, tasks, cycles and goals, calendar entries, projects, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K, Everything and `yard search` share; `GET /search` is its deprecated alias |
-| `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels and a project's shared conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts` | members only (a project conversation: the workspace); events `conversation.*` go to members |
-| `cycle`, `cycle_goal`, `task` (`db/schema/plan.ts`), `calendar_entry` (`db/schema/calendar.ts`) | The plan and each person's calendar | `v1/{cycles,tasks,calendar}.ts` | the Plan and Calendar places; `yard task` in a box; the calendar adds cycle key dates and my tasks' due dates without storing them |
+| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, items, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the project), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs, comments, messages, items, cycles, calendar entries, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K and `yard search` share |
+| `item`, `item_relation`, `item_queue` (`db/schema/item.ts`) | The work of a project, numbered `KEY-n` from `project.item_seq`: what was a container and what was a task, as one row; its relations (`blocks`, `relates`, `duplicates`, `follows`, across projects of one org) and its place in the start queue | `v1/items.ts` (make, change, move, trash), `v1/item-relations.ts`, `v1/item-work.ts` (start, queue, stop, hand over, approve the plan, through `lib/items/work.ts`); `lib/items/sync.ts` dual-writes from containers and tasks | Items (`/<org>/<KEY>/items`, `/<org>/all/items`), an item's page, the org and project homes, Ask |
+| `inbox_thread`, `inbox_entry`, `inbox_message`, `inbox_source`, `inbox_rule`, `inbox_folder` (`db/schema/inbox.ts`) | One thread per subject (an agent asking, a mention, a review, CI, an automation, client mail), shared by its audience (a person, a project, the org); each person's own copy (read, archived, snoozed, filed); mail sources, rules and folders | `lib/inbox/deliver.ts` `deliver`, called by each producer in `lib/inbox/produce.ts` (`notify` hands every notification over); mail through `POST /v1/hooks/mail/<token>` (`v1/inbound-mail.ts`), then the rules (`lib/inbox/rules.ts`) | `v1/inbox.ts`: the Inbox (`/<org>/inbox`) and the bell; `inbox.entry` on each person's topic |
+| `run`, `run_annotation` (`db/schema/runs.ts`) | One index row per run of any kind (`agent`, `test`, `deploy`, `automation`, `check`, `remote`, `merge`), pointing back at its own table by `(source_table, source_id)`, with its project, item, machine and why it failed (`diagnose.ts`) | `reportRun` in `lib/runs/ingest.ts`, one writer per source: chat turns (`lib/runs/chat-turns.ts`, `chat_turn` + `<chat>:<turn>`), test runs, remote runs, automation and action runs, merges | `v1/runs.ts`: Runs (`/<org>/<KEY>/runs`, `/<org>/all/runs`: overview, Running, Tests, Merge queue, a run's page), with KPIs and a CSV export |
+| `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels, a project's shared conversation and each person's Ask conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts`, `v1/ask.ts` | Chat (`/<org>/chat`); members only (a project conversation: the project); events `conversation.*` go to members |
+| `cycle`, `calendar_entry` (`db/schema/{plan,calendar}.ts`) | A project's cycles and each person's calendar | `v1/{cycles,calendar}.ts` | Items › Cycles and Calendar; the calendar adds cycle key dates and my items' due dates without storing them |
 
-Rules: a link or a search row is never shown to someone who may not open its other end (private calendar entries,
-conversations they are not in, sheets they cannot open). An origin replaces only its own rows, so removing a
-mention removes its link; `attached` rows go only through Detach. The API never reads workspace files for search:
-text of uploads comes through the runner, like `fs.grep`. Message files are uploads under
-`uploads/messages/<conversation id>/`, so they are on disk in the home like every upload.
+Rules: a link, a search row, an inbox thread or a run is never shown to someone who may not open its project or
+its other end (private calendar entries, conversations they are not in); a run or an item of a project the caller
+cannot open is not found, like one that does not exist. An origin replaces only its own rows, so removing a mention
+removes its link; `attached` rows go only through Detach. An item is found by anything people or old links call it
+(`lib/items/resolve.ts`: its id, `KEY-n` also under an old project key, `T-42`, an old task or container id or slug);
+an identifier only an alias knows comes back as a redirect to the current key. The item's list group
+(`needs_you`, `agents_working`, `queued`, `planned`, `done`) is derived from it, its container, its chats' queue and
+its conflicts (`lib/items/status.ts`) and kept on the row, so lists filter and group in SQL; a change goes out once
+as `item.moved` on the project topic. The API never reads project files for search: text of uploads comes through
+the runner, like `fs.grep`. Message files are uploads under `uploads/messages/<conversation id>/`.
 
 **Checkout mode.** A project's repository is a worktree (`container_repo.mode = worktree`, the default) or, with
 `workspace.checkout_mode` / `container.checkout_mode` set to `direct`, the primary clone itself: `<slug>/<repo>`
@@ -315,14 +319,57 @@ is a link to `repos/<repo>`, on the workspace branch or a `ctr/<slug>` branch ma
 release, and `ensurePrimary` only fetches a held clone, never resets it. Yard never pushes a direct checkout on
 the workspace branch by itself.
 
-## Agents and projects
+### Ask and its "Looking at" context
 
-An agent is a CLI that runs inside a box. The API queues chat messages,
-builds the prompt for a turn and opens an `agent.turn` stream to the
-workspace's runner; the runner starts the CLI in the workspace's or the
-project's box, converts its output to common events, and streams them
-back. Credentials for the sender's own agent account travel with the turn
-and are removed from the box when it ends.
+Ask (⌘J, the right panel's Ask tab, plan W39) is the person's own conversation with their agent about what the page
+shows. The panel never asks a page what it shows: pages tell it, through one registry,
+`askContext` (`apps/web/src/lib/ask/ask-context.svelte.ts`). A page (or a system it owns) registers chips under a
+source name of its own and takes them back when it goes:
+
+```ts
+import { askContext } from "#lib/ask/ask-context.svelte.ts";
+
+$effect(() => {
+	const chips = item ? [{ ref: `item:${item.key}`, label: item.title, id: item.key }] : [];
+	return untrack(() => askContext.set("items.detail", chips)); // set() returns the unregister
+});
+```
+
+- `ref` is an entity key (`item:ENG-12`, `file:<path>`, `inbox:<thread id>`, `run:<id>`); `label` is what the chip
+  says and `id` the short key shown before it. Up to 20 go with a question.
+- The source names in use: `inbox.thread` (the open thread and its links, `lib/inbox/inbox.svelte.ts`),
+  `files.selection` (the selected files, else the open folder, `lib/files/ask-feed.ts`), `items.detail` (the item's
+  page), `runs.detail` and `runs.overview` (a run, the overview's called-out runs, `lib/runs/ask-chips.ts`),
+  `chat.conversation` (the open Chat conversation). Name a new source
+  `<app>.<what>`; registering the same source again replaces its chips, and the newest source's chips come first.
+- The person can drop a chip for the next question (struck through in the "Looking at" row, restorable); dropped
+  chips come back once the question is sent.
+- The question goes to `POST /v1/orgs/{org}/ask` (`apps/api/src/v1/ask.ts`) with the chips as `lookingAt`: it finds
+  or makes the caller's Ask conversation (an org channel named `ask` with only its owner in it) and stores the refs
+  as the conversation's links; the message names them (`About [[item:ENG-12]](Fix login)`). **Open in Chat**
+  (`POST /v1/ask/{id}/promote`) names the conversation after its first question and it becomes an ordinary Chat
+  conversation; the next question starts a new Ask.
+- Nothing else is needed for a page to be askable: no dock, no page chat. Components stay stateless; the
+  registration lives in the route or the page's system.
+
+## Agents and items
+
+An agent is a CLI that runs inside a box. Work reaches it in two ways: a chat turn (Chat, Ask, an item's
+conversation) and an item's work. The API queues chat messages, builds the prompt for a turn and opens an
+`agent.turn` stream to the project's runner; the runner starts the CLI in the project's or the item's box, converts
+its output to common events, and streams them back. Credentials for the sender's own agent account travel with the
+turn and are removed from the box when it ends. Every turn is reported to the run index as it starts and ends
+(`reportTurnRun`), so Runs and an item's **Runs** tab show it without asking the chat.
+
+**An item's work.** Start work (`POST /v1/items/{id}/start`, `lib/items/work.ts`) is the one path that starts an
+agent on an item; moving an item by hand never does. An item with no box yet gets a container made
+(`Containers.create`), which the item adopts; with the plan first, its first turn is a spec turn and the item waits
+on **Approve plan and run** (`plan_state = waiting_approval`). Queue puts an `item_queue` entry that waits for
+another item, a free slot or an account's usage limit; the leader's dispatcher starts it. The next step bar of an
+item's page (push, open a pull request, queue to merge, close) goes through the container's routes, and Items ›
+Ready to ship and Runs › Merge queue are two views of the project's merge queue (`lib/merge-queue`), which merges
+one item at a time and closes it. In code, routes and the API the box is still a `container`; the old
+`/v1/containers/{id}/…` routes keep working beside the item routes until the dual-write ends (DM44).
 
 Every chat belongs to one person (`chat.user_id`) and runs on their agent
 account: providers do not allow one chat session to be shared. Everyone in
@@ -370,8 +417,8 @@ Deleting the tab closes its chat.
 Goals were removed. Migration `0140` dropped `goal_change`, `goal_iteration`, `goal_stage` and `container.goal_stage_id`; the `goal` table and `container.goal_id` stay, since a goal's title, slug, state and chat are still read.
 
 **Extra canvases (sheets) are removed.** They were `canvas_sheet` rows of kind
-`canvas`, each its own Yjs document. A workspace now has one canvas, its own
-document (`ws:<workspaceId>`), opened as a page (`CanvasHead`). Old canvas rows
+`canvas`, each its own Yjs document. A project now has one canvas, its own
+document (`ws:<workspaceId>`), opened as a page (the Canvas app, `/[org]/[KEY]/canvas`). Old canvas rows
 stay in the table (and `chat.context_canvases` stays as a column) until a drop
 migration the owner approves; the API skips them everywhere (`sheetAccess`,
 `visibleSheets`), so they, their chats and files read as not found, and a
@@ -391,7 +438,7 @@ of a prompt, stats given as context of a chat message
 (`lib/monitors/context.ts`, which also writes the "Read: … Not read: …"
 line under the answer), and the `insights.list` box operation behind `yard
 insight list` (`lib/monitors/box-ops.ts`). The browser gets the full result
-from `mods/insights/api/insights.ts`. Queries are not checked for the columns they name: a
+from `apps/api/src/v1/insights.ts`. Queries are not checked for the columns they name: a
 person approves every query before it runs.
 
 Nothing waits for a browser. Turns run between the API and the runner;

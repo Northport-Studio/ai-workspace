@@ -1,37 +1,25 @@
 <script lang="ts">
 	import {
-		AccountPanel,
-		AgentAccountRow,
 		AgentAddPanel,
 		AgentLoginPanel,
 		AuthShell,
 		Button,
-		ContextSwitcher,
 		DnsRecordList,
 		DomainStatus,
 		FeedbackDialog,
 		Tag,
 		TextField,
-		type AccountTheme,
 		type AgentLoginView,
 		type FeedbackKind,
 	} from "@yard/shared/ui";
-	import { CONTEXT_ACTIONS, ORGS, WORKSPACES, dnsRecords } from "./fixtures.ts";
+	import { dnsRecords } from "./fixtures.ts";
 
 	let p: {
 		kind?: string;
 		variant?: string;
 		open?: boolean;
-		theme?: string;
-		phone?: boolean;
-		query?: string;
 		agentName?: string;
 		status?: string;
-		auth?: string;
-		active?: boolean;
-		busy?: boolean;
-		pinned?: boolean;
-		label?: string;
 		error?: string;
 		keyHint?: string;
 		phase?: string;
@@ -56,19 +44,12 @@
 	$effect(() => {
 		shown = p.open ?? false;
 	});
-	let theme = $state<AccountTheme>("system");
-	$effect(() => {
-		theme = (p.theme ?? "system") as AccountTheme;
-	});
-	let query = $state("");
 	let apiKey = $state("");
 	let code = $state("");
 	let feedback = $state<{ kind: FeedbackKind; title: string; body: string }>({ kind: "bug", title: "", body: "" });
 	$effect(() => {
 		feedback = { kind: (p.feedbackKind ?? "bug") as FeedbackKind, title: p.title ?? "", body: p.body ?? "" };
 	});
-
-	const workspaces = $derived(WORKSPACES.filter((w) => !query.trim() || w.name.toLowerCase().includes(query.trim().toLowerCase())));
 
 	const loginUrl = "https://claude.ai/oauth/authorize?code=true&client_id=9d1c250a";
 	const loginStates: Record<string, { state: AgentLoginView; stale?: boolean; runnersHref?: string }> = {
@@ -98,57 +79,18 @@
 	const records = dnsRecords("apps.northport.dev", "9f2c41b07a3e4d58b1c6e0f2a7d3b915");
 </script>
 
-{#if p.kind === "AccountPanel"}
-	<AccountPanel
-		user={{ id: "u1", name: "Hannah Lee", email: "hannah@northport.dev" }}
-		org={{ id: "o1", name: "Northport Studio", detail: "Admin" }}
-		onswitch={() => {}}
-		orgLinks={[
-			{ id: "members", label: "Members", icon: "users", href: "#AccountPanel" },
-			{ id: "runners", label: "Computers · 2", icon: "server", href: "#AccountPanel" },
-			{ id: "settings", label: "Settings", icon: "gear", href: "#AccountPanel" },
-		]}
-		links={[
-			{ id: "profile", label: "Profile and account", icon: "user", href: "#AccountPanel" },
-			{ id: "email", label: "Notification settings", icon: "bell", href: "#AccountPanel" },
-			{ id: "docs", label: "Docs", icon: "help", href: "#AccountPanel", external: true, divider: true },
-			{ id: "feedback", label: "Send feedback", icon: "megaphone" },
-		]}
-		{theme}
-		ontheme={(t) => (theme = t)}
-		onselect={() => {}}
-		onsignout={() => {}}
-		open={shown}
-		ontoggle={(open) => (shown = open)}
-	/>
-{:else if p.kind === "ContextSwitcher"}
-	<ContextSwitcher
-		org={{ id: "o1", name: "Northport Studio" }}
-		workspace="Asset library"
-		phone={p.phone}
-		open={shown}
-		ontoggle={(open) => (shown = open)}
-		orgs={ORGS}
-		workspaces={p.phone ? [] : workspaces}
-		allHref="#ContextSwitcher"
-		actions={CONTEXT_ACTIONS}
-		orgActions={[{ id: "new-org", label: "New organisation", icon: "plus" }]}
-		{query}
-		onquery={(q) => (query = q)}
-		onaction={() => {}}
-	/>
-{:else if p.kind === "AuthShell"}
-	<div class="overflow-hidden rounded-panel border border-line">
+{#if p.kind === "AuthShell"}
+	<div class="overflow-hidden rounded-(--r-3) border border-line">
 		{#if p.variant === "wide"}
 			<AuthShell embedded wide homeHref="#AuthShell">
 				{#snippet aside()}
-					<div class="flex flex-col gap-[4px] pt-[8px] text-small">
-						<span class="rounded-panel bg-surface-hover px-[10px] py-[8px] text-fg">Organization</span>
-						<span class="px-[10px] py-[8px] text-fg-muted">GitHub</span>
-						<span class="px-[10px] py-[8px] text-fg-muted">Storage &amp; history</span>
+					<div class="flex flex-col gap-[4px] pt-[8px] text-(length:--text-sm)/(--lh)">
+						<span class="rounded-(--r-3) bg-(--hover) px-[10px] py-[8px] text-fg">Organization</span>
+						<span class="px-[10px] py-[8px] text-(--text-2)">GitHub</span>
+						<span class="px-[10px] py-[8px] text-(--text-2)">Storage &amp; history</span>
 					</div>
 				{/snippet}
-				<div class="flex flex-col gap-[14px] rounded-panel border border-line bg-surface p-[24px]">
+				<div class="flex flex-col gap-[14px] rounded-(--r-3) border border-line bg-(--panel) p-[24px]">
 					<span class="text-h3 font-semibold">Set up your organization</span>
 					<TextField label="Organization name" value="Northport" />
 					<TextField label="URL" prefix="useyard.app/" mono value="northport" />
@@ -158,9 +100,9 @@
 			<AuthShell embedded steps homeHref="#AuthShell">
 				{#snippet trailing()}Signed in as alex@northport.dev{/snippet}
 				<div class="flex flex-col gap-2">
-					<span class="text-small text-fg-muted">Step 1 of 2</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Step 1 of 2</span>
 					<span class="text-h1 font-bold">Choose how Yard looks</span>
-					<span class="text-body text-fg-muted">Kept in this browser. Change it any time in Account settings, under Appearance.</span>
+					<span class="text-(length:--text-md)/(--lh) text-(--text-2)">Kept in this browser. Change it any time in Account settings, under Appearance.</span>
 				</div>
 				<div class="flex items-center gap-2 border-t border-line pt-4">
 					<span class="flex-1"></span>
@@ -172,31 +114,15 @@
 			<AuthShell embedded homeHref="#AuthShell">
 				<div class="flex flex-col gap-[8px]">
 					<span class="text-h2 font-semibold">Sign in to Yard</span>
-					<span class="text-small text-fg-muted">New here? Signing in creates your account.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">New here? Signing in creates your account.</span>
 				</div>
 				<TextField size="lg" inset={false} type="email" placeholder="you@company.com" value="" />
 				<Button variant="primary" size="lg" full>Continue</Button>
 			</AuthShell>
 		{/if}
 	</div>
-{:else if p.kind === "AgentAccountRow"}
-	<div class="flex max-w-[640px] flex-col rounded-panel border border-line bg-surface px-[13px] py-[2px]">
-		<AgentAccountRow
-			agentName={p.agentName ?? "Claude Code"}
-			label={p.label || undefined}
-			status={(p.status ?? "active") as "active"}
-			auth={(p.auth ?? "login") as "login"}
-			active={p.active}
-			busy={p.busy}
-			pinnedTo={p.pinned ? ["Asset library, Northport"] : []}
-			onsignin={() => {}}
-			onreplace={() => {}}
-			onuse={() => {}}
-			onremove={() => {}}
-		/>
-	</div>
 {:else if p.kind === "AgentAddPanel"}
-	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[16px]">
 		<AgentAddPanel
 			agentName={p.agentName ?? "Claude Code"}
 			keyHint={p.keyHint ?? "An Anthropic API key (sk-ant-…). Usage is billed to that key's account."}
@@ -209,7 +135,7 @@
 		/>
 	</div>
 {:else if p.kind === "AgentLoginPanel"}
-	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-panel border border-line-strong bg-surface p-[16px]">
+	<div class="flex min-w-0 max-w-[420px] flex-col gap-[10px] rounded-(--r-3) border border-line-strong bg-(--panel) p-[16px]">
 		<AgentLoginPanel
 			agentName={login.state.phase === "awaiting_device" ? "Codex" : "Claude Code"}
 			state={login.state}

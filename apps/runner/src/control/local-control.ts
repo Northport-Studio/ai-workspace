@@ -5,6 +5,7 @@
  * desktop app) and `yard runner config set control`. No RPC method reaches it.
  */
 import { randomBytes } from "node:crypto";
+import type { RemoteRunChoice, RemoteRunPreview } from "@yard/shared";
 import type { ActivityOutcome, AskKind, ControlDetails, PendingApproval } from "@yard/shared/desktop";
 import { APPROVAL_TIMEOUT_MS, CONTROL_ERRORS, type ControlLevel, type RequestedBy, type RunnerControlState } from "@yard/shared/protocol";
 import { log } from "../log.ts";
@@ -46,6 +47,8 @@ export class LocalControl {
 	/** Approvals the owner gave for as long as this process runs (a terminal, an `ask`-level turn). */
 	private readonly remembered = new Set<string>();
 	private readonly waiting = new Map<string, Waiting>();
+	/** Remote runs waiting for a permission answer (`remote.ask`): shown like approvals, answered with a choice. */
+	private readonly remoteAsks = new Map<string, { approval: PendingApproval; answer: (choice: RemoteRunChoice) => void; timer: ReturnType<typeof setTimeout> }>();
 	readonly activity: ActivityLog;
 	onChange: LocalControlOptions["onChange"];
 	onApproval: LocalControlOptions["onApproval"];
@@ -84,7 +87,57 @@ export class LocalControl {
 	}
 
 	pending(): PendingApproval[] {
-		return [...this.waiting.values()].map((w) => w.approval);
+		return [...[...this.waiting.values()].map((w) => w.approval), ...[...this.remoteAsks.values()].map((w) => w.approval)];
+	}
+
+	/**
+	 * A remote run asks to run here (`remote.ask`): the desktop app shows its preview until the owner answers, someone
+	 * answers elsewhere (`settleRemote`) or it expires. Nothing waits on it: the answer goes to the API (`answer`), and
+	 * `remote.run` follows from there only if it was a yes. The same run asked again keeps its one prompt.
+	 */
+	askRemote(preview: RemoteRunPreview, answer: (choice: RemoteRunChoice) => void): PendingApproval {
+		const same = [...this.remoteAsks.values()].find((w) => w.approval.remoteRun?.runId === preview.runId);
+		if (same) return same.approval;
+		const approval: PendingApproval = {
+			id: `apr_${randomBytes(8).toString("hex")}`,
+			kind: "remote-run",
+			// A live agent session (`yard agent call --computer`) asks the same way; its method says which it is.
+			method: preview.session ? "agent.session" : "remote.run",
+			workspaceId: preview.workspace.id,
+			requestedBy: preview.requestedBy?.id ? { userId: preview.requestedBy.id, name: preview.requestedBy.name } : null,
+			at: new Date().toISOString(),
+			expiresAt: preview.expiresAt,
+			remoteRun: preview,
+		};
+		const ms = Math.max(1000, Date.parse(preview.expiresAt) - Date.now());
+		const timer = setTimeout(() => this.remoteAsks.delete(approval.id), ms);
+		this.remoteAsks.set(approval.id, { approval, answer, timer });
+		log.info("control_remote_run_asked", { id: approval.id, runId: preview.runId, workspaceId: preview.workspace.id });
+		this.onApproval?.(approval);
+		return approval;
+	}
+
+	/** The run was answered elsewhere or cancelled: its prompt goes away. */
+	settleRemote(runId: string): boolean {
+		for (const [id, w] of this.remoteAsks) {
+			if (w.approval.remoteRun?.runId !== runId) continue;
+			clearTimeout(w.timer);
+			this.remoteAsks.delete(id);
+			return true;
+		}
+		return false;
+	}
+
+	/** The owner's answer to a remote run's prompt, from this machine. */
+	answerRemote(id: string, choice: RemoteRunChoice): boolean {
+		const w = this.remoteAsks.get(id);
+		if (!w) return false;
+		clearTimeout(w.timer);
+		this.remoteAsks.delete(id);
+		log.info("control_remote_run_answered", { id, runId: w.approval.remoteRun?.runId, choice });
+		this.activity.append({ at: new Date().toISOString(), method: w.approval.method, workspaceId: w.approval.workspaceId, requestedBy: w.approval.requestedBy, outcome: choice === "deny" ? "denied" : "approved" });
+		w.answer(choice);
+		return true;
 	}
 
 	private snapshot(): ControlState {
@@ -222,6 +275,8 @@ export class LocalControl {
 
 	close(): void {
 		for (const id of [...this.waiting.keys()]) this.finish(id, false, "denied");
+		for (const w of this.remoteAsks.values()) clearTimeout(w.timer);
+		this.remoteAsks.clear();
 		this.activity.close();
 	}
 }

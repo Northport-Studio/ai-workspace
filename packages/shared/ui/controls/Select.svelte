@@ -11,7 +11,6 @@
 <script lang="ts">
 	import { portal } from "../anchor.ts";
 	import type { ControlState } from "../Button.svelte";
-	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import { floating } from "./floating.ts";
 
@@ -38,8 +37,11 @@
 	let { value, options, onchange, size = "md", label, hideLabel = false, placeholder = "Select…", full = false, disabled = false, error = null, show: shown, class: klass = "" }: Props = $props();
 
 	const uid = $props.id();
+	// ui-state: the combobox button, the anchor the listbox is placed against.
 	let trigger = $state<HTMLButtonElement | null>(null);
+	// ui-state: whether the listbox is showing.
 	let open = $state(false);
+	// ui-state: the option the keyboard or pointer is on (aria-activedescendant), -1 for none.
 	let active = $state(-1);
 	let typed = "";
 	let typedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -111,8 +113,8 @@
 	});
 </script>
 
-<span class={cx("flex-col gap-1.5 text-small text-fg", full ? "flex w-full" : "inline-flex", klass)}>
-	{#if label && !hideLabel}<span id="{uid}-label" class="font-medium">{label}</span>{/if}
+<span class={["p-field", "select-field", !full && "inline", klass]}>
+	{#if label && !hideLabel}<span id="{uid}-label" class="p-field-label">{label}</span>{/if}
 	<button
 		bind:this={trigger}
 		type="button"
@@ -125,23 +127,15 @@
 		aria-label={label && hideLabel ? label : undefined}
 		aria-invalid={error ? true : undefined}
 		aria-describedby={error ? `${uid}-error` : undefined}
-		data-show-state={shown}
 		{disabled}
 		onclick={() => (open ? (open = false) : show())}
 		onkeydown={keydown}
-		class={cx(
-			// The same box as TextField: 32px (`sm`) or 40px (`md`), gray-9 border, focus colour while open.
-			"flex items-center justify-between gap-3 rounded-control border text-left text-fg transition-colors",
-			size === "sm" ? "h-8 px-2.5 text-small" : "h-10 px-3 text-body",
-			error ? "border-danger ring-1 ring-danger ring-inset" : open ? "border-focus" : "border-gray-9",
-			open ? "bg-surface-active" : "bg-surface hovered:bg-surface-hover pressed:bg-surface-active",
-			disabled && "cursor-not-allowed opacity-50",
-		)}
+		class={["p-select", size === "sm" && "sm", error && "is-error", disabled && "is-disabled", shown === "hover" && "is-hover", shown === "pressed" && "is-press", shown === "focus" && "is-focus"]}
 	>
-		<span id="{uid}-value" class={cx("min-w-0 truncate", !selected && "text-fg-muted")}>{selected ? selected.label : placeholder}</span>
-		<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />
+		<span id="{uid}-value" class={["p-select-value", !selected && "empty"]}>{selected ? selected.label : placeholder}</span>
+		<Icon name="chevron-down" size="sm" class="p-i" />
 	</button>
-	{#if error}<span id="{uid}-error" class="text-small text-danger-text">{error}</span>{/if}
+	{#if error}<span id="{uid}-error" class="p-field-error">{error}</span>{/if}
 </span>
 
 {#if open}
@@ -155,7 +149,7 @@
 		aria-labelledby={label && !hideLabel ? `${uid}-label` : undefined}
 		aria-label={label ? (hideLabel ? label : undefined) : placeholder}
 		onmousedown={(e) => e.preventDefault()}
-		class="z-[60] flex max-h-[280px] animate-rise-in flex-col overflow-auto rounded-panel border border-line-overlay bg-surface p-1 shadow-overlay"
+		class={["p-menu", "is-open", "select-list", size === "sm" && "sm"]}
 	>
 		{#each options as option, i (option.value)}
 			<!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -167,17 +161,69 @@
 				aria-disabled={option.disabled || undefined}
 				onclick={() => pick(i)}
 				onpointermove={() => !option.disabled && (active = i)}
-				class={cx(
-					"flex min-h-8 items-center gap-2 whitespace-nowrap rounded-control px-2 py-1.5 text-fg max-sm:min-h-10",
-					size === "sm" ? "text-small" : "text-body",
-					option.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
-					i === active ? "bg-surface-hover" : option.value === value && "bg-surface-active",
-				)}
+				class={["p-mi", i === active && "is-active"]}
 			>
-				<span class="flex-1">{option.label}</span>
-				{#if option.hint}<span class="text-small text-fg-muted">{option.hint}</span>{/if}
-				<span class="grid w-4 flex-none place-items-center text-accent-text" aria-hidden="true">{#if option.value === value}<Icon name="check" size={16} />{/if}</span>
+				<span class="label">{option.label}</span>
+				{#if option.hint}<span class="p-mi-meta">{option.hint}</span>{/if}
+				<span class="p-mcheck" aria-hidden="true">{#if option.value === value}<Icon name="check" size="sm" class="p-i" />{/if}</span>
 			</div>
 		{/each}
 	</div>
 {/if}
+
+<style>
+	.select-field.inline {
+		display: inline-flex;
+	}
+	.select-field:not(.inline) > .p-select {
+		width: 100%;
+	}
+	.p-select {
+		justify-content: space-between;
+		border: 0;
+		font: inherit;
+		font-size: var(--text-md);
+	}
+	.p-select:focus-visible {
+		outline: none;
+	}
+	.p-select.sm {
+		height: var(--row-sm);
+		font-size: var(--text-sm);
+	}
+	.p-select.is-press {
+		background: color-mix(in srgb, var(--raised) 90%, var(--text));
+	}
+	.p-select-value.empty {
+		color: var(--text-3);
+	}
+	.select-list {
+		display: flex;
+		flex-direction: column;
+		max-height: 280px;
+		overflow: auto;
+		min-width: 0;
+		max-width: none;
+	}
+	.select-list .label {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.select-list.sm .p-mi {
+		font-size: var(--text-sm);
+	}
+	.p-mi[aria-selected="true"] .p-mcheck {
+		color: var(--accent-text);
+	}
+	.p-mi[aria-disabled="true"] {
+		opacity: 0.55;
+	}
+	@media (max-width: 639px) {
+		.select-list .p-mi {
+			height: 40px;
+		}
+	}
+</style>

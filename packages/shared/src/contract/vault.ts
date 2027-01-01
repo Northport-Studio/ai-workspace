@@ -104,3 +104,69 @@ export const MyVaults = z
 	.object({ userId: z.string(), vaults: z.array(z.object({ id: z.string(), orgId: z.string(), publicKey: z.string() })) })
 	.meta({ id: "MyVaults" });
 export type MyVaults = z.infer<typeof MyVaults>;
+
+/** A secret's name as people and agents use it (`STRIPE_KEY`); upper case, digits and `_`. */
+export const SecretNameText = z
+	.string()
+	.min(1)
+	.max(128)
+	.regex(/^[A-Z_][A-Z0-9_]*$/, "upper case letters, digits and _")
+	.meta({ id: "SecretNameText" });
+
+/**
+ * DM38: a named secret, a view over a stored value (its sealed row is never changed by a rename). `set`: a value is
+ * stored; `requested`: an agent asked for it and no one has entered it yet; `missing`: neither.
+ */
+/**
+ * A project secret's value, sealed in the browser or the CLI to the org vault (plan O, O23, O30). There is no plaintext
+ * field: the API refuses anything but an envelope. `owners`: seen by whoever set it first and org admins.
+ */
+export const PutProjectSecretBody = z
+	.object({ sealed: SealedSecret, visibility: z.enum(["owners", "members"]).optional() })
+	.strict()
+	.meta({ id: "PutProjectSecretBody" });
+export type PutProjectSecretBody = z.infer<typeof PutProjectSecretBody>;
+
+export const SecretNameView = z
+	.object({
+		id: z.string(),
+		name: z.string(),
+		/** Null: the whole org. */
+		projectId: z.string().nullable(),
+		/** `owners`: whoever named it and org admins see it; `members`: every member does. */
+		visibility: z.enum(["owners", "members"]),
+		state: z.enum(["set", "requested", "missing"]),
+		requestedByAgentId: z.string().nullable(),
+		requestedAt: z.string().nullable(),
+		useCount: z.number().int(),
+		lastUsedAt: z.string().nullable(),
+		createdAt: z.string(),
+	})
+	.meta({ id: "SecretNameView" });
+export type SecretNameView = z.infer<typeof SecretNameView>;
+
+export const SecretNameList = z.object({ names: z.array(SecretNameView) }).meta({ id: "SecretNameList" });
+export type SecretNameList = z.infer<typeof SecretNameList>;
+
+/** A secret's value as a request carries it: sealed to the org vault, or plain from a client older than the vault. */
+export const SecretNameValue = z
+	.object({ sealed: SealedSecret.optional(), value: z.string().max(10_000).optional() })
+	.meta({ id: "SecretNameValue" });
+export type SecretNameValue = z.infer<typeof SecretNameValue>;
+
+export const CreateSecretNameBody = z
+	.object({ name: SecretNameText, projectId: z.string().nullable().default(null), visibility: z.enum(["owners", "members"]).default("owners"), sealed: SealedSecret.optional(), value: z.string().max(10_000).optional() })
+	.meta({ id: "CreateSecretNameBody" });
+export type CreateSecretNameBody = z.infer<typeof CreateSecretNameBody>;
+
+/** Renames, or changes who sees it; the value and its sealed row stay as they are. */
+export const UpdateSecretNameBody = z
+	.object({ name: SecretNameText.optional(), visibility: z.enum(["owners", "members"]).optional() })
+	.meta({ id: "UpdateSecretNameBody" });
+export type UpdateSecretNameBody = z.infer<typeof UpdateSecretNameBody>;
+
+/** An agent (or a member for one) asks for a secret by name; an admin enters its value later. */
+export const RequestSecretNameBody = z
+	.object({ name: SecretNameText, projectId: z.string().nullable().default(null), agentId: z.string().nullable().default(null) })
+	.meta({ id: "RequestSecretNameBody" });
+export type RequestSecretNameBody = z.infer<typeof RequestSecretNameBody>;

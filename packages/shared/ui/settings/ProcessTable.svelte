@@ -23,14 +23,14 @@
 
 	let { processes, busy = null, onkill }: Props = $props();
 
-	const HEAD = "h-11 px-3 text-left text-small font-medium text-fg-muted";
-	const CELL = "h-11 px-3 py-2 align-middle text-small text-fg-muted";
+	const HEAD = "h-11 px-3 text-left text-(length:--text-sm)/(--lh) font-medium text-(--text-2)";
+	const CELL = "h-11 px-3 py-2 align-middle text-(length:--text-sm)/(--lh) text-(--text-2)";
 </script>
 
 <!-- What runs inside one container. Narrow windows keep the pid, the command and the button. -->
-<div class="min-w-0 overflow-hidden rounded-panel border border-line" data-process-table>
+<div class="min-w-0 overflow-hidden rounded-(--r-3) border border-line" data-process-table>
 	<table class="w-full table-fixed border-collapse">
-		<thead class="bg-surface">
+		<thead class="bg-(--panel)">
 			<tr>
 				<th scope="col" class="{HEAD} w-[72px]">PID</th>
 				<th scope="col" class="{HEAD} w-[96px] max-sm:hidden">User</th>
@@ -43,7 +43,7 @@
 		<tbody>
 			{#each processes as process (process.pid)}
 				<tr class="border-t border-line" data-process={process.pid}>
-					<td class="{CELL} tabular-nums text-fg-muted">{process.pid}</td>
+					<td class="{CELL} tabular-nums text-(--text-2)">{process.pid}</td>
 					<td class="{CELL} truncate max-sm:hidden">{process.user}</td>
 					<td class="{CELL} truncate font-mono !text-fg" title={process.command}>{process.command}</td>
 					<td class="{CELL} tabular-nums max-sm:hidden">{process.elapsed}</td>
@@ -54,7 +54,7 @@
 								type="button"
 								disabled={busy !== null}
 								aria-label={`Kill process ${process.pid}`}
-								class="inline-flex h-8 items-center gap-1.5 rounded-control border border-danger bg-transparent px-3 text-small font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg disabled:opacity-55"
+								class="inline-flex h-8 items-center gap-1.5 rounded-(--r-2) border border-danger bg-transparent px-3 text-(length:--text-sm)/(--lh) font-medium text-danger-text transition-colors duration-150 hover:bg-danger-bg disabled:opacity-55"
 								onclick={() => onkill(process)}
 							>
 								{#if busy === process.pid}<Spinner size={12} tone="current" />{/if}Kill

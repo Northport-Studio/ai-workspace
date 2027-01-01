@@ -69,11 +69,11 @@
 <span
 	{...rest}
 	class={cx(
-		"group relative inline-flex max-w-full items-center gap-2 overflow-hidden whitespace-nowrap rounded-control border align-middle text-small text-fg transition-colors duration-150",
+		"group relative inline-flex max-w-full items-center gap-2 overflow-hidden whitespace-nowrap rounded-(--r-2) border align-middle text-(length:--text-sm)/(--lh) text-fg transition-colors duration-150",
 		size === "sm" ? "h-6 px-2" : cx("h-8 pl-2", removable || trailing || (state === "failed" && onretry) ? "pr-1" : "pr-2"),
-		tone === "accent" ? "border-transparent bg-accent-subtle font-medium text-accent-text" : tone === "linked" ? "border-dashed border-info bg-info-bg" : state === "failed" ? "border-danger bg-danger-bg text-danger-text" : open ? "bg-surface-active" : "bg-bg-subtle",
-		tone === "default" && state !== "failed" && (state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : open ? "border-fg-muted" : "border-gray-9"),
-		canDrag && "cursor-grab hover:bg-surface-hover active:cursor-grabbing",
+		tone === "accent" ? "border-transparent bg-accent-subtle font-medium text-accent-text" : tone === "linked" ? "border-dashed border-info bg-info-bg" : state === "failed" ? "border-danger bg-danger-bg text-danger-text" : open ? "bg-(--press)" : "bg-bg-subtle",
+		tone === "default" && state !== "failed" && (state === "changed" ? "border-warn" : state === "missing" ? "border-danger" : open ? "border-(--text-2)" : "border-(--text-3)"),
+		canDrag && "cursor-grab hover:bg-(--hover) active:cursor-grabbing",
 		klass,
 	)}
 	draggable={canDrag}
@@ -90,29 +90,29 @@
 	<span
 		role={canOpen ? "button" : undefined}
 		tabindex={canOpen ? 0 : undefined}
-		class={cx("inline-flex min-w-0 items-center gap-1.5 rounded-control", canOpen && "cursor-pointer hover:underline", state === "missing" && "text-danger-text")}
+		class={cx("inline-flex min-w-0 items-center gap-1.5 rounded-(--r-2)", canOpen && "cursor-pointer hover:underline", state === "missing" && "text-danger-text")}
 		onclick={canOpen ? () => onopen?.(target) : undefined}
 		onkeydown={canOpen ? (event) => activateOnKey(event, () => onopen?.(target)) : undefined}
 	>
 		{#if thumb}
-			<img src={thumb} alt="" class="size-4 flex-none rounded-control object-cover" />
+			<img src={thumb} alt="" class="size-4 flex-none rounded-(--r-2) object-cover" />
 		{:else if ref || icon}
 			<DragIcon icon={icon ?? view.icon} draggable={canDrag}>
 				{#if state === "loading"}<Spinner size={14} />{:else}<Icon name={state === "failed" ? "x-circle" : (icon ?? view.icon)} size={16} class={tone === "linked" ? "text-info-text" : ""} />{/if}
 			</DragIcon>
 		{/if}
 		{#if href}<a class="min-w-0 truncate text-fg no-underline hover:underline" draggable="false" {href}>{view.label}</a>{:else}<span class={cx("min-w-0 truncate", view.mono && "font-mono font-normal")}>{view.label}</span>{/if}
-		{#if note}<span class={cx("flex-none font-normal", state === "failed" ? "text-danger-text" : tone === "linked" ? "text-info-text" : "text-fg-muted")} data-chip-kind>{note}</span>{/if}
+		{#if note}<span class={cx("flex-none font-normal", state === "failed" ? "text-danger-text" : tone === "linked" ? "text-info-text" : "text-(--text-2)")} data-chip-kind>{note}</span>{/if}
 		{#if word}<span class={state === "changed" ? "flex-none text-warn-text" : "flex-none text-danger-text"}>{word}</span>{/if}
-		{#if uploading}<span class="flex-none font-normal tabular-nums text-fg-muted">{percent}%</span>{/if}
+		{#if uploading}<span class="flex-none font-normal tabular-nums text-(--text-2)">{percent}%</span>{/if}
 	</span>
 	{#if trailing}{@render trailing()}{/if}
 	{#if state === "failed" && onretry}
-		<button type="button" draggable="false" aria-label="Retry {view.label}" data-tip="Retry" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-current hover:bg-surface-active" data-attachment-retry onclick={onretry}><Icon name="refresh" size={14} /></button>
+		<button type="button" draggable="false" aria-label="Retry {view.label}" data-tip="Retry" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-(--r-2) border-none bg-transparent text-current hover:bg-(--press)" data-attachment-retry onclick={onretry}><Icon name="refresh-cw" size={14} /></button>
 	{/if}
 	{#if removable}
-		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-control border-none bg-transparent text-fg-muted transition-colors duration-150 hover:bg-surface-active hover:text-fg" onclick={() => onremove?.(target)}>
-			<Icon name="close" size={14} />
+		<button type="button" aria-label={removeLabel ?? `Remove ${view.label}`} data-tip="Remove" draggable="false" class="inline-grid size-6 flex-none cursor-pointer place-items-center rounded-(--r-2) border-none bg-transparent text-(--text-2) transition-colors duration-150 hover:bg-(--press) hover:text-fg" onclick={() => onremove?.(target)}>
+			<Icon name="x" size={14} />
 		</button>
 	{/if}
 	{#if uploading}

@@ -39,7 +39,7 @@ const LIST = "GET /v1/workspaces/{ws}/mods";
 const ENABLED = "PUT /v1/workspaces/{ws}/mods/{mod}/enabled";
 
 function summary(id: string, over: Partial<ModSummary> = {}): ModSummary {
-	return { id, name: id[0]!.toUpperCase() + id.slice(1), description: "", by: "you", icon: null, version: "1.0.0", source: "local", home: "workspace", projectId: null, on: true, feature: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
+	return { id, name: id[0]!.toUpperCase() + id.slice(1), description: "", by: "you", icon: null, version: "1.0.0", source: "local", home: "workspace", projectId: null, on: true, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], ...over };
 }
 function active(id: string, needs: string[] = []): ActiveMod {
 	return { id, name: id, needs, views: [], actions: [], ui: [] } as unknown as ActiveMod;

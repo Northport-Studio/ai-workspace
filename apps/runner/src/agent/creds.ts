@@ -5,7 +5,7 @@ import type { BoxDriver, BoxSpec } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
 import { safeMkdir, safeRead, safeWrite } from "../fs/safe.ts";
-import { USER_HOME_DIR } from "../fs/layout.ts";
+import { userHomeDir } from "../fs/layout.ts";
 import { log } from "../log.ts";
 
 /** Largest credential bundle read back from a box. */
@@ -169,7 +169,7 @@ export class TurnCredentials {
 		if (!/^[A-Za-z0-9_-]{1,64}$/.test(chatId) || !/^[a-z]{1,16}$/.test(provider) || !dirs.length) return null;
 		// In the workspace user's home, not the member's: whoever of the workspace carries the chat on resumes it.
 		if (process.platform === "win32" && this.driver.name === "process") return this.junctionSessions(chatId, provider, dirs);
-		const shared = this.driver.boxPath(this.spec, join(this.spec.home, USER_HOME_DIR));
+		const shared = this.driver.boxPath(this.spec, join(this.spec.home, userHomeDir(this.spec.home)));
 		const script = 'set -e; root="$4/.yard/agent-sessions/$1/$2"; into="$3"; shift 4; for n in "$@"; do mkdir -p "$root/$n"; rm -rf "${into:?}/$n"; ln -sfn "$root/$n" "$into/$n"; done; printf %s "$root"';
 		const res = await runInBox(this.driver, this.spec, ["sh", "-c", script, "sh", chatId, provider, this.boxDir, shared, ...dirs], { timeoutMs: 15_000 });
 		if (res.code !== 0) {
@@ -184,7 +184,7 @@ export class TurnCredentials {
 	 * nor Developer Mode (Git Bash's `ln -s` needs one of them). The runner and the CLI run as the same account there.
 	 */
 	private junctionSessions(chatId: string, provider: string, dirs: string[]): string | null {
-		const root = join(this.spec.home, USER_HOME_DIR, ".yard", "agent-sessions", chatId, provider);
+		const root = join(this.spec.home, userHomeDir(this.spec.home), ".yard", "agent-sessions", chatId, provider);
 		try {
 			for (const name of dirs) {
 				if (!/^[A-Za-z0-9._-]{1,64}$/.test(name) || name === "." || name === "..") continue;

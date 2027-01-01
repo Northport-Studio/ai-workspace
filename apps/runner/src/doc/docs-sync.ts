@@ -6,7 +6,8 @@ import { merge3, resolveHunks } from "@yard/shared/merge";
 import { safeCopy, safeList, safeMkdir, safeRead, safeReadText, safeRemove } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { type CanvasDoc, type DocStoreDeps, filesDir, hash } from "./canvas-doc.ts";
-import { DOCS_DIR, DOCS_INDEX, docFiles, docFileText, docOfFile, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
+import { layoutVersion } from "../fs/layout.ts";
+import { DOCS_DIR, DOCS_INDEX, docFiles, docFileText, docMetaFile, docMetaText, docOfFile, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
 
 /** How the store writes a file of a canvas (see `DocStore.write` and `DocStore.put`). */
 export interface DocWriter {
@@ -50,21 +51,32 @@ export function materializeDocs(io: DocWriter, entry: CanvasDoc): string[] {
 	if (!entry.ref.container) pollDocs(entry);
 	const docs = readDocs(doc);
 	const changes: string[] = [];
-	const files = docFiles(docs);
 	const before = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
+	// Layout v2: a doc is a bundle whose name stays across renames; its `.meta/meta.json` says which doc it is.
+	const files = docFiles(docs, layoutVersion(entry.dir), before);
 	const titles = embedTitles(doc);
 	if (!docs.length && !before.length) return changes;
 	for (const meta of docs) {
 		const file = files.get(meta.id)!;
 		const text = docFileText(meta, labelEmbeds(fragmentToMarkdown(pageFragment(doc, meta.id)), titles));
 		if (io.write(entry, file, text) && before.some((e) => e.id === meta.id)) changes.push(`Edited the doc ${meta.title || "Untitled"}`);
+		const metaFile = docMetaFile(file);
+		if (metaFile) io.write(entry, metaFile, docMetaText(meta));
 	}
 	// A doc that went, or was renamed to another file: its old file goes. A renamed doc's old text is kept, as the base
 	// to merge against when an agent still writes to that path (see `pollDocs`).
 	const taken = new Set(files.values());
 	for (const old of before) {
 		if (files.get(old.id) === old.file) continue;
-		if (!taken.has(old.file)) safeRemove(entry.dir, old.file);
+		if (!taken.has(old.file)) {
+			safeRemove(entry.dir, old.file);
+			// A deleted doc's bundle loses its page and its meta; anything else in it (its assets) stays.
+			const metaFile = docMetaFile(old.file);
+			if (metaFile && !files.has(old.id)) {
+				safeRemove(entry.dir, metaFile);
+				entry.files.delete(metaFile);
+			}
+		}
 		entry.files.delete(old.file);
 		if (!files.has(old.id)) {
 			entry.texts.delete(old.file);
@@ -130,14 +142,16 @@ export function moveFiledFiles(deps: Pick<DocStoreDeps, "chown" | "dirFor">, ent
 export function pollDocs(entry: CanvasDoc): void {
 	const { doc, dir } = entry;
 	const docs = readDocs(doc);
-	const files = docFiles(docs);
 	const index = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
+	const version = layoutVersion(dir);
+	const files = docFiles(docs, version, index);
 	const taken = new Set(files.values());
 	for (const meta of docs) {
 		const listed = index.find((e) => e.id === meta.id);
 		for (const former of listed ? [listed.file, ...(listed.formerFiles ?? [])] : []) if (!taken.has(former)) adoptFormerFile(entry, meta.id, former);
 	}
-	for (const name of safeList(dir, DOCS_DIR)) {
+	// v1 files are found by their id prefix; a v2 bundle keeps its name, so there is nothing to find.
+	if (version === 1) for (const name of safeList(dir, DOCS_DIR)) {
 		const rel = `${DOCS_DIR}/${name}`;
 		const owner = taken.has(rel) ? null : docOfFile(rel, docs);
 		if (owner) adoptFormerFile(entry, owner.id, rel);

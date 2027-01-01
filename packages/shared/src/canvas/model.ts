@@ -571,6 +571,11 @@ export const CanvasSettings = z.object({
 	layout: CanvasLayout.default("free").catch("free"),
 	/** A board: 1 once its tabs were migrated into docs (`migrate-docs.ts` on the runner). */
 	docsVersion: z.number().int().optional().catch(undefined),
+	/**
+	 * A board whose docs were moved back out of their own documents (`docs-to-ydoc.ts` rollback): opening a doc does
+	 * not move them again on its own; only the next move does (and clears this).
+	 */
+	docsRolledBack: z.boolean().optional().catch(undefined),
 	/** A board: how the agent files what it makes, as Markdown. Unset: `DEFAULT_FILING_RULES`. */
 	filingRules: z.string().max(4000).optional().catch(undefined),
 });
@@ -617,8 +622,10 @@ export const DocMeta = z.object({
 	position: z.number().default(0),
 	/** The tab it was migrated from, so an old `?sheet=` link still opens it. */
 	sheet: z.string().max(40).optional().catch(undefined),
-	/** Put away: kept with its page, listed under "Archived" instead of with the board's docs. */
+	/** Put away: kept with its page, left out of the lists of docs; it still opens by its link. */
 	archived: z.boolean().optional().catch(undefined),
+	/** Where an archived doc went: made again as `id` in project `projectId` (research moved to the org). */
+	movedTo: z.object({ id: DocId, projectId: z.string().min(1).max(64) }).optional().catch(undefined),
 	/** How agents' edits to it land: `ask` waits for Accept, `direct` applies those asked for at once. Unset: as the workspace says. */
 	agentEdits: z.enum(["ask", "direct"]).optional().catch(undefined),
 	/** The record it belongs to (`task:<id>`, a ticket's description): edited there, never listed with the docs. */

@@ -254,19 +254,25 @@ export class Containers extends ContainersClose {
 	 */
 	async recover(): Promise<void> {
 		const { db, chats } = this.deps;
-		await db
+		const interrupted = await db
 			.update(container)
 			.set({ agentState: "error", error: INTERRUPTED, errorAuth: false })
-			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])));
+			.where(and(eq(container.status, "creating"), isNull(container.deletedAt), isNull(container.closedAt), inArray(container.agentState, ["idle", "running"])))
+			.returning({ id: container.id });
+		for (const row of interrupted) await this.followItem(row.id);
 		const atWork = await db
 			.select({ id: container.id, agentState: container.agentState })
 			.from(container)
 			.where(and(ne(container.status, "creating"), inArray(container.agentState, ["running", "background"])));
 		for (const row of atWork) {
 			const agentState = (await chats.resumingIn(row.id)) ? "running" : (await chats.containerWaitsOn(row.id)).length > 0 ? "background" : "idle";
-			if (agentState !== row.agentState) await db.update(container).set({ agentState }).where(eq(container.id, row.id));
+			if (agentState !== row.agentState) {
+				await db.update(container).set({ agentState }).where(eq(container.id, row.id));
+				await this.followItem(row.id);
+			}
 		}
 		// A project being set up that the rule above left alone (closed or deleted meanwhile) has no agent either.
-		await db.update(container).set({ agentState: "idle" }).where(and(eq(container.status, "creating"), eq(container.agentState, "running")));
+		const stopped = await db.update(container).set({ agentState: "idle" }).where(and(eq(container.status, "creating"), eq(container.agentState, "running"))).returning({ id: container.id });
+		for (const row of stopped) await this.followItem(row.id);
 	}
 }

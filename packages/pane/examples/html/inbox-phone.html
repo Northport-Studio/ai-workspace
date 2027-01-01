@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox - Yard phone</title>
+<link rel="stylesheet" href="../../web/pane.css">
+<style>
+  /* layout only */
+  .ibp-seg { padding: 4px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); flex: none; }
+  .ibp-seg .p-seg { width: 100%; height: 32px; }
+  .ibp-seg .p-seg-item { flex: 1; justify-content: center; font-size: 14px; }
+  .p-phone .p-row.multi { gap: 12px; }
+  .p-phone .p-row .p-row-from { font-size: 15px; }
+  .p-phone .p-row .p-row-title { font-size: 14px; color: var(--text-2); }
+  .p-phone .p-row.unread .p-row-title { color: var(--text); }
+  .p-phone .p-row .p-row-meta { font-size: 13px; }
+  .p-phone .p-row-main { gap: 3px; }
+  .p-phone .p-row .p-chip { height: 24px; font-size: 12.5px; }
+  .ibp-detail { padding: 12px 12px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .ibp-proj { display: flex; align-items: center; gap: 8px; margin: 0 4px -6px; }
+  .p-row-line .p-proj { margin-left: 6px; }
+  .ibp-subject { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 0 4px; }
+  .ibp-detail .p-iteminfo-actions { flex-wrap: wrap; }
+  .ibp-detail .p-letter-body { font-size: 15px; }
+  .p-phone .p-row-acts .p-btn.sm { height: 30px; font-size: 13.5px; padding: 0 10px; }
+  .p-phone .p-livestep { font-size: 13px; }
+  #sh-new .p-composer { margin: 4px 8px 14px; }
+  #sh-new .p-sheet-head { display: flex; align-items: center; gap: 8px; }
+  #sh-new .p-sheet-head .p-ib { margin-left: auto; }
+</style>
+</head>
+<body>
+<div class="p-phone">
+  <div class="p-statusline"><span>9:41</span><span class="p-hstack"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-signal"/></svg><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-wifi"/></svg><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-battery-full"/></svg></span></div>
+  <div class="p-push" id="ph">
+    <div class="p-view list">
+      <div class="p-topbar"><button class="p-ib" aria-label="Folders and sources" data-sheet="sh-folders"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-menu"/></svg></button><div class="p-topbar-title">Inbox<button class="p-topbar-scope" aria-label="Project: All projects"><span class="p-pdot all" aria-hidden="true"></span>All projects<svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button></div><button class="p-ib" aria-label="Mark all read" data-toast="Marked 4 as read" data-toast-kind="success" data-toast-undo="Marked 4 as unread"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check-check"/></svg></button><button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button></div>
+      <div class="ibp-seg"><div class="p-seg"><button class="p-seg-item" aria-pressed="true">All</button><button class="p-seg-item" aria-pressed="false">Unread</button><button class="p-seg-item" aria-pressed="false">Agents</button><button class="p-seg-item" aria-pressed="false">Mentions</button></div></div>
+      <div class="p-phone-body">
+        <div class="p-group-head">Today<span class="p-c3" style="margin-left:6px">8</span></div>
+        <div class="p-list lined">
+          <div class="p-row multi unread" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar p-hue3">MB</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Mo Berg - Fjord Bikes</span><span class="p-proj" title="Fjord Bikes"><span class="p-pdot p-hue3" aria-hidden="true"></span>FJB</span><span class="p-row-meta">10:18</span></div>
+              <div class="p-row-line"><span class="p-row-title">Re: Dealer map on phones - pins pile up</span></div>
+              <div class="p-row-line"><a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">FJB-212</span></a><span class="p-c3 p-sm">reply by 17:00</span></div>
+            </div>
+          </div>
+          <div class="p-row multi unread">
+            <span class="p-unread"></span>
+            <span class="p-avatar agent ag-claude" title="Claude">Cl</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Claude</span><span class="p-badge warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-hand"/></svg>Needs you</span><span class="p-proj" title="Harbor CMS"><span class="p-pdot p-hue4" aria-hidden="true"></span>HAR</span><span class="p-row-meta">10:42</span></div>
+              <div class="p-row-line"><span class="p-row-title">Diff ready for HAR-237 - 41 of 42 pass</span></div>
+              <div class="p-row-acts"><button class="p-btn sm" data-push="ph"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-git-pull-request"/></svg>Review</button><button class="p-btn sm primary" data-toast="Approved - Claude is merging <b>HAR-237</b>" data-toast-kind="success" data-toast-undo="Approval withdrawn"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg>Approve</button><span class="p-diffstat"><span class="add">+120</span><span class="del">-14</span></span></div>
+            </div>
+          </div>
+          <div class="p-row multi" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar agent ag-codex" title="Codex">Cx</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Codex</span><span class="p-badge"><svg class="p-i spin" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-loader-circle"/></svg>Working</span><span class="p-proj" title="Fjord Bikes"><span class="p-pdot p-hue3" aria-hidden="true"></span>FJB</span><span class="p-row-meta">4 min</span></div>
+              <div class="p-row-line"><span class="p-row-title">FJB-212 - cluster dealer pins</span></div>
+              <div class="p-livestep"><span class="p-livestep-text">Tests 3 of 5 - gpu-box</span><span class="p-progress"><span style="--v:60%"></span></span></div>
+            </div>
+          </div>
+          <div class="p-row multi unread" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar p-hue4">IR</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Ines Ruiz</span><span class="p-badge accent">Review</span><span class="p-proj" title="Harbor CMS"><span class="p-pdot p-hue4" aria-hidden="true"></span>HAR</span><span class="p-row-meta">09:55</span></div>
+              <div class="p-row-line"><span class="p-row-title">Review: store the focal point as a ratio</span></div>
+              <div class="p-row-line"><a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">HAR-237</span><span class="p-chip-title">Crops lose focal point</span></a></div>
+            </div>
+          </div>
+          <div class="p-row multi" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar" style="--c:var(--danger);border-radius:4px"><svg class="p-i xs" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-x"/></svg></span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Tests</span><span class="p-badge danger">Failed</span><span class="p-proj" title="Harbor CMS"><span class="p-pdot p-hue4" aria-hidden="true"></span>HAR</span><span class="p-row-meta">09:12</span></div>
+              <div class="p-row-line"><span class="p-row-title">slug.spec.ts > rejects spaces in slugs</span></div>
+            </div>
+          </div>
+          <div class="p-row multi unread" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar p-hue3">MB</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Mo Berg</span><span class="p-c3 p-sm">in #harbor</span><span class="p-proj" title="Harbor CMS"><span class="p-pdot p-hue4" aria-hidden="true"></span>HAR</span><span class="p-row-meta">08:47</span></div>
+              <div class="p-row-line"><span class="p-row-title">@Ada slug field accepts spaces on staging again</span></div>
+            </div>
+          </div>
+          <div class="p-row multi" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar agent ag-grok" title="Grok">Gk</span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Grok</span><span class="p-badge warning"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-message-circle-question"/></svg>Question</span><span class="p-proj" title="Harbor CMS"><span class="p-pdot p-hue4" aria-hidden="true"></span>HAR</span><span class="p-row-meta">08:30</span></div>
+              <div class="p-row-line"><span class="p-row-title">Release notes 0.14: list HAR-240 too?</span></div>
+              <div class="p-row-acts"><button class="p-btn sm" data-toast="Grok added <b>HAR-240</b> to the notes" data-toast-kind="success" data-toast-undo><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg>Yes, include</button><button class="p-btn sm ghost"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-reply"/></svg>Answer...</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="p-group-head">Yesterday<span class="p-c3" style="margin-left:6px">11</span></div>
+        <div class="p-list lined">
+          <div class="p-row multi" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar" style="--c:#6b4fd8;border-radius:4px"><svg class="p-i xs" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-workflow"/></svg></span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Automation - Daily research</span><span class="p-badge">Org</span><span class="p-row-meta">Mon</span></div>
+              <div class="p-row-line"><span class="p-row-title">3 new papers on agent evals, summary attached</span></div>
+            </div>
+          </div>
+          <div class="p-row multi" data-push="ph">
+            <span class="p-unread"></span>
+            <span class="p-avatar" style="--c:var(--success);border-radius:4px"><svg class="p-i xs" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></span>
+            <div class="p-row-main">
+              <div class="p-row-line"><span class="p-row-from">Tests</span><span class="p-badge success">Passed</span><span class="p-proj" title="Shed"><span class="p-pdot p-hue5" aria-hidden="true"></span>SHED</span><span class="p-row-meta">Mon</span></div>
+              <div class="p-row-line"><span class="p-row-title">Nightly passed - 312 of 312 on Local - ada-mbp</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <button class="p-fab" aria-label="New message" style="bottom:16px" data-sheet="sh-new"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-square-pen"/></svg></button>
+    </div>
+
+    <div class="p-view detail">
+      <div class="p-topbar"><button class="p-back" data-pop><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-left"/></svg>Inbox</button><div class="p-topbar-title"></div><button class="p-ib" aria-label="Snooze" data-toast="Snoozed until tests pass"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-alarm-clock"/></svg></button><button class="p-ib" aria-label="Done" data-pop data-toast="Marked done and archived" data-toast-kind="success" data-toast-undo="Moved back to inbox"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-check"/></svg></button><button class="p-btn ghost p-ask" aria-pressed="false" data-tip="Ask about what is on this page, with it attached"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Ask Claude<kbd class="p-kbd">Cmd+J</kbd></button></div>
+      <div class="p-phone-body">
+        <div class="ibp-detail">
+          <div class="ibp-proj"><span class="p-proj" title="Fjord Bikes"><span class="p-pdot p-hue3" aria-hidden="true"></span>FJB</span><span class="p-c3 p-sm">Client mail from Fjord Bikes</span></div>
+          <h1 class="ibp-subject">Re: Dealer map on phones - pins pile up</h1>
+          <div class="p-iteminfo">
+            <div class="p-iteminfo-head"><span class="p-src"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-mail"/></svg>Client mail</span><span class="p-ell">filed in <b>Fjord Bikes</b> by rule</span></div>
+            <div class="p-iteminfo-fields">
+              <div class="p-iteminfo-field"><span class="p-label">About</span><span class="v"><a class="p-chip" data-type="issue"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-chip-id">FJB-212</span><span class="p-chip-title">Dealer map</span></a></span></div>
+              <div class="p-iteminfo-field"><span class="p-label">Status</span><span class="v"><svg class="p-i st-progress" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Waiting on us</span></div>
+              <div class="p-iteminfo-field"><span class="p-label">Issue</span><span class="v"><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-c3">- tests 3 of 5</span></span></div>
+              <div class="p-iteminfo-field"><span class="p-label">Reply due</span><span class="v"><svg class="p-i p-c3" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-alarm-clock"/></svg>Today 17:00</span></div>
+            </div>
+            <div class="p-iteminfo-actions">
+              <button class="p-btn sm" data-toast="Will send Mo the preview build when <b>run #1194</b> passes" data-toast-kind="info"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-send-horizontal"/></svg>Send when green</button>
+              <button class="p-btn sm"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Open issue</button>
+            </div>
+          </div>
+          <div class="p-letter">
+            <div class="p-letter-head"><span class="p-avatar sm p-hue3">MB</span><span class="p-letter-from">Mo Berg</span><span class="p-letter-time">10:18</span></div>
+            <div class="p-letter-body"><p>On an iPhone 13 the Oslo and Bergen pins sit on top of each other below zoom 7, so you can't tap either shop. The spring campaign goes live 14 Feb.</p></div>
+          </div>
+          <div class="p-itemchat">
+            <div class="p-thread-head"><svg class="p-i sm" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg><span>Chat in this item</span><span class="p-c3 p-sm" style="font-weight:400">Mo doesn't see this</span></div>
+            <div class="p-comment"><span class="p-avatar p-hue3">MB</span><div class="p-comment-meta"><b>Mo Berg</b><span class="p-c3">10:26</span></div><div class="p-comment-body"><p>Fold the region zoom into FJB-212?</p></div></div>
+            <div class="p-comment is-agent"><span class="p-avatar agent ag-claude" title="Claude">Cl</span><div class="p-comment-meta"><b>Claude</b><span class="p-c3">10:31 - gpu-box</span></div><div class="p-comment-body"><p>Done. Send Mo the preview build when tests pass?</p>
+              <div class="p-comment-actions" style="margin-left:0;gap:6px"><button class="p-btn sm" data-toast="Claude will send the build when tests pass" data-toast-kind="success"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-check"/></svg>Yes, when green</button></div></div></div>
+            <div class="p-composer">
+              <div class="p-composer-files"><span class="p-attach"><span class="p-attach-thumb"></span><span class="p-attach-name">pins-zoom-6.png</span><span class="p-attach-size">840 KB</span><button class="p-ib" aria-label="Remove"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></span></div>
+              <div contenteditable="true" data-placeholder="Message, @ to ask an agent"></div>
+              <div class="p-composer-bar"><button class="p-ib sm" aria-label="Attach"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg></button><button class="p-ib sm" aria-label="Mention"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-at-sign"/></svg></button><button class="p-model" data-menu="m-model"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button><button class="p-btn sm primary" data-toast="Posted in item chat" data-toast-kind="success">Send</button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="p-tabbar">
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-layout-dashboard"/></svg>Home</a>
+    <a class="p-tabbar-item is-current" href="#" aria-current="page"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg>Inbox<span class="p-count">4</span></a>
+    <a class="p-tabbar-item" href="inbox-phone.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg>Items</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-messages-square"/></svg>Chat</a>
+    <a class="p-tabbar-item" href="index.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-ellipsis"/></svg>More</a>
+  </nav>
+  <div class="p-sheet-scrim"></div>
+  <div class="p-sheet" id="sh-folders" role="menu" aria-label="Folders">
+    <div class="p-sheet-grab"></div>
+    <div class="p-sheet-head"><div class="p-sheet-title">Inbox</div></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-inbox"/></svg>All inbox<span class="p-c3 p-ml-auto">31</span></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-at-sign"/></svg>Mentions<span class="p-c3 p-ml-auto">3</span></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-bot"/></svg>From agents<span class="p-c3 p-ml-auto">9</span></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-flask-conical"/></svg>Tests and CI<span class="p-c3 p-ml-auto">6</span></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-workflow"/></svg>Automations<span class="p-c3 p-ml-auto">2</span></div>
+    <div class="p-msep"></div>
+    <div class="p-mi" role="menuitem" data-close><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-alarm-clock"/></svg>Snoozed<span class="p-c3 p-ml-auto">5</span></div>
+  </div>
+  <div class="p-sheet-scrim"></div>
+  <div class="p-sheet" id="sh-new" role="dialog" aria-label="New message" data-open>
+    <div class="p-sheet-grab"></div>
+    <div class="p-sheet-head"><div class="p-sheet-title">New message</div><span class="p-c3 p-sm">to an agent or the team</span><button class="p-ib" data-close aria-label="Close"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></div>
+    <div class="p-composer is-focus">
+      <div class="p-composer-files"><span class="p-attach"><span class="p-attach-thumb"><svg viewBox="0 0 20 20" style="width:100%;height:100%;display:block"><rect width="20" height="20" fill="#dfe8d8"/><path d="M0 13 C5 10 9 15 20 10 V20 H0Z" fill="#b9d0e8"/><circle cx="11" cy="7" r="2" fill="#c2418b"/><circle cx="13" cy="8" r="2" fill="#c2418b"/></svg></span><span class="p-attach-name">IMG_2214.png</span><span class="p-attach-size">2.1 MB</span><button class="p-ib" aria-label="Remove"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></span><span class="p-attach"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-circle-dot"/></svg><span class="p-attach-name">FJB-212</span><button class="p-ib" aria-label="Remove"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-x"/></svg></button></span></div>
+      <div contenteditable="true" data-placeholder="Ask an agent or message the team"><span class="p-mention-q">@Claude</span> Bergen pins overlap too, see the shot<span class="p-caret"></span></div>
+      <div class="p-composer-bar"><button class="p-ib sm" aria-label="Attach"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-paperclip"/></svg></button><button class="p-ib sm" aria-label="Add photo"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-image-plus"/></svg></button><button class="p-ib sm" aria-label="Mention"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-at-sign"/></svg></button><button class="p-model" data-menu="m-model"><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-chevron-down"/></svg></button><button class="p-btn sm primary" data-toast="Sent - Claude is on it" data-toast-kind="success">Send</button></div>
+    </div>
+  </div>
+</div>
+<div class="p-menu wide" id="m-model" role="menu">
+  <div class="p-mhead">Run with</div>
+  <div class="p-mi" role="menuitemradio" aria-checked="true" data-group="m-model" data-label="Claude - Team Max" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Team Max</span><span class="p-mi-meta">default for Shed</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="m-model" data-label="Claude - Personal Pro" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-claude sm" title="Claude">Cl</span>Claude<span class="p-acct">- Personal Pro</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="m-model" data-label="Codex - Team" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-codex sm" title="Codex">Cx</span>Codex<span class="p-acct">- Team</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="m-model" data-label="Grok - Personal" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-grok sm" title="Grok">Gk</span>Grok<span class="p-acct">- Personal</span></div>
+  <div class="p-mi" role="menuitemradio" aria-checked="false" data-group="m-model" data-label="Cursor - Team" tabindex="-1"><span class="p-mcheck"></span><span class="p-avatar agent ag-cursor sm" title="Cursor">Cu</span>Cursor<span class="p-acct">- Team</span></div>
+  <div class="p-msep"></div>
+  <a class="p-mi" role="menuitem" tabindex="-1" href="settings.html"><svg class="p-i" aria-hidden="true"><use href="../../assets/icons/icons.svg#i-settings"/></svg>Agent accounts...</a>
+</div>
+<script src="../../web/pane.js"></script>
+</body>
+</html>

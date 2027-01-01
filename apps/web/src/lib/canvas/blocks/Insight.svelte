@@ -27,7 +27,7 @@
 		{#if card}
 			<InsightCard title={card.title} viz={card.viz} mapping={card.mapping} result={card.latest?.result ?? null} error={card.latest?.error} trend={card.trend} when={card.latest ? relativeTime(card.latest.takenAt) : undefined} compact />
 		{:else}
-			<p class="m-0 text-small text-fg-muted">No cards yet. Open the board and ask it a question.</p>
+			<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">No cards yet. Open the board and ask it a question.</p>
 		{/if}
 	{/snippet}
 </InsightBlock>

@@ -37,7 +37,7 @@ Postgres.
 | `bun run check:unused` | knip: no unused files, exports, types or dependencies (config in `knip.json`; a file only a test or script loads by path is an `entry` there) |
 | `bun run check:source` | `check:stateless` and `check:tokens` in one process over one file walk (`scripts/lib/walk.ts`) |
 | `bun run capture -- --all [--split]` | screenshots at 1440×900 and 390×844 into `test-results/screenshots/` |
-| `bun run check` | typecheck, tests, codegen, docs, catalog, token and stateless checks (the overlay checks of `/design-system` are the browser test `e2e/overlays.test.ts`) |
+| `bun run check` | version, codegen, typecheck, tests, docs, catalog, source, env, unused-code and licence checks |
 | `bun run demo` | the whole product on this machine with seeded data, a stand-in GitHub and a scripted agent (needs `bun run build:web` first) |
 | `bun run e2e:changed` | the browser journeys (`e2e/`) the changes on this branch can break; see [Browser tests](#browser-tests-e2e) |
 | `bun run e2e:step` | the journeys the uncommitted work can break, without fanning out to every journey (one work step) |

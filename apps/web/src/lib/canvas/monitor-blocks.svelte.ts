@@ -201,9 +201,14 @@ export class MonitorBlocks {
 
 	/** Where a block's monitor is edited. */
 	hrefOf(block: BlockOf<MonitorBlockType>): string | null {
+		const id = monitorIdOf(block);
+		// A52: on the Canvas app a flow or cron monitor is an automation (its page takes the old id), an environment the health checks.
+		const objects = this.canvas.objectsBase;
+		if (objects && block.type !== "insight") {
+			return block.type === "environment" ? `${objects}/automations?tab=health` : `${objects}/automations?automation=${encodeURIComponent(id)}`;
+		}
 		const base = this.canvas.host.monitorsHref;
 		if (!base) return null;
-		const id = monitorIdOf(block);
 		return block.type === "flow" ? `${base}/flows/${id}` : block.type === "cron" ? `${base}/cron/${id}` : block.type === "insight" ? `${base}/insights/${id}` : `${base}?section=environments`;
 	}
 

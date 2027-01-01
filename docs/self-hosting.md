@@ -80,7 +80,7 @@ start, and gives PGlite its WebAssembly from the executable
 
 ## Pointing clients at your instance
 
-- **Desktop app:** Help & logs → **Server** (or **Advanced** on the sign-in
+- **Desktop app:** Settings → **Server** (or the server chooser on the sign-in
   screen): the hosted Yard (the default), another Yard server (its API
   address), or **a Yard server on this computer**, which the app starts in the
   background with `yard server` (web app on <http://127.0.0.1:8080>, its log in

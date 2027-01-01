@@ -1,5 +1,5 @@
 import { RequestError } from "@yard/shared";
-import type { AttachOriginBody, AttachmentsSince, ContainerAttachment } from "@yard/shared/contract";
+import type { AttachOriginBody, ContainerAttachment } from "@yard/shared/contract";
 import { and, asc, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { container, containerAttachment, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
@@ -15,12 +15,6 @@ type ProjectRow = typeof container.$inferSelect;
 
 /** A project holds at most this many attached files. */
 export const MAX_CONTAINER_ATTACHMENTS = 50;
-
-/** The name a person gave the file: uploads are stored as `<8 characters>-<name>`. */
-function nameOf(path: string): string {
-	const file = path.slice(path.lastIndexOf("/") + 1);
-	return file.replace(/^[0-9a-z]{8}-(?=.)/, "");
-}
 
 export async function listAttachments(db: AppDeps["db"], containerId: string): Promise<ContainerAttachment[]> {
 	return (await attachmentsOf(db, [containerId])).get(containerId) ?? [];
@@ -54,36 +48,6 @@ export async function attachmentPaths(db: AppDeps["db"], containerId: string): P
 	const rows = await db.select({ path: containerAttachment.path }).from(containerAttachment).where(and(eq(containerAttachment.containerId, containerId), ne(containerAttachment.keptAs, "link"))).orderBy(asc(containerAttachment.createdAt), asc(containerAttachment.id));
 	return rows.map((r) => r.path);
 }
-
-/**
- * Lists an uploaded file with the project. The file must be in the project's directory on the runner: its size is the
- * runner's, never the browser's. Attaching the same path again changes nothing.
- */
-export async function attachFile(deps: Deps, project: ProjectRow, runnerId: string, by: { id: string }, input: { path: string; name?: string }): Promise<ContainerAttachment[]> {
-	const { db, links } = deps;
-	const stat = await links.call(runnerId, "fs.stat", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path: input.path });
-	if (!stat.exists || !stat.entry || stat.entry.dir) throw new RequestError(404, "file_not_found", "That file is not in the project. Upload it first.");
-	const existing = await db.select({ id: containerAttachment.id }).from(containerAttachment).where(eq(containerAttachment.containerId, project.id));
-	if (existing.length >= MAX_CONTAINER_ATTACHMENTS) throw new RequestError(409, "too_many_attachments", `A project holds at most ${MAX_CONTAINER_ATTACHMENTS} attached files. Remove one first.`);
-	await db
-		.insert(containerAttachment)
-		.values({ containerId: project.id, path: input.path, name: input.name ?? nameOf(input.path), size: Math.round(stat.entry.size), attachedBy: by.id })
-		.onConflictDoNothing({ target: [containerAttachment.containerId, containerAttachment.path] });
-	return listAttachments(db, project.id);
-}
-
-/**
- * Takes a file off the project's list, and off the runner when it is there to ask. The agent is not told it any more;
- * a file it already read stays read.
- */
-export async function detachFile(deps: Deps, project: ProjectRow, runnerId: string | null, attachmentId: string): Promise<void> {
-	const { db, links } = deps;
-	const [gone] = await db.delete(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id))).returning();
-	if (!gone) throw new RequestError(404, "attachment_not_found");
-	// A file under uploads/ may be in the workspace's library too: only what was uploaded as an attachment is deleted.
-	if (gone.path.startsWith(".yard/attachments/") && runnerId && links.isOnline(runnerId)) await links.call(runnerId, "fs.remove", { root: { workspaceId: project.workspaceId, scope: "container", container: project.slug }, path: gone.path }).catch(() => {});
-}
-
 
 const fileName = (name: string) => name.replace(/[^\w.-]+/g, "-").slice(0, 200) || "file";
 
@@ -163,39 +127,4 @@ export async function refreshLive(deps: Deps, project: ProjectRow, runnerId: str
 	const copied = items.filter((i) => i.copied);
 	for (const item of copied) await db.update(containerAttachment).set({ originVersion: item.originVersion }).where(eq(containerAttachment.id, item.id));
 	return copied.map((i) => rows.find((r) => r.id === i.id)!.name);
-}
-
-/** "Since then" for every attachment that has an origin. */
-export async function attachmentsSince(deps: Deps, project: ProjectRow, runnerId: string | null): Promise<AttachmentsSince> {
-	const { db, links } = deps;
-	const rows = await db.select().from(containerAttachment).where(and(eq(containerAttachment.containerId, project.id), inArray(containerAttachment.keptAs, ["live", "copy"]), isNotNull(containerAttachment.originPath)));
-	if (!runnerId || !links.isOnline(runnerId) || project.convertedAt) return { since: [], runnerOnline: false };
-	if (!rows.length) return { since: [], runnerOnline: true };
-	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: rows.map((r) => ({ id: r.id, path: r.path, origin: r.originPath!, version: r.originVersion, apply: "none" as const })) });
-	return { since: items.map(({ id, changed, localEdits, originMissing }) => ({ id, changed, localEdits, originMissing })), runnerOnline: true };
-}
-
-/** Update: the copy becomes what the origin is now. Local edits are refused unless `force`, which discards them. */
-export async function updateFromOrigin(deps: Deps, project: ProjectRow, runnerId: string, attachmentId: string, force: boolean): Promise<ContainerAttachment[]> {
-	const { db, links } = deps;
-	const [row] = await db.select().from(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id)));
-	if (!row) throw new RequestError(404, "attachment_not_found");
-	if (!row.originPath || row.keptAs === "link" || row.keptAs === "commit") throw new RequestError(409, "no_origin", "This attachment has no origin to update from.");
-
-	const { items } = await links.call(runnerId, "container.syncAttachments", { workspaceId: project.workspaceId, slug: project.slug, items: [{ id: row.id, path: row.path, origin: row.originPath, version: row.originVersion, apply: force ? "force" : "clean" }] });
-	const item = items[0]!;
-	if (item.originMissing) throw new RequestError(404, "origin_missing", "The file it came from is gone.");
-	if (item.localEdits && !item.copied) throw new RequestError(409, "local_edits", "This copy was changed in the project. Discard those edits to update it.");
-	if (item.copied) await db.update(containerAttachment).set({ originVersion: item.originVersion }).where(eq(containerAttachment.id, row.id));
-	return listAttachments(db, project.id);
-}
-
-/** Changes how an attachment is kept. */
-export async function setKeptAs(deps: Deps, project: ProjectRow, attachmentId: string, input: { keptAs?: ContainerAttachment["keptAs"]; pinnedRef?: string | null }): Promise<ContainerAttachment[]> {
-	const { db } = deps;
-	const [row] = await db.select().from(containerAttachment).where(and(eq(containerAttachment.id, attachmentId), eq(containerAttachment.containerId, project.id)));
-	if (!row) throw new RequestError(404, "attachment_not_found");
-	if (input.keptAs === "live" && !row.originPath) throw new RequestError(409, "no_origin", "This attachment has no origin to stay live with.");
-	await db.update(containerAttachment).set({ ...(input.keptAs ? { keptAs: input.keptAs } : {}), ...(input.pinnedRef !== undefined ? { pinnedRef: input.pinnedRef } : {}) }).where(eq(containerAttachment.id, row.id));
-	return listAttachments(db, project.id);
 }

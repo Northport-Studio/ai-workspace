@@ -19,12 +19,51 @@ export const ID_PREFIXES = [
 	"apenv",
 	"act", "acv", "acg", "acr", "acs", "acx", "acf",
 	"rrn",
+	// A remote run's permission answer (wave 21).
+	"rrd",
 	"rcn",
 	"lnk",
 	"cnv", "cvm", "prp", "apr",
 	"cyc", "cgl", "tsk", "cal",
 	"ent",
 	"mdi", "mdr", "mdd", "mda",
+	// Where a switchable core feature is on or off (spec D5, `feature_switch`).
+	"fts",
+	// The new model (plan D, section 3.1): items, aliases, named agents, machine pins, GitHub connections, secret
+	// names, data migration runs, sync peers. `ghi` was taken by `github_installation`, hence `ghc`.
+	"itm", "als", "agn", "pin", "ghc", "snm", "dmg", "syp",
+	// A member asking for GitHub access to a project's repository (DM37).
+	"rar",
+	// Work apps (plan W): saved views, inbox threads, messages, sources, rules, folders. Pins reuse `pin`.
+	"svw", "inb", "ibm", "ibs", "ibr", "ibf",
+	// The object registry (DM14): one row per thing a link can point at.
+	"obj",
+	// Work apps (plan W): item relations, the start-work queue, the run index and its chart notes.
+	"irl", "iqu", "run", "ran",
+	// A run moved between machines (DM34, W46).
+	"rmv",
+	// Automations (DM20, A54): an index row's versions; the login vault (DM39).
+	"atv", "lgn",
+	// Automation runs on the merged engine (A55).
+	"atr",
+	// Integrations built by agents (A64): an integration's versions.
+	"itv",
+	// Photos (plan A37): the photo index.
+	"pho",
+	// Project templates (plan O, O4); rows the legacy archive (DM43) set aside.
+	"ptp", "lga",
+	// Hosted apps (A72): an app's deploy history.
+	"adp",
+	// Machines (plan O, O19): a one-time code for adding a machine.
+	"mcd",
+	// The research library (wave 17): a research doc, an example of it, a use of it.
+	"res", "rex", "rus",
+	// The model change's rollout record (DM44): an org going live, a rollback, a cleanup step.
+	"mge",
+	// Item labels (wave 18): an org's or a project's label set.
+	"lbl",
+	// An item's description (wave 21): one row per saved version.
+	"idv",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

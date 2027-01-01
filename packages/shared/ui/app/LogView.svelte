@@ -38,7 +38,7 @@
 	let following = $state(true);
 
 	const STREAM: Record<LogLine["stream"], string> = {
-		build: "text-fg-muted",
+		build: "text-(--text-2)",
 		run: "text-fg",
 		system: "text-info-text",
 	};
@@ -66,7 +66,7 @@
 
 <div class={cx("flex min-h-0 flex-col overflow-hidden bg-bg-subtle text-fg", klass)} data-log-view data-log-lines={lines.length}>
 	<div class="flex flex-none flex-wrap items-center gap-[8px] border-b border-line px-[12px] py-[7px]">
-		{#if title}<span class="min-w-0 truncate text-body font-semibold">{title}</span>{/if}
+		{#if title}<span class="min-w-0 truncate text-(length:--text-md)/(--lh) font-semibold">{title}</span>{/if}
 		{#if live}<Status variant="plain" tone="ok" label="Live" />{/if}
 		<span class="flex-1"></span>
 		{#if !following && lines.length}
@@ -77,20 +77,20 @@
 		{#if onclose}<Button variant="ghost" size="sm" onclick={() => onclose()}>Close</Button>{/if}
 	</div>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-small" tabindex="0" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
+	<div bind:this={scroller} {onscroll} class="min-h-0 flex-1 overflow-auto py-[6px] font-mono text-(length:--text-sm)/(--lh)" tabindex="0" role="log" aria-live="off" aria-label={title ? `Logs of ${title}` : "Logs"}>
 		{#if error}
 			<p class="m-0 px-[12px] py-[6px] text-danger-text">{error}</p>
 		{/if}
 		{#each lines as line (line.seq)}
-			<div class={cx("flex gap-[10px] px-[12px] hover:bg-surface-hover", STREAM[line.stream])} data-stream={line.stream}>
-				<span class="flex-none select-none text-fg-muted">{time(line.t)}</span>
+			<div class={cx("flex gap-[10px] px-[12px] hover:bg-(--hover)", STREAM[line.stream])} data-stream={line.stream}>
+				<span class="flex-none select-none text-(--text-2)">{time(line.t)}</span>
 				<span class="min-w-0 whitespace-pre-wrap break-words">{line.text}</span>
 			</div>
 		{:else}
 			{#if loading}
-				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-fg-muted"><Spinner size={14} />Reading the log…</div>
+				<div class="flex items-center gap-[8px] px-[12px] py-[6px] text-(--text-2)"><Spinner size={14} />Reading the log…</div>
 			{:else if !error}
-				<p class="m-0 px-[12px] py-[6px] text-fg-muted">No log lines yet.</p>
+				<p class="m-0 px-[12px] py-[6px] text-(--text-2)">No log lines yet.</p>
 			{/if}
 		{/each}
 	</div>

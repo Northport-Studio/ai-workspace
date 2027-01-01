@@ -2,19 +2,15 @@
  * A failed setup's detail (`SetupFailureDetail`) as a person reads and copies it: the git command, where it ran, how it
  * ended, the output, and in direct mode the git, git-lfs, PATH and HOME it had. Plain logic, tested on its own.
  */
+import { formatDuration } from "@yard/shared";
 import type { components } from "@yard/shared/client";
 
 type Detail = NonNullable<components["schemas"]["SetupFailureDetail"]>;
 
 /** `1.2 s`, `2 min 5 s`. */
-export function durationText(ms: number): string {
-	if (ms < 1000) return `${ms} ms`;
-	if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-	const s = Math.round(ms / 1000);
-	return `${Math.floor(s / 60)} min ${s % 60} s`;
-}
+export const durationText = (ms: number): string => formatDuration(ms, { units: "spaced", from: "ms" });
 
-/** How the command ended: "exit 128 after 3.4 s", "stopped after 2 min 0 s (time limit)". */
+/** How the command ended: "exit 128 after 3.4 s", "stopped after 2 min (time limit)". */
 export function endedText(detail: Detail): string | null {
 	const after = detail.durationMs !== undefined ? ` after ${durationText(detail.durationMs)}` : "";
 	if (detail.timedOut) return `stopped${after} (time limit)`;

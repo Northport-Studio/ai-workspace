@@ -38,11 +38,11 @@
 {#if uploading || compact || shown === "other"}
 	<FileAttachmentBlock {name} {size} {type} {path} {uploading} {progress} />
 {:else}
-	<div class="flex h-full flex-col gap-[7px] overflow-hidden rounded-panel border border-line bg-surface p-[8px]" data-file-block={shown}>
+	<div class="flex h-full flex-col gap-[7px] overflow-hidden rounded-(--r-3) border border-line bg-(--panel) p-[8px]" data-file-block={shown}>
 		<FilePreview kind={shown} {name} {src} {text} {fill} {offline} {onretry} />
-		<span class="flex flex-none items-baseline gap-2 px-0.5 text-small text-fg-muted">
+		<span class="flex flex-none items-baseline gap-2 px-0.5 text-(length:--text-sm)/(--lh) text-(--text-2)">
 			<span class="min-w-0 flex-1 truncate" title={path ?? name}>{name}</span>
-			<span class="flex-none text-small text-fg-muted">{size ? `${size}, ` : ""}{type}</span>
+			<span class="flex-none text-(length:--text-sm)/(--lh) text-(--text-2)">{size ? `${size}, ` : ""}{type}</span>
 		</span>
 	</div>
 {/if}

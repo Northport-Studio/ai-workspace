@@ -20,11 +20,11 @@
 	const percent = $derived(Math.round(Math.min(1, Math.max(0, progress)) * 100));
 </script>
 
-<div class="flex h-full flex-col gap-1.5 overflow-hidden rounded-panel border border-line bg-surface p-3">
+<div class="flex h-full flex-col gap-1.5 overflow-hidden rounded-(--r-3) border border-line bg-(--panel) p-3">
 	<span class="flex"><Tag>File</Tag></span>
-	<span class="break-words text-body font-semibold">{name}</span>
-	{#if path}<span class="truncate font-mono text-small text-fg-muted" title={path} data-file-path>{path}</span>{/if}
-	<span class="truncate text-small text-fg-muted">
+	<span class="break-words text-(length:--text-md)/(--lh) font-semibold">{name}</span>
+	{#if path}<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2)" title={path} data-file-path>{path}</span>{/if}
+	<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)">
 		{[size, type].filter(Boolean).join(", ")}{#if uploading}, uploading {percent}%{/if}
 	</span>
 	{#if uploading}
@@ -34,9 +34,9 @@
 			aria-valuemin={0}
 			aria-valuemax={100}
 			aria-valuenow={percent}
-			class="mt-[2px] h-[3px] overflow-hidden rounded-control bg-line-strong"
+			class="mt-[2px] h-[3px] overflow-hidden rounded-(--r-2) bg-line-strong"
 		>
-			<div class="h-full rounded-control bg-accent-text transition-[width] duration-150" style="width:{percent}%"></div>
+			<div class="h-full rounded-(--r-2) bg-accent-text transition-[width] duration-150" style="width:{percent}%"></div>
 		</div>
 	{/if}
 </div>

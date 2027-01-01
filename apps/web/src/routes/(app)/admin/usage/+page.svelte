@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
-	import { ChartLegend, ColumnChart, DeltaBadge, EmptyState, Segmented, Select, SettingsHeading, Skeleton, StatTile, TrendChart, type ChartTone } from "@yard/shared/ui";
+	import { ChartLegend, ColumnChart, DeltaBadge, EmptyState, Meter, Segmented, Select, SettingsHeading, Skeleton, StatTile, Table, TrendChart, type ChartTone, type TableColumn } from "@yard/shared/ui";
+	import Stat from "#lib/admin/Stat.svelte";
 	import { admin, type AiUsageGroup, type AiUsageTotals } from "#lib/admin/admin.svelte.ts";
 	import InsightCard from "#lib/admin/InsightCard.svelte";
 	import PeriodBar from "#lib/admin/PeriodBar.svelte";
@@ -17,6 +18,15 @@
 	const NOUN: Record<AiUsageGroup, [string, string]> = { org: ["organization", "organizations"], user: ["person", "people"], provider: ["agent", "agents"], model: ["model", "models"], day: ["day", "days"] };
 	const TONES: ChartTone[] = ["darkest", "dark", "mid", "light", "faint"];
 	const u = $derived(admin.usage);
+	// Remote-run minutes: this calendar month against the one before, from billing, by organization.
+	const rm = $derived(u?.runMinutes ?? null);
+	const RM_COLUMNS: TableColumn[] = [
+		{ key: "name", label: "Organization" },
+		{ key: "minutes", label: "Run minutes", width: "260px" },
+		{ key: "box", label: "On a box", width: "110px" },
+		{ key: "previous", label: "Month before", width: "130px" },
+	];
+	const rmTop = $derived(Math.max(1, ...(rm?.orgs ?? []).map((o) => o.minutes)));
 	const compareView = $derived(admin.usageView === "compare");
 	const buckets = $derived(u ? bucketLabels(u.range) : null);
 	const before = $derived(beforeName(admin.days, admin.compare));
@@ -111,30 +121,30 @@
 		<EmptyState title="Only one to compare">Only one {NOUN[admin.usageGroup][0]} ran agents in this period. Pick a longer period, or another grouping.</EmptyState>
 	{:else}
 		<div class="flex flex-wrap items-center justify-center gap-2" data-admin-compare-pick>
-			<span class="inline-block h-0.5 w-5 rounded-full bg-gray-12" aria-hidden="true"></span>
+			<span class="inline-block h-0.5 w-5 rounded-full bg-(--text)" aria-hidden="true"></span>
 			<Select size="sm" label="First" hideLabel value={admin.compareA} options={options.map((o) => ({ ...o, disabled: o.value === admin.compareB }))} onchange={(v) => pick("a", v)} />
-			<span class="text-small text-fg-muted">against</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">against</span>
 			<Select size="sm" label="Second" hideLabel value={admin.compareB} options={options.map((o) => ({ ...o, disabled: o.value === admin.compareA }))} onchange={(v) => pick("b", v)} />
 			<span class="inline-block h-0.5 w-5 rounded-full bg-accent-text" aria-hidden="true"></span>
 		</div>
 		{#if !c}
 			<Skeleton width={240} />
 		{:else}
-			<div class="rounded-panel border border-line bg-surface px-4 py-2" data-admin-compare>
+			<div class="rounded-(--r-3) border border-line bg-(--panel) px-4 py-2" data-admin-compare>
 				{#each compareRows as row (row.label)}
 					{@const top = Math.max(row.a, row.b) || 1}
 					<div class="grid grid-cols-[minmax(0,1fr)_minmax(120px,170px)_minmax(0,1fr)] items-center gap-3 border-t border-line py-2.5 first:border-t-0 max-sm:grid-cols-[minmax(0,1fr)_96px_minmax(0,1fr)]">
 						<span class="flex min-w-0 items-center justify-end gap-2">
-							<span class="flex-none text-body tabular-nums text-fg">{row.format(row.a)}</span>
-							<span class="flex h-2 w-full max-w-[180px] justify-end overflow-hidden rounded-control bg-surface-hover" aria-hidden="true"><span class="h-full bg-gray-12" style="width:{(row.a / top) * 100}%"></span></span>
+							<span class="flex-none text-(length:--text-md)/(--lh) tabular-nums text-fg">{row.format(row.a)}</span>
+							<span class="flex h-2 w-full max-w-[180px] justify-end overflow-hidden rounded-(--r-2) bg-(--hover)" aria-hidden="true"><span class="h-full bg-(--text)" style="width:{(row.a / top) * 100}%"></span></span>
 						</span>
 						<span class="flex flex-col items-center text-center">
-							<span class="text-small font-medium text-fg">{row.label}</span>
-							{#if row.hint}<span class="text-small text-fg-muted">{row.hint}</span>{/if}
+							<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">{row.label}</span>
+							{#if row.hint}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{row.hint}</span>{/if}
 						</span>
 						<span class="flex min-w-0 items-center gap-2">
-							<span class="flex h-2 w-full max-w-[180px] overflow-hidden rounded-control bg-surface-hover" aria-hidden="true"><span class="h-full bg-accent-text" style="width:{(row.b / top) * 100}%"></span></span>
-							<span class="flex-none text-body tabular-nums text-fg">{row.format(row.b)}</span>
+							<span class="flex h-2 w-full max-w-[180px] overflow-hidden rounded-(--r-2) bg-(--hover)" aria-hidden="true"><span class="h-full bg-accent-text" style="width:{(row.b / top) * 100}%"></span></span>
+							<span class="flex-none text-(length:--text-md)/(--lh) tabular-nums text-fg">{row.format(row.b)}</span>
 						</span>
 					</div>
 				{/each}
@@ -162,23 +172,23 @@
 					]}
 				/>
 			</InsightCard>
-			<p class="m-0 rounded-panel bg-bg-subtle px-4 py-3 text-body text-fg" data-admin-compare-summary><span class="font-semibold">In short:</span> {summary}</p>
+			<p class="m-0 rounded-(--r-3) bg-bg-subtle px-4 py-3 text-(length:--text-md)/(--lh) text-fg" data-admin-compare-summary><span class="font-semibold">In short:</span> {summary}</p>
 		{/if}
 	{/if}
 {:else}
 	{@const t = u.total}
 	<div class="grid grid-cols-4 gap-2 max-md:grid-cols-2" data-admin-usage-tiles>
 		<StatTile label="Cost" value={usd(t.current.costUsd)} selected={admin.usageMetric === "costUsd"} onselect={() => (admin.usageMetric = "costUsd")}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={t.current.costUsd} previous={t.previous.costUsd} good="neither" /><span>was {usd(t.previous.costUsd)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={t.current.costUsd} previous={t.previous.costUsd} good="neither" /><span>was {usd(t.previous.costUsd)}</span></span>
 		</StatTile>
 		<StatTile label="Turns" value={n(t.current.turns)} selected={admin.usageMetric === "turns"} onselect={() => (admin.usageMetric = "turns")}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={t.current.turns} previous={t.previous.turns} /><span>was {n(t.previous.turns)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={t.current.turns} previous={t.previous.turns} /><span>was {n(t.previous.turns)}</span></span>
 		</StatTile>
 		<StatTile label="Tokens in / out" value="{compact(t.current.inputTokens)} / {compact(t.current.outputTokens)}" selected={admin.usageMetric === "tokens"} onselect={() => (admin.usageMetric = "tokens")}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge current={tokens(t.current)} previous={tokens(t.previous)} good="neither" /><span>was {compact(t.previous.inputTokens)} / {compact(t.previous.outputTokens)}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge current={tokens(t.current)} previous={tokens(t.previous)} good="neither" /><span>was {compact(t.previous.inputTokens)} / {compact(t.previous.outputTokens)}</span></span>
 		</StatTile>
 		<StatTile label="Cache hit rate" value={pct(cacheHit(t.current))} selected={admin.usageMetric === "cacheHitRate"} onselect={() => (admin.usageMetric = "cacheHitRate")}>
-			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-small text-fg-muted"><DeltaBadge kind="points" current={cacheHit(t.current)} previous={cacheHit(t.previous)} /><span>was {pct(cacheHit(t.previous))}</span></span>
+			<span class="flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--text-sm)/(--lh) text-(--text-2)"><DeltaBadge kind="points" current={cacheHit(t.current)} previous={cacheHit(t.previous)} /><span>was {pct(cacheHit(t.previous))}</span></span>
 		</StatTile>
 	</div>
 
@@ -217,9 +227,9 @@
 		{/if}
 	</InsightCard>
 
-	<div class="overflow-x-auto rounded-panel border border-line" data-admin-usage>
-		<table class="w-full border-collapse text-small">
-			<thead class="bg-surface text-left text-fg-muted">
+	<div class="overflow-x-auto rounded-(--r-3) border border-line" data-admin-usage>
+		<table class="w-full border-collapse text-(length:--text-sm)/(--lh)">
+			<thead class="bg-(--panel) text-left text-(--text-2)">
 				<tr>
 					<th class="h-11 px-3 py-2 font-medium">{GROUPS.find((g) => g.value === admin.usageGroup)?.label}</th>
 					<th class="h-11 px-3 py-2 text-right font-medium">Turns</th>
@@ -239,10 +249,10 @@
 					<tr class="border-t border-line text-fg">
 						<td class="h-11 max-w-[260px] px-3 py-2">
 							<span class="flex min-w-0 items-center gap-2">
-								{#if tone && admin.usageGroup !== "day"}<span class="size-2.5 flex-none rounded-full {{ darkest: 'bg-gray-12', dark: 'bg-gray-10', mid: 'bg-gray-8', light: 'bg-gray-6', faint: 'bg-gray-4', accent: 'bg-accent-text', previous: 'bg-gray-6' }[tone]}" aria-hidden="true"></span>{/if}
+								{#if tone && admin.usageGroup !== "day"}<span class="size-2.5 flex-none rounded-full {{ darkest: 'bg-(--text)', dark: 'bg-(--text-3)', mid: 'bg-(--track)', light: 'bg-(--line-strong)', faint: 'bg-(--sunken)', accent: 'bg-accent-text', previous: 'bg-(--line-strong)' }[tone]}" aria-hidden="true"></span>{/if}
 								<span class="flex min-w-0 flex-col">
 									<span class="truncate text-fg" class:font-mono={admin.usageGroup === "model"} title={row.label}>{row.label}</span>
-									{#if row.detail}<span class="truncate text-fg-muted">{row.detail}</span>{/if}
+									{#if row.detail}<span class="truncate text-(--text-2)">{row.detail}</span>{/if}
 								</span>
 							</span>
 						</td>
@@ -254,7 +264,7 @@
 						<td class="h-11 px-3 py-2 text-right tabular-nums">{row.current.turns > row.uncostedTurns ? usd(ratio(row.current.costUsd, row.current.turns - row.uncostedTurns)) : "None"}</td>
 						<td class="h-11 px-3 py-2">
 							<span class="flex items-center justify-end gap-2 tabular-nums" title="{pct(share)} of the cost">
-								<span class="flex h-1.5 w-16 overflow-hidden rounded-control bg-surface-hover max-sm:hidden" aria-hidden="true"><span class="h-full bg-gray-12" style="width:{share * 100}%"></span></span>
+								<span class="flex h-1.5 w-16 overflow-hidden rounded-(--r-2) bg-(--hover) max-sm:hidden" aria-hidden="true"><span class="h-full bg-(--text)" style="width:{share * 100}%"></span></span>
 								{row.current.turns > row.uncostedTurns ? usd(row.current.costUsd) : "None"}
 							</span>
 						</td>
@@ -278,6 +288,50 @@
 		</table>
 	</div>
 	{#if u.uncosted.length}
-		<p class="m-0 text-small text-fg-muted">Costs are what the tools report. {u.uncosted.map((x) => `${x.label} reported no cost for ${n(x.turns)} ${x.turns === 1 ? "turn" : "turns"}`).join("; ")}: those count in turns and tokens only.</p>
+		<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Costs are what the tools report. {u.uncosted.map((x) => `${x.label} reported no cost for ${n(x.turns)} ${x.turns === 1 ? "turn" : "turns"}`).join("; ")}: those count in turns and tokens only.</p>
 	{/if}
 {/if}
+
+{#if rm}
+	<section class="run-minutes" data-admin-run-minutes={rm.period}>
+		<div class="rm-head"><h2 class="p-h3">Run minutes</h2><p class="p-c2">Remote runs in {rm.period}, against {rm.previous.period}. Billing counts these, not the period above.</p></div>
+		<div class="p-stats">
+			<Stat label="Run minutes" icon="cpu" value={n(rm.minutes)} current={rm.minutes} previous={rm.previous.minutes} kind="count" good="neither" note="was {n(rm.previous.minutes)}" />
+			<Stat label="On a box" icon="server" value={n(rm.boxMinutes)} current={rm.boxMinutes} previous={rm.previous.boxMinutes} kind="count" good="neither" note="was {n(rm.previous.boxMinutes)}" />
+			<Stat label="Organizations" value={String(rm.orgs.length)} note="ran remotely this month" />
+		</div>
+		{#if rm.orgs.length === 0}
+			<EmptyState icon="cpu" title="No remote runs this month">Minutes show here once an organization runs an agent on a remote machine.</EmptyState>
+		{:else}
+			<div class="p-card admin-table">
+				<Table columns={RM_COLUMNS} rows={rm.orgs} label="Run minutes by organization">
+					{#snippet cell(o, c)}
+						{#if c.key === "name"}{o.name}
+						{:else if c.key === "minutes"}<Meter label="Run minutes for {o.name}" value={o.minutes / rmTop} text={n(o.minutes)} />
+						{:else if c.key === "box"}{n(o.boxMinutes)}
+						{:else}{n(o.previousMinutes)}{/if}
+					{/snippet}
+				</Table>
+				<div class="admin-table-foot"><span>The 10 organizations with the most minutes</span></div>
+			</div>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.run-minutes {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+		margin-top: var(--s5);
+	}
+	.rm-head {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s1);
+	}
+	.rm-head h2,
+	.rm-head p {
+		margin: 0;
+	}
+</style>

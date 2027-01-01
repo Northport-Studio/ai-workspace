@@ -6,6 +6,7 @@ import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-or
 import { chat, chatMessage, type ChatMessageMeta, chatQueue, type TurnMode, user } from "../../../db/schema/index.ts";
 import type { AppDeps } from "../../../deps.ts";
 import type { ResolvedAgent } from "../../agents.ts";
+import { refreshItemStatusOfChat } from "../../items/status.ts";
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
 import { type ChatRow, type MessageRow, type QueueRow, type UserRow, PAGE, steerableItem, CARRY_ON_MARK, USAGE_CARRY_ON_MARK, type LiveTurn, type TurnEnd, isSheetChat, chatScopeOf, chatNotice } from "./helpers.ts";
@@ -143,6 +144,11 @@ export abstract class ChatEngineBase {
 		this.deps.broker.publish(`chat:${row.id}`, name, payload);
 		const notice = chatNotice(row, name, payload);
 		if (notice) this.deps.broker.publish(`ws:${row.workspaceId}`, name, notice);
+		// The item the chat belongs to: a message queued, taken or held, or a turn that started or ended, moves its
+		// derived status (Queued, Agents working). In the background: a chat event never waits on the item.
+		if ((name === "chat.queue" || name === "chat.status") && (row.containerId || row.itemId)) {
+			void refreshItemStatusOfChat(this.deps, row.id).catch((err) => console.error(JSON.stringify({ tag: "item_status_refresh_failed", chatId: row.id, error: String(err) })));
+		}
 	}
 
 	protected async names(ids: (string | null)[]): Promise<Map<string, string>> {

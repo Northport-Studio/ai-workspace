@@ -1,11 +1,20 @@
 <script lang="ts" module>
 	const HUES = ["bg-avatar-1", "bg-avatar-2", "bg-avatar-3", "bg-avatar-4", "bg-avatar-5", "bg-avatar-6"];
 
-	/** Stable colour class for a person or org, derived from any id-like string. */
-	export function avatarColor(seed: string): string {
+	function hue(seed: string): number {
 		let h = 0;
 		for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-		return HUES[h % HUES.length]!;
+		return h % HUES.length;
+	}
+
+	/** Stable colour class for a person or org, derived from any id-like string (`bg-avatar-N`; callers read N off its end). */
+	export function avatarColor(seed: string): string {
+		return HUES[hue(seed)]!;
+	}
+
+	/** The same hue as `avatarColor`, as Pane's colour variable (`var(--avatar-N)`). */
+	export function avatarVar(seed: string): string {
+		return `var(--avatar-${hue(seed) + 1})`;
 	}
 
 	export function initials(name: string): string {
@@ -15,8 +24,6 @@
 </script>
 
 <script lang="ts">
-	import { cx } from "./cx.ts";
-
 	interface Props {
 		name: string;
 		/** Seed for the colour; defaults to the name. */
@@ -36,34 +43,46 @@
 
 	let { name, seed, size = 26, square = false, accent = false, ring = false, letters = 2, src = null, class: klass = "" }: Props = $props();
 
-	/** Initials are never set below 14px: an avatar too small for two letters at that size shows one. */
+	/** An avatar too small for two letters shows one. */
 	const text = $derived(letters === 1 || size < 30 ? (name.trim()[0] ?? "?").toUpperCase() : initials(name));
-	/** The picture that did not load, so the initials show instead of a broken image. */
+	// ui-state: the picture that did not load, so the initials show instead of a broken image.
 	let broken = $state<string | null>(null);
 	const picture = $derived(src && src !== broken ? src : null);
+	const px = $derived(`${size}px`);
+	/** Pane's avatar letters are about two fifths of its size (22px, 10px). */
+	const letterPx = $derived(`${Math.max(8, Math.round(size * 0.42))}px`);
 </script>
 
+<!-- Pane's avatar (.p-avatar): a hue from the seed (`--c`), a circle for people and a rounded square for orgs. -->
 {#if picture}
 	<img
 		{src}
 		alt={name}
 		title={name}
 		onerror={() => (broken = src)}
-		class={cx("inline-block flex-none bg-surface object-cover", square ? "" : "rounded-full", ring && "box-content border-2 border-bg", klass)}
-		style="width:{size}px;height:{size}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
+		class={["p-avatar object-cover", square && "square", ring && "ring", klass]}
+		style:width={px}
+		style:height={px}
 	/>
 {:else}
-<span
-	title={name}
-	class={cx(
-		"inline-grid flex-none place-items-center font-bold leading-none",
-		accent ? "bg-accent text-accent-contrast" : cx(avatarColor(seed ?? name), "text-avatar-fg"),
-		square ? "" : "rounded-full",
-		ring && "box-content border-2 border-bg",
-		klass,
-	)}
-	style="width:{size}px;height:{size}px;font-size:{Math.max(14, Math.round(size * 0.4))}px;{square ? `border-radius:${Math.round(size * 0.27)}px` : ''}"
->
-	{text}
-</span>
+	<span
+		title={name}
+		class={["p-avatar", square && "square", ring && "ring", klass]}
+		style:--c={accent ? "var(--accent)" : avatarVar(seed ?? name)}
+		style:color={accent ? "var(--on-accent)" : "var(--avatar-fg)"}
+		style:width={px}
+		style:height={px}
+		style:font-size={letterPx}
+	>
+		{text}
+	</span>
 {/if}
+
+<style>
+	.square {
+		border-radius: var(--r-3);
+	}
+	.ring {
+		box-shadow: 0 0 0 2px var(--bg);
+	}
+</style>

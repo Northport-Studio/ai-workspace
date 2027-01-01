@@ -2,7 +2,7 @@
 	import { onMount, tick } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
+	import { Alert, Button, CodeInput, Icon, TextField } from "@yard/shared/ui";
 	import { auth, type PrimaryFactor, type SecondFactor, type TwoFactorChallenge } from "#lib/state/auth.svelte.ts";
 	import { safeNext, withEmail, withNext } from "#lib/format/nav.ts";
 	import { passkeysSupported } from "#lib/state/webauthn.ts";
@@ -132,18 +132,19 @@
 	}
 </script>
 
+
 <svelte:head><title>Sign in · Yard</title></svelte:head>
 
 {#if challenge}
-	<div class="flex flex-col gap-[8px]">
-		<h1 class="m-0 text-h2 font-semibold">Two-step sign-in</h1>
-		<p class="m-0 text-body text-fg-muted">
+	<div class="p-vstack gap-2">
+		<h1>Two-step sign-in</h1>
+		<p class="auth-lead">
 			{#if method === "recovery"}
 				Enter one of the recovery codes you saved when you set up the authenticator app. Each works once.
 			{:else if method === "email"}
-				We sent a 6-digit code to {#if email}<span class="break-all text-fg">{email}</span>{:else}your email{/if}. It expires in 5 minutes.
+				We sent a 6-digit code to {#if email}<b class="break-all">{email}</b>{:else}your email{/if}. It expires in 5 minutes.
 			{:else if method === "totp"}
-				Enter the 6-digit code from your authenticator app{#if email}{" "}for <span class="break-all text-fg">{email}</span>{/if}.
+				Enter the 6-digit code from your authenticator app{#if email}{" "}for <b class="break-all">{email}</b>{/if}.
 			{:else}
 				Confirm it is you with your passkey.
 			{/if}
@@ -172,50 +173,57 @@
 		{#if canPasskey}
 			<Button size="lg" variant="primary" full loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Use a passkey</Button>
 		{/if}
-		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
+		{#if auth.error}<Alert tone="danger" title={auth.error} />{/if}
 	{/if}
 
 	{#if others.length}
-		<div class="flex flex-col items-start gap-[6px] text-small" data-signin-others>
-			<span class="text-fg-muted">Other ways to sign in</span>
+		<div class="p-vstack items-start gap-1" data-signin-others>
+			<span class="auth-small">Other ways to sign in</span>
 			{#each others as other (other)}
-				<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:underline disabled:opacity-60" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
+				<button type="button" class="auth-linkbtn" disabled={auth.busy} onclick={() => switchTo(other)}>{switchLabel[other]}</button>
 			{/each}
 		</div>
 	{/if}
 
-	<div class="flex flex-wrap items-center justify-between gap-[8px] text-small">
-		<button type="button" class="inline-flex min-h-6 items-center gap-1 border-none bg-transparent p-0 text-fg-muted hover:text-fg" onclick={back}><Icon name="chevron-left" size={16} />Back</button>
+	<div class="p-hstack flex-wrap justify-between gap-2">
+		<Button variant="ghost" size="sm" icon="chevron-left" onclick={back}>Back</Button>
 		{#if method === "email"}
-			<button type="button" class="min-h-6 border-none bg-transparent p-0 text-accent-text hover:underline disabled:opacity-60" disabled={auth.busy} onclick={sendCode}>
+			<button type="button" class="auth-linkbtn" disabled={auth.busy} onclick={sendCode}>
 				{pending === "email" ? "Sending…" : "Send a new code"}
 			</button>
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-[8px]">
-		<h1 class="m-0 text-h2 font-semibold">Sign in to Yard</h1>
-		<p class="m-0 text-body text-fg-muted">Enter the email and password for your account.</p>
+	<div class="p-vstack gap-2">
+		<h1>Sign in to Yard</h1>
+		<p class="auth-lead">Enter the email and password for your account.</p>
 	</div>
 
 	{#if auth.githubSignIn}
 		<Button size="lg" full variant="primary" loading={pending === "github"} disabled={auth.busy} onclick={github}><Icon name="github" size={16} />Continue with GitHub</Button>
-		<div class="flex items-center gap-[10px] text-small text-fg-muted" aria-hidden="true"><span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span></div>
+		<div class="auth-or" aria-hidden="true">or</div>
 	{/if}
 
 	<form class="contents" data-page="signin" onsubmit={submit}>
 		<TextField label="Email" type="email" name="email" autocomplete="email" placeholder="you@company.com" size="lg" inset={false} autofocus value={email} oninput={(v) => (email = v)} />
 		<TextField label="Password" type="password" name="password" autocomplete="current-password" size="lg" inset={false} value={password} oninput={(v) => (password = v)} />
-		{#if auth.error}<p class="m-0 text-small text-danger-text" role="alert">{auth.error}</p>{/if}
+		<!-- A wrong password, a locked account and a GitHub failure all arrive here as the API's own sentence. -->
+		{#if auth.error}<Alert tone="danger" title={auth.error} />{/if}
 		<Button size="lg" variant={auth.githubSignIn ? "secondary" : "primary"} type="submit" full loading={pending === "password"} disabled={auth.busy && pending !== "password"}>Sign in</Button>
 	</form>
 
-	{#if supported && !auth.githubSignIn}
-		<div class="flex items-center gap-[10px] text-small text-fg-muted" aria-hidden="true"><span class="h-px flex-1 bg-line"></span>or<span class="h-px flex-1 bg-line"></span></div>
+	{#if !auth.githubSignIn}
+		<div class="auth-or" aria-hidden="true">or</div>
 	{/if}
 	{#if supported}
-		<Button size="lg" full variant="secondary" loading={pending === "passkey"} disabled={auth.busy} onclick={passkey}>Sign in with a passkey</Button>
+		<Button size="lg" full variant="secondary" loading={pending === "passkey"} icon="key" disabled={auth.busy} onclick={passkey}>Sign in with a passkey</Button>
+	{:else}
+		<!-- This browser has no WebAuthn: the way is shown, switched off, with the reason. -->
+		<div class="p-vstack gap-1" data-passkey-unavailable>
+			<Button size="lg" full variant="secondary" icon="key" disabled title="Passkeys are not available in this browser">Sign in with a passkey</Button>
+			<p class="auth-small text-center">Passkeys are not available in this browser.</p>
+		</div>
 	{/if}
 
-	<p class="m-0 text-center text-small text-fg-muted">New here? <a href={withEmail(withNext("/signup", next), invited)}>Create an account</a></p>
+	<p class="auth-small text-center">New here? <a class="p-link" href={withEmail(withNext("/signup", next), invited)}>Create an account</a></p>
 {/if}

@@ -2,14 +2,28 @@
  * The source rules of `bun run check:stateless` that read one file at a time (scripts/check-stateless.ts runs them over
  * the repo). Shared components hold no state of their own: what they show comes in by props and what happens goes out
  * by callbacks. A component may keep what only it can know (a menu that is open, the tab shown), marked
- * `// ui-state: <why>` on the line or the line above, and nothing it was given.
+ * `// ui-state: <why>` on the line or in the comment just above it (the ported Pane components write the mark on
+ * its own line, sometimes as the first line of a longer `//` comment, or as `/* ui-state: … *\/`), and nothing it
+ * was given.
  */
 
 /** What breaks a rule, as the baseline names it. */
 export type StatelessRule = "view-state" | "prop-copy" | "io-in-ui" | "unmarked-state" | "own-state-class" | "module-instance";
 
 /** The marker that says a `$state` is the component's own UI state: which tab is open, not the data. */
-export const UI_STATE = /\/\/\s*ui-state:\s*\S/;
+export const UI_STATE = /(?:\/\/|\/\*+|^\s*\*)\s*ui-state:\s*\S/;
+
+/** Whether the statement on `line` is marked: the mark on that line, or in the comment lines right above it. */
+export function markedAt(raw: string[], line: number): boolean {
+	if (UI_STATE.test(raw[line] ?? "")) return true;
+	// The lines above count only when they are a comment and nothing else: a trailing mark belongs to the statement it ends.
+	for (let i = line - 1; i >= 0; i--) {
+		const above = (raw[i] ?? "").trim();
+		if (!/^(\/\/|\/\*|\*)/.test(above)) return false;
+		if (UI_STATE.test(above)) return true;
+	}
+	return false;
+}
 
 /** `import type { X } from "x"` and `import { type X } from "x"`: erased at build, so they bring in no state and no client. */
 const TYPE_ONLY = /\bimport\s+type\s[^;"']*?\bfrom\s+["'][^"']+["'];?|\bimport\s*\{(?:\s*type\s+[^,}]+,?)+\s*\}\s*from\s+["'][^"']+["'];?/g;
@@ -76,9 +90,7 @@ export function stateCalls(script: string): { line: number; init: string; marked
 				if (ch === ")") depth--;
 				if (depth > 0) init += ch;
 			}
-			// The line above counts only when the mark is all it holds: a trailing mark belongs to the statement it ends.
-			const above = (raw[line - 1] ?? "").trim();
-			out.push({ line, init: init.trim(), marked: UI_STATE.test(raw[line] ?? "") || (above.startsWith("//") && UI_STATE.test(above)) });
+			out.push({ line, init: init.trim(), marked: markedAt(raw, line) });
 		}
 	});
 	return out;
@@ -154,9 +166,12 @@ export function valueImports(source: string): { spec: string; names: string[] }[
  */
 export function moduleInstances(source: string): { names: Set<string>; reexports: { spec: string; names: { from: string; as: string }[] | "*" }[] } {
 	const code = codeOnly(source);
+	const raw = source.split("\n");
 	const names = new Set<string>();
 	const local = new Set<string>();
-	for (const m of code.matchAll(/^(export\s+)?(?:const|let)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:new\s+[\w$]|\$state\b)/gm)) {
+	for (const m of code.matchAll(/^(export\s+)?(?:const|let)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(new\s+[\w$]|\$state\b)/gm)) {
+		// A module `$state` marked `// ui-state:` (Pane's toast list) is UI state its components share, not a system.
+		if (m[3] === "$state" && markedAt(raw, code.slice(0, m.index).split("\n").length - 1)) continue;
 		if (m[1]) names.add(m[2]!);
 		else local.add(m[2]!);
 	}

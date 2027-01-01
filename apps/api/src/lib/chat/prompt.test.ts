@@ -97,7 +97,7 @@ describe("prompts", () => {
 	const approved = { question: "How many orders today?", title: "Orders today", sql: "select count(*) as value from orders", viz: "stat" as const };
 	const steps = { repo: true, context: false, invite: false, work: false, spec: false, prototype: false, investigate: false, monitor: false, numbers: false, app: false };
 	const seeded = { ...container, status: "draft" as const, instructions: "Export the selection as CSV too.\n\n* [ ] CSV download", spec: "Export the selection as CSV too.\n\n- [ ] CSV download\n" };
-	const mods = { mods: [{ id: "checklist", name: "Checklist", rules: "Tick items with checklist.toggle." }], tools: [{ name: "checklist.toggle", description: "Tick or untick an item", write: true, params: [{ name: "item", type: "entity", required: true }, { name: "done", type: "bool", required: false }] }] };
+	const mods = { mods: [{ id: "acme-checklist", name: "Checklist", rules: "Tick items with checklist.toggle." }], tools: [{ name: "checklist.toggle", description: "Tick or untick an item", write: true, params: [{ name: "item", type: "entity", required: true }, { name: "done", type: "bool", required: false }] }] };
 	const visualSpec = "# Bulk select\n\n## Visuals\n\n[[image:.yard/screenshots/before-library.png]](Today: the library)\n[[block:blk_proto1]](Proposed: Bulk bar)\n\n- [ ] Works";
 
 	test.each<[string, string, Marker[], Marker[]?]>([
@@ -413,4 +413,12 @@ test("usage left is told only for a window used past the warning mark", () => {
 	expect(text).toContain("- weekly Opus window: 88% used, resets 2030-01-01 15:00 UTC");
 	expect(text).not.toContain("5-hour");
 	expect(text).toContain("ask whether to start it now or after the reset");
+});
+
+test("a project on layout v2 works in its item bundle, its checkouts named by their place in .yard/worktrees", () => {
+	const text = work({ container: { ...container, dir: ".yard/items/SHED-41.item", worktreePrefix: ".yard/worktrees/SHED-41--" } });
+	expect(text).toContain("Your working directory is the task directory, `~/workspace/.yard/items/SHED-41.item`");
+	expect(text).toContain("- ~/workspace/.yard/worktrees/SHED-41--atlas/ — a worktree of northport/atlas");
+	expect(text).toContain("Stay inside `~/workspace/.yard/items/SHED-41.item` and your checkouts (`~/workspace/.yard/worktrees/SHED-41--*`)");
+	expect(work()).toContain("`~/workspace/bulk-select`");
 });

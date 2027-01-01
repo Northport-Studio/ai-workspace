@@ -5,6 +5,7 @@
 	 * pointer is. A head says how many are selected; destructive actions come after a divider, in red; "Clear
 	 * selection" ends it, after "Deselect" (this row only) when it is given:
 	 * a touch screen has no ⌘/Ctrl-click to take one row out. Every item closes the menu; while an action runs, the actions wait.
+	 * Pane's `.p-menu` rows and `.p-mhead` (F52); on a phone the Menu is a bottom sheet.
 	 */
 	import type { MenuPoint } from "./context-menu.ts";
 	import Menu from "./Menu.svelte";
@@ -43,12 +44,12 @@
 
 {#snippet item(action: SelectionAction)}
 	<MenuItem tone={action.danger ? "danger" : "default"} disabled={running !== null || action.disabled} onselect={() => onaction(action.id, anchor ?? document.body)}>
-		<span class="block truncate" data-bulk-action={action.id} aria-busy={running === action.id || undefined}>{running === action.id ? "Working…" : action.label}</span>
+		<span class="label" data-bulk-action={action.id} aria-busy={running === action.id || undefined}>{running === action.id ? "Working…" : action.label}</span>
 	</MenuItem>
 {/snippet}
 
 <Menu {anchor} {point} placement="bottom-end" {width} label={label ?? `Actions for ${count} selected`} {onclose} data={{ "data-selection-menu": String(count) }}>
-	<div class="truncate px-2.5 pt-1.5 pb-1 text-small text-fg-muted" data-selection-menu-count>{text ?? `${count} selected`}</div>
+	<div class="p-mhead head" data-selection-menu-count>{text ?? `${count} selected`}</div>
 	{#each plain as action (action.id)}{@render item(action)}{/each}
 	{#if danger.length}
 		{#if plain.length}<MenuDivider />{/if}
@@ -60,3 +61,16 @@
 		{#if onclear}<MenuItem onselect={onclear}><span data-selection-menu-clear>Clear selection</span></MenuItem>{/if}
 	{/if}
 </Menu>
+
+<style>
+	.label,
+	.head {
+		display: block;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.head {
+		color: var(--text-2);
+	}
+</style>

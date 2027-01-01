@@ -53,7 +53,7 @@ class RepoUpdates {
 		this.#lastAsked.set(key, Date.now());
 		const [ws, id] = key.split("\n") as [string, string];
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/fetch", { params: { path: { ws, id } } }));
+			await unwrap(api.POST("/v1/projects/{ws}/repos/{id}/fetch", { params: { path: { ws, id } } }));
 		} catch (err) {
 			if (err instanceof ApiRequestError && (err.status === 403 || err.status === 404)) this.#refused.add(key);
 		}

@@ -10,11 +10,11 @@
 	import { AgentLogo, Button, AskBeforeField, Icon, IconButton, Select, SettingsSection, TextArea, TextField, SettingRow, Toggle, ViewState } from "@yard/shared/ui";
 	import { reviewerChoices, ASK_BEFORE_OFFER } from "#lib/crew/reviewer.ts";
 	import type { CrewState, WorkspaceAgent } from "#lib/crew/crew.svelte.ts";
-	import type { WorkspaceSession } from "#lib/chat/panel-env.ts";
+	import type { ProjectContext } from "#lib/chat/panel-env.ts";
 	import type { SettingsForm } from "./form.svelte.ts";
 
 	interface Props {
-		session: WorkspaceSession;
+		session: ProjectContext;
 		form: SettingsForm;
 		/** The workspace's agents, made by the workspace layout while this tab is open. */
 		crew: CrewState;
@@ -95,12 +95,12 @@
 <SettingsSection layout="field" title="Accounts" description="Agents run on these accounts in this workspace.">
 	<div class="flex flex-col items-start gap-2" data-agent-accounts-summary>
 		{#each signedIn as account (account.id)}
-			<span class="inline-flex min-w-0 max-w-full items-center gap-2 text-small font-medium text-fg" data-signed-in={account.provider}>
+			<span class="inline-flex min-w-0 max-w-full items-center gap-2 text-(length:--text-sm)/(--lh) font-medium text-fg" data-signed-in={account.provider}>
 				<Icon name={account.status === "expired" ? "alert" : "check-circle"} size={16} class={account.status === "expired" ? "flex-none text-warn-text" : "flex-none text-ok-text"} />
 				<span class="min-w-0 truncate">{form.accounts.agentName(account.provider)}, {account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
 			</span>
 		{:else}
-			<span class="text-small text-fg-muted">None</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">None</span>
 		{/each}
 		{#if unconnected.length}
 			<div class="flex flex-wrap gap-2">
@@ -117,7 +117,7 @@
 		{#if crew.settings}
 			<AskBeforeField plain title={null} label="Ask before" placeholder="Ask before…" offer={ASK_BEFORE_OFFER} items={crew.settings.askBefore} disabled={!canEdit || crew.busy} onchange={(items) => void crew.updateSettings({ askBefore: items })} />
 		{:else}
-			<span class="text-small text-fg-muted">Loading…</span>
+			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Loading…</span>
 		{/if}
 	</div>
 </SettingsSection>
@@ -128,7 +128,7 @@
 	<ul class="m-0 flex list-none flex-col gap-3 p-0" data-workspace-agents>
 		{#each crew.agents as agent, at (agent.id)}
 			{@const capable = capabilitiesOf(agent.provider)}
-			<li class="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3" data-workspace-agent={agent.name}>
+			<li class="flex flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) p-3" data-workspace-agent={agent.name}>
 				<div class="flex items-center gap-2">
 					<AgentLogo provider={agent.provider} size={20} />
 					<span class="min-w-0 flex-1"><TextField size="sm" ariaLabel="Name of {agent.name}" value={edits[`name:${agent.id}`] ?? agent.name} disabled={!canEdit} oninput={(value) => (edits[`name:${agent.id}`] = value)} onblur={() => commit(`name:${agent.id}`, (value) => value.trim() && value !== agent.name && void crew.updateAgent(agent.id, { name: value.trim() }))} /></span>
@@ -136,7 +136,7 @@
 					{#if canEdit}
 						<IconButton label="Move {agent.name} up" size={28} disabled={at === 0 || crew.busy} onclick={() => move(agent, -1)}><Icon name="chevron-up" size={14} /></IconButton>
 						<IconButton label="Move {agent.name} down" size={28} disabled={at === crew.agents.length - 1 || crew.busy} onclick={() => move(agent, 1)}><Icon name="chevron-down" size={14} /></IconButton>
-						<IconButton label="Remove {agent.name}" size={28} disabled={crew.busy} onclick={() => void crew.removeAgent(agent.id)}><Icon name="close" size={14} /></IconButton>
+						<IconButton label="Remove {agent.name}" size={28} disabled={crew.busy} onclick={() => void crew.removeAgent(agent.id)}><Icon name="x" size={14} /></IconButton>
 					{/if}
 				</div>
 				<div class="grid grid-cols-2 gap-2 max-sm:grid-cols-1">
@@ -153,19 +153,19 @@
 				<SettingRow label="The lead" description="Hands work on to the others in a project. One per workspace."><span data-agent-lead><Toggle label="{agent.name} is the lead" checked={agent.lead} disabled={!canEdit || crew.busy} onchange={(on) => void crew.updateAgent(agent.id, { lead: on })} /></span></SettingRow>
 				{#if !capable.noAccount}
 					<div class="flex flex-col gap-1.5" data-agent-accounts={agent.provider}>
-						<span class="text-small font-medium text-fg">Your accounts, tried in order</span>
+						<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Your accounts, tried in order</span>
 						{#each accountsOf(agent.provider) as account (account.accountId)}
-							<div class="flex flex-col gap-1 rounded-control bg-bg p-2" data-bound-account={account.label}>
+							<div class="flex flex-col gap-1 rounded-(--r-2) bg-bg p-2" data-bound-account={account.label}>
 								<div class="flex items-center gap-2">
-									<span class="min-w-0 flex-1 truncate text-small text-fg">{account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
+									<span class="min-w-0 flex-1 truncate text-(length:--text-sm)/(--lh) text-fg">{account.label}{account.status === "expired" ? " (signed out)" : ""}</span>
 									<IconButton label="Try {account.label} sooner" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, -1)}><Icon name="chevron-up" size={12} /></IconButton>
 									<IconButton label="Try {account.label} later" size={24} disabled={crew.busy} onclick={() => void crew.moveAccount(account.accountId, 1)}><Icon name="chevron-down" size={12} /></IconButton>
-									<IconButton label="Unbind {account.label}" size={24} disabled={crew.busy} onclick={() => void crew.unbind(account.accountId)}><Icon name="close" size={12} /></IconButton>
+									<IconButton label="Unbind {account.label}" size={24} disabled={crew.busy} onclick={() => void crew.unbind(account.accountId)}><Icon name="x" size={12} /></IconButton>
 								</div>
 								<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-									<span class="text-small text-fg-muted">Serves</span>
+									<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">Serves</span>
 									{#each crew.rules as rule (rule.id)}
-										<label class="inline-flex items-center gap-1.5 text-small text-fg" data-account-rule={rule.name}>
+										<label class="inline-flex items-center gap-1.5 text-(length:--text-sm)/(--lh) text-fg" data-account-rule={rule.name}>
 											<input type="checkbox" checked={account.allowedRules === null || account.allowedRules.includes(rule.id)} disabled={crew.busy} onchange={(event) => toggleRule(account, rule.id, event.currentTarget.checked)} />{rule.name}
 										</label>
 									{/each}
@@ -175,7 +175,7 @@
 						{#if unbound(agent.provider).length}
 							<span data-bind-account={agent.provider}><Select label="Bind one of your {agent.name} accounts" hideLabel full value="" placeholder="Bind one of your accounts" options={unbound(agent.provider)} disabled={crew.busy} onchange={(value) => value && void crew.bindOne(value)} /></span>
 						{:else if accountsOf(agent.provider).length === 0}
-							<a class="text-small text-fg-muted underline" href="/account#agents">Sign an account in under Account</a>
+							<a class="text-(length:--text-sm)/(--lh) text-(--text-2) underline" href="/account#agents">Sign an account in under Account</a>
 						{/if}
 					</div>
 				{/if}
@@ -204,7 +204,7 @@
 				<span data-limit="depth"><TextField size="sm" label="Levels deep" value={edits.depth ?? String(settings.delegateMaxDepth)} disabled={!canEdit} oninput={(value) => (edits.depth = value)} onblur={() => commit("depth", (value) => Number.isInteger(Number(value)) && void crew.updateSettings({ delegateMaxDepth: Number(value) }))} /></span>
 			</div>
 			<div class="flex flex-col gap-1" data-no-one-left>
-				<span class="text-small font-medium text-fg">When a list has no one left</span>
+				<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">When a list has no one left</span>
 				<Select label="When a list has no one left" hideLabel full value={settings.crewNoOneLeft} options={NO_ONE} disabled={!canEdit || crew.busy} onchange={(value) => void crew.updateSettings({ crewNoOneLeft: value as "ask" | "wait" })} />
 			</div>
 		</div>
@@ -216,7 +216,7 @@
 		<div class="flex flex-col gap-[8px]" data-workspace-accounts>
 			{#each form.pinnableAgents as agent (agent.provider)}
 				<div class="flex flex-col gap-[6px]">
-					<span class="truncate text-small font-medium text-fg">{agent.name}</span>
+					<span class="truncate text-(length:--text-sm)/(--lh) font-medium text-fg">{agent.name}</span>
 					<Select label="Your {agent.name} account here" hideLabel full value={form.pinnedValue(agent.provider)} options={form.accountChoices(agent.provider)} disabled={form.pinning} onchange={(value) => void form.pinAccount(agent.provider, value)} />
 				</div>
 			{/each}

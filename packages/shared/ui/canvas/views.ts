@@ -11,10 +11,10 @@ export const fileViewItems = (labels?: Record<FileView, string>): SegmentedItem[
 	{ value: "raw", label: labels?.raw ?? "Raw", data: { "data-view": "raw" } },
 ];
 export const BOARD_VIEW_ITEMS: SegmentedItem[] = [
-	{ value: "canvas", label: "Canvas", icon: "board", data: { "data-board-view": "canvas" } },
+	{ value: "canvas", label: "Canvas", icon: "frame", data: { "data-board-view": "canvas" } },
 	{ value: "list", label: "List", icon: "list", data: { "data-board-view": "list" } },
 ];
 export const CANVAS_MODE_ITEMS: SegmentedItem[] = [
-	{ value: "select", label: "Select", hint: "V", icon: "pointer", title: "Select (V)", data: { "data-mode": "select" } },
+	{ value: "select", label: "Select", hint: "V", icon: "mouse-pointer-2", title: "Select (V)", data: { "data-mode": "select" } },
 	{ value: "hand", label: "Hand", hint: "H", icon: "hand", title: "Hand (H)", data: { "data-mode": "hand" } },
 ];

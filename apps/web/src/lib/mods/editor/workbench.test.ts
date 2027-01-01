@@ -5,7 +5,7 @@ import type { ModDetail, ModSetupDto } from "@yard/shared/contract";
 import "#lib/testing/runes.ts";
 import type * as EditorModule from "../mod-editor.svelte.ts";
 import type * as WorkbenchModule from "./mod-workbench.svelte.ts";
-import { declaredEvents, keyNeeds, manifestOf, previewViews, withKeyScope } from "./workbench.ts";
+import { declaredEvents, fileTree, foldersOf, keyNeeds, manifestOf, previewViews, withKeyScope } from "./workbench.ts";
 
 /*
  * The mod editor's right column: the views it previews from the edited files, the bus events its files declare, its
@@ -74,7 +74,7 @@ describe("what the right column reads from the files", () => {
 	});
 });
 
-const detail = (over: Partial<ModDetail> = {}): ModDetail => ({ id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest, files, rev: 1, history: [], drafts: [], canEdit: true, canAdmin: true, ...over });
+const detail = (over: Partial<ModDetail> = {}): ModDetail => ({ id: "payouts", name: "Payouts", description: "", by: "you", icon: null, version: "0.1.0", source: "local", home: "workspace", projectId: null, on: false, feature: null, foldedInto: null, installs: [], surfaces: [], copiedTo: null, copiedFrom: null, origin: null, openDrafts: 0, problems: [], manifest, files, rev: 1, history: [], drafts: [], canEdit: true, canAdmin: true, ...over });
 const setup: ModSetupDto = { steps: [], networks: [], rateLimitedUntil: null, problems: [], oauth: [], secrets: [{ name: "STRIPE_KEY", scope: "org", forOrg: true, forMe: false, ready: true, setupStep: null }] };
 
 async function made(over: Partial<ModDetail> = {}, orgAdmin = true) {
@@ -134,5 +134,22 @@ describe("the workbench", () => {
 		expect(bench.installed).toBe(true);
 		bench.target = "user";
 		expect(bench.installed).toBe(false);
+	});
+});
+
+describe("the files tree", () => {
+	test("mod.json first, then folders, then files; a folder's id ends in /", () => {
+		const tree = fileTree(["views/list.yaml", "README.md", "mod.json", "views/cards/a.json", "actions/move.yaml"]);
+		expect(tree.map((n) => n.id)).toEqual(["mod.json", "actions/", "views/", "README.md"]);
+		expect(tree[0]).toEqual({ id: "mod.json", label: "mod.json", icon: "file-json" });
+		expect(tree[2]!.children!.map((n) => n.id)).toEqual(["views/cards/", "views/list.yaml"]);
+		expect(tree[2]!.children![0]!.children).toEqual([{ id: "views/cards/a.json", label: "a.json", icon: "file-json" }]);
+		expect(tree[3]!.icon).toBe("file-text");
+	});
+
+	test("foldersOf names every folder that holds a path", () => {
+		expect(foldersOf("views/cards/a.json")).toEqual(["views/", "views/cards/"]);
+		expect(foldersOf("mod.json")).toEqual([]);
+		expect(foldersOf(null)).toEqual([]);
 	});
 });

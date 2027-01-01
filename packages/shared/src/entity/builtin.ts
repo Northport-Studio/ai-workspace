@@ -35,7 +35,7 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 		becomes: linked,
 	},
 	{ kind: "research", inPlace: "sheet", label: "Investigation", icon: "search", accepts: ["doc", "prototype", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
-	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
+	{ kind: "canvas", inPlace: "sheet", label: "Sheet", icon: "layout-grid", accepts: ["doc", "prototype", "project", "block", "file", "repo", "repo-branch", "repo-pr", "repo-issue", "url"], href: sheetHref, expandable: true, becomes: linked },
 	{
 		kind: "block",
 		label: "Block",
@@ -52,16 +52,16 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	// Some lines of a file, and a file someone uploaded, are files: they inherit everything they do not say.
 	{ kind: "file-lines", parent: "file", label: "Lines", icon: "code" },
 	{ kind: "upload", parent: "file", label: "Upload", icon: "upload", keptAs: ["copy", "link"] },
-	{ kind: "repo", label: "Repository", icon: "repo", accepts: NOTHING, mono: true, expandable: true, keptAs: ["live", "commit", "link"], becomes: linked },
-	{ kind: "repo-branch", label: "Branch", icon: "branch", accepts: NOTHING, mono: true, keptAs: ["live", "commit", "link"], becomes: linked },
+	{ kind: "repo", label: "Repository", icon: "book-marked", accepts: NOTHING, mono: true, expandable: true, keptAs: ["live", "commit", "link"], becomes: linked },
+	{ kind: "repo-branch", label: "Branch", icon: "git-branch", accepts: NOTHING, mono: true, keptAs: ["live", "commit", "link"], becomes: linked },
 	{ kind: "branch", parent: "repo-branch" },
-	{ kind: "repo-pr", label: "Pull request", icon: "pull-request", accepts: NOTHING, becomes: linked },
-	{ kind: "repo-issue", label: "Issue", icon: "issue", accepts: NOTHING, becomes: linked },
-	{ kind: "repo-commit", inPlace: "commit", label: "Commit", icon: "commit", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
+	{ kind: "repo-pr", label: "Pull request", icon: "git-pull-request", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-issue", label: "Issue", icon: "circle-dot", accepts: NOTHING, becomes: linked },
+	{ kind: "repo-commit", inPlace: "commit", label: "Commit", icon: "git-commit-horizontal", accepts: NOTHING, mono: true, keptAs: ["commit", "link"], becomes: linked },
 	{ kind: "commit", parent: "repo-commit" },
-	{ kind: "chat", label: "Chat", icon: "chat", accepts: NOTHING, becomes: linked },
+	{ kind: "chat", label: "Chat", icon: "message-square", accepts: NOTHING, becomes: linked },
 	// A message opens in its chat, not on its own; it has no file of its own, what it says is what is attached.
-	{ kind: "message", label: "Message", icon: "comment", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
+	{ kind: "message", label: "Message", icon: "message-circle", accepts: NOTHING, openable: false, keptAs: ["copy", "link"], files: () => [], becomes: linked },
 	{ kind: "monitor", inPlace: "monitor", label: "Monitor", icon: "activity", accepts: NOTHING, href: (ref) => `/monitors/${ref.id.startsWith("flw_") ? "flows" : "cron"}/${encodeURIComponent(ref.id)}`, becomes: linked },
 	{ kind: "stat", label: "Stat", icon: "table", accepts: NOTHING, becomes: linked },
 	// An action of the workspace (a script or a workflow): dropped into a chat, that chat's agent may call it as a tool.
@@ -69,17 +69,17 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
 	// The plan, the calendar and messages: anything can be attached to a task, a cycle or a calendar entry.
-	{ kind: "task", label: "Task", icon: "check-circle", accepts: ALL_OBJECTS, href: keyed("plan"), becomes: linked },
-	{ kind: "cycle", label: "Cycle", icon: "refresh", accepts: ALL_OBJECTS, expandable: true, href: keyed("plan"), becomes: linked },
+	{ kind: "task", label: "Task", icon: "circle-check", accepts: ALL_OBJECTS, href: keyed("plan"), becomes: linked },
+	{ kind: "cycle", label: "Cycle", icon: "refresh-cw", accepts: ALL_OBJECTS, expandable: true, href: keyed("plan"), becomes: linked },
 	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: ALL_OBJECTS, href: keyed("calendar"), becomes: linked },
-	{ kind: "conversation", label: "Conversation", icon: "chat", accepts: ALL_OBJECTS, href: keyed("inbox", "c"), becomes: linked },
-	{ kind: "conversation-message", label: "Message", icon: "comment", accepts: NOTHING, keptAs: ["copy", "link"], href: keyed("inbox"), becomes: linked },
+	{ kind: "conversation", label: "Conversation", icon: "message-square", accepts: ALL_OBJECTS, href: keyed("inbox", "c"), becomes: linked },
+	{ kind: "conversation-message", label: "Message", icon: "message-circle", accepts: NOTHING, keptAs: ["copy", "link"], href: keyed("inbox"), becomes: linked },
 	{ kind: "person", label: "Person", icon: "user", accepts: NOTHING, becomes: linked },
 	// An agent of the workspace's crew: free or busy now, as the crew lists it.
 	{ kind: "agent", label: "Agent", icon: "users", accepts: NOTHING, openable: false, becomes: linked },
 	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, href: keyed("calendar", "day"), becomes: linked },
 	// An entry of the workspace's feedback inbox: dragged from its sidebar peek onto a ticket, it opens in the inbox.
-	{ kind: "feedback", label: "Feedback", icon: "feedback", accepts: NOTHING, keptAs: ["link", "copy"], href: keyed("feedback", "entry"), becomes: linked },
+	{ kind: "feedback", label: "Feedback", icon: "message-square-text", accepts: NOTHING, keptAs: ["link", "copy"], href: keyed("feedback", "entry"), becomes: linked },
 ];
 
 /**
@@ -87,13 +87,13 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
  * the `contextual` rule refuses for it). Only what differs from a plain block is written here.
  */
 export const BLOCK_KINDS: Record<Exclude<BlockType, "container">, Omit<EntityKindDescriptor, "kind" | "parent">> = {
-	note: { label: "Note", icon: "note" },
+	note: { label: "Note", icon: "sticky-note" },
 	image: { label: "Image", icon: "image" },
 	file: { label: "File", icon: "file" },
 	link: { label: "Link", icon: "link" },
-	repo: { label: "Repository", icon: "repo" },
+	repo: { label: "Repository", icon: "book-marked" },
 	code: { label: "Code excerpt", icon: "code" },
-	context: { label: "Group", icon: "sliders" },
+	context: { label: "Group", icon: "sliders-horizontal" },
 	tree: { label: "Tree", icon: "list" },
 	flow: { label: "Flow", icon: "activity" },
 	cron: { label: "Cron monitor", icon: "clock" },
@@ -105,7 +105,7 @@ export const BLOCK_KINDS: Record<Exclude<BlockType, "container">, Omit<EntityKin
 	report: { inPlace: "report", label: "Report", icon: "file-text" },
 	goal: { label: "Goal", icon: "target" },
 	// A chat log and a setup placeholder are the canvas's furniture: never context of their own.
-	chatlog: { label: "Chat log", icon: "chat", contextual: false },
+	chatlog: { label: "Chat log", icon: "message-square", contextual: false },
 	setup: { label: "Setup", icon: "square-dashed", contextual: false },
 	// A mirror is context only through the block it shows (its source): never linked or copied itself.
 	mirror: { label: "Mirror", icon: "square-dashed", proxy: true },

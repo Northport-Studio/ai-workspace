@@ -62,48 +62,48 @@
 	<DialogHeader title={current ? `Change port ${port}` : `Publish port ${port}`} />
 	<form class="contents" onsubmit={submit}>
 		<DialogBody class="flex flex-col gap-4 py-3">
-			<div class="flex min-w-0 items-center gap-2 rounded-control bg-bg-subtle px-3 py-2 text-small text-fg-muted" data-publish-process>
-				<Icon name="terminal" size={14} class="flex-none" />
+			<div class="flex min-w-0 items-center gap-2 rounded-(--r-2) bg-bg-subtle px-3 py-2 text-(length:--text-sm)/(--lh) text-(--text-2)" data-publish-process>
+				<Icon name="square-terminal" size={14} class="flex-none" />
 				<span class="min-w-0 truncate"><span class="font-mono text-fg">{command || `port ${port}`}</span>{#if startedBy} · started by the agent with <span class="font-mono">{startedBy}</span>{/if}</span>
 			</div>
 
 			{#if !options.possible}
 				<div class="flex flex-col gap-3" data-publish-blocked={options.reason}>
 					<Banner tone="amber">{options.message ?? "This port cannot be published here."}</Banner>
-					<div class="flex items-center gap-2 text-small">
+					<div class="flex items-center gap-2 text-(length:--text-sm)/(--lh)">
 						<span class="font-medium text-fg">Computer</span>
-						<span class="text-fg-muted">{options.runner?.name ?? "No hosting computer"}</span>
+						<span class="text-(--text-2)">{options.runner?.name ?? "No hosting computer"}</span>
 					</div>
-					<p class="m-0 text-small text-fg-muted">Until then, port {port} still opens privately for people of this project.</p>
+					<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">Until then, port {port} still opens privately for people of this project.</p>
 				</div>
 			{:else}
 				<div class="flex flex-col gap-1.5">
-					<label class="text-small font-medium text-fg" for="publish-label">Address</label>
-					<div class={["flex min-w-0 items-stretch overflow-hidden rounded-control border bg-surface font-mono text-small", valid ? "border-line-strong" : "border-danger"]}>
-						<span class="flex flex-none items-center border-r border-line px-3 text-fg-muted">https://</span>
-						<input id="publish-label" class="min-w-0 flex-1 border-0 bg-transparent px-2 py-2 font-mono text-small text-fg outline-none focus:bg-surface-hover" bind:value={label} spellcheck="false" autocomplete="off" maxlength={63} data-publish-label />
-						<span class="flex min-w-0 flex-none items-center truncate px-3 text-fg-muted max-sm:max-w-[45%]" data-publish-domain>.{domain}</span>
+					<label class="text-(length:--text-sm)/(--lh) font-medium text-fg" for="publish-label">Address</label>
+					<div class={["flex min-w-0 items-stretch overflow-hidden rounded-(--r-2) border bg-(--panel) font-mono text-(length:--text-sm)/(--lh)", valid ? "border-line-strong" : "border-danger"]}>
+						<span class="flex flex-none items-center border-r border-line px-3 text-(--text-2)">https://</span>
+						<input id="publish-label" class="min-w-0 flex-1 border-0 bg-transparent px-2 py-2 font-mono text-(length:--text-sm)/(--lh) text-fg outline-none focus:bg-(--hover)" bind:value={label} spellcheck="false" autocomplete="off" maxlength={63} data-publish-label />
+						<span class="flex min-w-0 flex-none items-center truncate px-3 text-(--text-2) max-sm:max-w-[45%]" data-publish-domain>.{domain}</span>
 					</div>
 					{#if domainOptions.length > 1}
 						<Select size="sm" value={domain} options={domainOptions} label="Under" onchange={chooseDomain} />
 					{/if}
-					<span class={["text-small", valid ? "text-fg-muted" : "text-danger-text"]}>
+					<span class={["text-(length:--text-sm)/(--lh)", valid ? "text-(--text-2)" : "text-danger-text"]}>
 						{#if !valid}Lower-case letters, digits and dashes, with no dash at either end.{:else if domain === edgeDomain}A free name on {domain}, kept for this project and port. The edge's limits apply to it.{:else}A name of its own under the computer's domain. It is kept for this project and port: publish it again and it comes back.{/if}
 					</span>
 				</div>
 
 				<div class="flex flex-col gap-1.5">
-					<span class="text-small font-medium text-fg">Computer</span>
-					<div class="flex min-w-0 items-center gap-2 rounded-control border border-line px-3 py-2 text-small" data-publish-runner>
-						<Icon name="server" size={16} class="flex-none text-fg-muted" />
+					<span class="text-(length:--text-sm)/(--lh) font-medium text-fg">Computer</span>
+					<div class="flex min-w-0 items-center gap-2 rounded-(--r-2) border border-line px-3 py-2 text-(length:--text-sm)/(--lh)" data-publish-runner>
+						<Icon name="server" size={16} class="flex-none text-(--text-2)" />
 						<span class="font-medium text-fg">{options.runner?.name}</span>
-						<span class="text-fg-muted">{["", "hosting on", options.runner?.maxApps ? `${options.runner.apps} of ${options.runner.maxApps} apps` : ""].filter((x, i) => i === 0 || x).join(" · ")}</span>
+						<span class="text-(--text-2)">{["", "hosting on", options.runner?.maxApps ? `${options.runner.apps} of ${options.runner.maxApps} apps` : ""].filter((x, i) => i === 0 || x).join(" · ")}</span>
 					</div>
-					<span class="text-small text-fg-muted">The computer that holds this project's box, with hosting on.</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">The computer that holds this project's box, with hosting on.</span>
 				</div>
 
 				<fieldset class="m-0 flex flex-col gap-1.5 border-0 p-0">
-					<legend class="mb-1.5 p-0 text-small font-medium text-fg">Who can open it</legend>
+					<legend class="mb-1.5 p-0 text-(length:--text-sm)/(--lh) font-medium text-fg">Who can open it</legend>
 					<div class="grid gap-2 sm:grid-cols-2" data-publish-visibility={visibility}>
 						<RadioCard name="publish-visibility" value="team" label="Team" description="People of this workspace, signed in to Yard." checked={visibility === "team"} onselect={() => (visibility = "team")} />
 						<RadioCard name="publish-visibility" value="public" label="Public" description="Anyone with the address, with no sign-in. The server's own checks are all it has." checked={visibility === "public"} onselect={() => (visibility = "public")} />
@@ -111,7 +111,7 @@
 				</fieldset>
 
 				<fieldset class="m-0 flex flex-col gap-1.5 border-0 p-0">
-					<legend class="mb-1.5 p-0 text-small font-medium text-fg">Keep it published until</legend>
+					<legend class="mb-1.5 p-0 text-(length:--text-sm)/(--lh) font-medium text-fg">Keep it published until</legend>
 					<div class="flex flex-col gap-2" data-publish-until={until}>
 						<RadioCard name="publish-until" value="process" label="The process stops" description="{what} ends, or someone stops it." checked={until === "process"} onselect={() => (until = "process")} />
 						<RadioCard name="publish-until" value="box" label="The box stops" description="The project's box goes idle and is stopped, or the project is closed." checked={until === "box"} onselect={() => (until = "box")} />
@@ -119,7 +119,7 @@
 					</div>
 				</fieldset>
 
-				<p class="m-0 text-small text-fg-muted">
+				<p class="m-0 text-(length:--text-sm)/(--lh) text-(--text-2)">
 					Served from the box as it runs now: nothing is built and no app is set up. Vite answers only hosts it allows: the agent adds <span class="font-mono">{host}</span> to <span class="font-mono">server.allowedHosts</span> if it refuses.{#if appsHref}
 						To keep it running from the branch, <a class="text-fg underline underline-offset-2" href={appsHref}>set it up as an app</a>.{/if}
 				</p>

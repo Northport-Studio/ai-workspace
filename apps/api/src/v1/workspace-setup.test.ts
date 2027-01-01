@@ -23,7 +23,7 @@ const rpcError = (code: string, message = code) => Object.assign(new Error(messa
 
 async function makeWorkspace(slug: string, status: "provisioning" | "ready" | "error", updatedAgoMs = 0) {
 	const [ws] = await t.deps.db.insert(workspace).values({ orgId, slug, name: slug, status, runnerId, createdBy: alex.id }).returning();
-	if (updatedAgoMs) await t.deps.db.execute(`update workspace set updated_at = now() - interval '${Math.round(updatedAgoMs / 1000)} seconds' where id = '${ws!.id}'` as never);
+	if (updatedAgoMs) await t.deps.db.execute(`update project set updated_at = now() - interval '${Math.round(updatedAgoMs / 1000)} seconds' where id = '${ws!.id}'` as never);
 	return ws!;
 }
 const statusOf = async (id: string) => (await t.deps.db.select().from(workspace).where(eq(workspace.id, id)))[0]!;

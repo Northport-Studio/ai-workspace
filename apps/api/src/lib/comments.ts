@@ -5,13 +5,17 @@
  * (`comment.thread`), so the Changes tab and the canvas update live whoever made it.
  */
 import { projectHref, workspaceHref } from "@yard/shared";
-import { type CommentAttachmentDto, type CommentThread, mentionsIn } from "@yard/shared/contract";
+import { COMMENT_REACTIONS, type CommentAttachmentDto, type CommentReactionId, type CommentThread, mentionsIn } from "@yard/shared/contract";
 import { and, asc, eq, inArray } from "drizzle-orm";
-import { comment, commentThread, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
+import { comment, commentReaction, commentThread, commentThreadMute, container, org, orgMember, user, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { commentWritten } from "./search-index.ts";
 import { notify, settle, subjects } from "./notify.ts";
 import { workspaceAccess } from "./workspace-scope.ts";
+import { normalizeCommentAnchor } from "@yard/shared/normalize";
+import { readStored } from "./normalized.ts";
+import { objectOfKey } from "./objects.ts";
+import { publishProject } from "./realtime.ts";
 
 export type ThreadRow = typeof commentThread.$inferSelect;
 
@@ -20,10 +24,29 @@ export type CommentActor = { userId: string } | { agent: { id: string | null; na
 
 const MAX_MENTIONS = 10;
 
-/** The thread as the API answers it. */
-export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Promise<CommentThread> {
+/** The users who muted thread `threadId`: its replies and mentions do not notify them. */
+export async function threadMuters(db: AppDeps["db"], threadId: string): Promise<Set<string>> {
+	return new Set((await db.select({ id: commentThreadMute.userId }).from(commentThreadMute).where(eq(commentThreadMute.threadId, threadId))).map((r) => r.id));
+}
+
+/** The thread as the API answers it: to the reader `me` (their reactions and mute), or to everyone (none: live updates). */
+export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow, me: string | null = null): Promise<CommentThread> {
 	const { db } = deps;
 	const rows = await db.select({ c: comment, author: { id: user.id, name: user.name } }).from(comment).leftJoin(user, eq(user.id, comment.userId)).where(eq(comment.threadId, row.id)).orderBy(asc(comment.createdAt));
+	const ids = rows.map((r) => r.c.id);
+	const given = ids.length ? await db.select({ commentId: commentReaction.commentId, userId: commentReaction.userId, reaction: commentReaction.reaction }).from(commentReaction).where(inArray(commentReaction.commentId, ids)).orderBy(asc(commentReaction.createdAt)) : [];
+	const reactionsOf = (commentId: string) => {
+		const out = new Map<string, { id: CommentReactionId; count: number; mine: boolean }>();
+		for (const g of given) {
+			if (g.commentId !== commentId || !(COMMENT_REACTIONS as readonly string[]).includes(g.reaction)) continue;
+			const r = out.get(g.reaction) ?? { id: g.reaction as CommentReactionId, count: 0, mine: false };
+			r.count++;
+			if (me && g.userId === me) r.mine = true;
+			out.set(g.reaction, r);
+		}
+		return [...out.values()];
+	};
+	const muted = me ? (await db.select({ id: commentThreadMute.userId }).from(commentThreadMute).where(and(eq(commentThreadMute.threadId, row.id), eq(commentThreadMute.userId, me)))).length > 0 : false;
 	const people = [row.resolvedBy, row.sentBy].filter((id): id is string => !!id);
 	const named = people.length ? await db.select({ id: user.id, name: user.name }).from(user).where(inArray(user.id, people)) : [];
 	const person = (id: string | null) => named.find((u) => u.id === id) ?? null;
@@ -32,7 +55,8 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 		id: row.id,
 		workspaceId: row.workspaceId,
 		containerId: row.containerId,
-		anchor: row.anchor,
+		objectId: row.objectId,
+		anchor: (readStored(normalizeCommentAnchor, row.anchor) as typeof row.anchor | null | undefined) ?? row.anchor,
 		resolved: !!row.resolvedAt,
 		resolvedBy,
 		createdAt: row.createdAt.toISOString(),
@@ -44,8 +68,10 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 			createdAt: c.createdAt.toISOString(),
 			editedAt: c.editedAt?.toISOString() ?? null,
 			deleted: !!c.deletedAt,
+			reactions: c.deletedAt ? [] : reactionsOf(c.id),
 		})),
 		sent: row.sentAt ? { at: row.sentAt.toISOString(), by: person(row.sentBy), agent: row.sentAgent ?? "the agent", chatId: row.sentChatId, messageId: row.sentMessageId } : null,
+		muted,
 	};
 }
 
@@ -53,7 +79,26 @@ export async function threadDto(deps: Pick<AppDeps, "db">, row: ThreadRow): Prom
 export async function announceThread(deps: Pick<AppDeps, "db" | "broker">, row: ThreadRow): Promise<CommentThread> {
 	const dto = await threadDto(deps, row);
 	deps.broker.publish(`ws:${row.workspaceId}`, "comment.thread", dto);
+	publishProject(deps.broker, row.workspaceId, "comment.thread", { projectId: row.workspaceId, objectId: row.objectId, threadId: row.id, thread: dto });
 	return dto;
+}
+
+/** Tells the project a thread is gone (both the workspace channel and the project topic). */
+export function announceThreadDeleted(deps: Pick<AppDeps, "broker">, row: ThreadRow): void {
+	deps.broker.publish(`ws:${row.workspaceId}`, "comment.thread", { id: row.id, deleted: true });
+	publishProject(deps.broker, row.workspaceId, "comment.thread", { projectId: row.workspaceId, objectId: row.objectId, threadId: row.id, deleted: true });
+}
+
+/**
+ * The object a thread is on (DM16), from what it was anchored to: an entity's object, a doc passage's doc, a
+ * project's canvas, spec or diff line its item. Null for the workspace canvas (no object yet).
+ */
+export async function objectOfThread(db: AppDeps["db"], row: Pick<ThreadRow, "workspaceId" | "containerId" | "anchor">): Promise<string | null> {
+	const anchor = row.anchor as { kind: string; ref?: string; docId?: string };
+	if (anchor.kind === "entity" && anchor.ref) return objectOfKey(db, row.workspaceId, anchor.ref);
+	if (anchor.kind === "text" && anchor.docId) return objectOfKey(db, row.workspaceId, `doc:${anchor.docId}`);
+	if (row.containerId) return objectOfKey(db, row.workspaceId, `project:${row.containerId}`);
+	return null;
 }
 
 /**
@@ -71,6 +116,8 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 	const to = new Set(members.filter((m) => mentioned.has(m.email.toLowerCase()) || (mentioned.has(first(m)) && unique(first(m)))).slice(0, MAX_MENTIONS).map((m) => m.id));
 	if (isReply) for (const r of await db.selectDistinct({ id: comment.userId }).from(comment).where(eq(comment.threadId, row.id))) if (r.id) to.add(r.id);
 	if (author.id) to.delete(author.id);
+	// Who muted the thread is not told, whether answered or mentioned in it.
+	if (to.size) for (const id of await threadMuters(db, row.id)) to.delete(id);
 	if (to.size === 0) return;
 	const [ws] = await db.select({ slug: workspace.slug, orgSlug: org.slug }).from(workspace).innerJoin(org, eq(org.id, workspace.orgId)).where(eq(workspace.id, row.workspaceId));
 	const [ctr] = row.containerId ? await db.select({ slug: container.slug }).from(container).where(eq(container.id, row.containerId)) : [];
@@ -78,7 +125,7 @@ export async function tellAboutComment(deps: AppDeps, at: { orgId: string; works
 	for (const userId of to) {
 		// Only people who can still see the workspace are told.
 		if (!(await workspaceAccess(db, userId, row.workspaceId))) continue;
-		await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author.name} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${at.workspaceName}`, body: body.slice(0, 280), href, email: "comments", subject: subjects.thread(row.id) }).catch(() => {});
+		await notify(deps, { userId, workspaceId: row.workspaceId, kind: "needs_input", title: `${author.name} ${mentioned.size && !isReply ? "mentioned you" : "commented"} in ${at.workspaceName}`, body: body.slice(0, 280), href, email: "comments", event: "mentioned", subject: subjects.thread(row.id) }).catch(() => {});
 	}
 }
 

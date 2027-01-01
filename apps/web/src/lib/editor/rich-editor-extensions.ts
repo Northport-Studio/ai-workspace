@@ -8,6 +8,7 @@ import { Decoration, DecorationSet, type EditorProps } from "@tiptap/pm/view";
 import { markdownToNode, tableFromLine } from "@yard/shared/doc";
 import type { DocProvider } from "@yard/shared/realtime";
 import { isPersonColor } from "./caret.ts";
+import { hasReferenceLine } from "./reference-shown.ts";
 
 export type AppendKind = "text" | "heading" | "list" | "todo";
 
@@ -274,6 +275,9 @@ export function blockKeys(keys: { menu: (editor: Editor) => boolean; step: (edit
 /** A header row with a line of dashes under it: what a Markdown table starts with. */
 const PIPE_TABLE = /^[^\n]*\|[^\n]*\r?\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/m;
 
+/** Pasted text read as Markdown: it holds a table, or a reference on a line of its own. */
+const pastedAsMarkdown = (text: string): boolean => PIPE_TABLE.test(text) || hasReferenceLine(text);
+
 const inside = (at: { depth: number; node: (depth: number) => PmNode }, name: string): boolean => {
 	for (let depth = at.depth; depth > 0; depth--) if (at.node(depth).type.name === name) return true;
 	return false;
@@ -307,12 +311,12 @@ export const TableKeys = Extension.create({
 		return [
 			new Plugin({
 				props: {
-					// Markdown with a table in it, pasted as text, is read as Markdown. (A table copied from a page comes as HTML and needs no help.)
+					// Markdown with a table or a reference card in it, pasted as text, is read as Markdown. (A table copied from a page comes as HTML and needs no help.)
 					handlePaste: (view, event) => {
 						const data = event.clipboardData;
 						const text = data?.getData("text/plain") ?? "";
 						const at = view.state.selection.$from;
-						if (!view.editable || !PIPE_TABLE.test(text) || /<table[\s>]/i.test(data?.getData("text/html") ?? "") || at.parent.type.spec.code || inside(at, "table")) return false;
+						if (!view.editable || !pastedAsMarkdown(text) || /<table[\s>]/i.test(data?.getData("text/html") ?? "") || at.parent.type.spec.code || inside(at, "table")) return false;
 						let parsed: PmNode;
 						try {
 							// Read with the document's schema, then made nodes of this editor's own.
@@ -320,9 +324,9 @@ export const TableKeys = Extension.create({
 						} catch {
 							return false;
 						}
-						let table = false;
-						parsed.forEach((child) => (table ||= child.type.name === "table"));
-						if (!table) return false;
+						let block = false;
+						parsed.forEach((child) => (block ||= child.type.name === "table" || child.type.name === "reference"));
+						if (!block) return false;
 						event.preventDefault();
 						view.dispatch(view.state.tr.replaceSelection(new Slice(parsed.content, 0, 0)).scrollIntoView());
 						return true;

@@ -45,14 +45,14 @@
 	role="toolbar"
 	aria-label="Canvas tools"
 	class={cx(
-		"pointer-events-auto flex items-center gap-1 whitespace-nowrap rounded-panel border border-line bg-surface p-1",
+		"p-toolbar plain pointer-events-auto h-auto gap-1 whitespace-nowrap rounded-(--r-3) border border-line bg-(--panel) p-1",
 		vertical && "flex-col",
 		klass,
 	)}
 	aria-orientation={vertical ? "vertical" : undefined}
 >
 	{#each tools as tool, i (tool.id)}
-		{#if tool.divider && i > 0}<span class={cx("flex-none bg-line", vertical ? "my-0.5 h-px w-5" : "mx-0.5 h-5 w-px")} aria-hidden="true"></span>{/if}
+		{#if tool.divider && i > 0}<span class={cx("p-vsep", vertical && "my-0.5 h-px! w-5!")} aria-hidden="true"></span>{/if}
 		{#if vertical}
 			<span class="group relative flex">
 				<button
@@ -64,25 +64,22 @@
 					aria-haspopup={tool.expanded === undefined ? undefined : "dialog"}
 					aria-expanded={tool.expanded}
 					aria-pressed={tool.pressed}
-					class={cx(
-						"flex h-8 w-8 items-center justify-center rounded-control border-none text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-transparent",
-						(tool.primary ?? i === 0) || tool.expanded || tool.pressed ? "bg-surface-active" : "bg-transparent",
-					)}
+					class={cx("p-ib", (tool.primary ?? i === 0) && "on")}
 					onclick={() => ontool(tool.id)}
 				>
-					{#if tool.icon}<Icon name={tool.icon} size={16} class={cx("flex-none", tool.expanded || tool.pressed ? "text-fg" : "text-fg-muted")} />{:else}{tool.label.slice(0, 1)}{/if}
+					{#if tool.icon}<Icon name={tool.icon} size={16} class="p-i flex-none" />{:else}{tool.label.slice(0, 1)}{/if}
 				</button>
 				<!-- The tooltip: what the tool does and its keys, to the right of the column. Shown on hover and on keyboard focus, never while its menu is open. -->
 				<span
 					role="tooltip"
 					class={cx(
-						"pointer-events-none absolute left-[calc(100%+10px)] top-1/2 z-10 hidden -translate-y-1/2 items-center gap-2 rounded-control border border-line bg-surface px-2 py-1 text-small text-fg shadow-overlay",
+						"p-tooltip static pointer-events-none left-[calc(100%+10px)] top-1/2 z-10 hidden -translate-y-1/2 items-center gap-2",
 						!tool.expanded && "group-hover:flex group-has-[:focus-visible]:flex",
 					)}
 					data-tool-tip={tool.id}
 				>
 					{tool.title ?? tool.label}
-					{#if tool.keys}<kbd class="rounded-control border border-line px-1 font-mono text-small text-fg-muted">{tool.keys}</kbd>{/if}
+					{#if tool.keys}<span class="p-shortcut">{tool.keys}</span>{/if}
 				</span>
 			</span>
 		{:else}
@@ -97,16 +94,16 @@
 			aria-expanded={tool.expanded}
 			aria-pressed={tool.pressed}
 			class={cx(
-				"flex items-center justify-center gap-1.5 rounded-control border-none text-body font-medium text-fg transition-colors duration-150 hover:bg-surface-hover disabled:opacity-50 disabled:hover:bg-transparent",
-				large ? "h-11 min-w-11" : "h-9 min-w-9",
-				tool.iconOnly ? "px-2" : "px-3",
-				tool.primary || tool.expanded || tool.pressed ? "bg-surface-active" : "bg-transparent",
+				"p-tbtn font-medium",
+				large ? "h-(--row-touch) min-w-(--row-touch)" : "h-(--row) min-w-(--row)",
+				tool.iconOnly && "px-2",
+				tool.primary && "on",
 			)}
 			onclick={() => ontool(tool.id)}
 		>
-			{#if tool.icon}<Icon name={tool.icon} size={16} class="flex-none text-fg-muted" />{/if}
+			{#if tool.icon}<Icon name={tool.icon} size={16} class="p-i flex-none" />{/if}
 			{#if !tool.iconOnly}{tool.label}{/if}
-			{#if tool.expanded !== undefined && !tool.iconOnly}<Icon name="chevron-down" size={16} class="flex-none text-fg-muted" />{/if}
+			{#if tool.expanded !== undefined && !tool.iconOnly}<Icon name="chevron-down" size={14} class="p-i flex-none" />{/if}
 		</button>
 		{/if}
 	{/each}

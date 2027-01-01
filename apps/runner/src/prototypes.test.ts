@@ -27,7 +27,14 @@ const rooms = () => stack.api.deps.rooms;
 const wsDoc = () => docIds.workspace(wsId);
 const home = () => runner.test.runner.account(wsId).home;
 const container = (id: string) => alex.json<Container>(`/v1/containers/${id}`);
-const proto = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto;
+/** The block as the workspace's document has it; undefined while a write that replaces it is still landing. Waits read this. */
+const blockOf = async (id: string) => (await rooms().read(wsDoc(), runner.runnerId, (doc) => getBlock(doc, id))) as Proto | undefined;
+/** The block, which must be there by now. */
+const proto = async (id: string): Promise<Proto> => {
+	const block = await blockOf(id);
+	if (!block) throw new Error(`block ${id} is not in the workspace's document`);
+	return block;
+};
 const prototypes = async () => (await rooms().read(wsDoc(), runner.runnerId, (doc) => readBlocks(doc))).filter((b) => b.type === "prototype");
 const DIR = "prototypes/bulk-select-in-the-asset-library";
 
@@ -78,7 +85,7 @@ describe("prototypes", () => {
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: prototypeRequestMessage({ what: "Bulk select in the asset library", blocks: ["Support thread"] }), contextBlockIds: [noteId] } });
 		// The block says it is working while the turn runs.
 		await until(() => working(protoId), 20_000, "the block to be working");
-		await until(async () => (await proto(protoId)).round === 1, 60_000, "round 1");
+		await until(async () => (await blockOf(protoId))?.round === 1, 60_000, "round 1");
 
 		const block = await proto(protoId);
 		expect(block).toMatchObject({ title: "Bulk select in the asset library", dir: DIR, round: 1, rounds: [] });
@@ -113,7 +120,7 @@ describe("prototypes", () => {
 			const now = getBlock(doc, protoId) as Proto;
 			updateBlock(doc, protoId, { comments: [...now.comments, { id: "cmt_b", screen: "selecting", text: "Show the count here too.", author: "Alex K", authorId: "usr_x", at }] } as never);
 		});
-		await until(async () => (await proto(protoId)).round === 2, 60_000, "round 2");
+		await until(async () => (await blockOf(protoId))?.round === 2, 60_000, "round 2");
 
 		const block = await proto(protoId);
 		expect(block.screens.map((s) => s.page)).toEqual([`${DIR}/round-2/selecting.html`, `${DIR}/round-2/bulk-bar.html`]);
@@ -196,7 +203,7 @@ describe("prototypes", () => {
 		const long = manifest(10, "x");
 		expect(Buffer.byteLength(long)).toBeGreaterThan(1_000_000);
 		expect(await send(long)).toMatchObject({ ok: true, round: 10 });
-		await until(async () => (await proto(id)).round === 10, 10_000, "round 10 on the block");
+		await until(async () => (await blockOf(id))?.round === 10, 10_000, "round 10 on the block");
 		const before = await proto(id);
 		expect(before.rounds.map((r) => r.round)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
@@ -321,7 +328,7 @@ describe("prototypes", () => {
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: "@@say Round 3 is written.", contextBlockIds: [protoId] } });
 		await turnEnds(protoId);
 
-		await until(async () => (await proto(protoId)).round === 3, 15_000, "round 3 on the block");
+		await until(async () => (await blockOf(protoId))?.round === 3, 15_000, "round 3 on the block");
 		const block = await proto(protoId);
 		expect(block.screens.map((s) => s.page)).toEqual(["", `${DIR}/round-3/selecting.html`, `${DIR}/round-3/bulk-bar.html`]);
 		expect(block.rounds.map((r) => r.round)).toEqual([1, 2]);
@@ -346,7 +353,7 @@ describe("prototypes", () => {
 		expect((await proto(id)).round).toBe(0);
 		// Answering starts round 1.
 		await alex.json(`/v1/chats/${chat.id}/messages`, { json: { text: formatAnswers(asked as never, { for: "Clients see their files", platform: "Web", refs: "No references, just start" }), contextBlockIds: [id] } });
-		await until(async () => (await proto(id)).round === 1, 60_000, "round 1 after the answers");
+		await until(async () => (await blockOf(id))?.round === 1, 60_000, "round 1 after the answers");
 		expect((await proto(id)).dir).toBe("prototypes/client-portal");
 		await turnEnds(id);
 	}, 120_000);

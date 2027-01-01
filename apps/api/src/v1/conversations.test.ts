@@ -52,7 +52,7 @@ describe("messages between people", () => {
 		expect(asSam.incoming).toEqual([]);
 
 		// Search: Mia finds it, Sam does not.
-		const found = (person: TestUser) => json<SearchResults>(person.get(`/v1/workspaces/${wsId}/search?q=look`));
+		const found = (person: TestUser) => json<SearchResults>(person.get(`/v1/workspaces/${wsId}/entities/search?q=look`));
 		expect((await found(mia)).results.map((r) => r.ref)).toContain(`conversation-message:${sent.id}`);
 		expect((await found(sam)).results.map((r) => r.ref)).not.toContain(`conversation-message:${sent.id}`);
 
@@ -73,17 +73,11 @@ describe("messages between people", () => {
 		const edited = await json<ConversationMessageDto>(alex.patch(`/v1/conversation-messages/${sent.id}`, { body: "Ship it monday" }));
 		expect(edited.editedAt).not.toBeNull();
 		expect((await json<LinksDto>(alex.get(`/v1/workspaces/${wsId}/links?ref=task:tsk_0123456789abcdefghjkmnpqrs`))).incoming).toEqual([]);
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=monday`))).results.map((r) => r.ref)).toEqual([`conversation-message:${sent.id}`]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=monday`))).results.map((r) => r.ref)).toEqual([`conversation-message:${sent.id}`]);
 		expect((await alex.delete(`/v1/conversation-messages/${sent.id}`)).status).toBe(200);
 		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${channel.id}/messages`));
 		expect(page.messages.map((m) => [m.body, !!m.deletedAt])).toEqual([["", true]]);
-		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/search?q=monday`))).results).toEqual([]);
-
-		// Sam joins the channel: from then on they read it and find its messages.
-		const later = await json<ConversationMessageDto>(mia.post(`/v1/conversations/${channel.id}/messages`, { body: "Welcome aboard" }));
-		expect((await json<SearchResults>(sam.get(`/v1/workspaces/${wsId}/search?q=welcome`))).results).toEqual([]);
-		await alex.post(`/v1/conversations/${channel.id}/members`, { members: [sam.id] });
-		expect((await json<SearchResults>(sam.get(`/v1/workspaces/${wsId}/search?q=welcome`))).results.map((r) => r.ref)).toEqual([`conversation-message:${later.id}`]);
+		expect((await json<SearchResults>(alex.get(`/v1/workspaces/${wsId}/entities/search?q=monday`))).results).toEqual([]);
 	});
 
 	test("a message quoting a doc passage links to the doc with that passage; one message is read by its members only", async () => {
@@ -121,5 +115,65 @@ describe("messages between people", () => {
 		const listed = (person: TestUser) => json<MessageFiles>(person.get(`/v1/workspaces/${wsId}/message-files`));
 		expect((await listed(mia)).files.map((f) => [f.path, f.conversation.name, f.by.name])).toEqual([[`uploads/messages/${channel.id}/shot.png`, "frontend", "Alex Kim"]]);
 		expect((await listed(sam)).files).toEqual([]);
+	});
+
+	test("pins of the whole channel and search in it, for its members only", async () => {
+		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "release", members: [mia.id] }));
+		const first = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: "Release notes 100% ready" }));
+		for (let i = 0; i < 5; i++) await mia.post(`/v1/conversations/${channel.id}/messages`, { body: `filler ${i}` });
+		const reply = await json<ConversationMessageDto>(mia.post(`/v1/conversations/${channel.id}/messages`, { body: "Release date: Friday", threadRootId: first.id }));
+		const gone = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${channel.id}/messages`, { body: "Release is cancelled" }));
+		await mia.patch(`/v1/conversation-messages/${first.id}`, { pinned: true });
+		await mia.patch(`/v1/conversation-messages/${reply.id}`, { pinned: true });
+		await alex.patch(`/v1/conversation-messages/${gone.id}`, { pinned: true });
+		await alex.delete(`/v1/conversation-messages/${gone.id}`);
+
+		// The first message is not on a page of 2, but its pin is listed; the deleted one is not.
+		expect((await json<ConversationMessages>(alex.get(`/v1/conversations/${channel.id}/messages?limit=2`))).messages.map((m) => m.id)).not.toContain(first.id);
+		const pins = await json<ConversationMessages>(alex.get(`/v1/conversations/${channel.id}/pins`));
+		expect(pins.messages.map((m) => m.id)).toEqual([reply.id, first.id]);
+
+		const search = (person: TestUser, q: string) => person.get(`/v1/conversations/${channel.id}/search?q=${encodeURIComponent(q)}`);
+		expect((await json<ConversationMessages>(search(alex, "release"))).messages.map((m) => m.id)).toEqual([reply.id, first.id]);
+		// `%` is matched as itself.
+		expect((await json<ConversationMessages>(search(alex, "100%"))).messages.map((m) => m.id)).toEqual([first.id]);
+		expect((await json<ConversationMessages>(search(alex, "%"))).messages.map((m) => m.id)).toEqual([first.id]);
+		expect((await search(alex, " ")).status).toBe(400);
+		expect((await search(sam, "release")).status).toBe(404);
+		expect((await sam.get(`/v1/conversations/${channel.id}/pins`)).status).toBe(404);
+	});
+});
+
+describe("an item's conversation (W10)", () => {
+	let t: TestApp;
+	let alex: TestUser;
+	let mia: TestUser;
+	let outsider: TestUser;
+	let wsId: string;
+
+	beforeAll(async () => {
+		t = await createTestApp();
+		alex = await t.signUp("alex@northport.dev", "Alex Kim");
+		const orgId = await t.createOrg(alex, "Northport");
+		mia = await t.addMember(alex, orgId, "mia@northport.dev", "Mia Chen");
+		outsider = await t.signUp("out@elsewhere.dev");
+		await t.createOrg(outsider, "Elsewhere");
+		wsId = await t.addWorkspace(orgId, alex, { slug: "shop", name: "Shop", key: "SHOP" });
+	});
+	afterAll(() => t.close());
+
+	test("is made once, named after the item, open to the project and hidden from other orgs", async () => {
+		const made = await json<{ id: string }>(alex.post(`/v1/projects/${wsId}/items`, { title: "Checkout copy" }));
+		const conv = await json<ConversationDto>(alex.get(`/v1/items/${made.id}/conversation`));
+		expect(conv.kind).toBe("item");
+		expect(conv.name).toBe("Checkout copy");
+		expect((await json<ConversationDto>(mia.get(`/v1/items/${made.id}/conversation`))).id).toBe(conv.id);
+
+		const sent = await json<ConversationMessageDto>(alex.post(`/v1/conversations/${conv.id}/messages`, { body: "Copy is in the brief" }));
+		const page = await json<ConversationMessages>(mia.get(`/v1/conversations/${conv.id}/messages`));
+		expect(page.messages.map((m) => m.id)).toEqual([sent.id]);
+
+		expect((await outsider.get(`/v1/items/${made.id}/conversation`)).status).toBe(404);
+		expect((await outsider.get(`/v1/conversations/${conv.id}/messages`)).status).toBe(404);
 	});
 });

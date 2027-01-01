@@ -44,13 +44,13 @@
 	let { label, columns, heads, checked = false, onselectall, checkable = false, onsort, grouped = false, children, foot, class: klass = "", data = {} }: Props = $props();
 </script>
 
-<div class={cx("min-w-0 rounded-panel border border-line bg-surface", klass)} data-list-table {...data}>
-	<div class="grid min-h-9 items-center gap-3 rounded-t-panel bg-bg-subtle pr-3 pl-6 text-small sm:pr-10 font-medium text-fg-muted max-sm:hidden" style="grid-template-columns:{onselectall || checkable ? '24px ' : ''}{columns}" role="toolbar" aria-label={`Select and sort ${label.toLowerCase()}`}>
+<div class={cx("min-w-0 rounded-(--r-3) border border-line bg-(--panel)", klass)} data-list-table {...data}>
+	<div class="grid min-h-9 items-center gap-3 rounded-t-(--r-3) bg-(--panel) pr-3 pl-6 text-(length:--text-sm)/(--lh) sm:pr-10 font-medium text-(--text-2) max-sm:hidden" style="grid-template-columns:{onselectall || checkable ? '24px ' : ''}{columns}" role="toolbar" aria-label={`Select and sort ${label.toLowerCase()}`}>
 		{#if onselectall}<span class="-mx-1 flex"><Checkbox checked={checked === true} mixed={checked === "mixed"} label="Select all" onchange={() => onselectall()} /></span>{:else if checkable}<span></span>{/if}
 		{#each heads as head (head.label)}
 			<span class={cx("flex min-w-0", head.end && "justify-end")}>
 				{#if head.sort !== undefined && onsort}
-					<button type="button" class="-ml-1 inline-flex h-6 items-center gap-1 rounded-control border-none bg-transparent px-1 text-small font-medium text-fg-muted hover:bg-surface-hover hover:text-fg" aria-label={`Sort by ${head.label}${head.sort === "desc" ? ", newest first" : head.sort === "asc" ? ", oldest first" : ""}`} aria-pressed={head.sort !== null} onclick={() => onsort(heads.indexOf(head))} data-list-sort={head.label}>
+					<button type="button" class="-ml-1 inline-flex h-6 items-center gap-1 rounded-(--r-2) border-none bg-transparent px-1 text-(length:--text-sm)/(--lh) font-medium text-(--text-2) hover:bg-(--hover) hover:text-fg" aria-label={`Sort by ${head.label}${head.sort === "desc" ? ", newest first" : head.sort === "asc" ? ", oldest first" : ""}`} aria-pressed={head.sort !== null} onclick={() => onsort(heads.indexOf(head))} data-list-sort={head.label}>
 						{head.label}{#if head.sort}<Icon name={head.sort === "desc" ? "chevron-down" : "chevron-up"} size={16} />{/if}
 					</button>
 				{:else}
@@ -65,6 +65,6 @@
 		<div role="grid" aria-multiselectable="true" aria-label={label}>{@render children()}</div>
 	{/if}
 	{#if foot}
-		<div class="flex min-h-10 items-center justify-between gap-2 border-t border-line pr-3 pl-6 text-small text-fg-muted max-sm:pl-3" data-list-foot>{@render foot()}</div>
+		<div class="flex min-h-10 items-center justify-between gap-2 border-t border-line pr-3 pl-6 text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:pl-3" data-list-foot>{@render foot()}</div>
 	{/if}
 </div>

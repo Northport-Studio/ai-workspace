@@ -32,6 +32,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolve } from "node:path";
+import { ACCESS_LOG_MOUNT, accessLogConfig } from "./access-log.ts";
 import { connectNetwork, type ContainerInfo, type Docker, ensureNetwork, imageExists, inspectContainer, removeContainer } from "./docker.ts";
 import { LEGACY_PROXY, type ProxyNames, proxyNames } from "./identity.ts";
 
@@ -231,6 +232,8 @@ export function staticConfig(s: ProxySettings): object {
 	return {
 		global: { checkNewVersion: false, sendAnonymousUsage: false },
 		log: { level: "INFO" },
+		// One line per request, for each app's Proxy log (`access-log.ts`): a few fields, no headers.
+		accessLog: accessLogConfig(),
 		entryPoints: {
 			web: {
 				address: `:${WEB_PORT}`,
@@ -374,6 +377,11 @@ export class Proxy implements HostingProxy {
 		this.dynamicDir = join(dir, "dynamic");
 		this.routesDir = join(dir, "routes");
 		this.current = proxyNames(o.id);
+	}
+
+	/** The proxy's request log on this machine (`access-log.ts` reads it). */
+	get accessLogFile(): string {
+		return join(this.dir, "access", "access.log");
 	}
 
 	get names(): ProxyNames {
@@ -521,6 +529,9 @@ export class Proxy implements HostingProxy {
 		const acmeFile = join(acmeDir, "acme.json");
 		if (!existsSync(acmeFile)) writeFileSync(acmeFile, "", { mode: 0o600 });
 		chmodSync(acmeFile, 0o600);
+		const accessDir = join(this.dir, "access");
+		mkdirSync(accessDir, { recursive: true, mode: 0o755 });
+		if (!existsSync(this.accessLogFile)) writeFileSync(this.accessLogFile, "", { mode: 0o644 });
 		const argv = (n: ProxyNames) => [
 			"run", "-d", "--name", n.container, "--restart", "unless-stopped",
 			"--network", n.network,
@@ -530,6 +541,7 @@ export class Proxy implements HostingProxy {
 			"-v", `${staticFile}:/etc/traefik/traefik.yml:ro`,
 			"-v", `${this.dynamicDir}:${DYNAMIC_MOUNT}:ro`,
 			"-v", `${acmeDir}:/acme`,
+			"-v", `${accessDir}:${ACCESS_LOG_MOUNT}`,
 			...certs,
 			...dns,
 			PROXY_IMAGE,
