@@ -28,6 +28,13 @@ describe("a note printed as a PDF", () => {
 		expect(renderMarkdown("$x^2$")).toBe("<p>$x^2$</p>\n");
 	});
 
+	test("file prints draw math, retain workspace pictures and keep prices out of code spans", async () => {
+		const html = await notePrintHtml("A price $5 then `$x$`. Math: $y^2$.\n\n![Plot](uploads/plot.png)", (path) => `https://api.test/file?path=${path}`);
+		expect(html).toContain("A price $5 then <code>$x$</code>");
+		expect(html).toContain("<math");
+		expect(html).toContain("https://api.test/file?path=uploads/plot.png");
+	});
+
 	test("the printed page styles math for paper", () => {
 		const page = printDocument(`<div class="math math-block"><math display="block"><mi>x</mi></math></div>`, "Note");
 		expect(page).toContain(".math-block { margin: 0 0 0.75em; text-align: center;");

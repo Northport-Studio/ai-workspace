@@ -136,5 +136,10 @@ describe("items read/write (W2)", () => {
 		expect(versions.versions.map((v) => [v.version, v.body])).toEqual([[3, "Third text"], [2, "Second text"], [1, "First text"]]);
 		// Someone outside the org cannot read them.
 		expect((await outsider.get(`/v1/items/${made.id}/description/versions`)).status).toBe(404);
+		// Clearing is a real saved version, and a fresh editor can add text again.
+		expect((await owner.patch(`/v1/items/${made.id}`, { body: "", bodyVersion: 3 })).status).toBe(200);
+		expect((await page()).description).toMatchObject({ body: "", version: 4 });
+		expect((await member.patch(`/v1/items/${made.id}`, { body: "Restored", bodyVersion: 4 })).status).toBe(200);
+		expect((await page()).description).toMatchObject({ body: "Restored", version: 5 });
 	});
 });

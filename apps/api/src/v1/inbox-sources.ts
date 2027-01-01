@@ -44,7 +44,7 @@ const newToken = () => `yim_${randomToken(32)}`;
 
 export function registerInboxSourceRoutes(v1: App, deps: AppDeps): void {
 	const { db, env } = deps;
-	const domain = env.INBOUND_MAIL_DOMAIN?.trim().toLowerCase() || null;
+	const domain = () => env.INBOUND_MAIL_DOMAIN?.trim().toLowerCase() || null;
 	const hookUrl = (token: string) => `${env.PUBLIC_API_URL.replace(/\/$/, "")}/v1/hooks/mail/${token}`;
 	const sourceDto = (s: SourceRow, token?: string): InboxSource => ({ id: s.id, orgId: s.orgId, kind: s.kind, name: s.name, address: s.address, projectId: s.projectId, enabled: s.enabled, hookUrl: token ? hookUrl(token) : null, createdAt: s.createdAt.toISOString() });
 	const ruleDto = (r: RuleRow): InboxRule => ({ id: r.id, orgId: r.orgId, name: r.name, position: r.position, match: r.match as InboxRule["match"], actions: r.actions, enabled: r.enabled, createdAt: r.createdAt.toISOString() });
@@ -57,8 +57,9 @@ export function registerInboxSourceRoutes(v1: App, deps: AppDeps): void {
 			return a;
 		}
 		if (!/^[a-z0-9][a-z0-9._-]{0,62}$/.test(a)) throw new RequestError(400, "invalid_address", "Use letters, digits, dots, dashes or underscores.");
-		if (!domain) throw new RequestError(400, "inbound_domain_unset", "This server has no INBOUND_MAIL_DOMAIN: give a full forwarding address.");
-		return `${a}@${domain}`;
+		const currentDomain = domain();
+		if (!currentDomain) throw new RequestError(400, "inbound_domain_unset", "This server has no INBOUND_MAIL_DOMAIN: give a full forwarding address.");
+		return `${a}@${currentDomain}`;
 	};
 	const sourceRow = async (id: string): Promise<SourceRow> => {
 		const [s] = await db.select().from(inboxSource).where(eq(inboxSource.id, id));
@@ -74,7 +75,7 @@ export function registerInboxSourceRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(sources, async (c) => {
 		const scope = await requireOrgAdmin(c, c.req.valid("param").org);
 		const rows = await db.select().from(inboxSource).where(eq(inboxSource.orgId, scope.org.id)).orderBy(asc(inboxSource.createdAt));
-		return c.json({ sources: rows.map((s) => sourceDto(s)), domain }, 200);
+		return c.json({ sources: rows.map((s) => sourceDto(s)), domain: domain() }, 200);
 	});
 
 	v1.openapi(sourceAdd, async (c) => {

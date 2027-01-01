@@ -15,6 +15,18 @@ afterEach(() => t?.close());
 type Row = { key: string; value: string; source: string; restart: boolean };
 
 describe("instance settings", () => {
+	test("inbound mail routes read the domain changed in the running settings panel", async () => {
+		t = await createTestApp();
+		const alex = await t.signUp("mail-admin@northport.dev");
+		await claimAdmin(alex);
+		const org = await t.createOrg(alex, "Live mail");
+		expect((await alex.put("/v1/admin/instance-settings/INBOUND_MAIL_DOMAIN", { value: "mail.northport.dev" })).status).toBe(200);
+		expect(await body(await alex.get(`/v1/orgs/${org}/inbox/sources`))).toMatchObject({ domain: "mail.northport.dev" });
+		const made = await alex.post(`/v1/orgs/${org}/inbox/sources`, { name: "Live support", address: "support" });
+		expect(made.status).toBe(200);
+		expect(await body(made)).toMatchObject({ address: "support@mail.northport.dev" });
+	});
+
 	test("an admin sets them in the panel: stored, applied to the running API, back to the default when cleared", async () => {
 		t = await createTestApp();
 		const alex = await t.signUp("alex@northport.dev");

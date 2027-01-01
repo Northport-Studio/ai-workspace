@@ -1,6 +1,6 @@
-import { feedbackRunnerLine, RequestError } from "@yard/shared";
+import { feedbackRunnerLine, newId, RequestError } from "@yard/shared";
 import type { FeedbackContext, FeedbackToYard } from "@yard/shared/contract";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 import { setting } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 
@@ -14,6 +14,7 @@ import type { AppDeps } from "../deps.ts";
 
 /** The `setting` key: `{ on, submitUrl }`; absent means off, with the default address. */
 export const FEEDBACK_TO_YARD_KEY = "feedback.toYard";
+const PENDING_PREFIX = "feedback.toYard.pending.";
 
 /** The official Yard's feedback form, where forwarded feedback goes unless an admin names another. */
 export const OFFICIAL_FEEDBACK_SUBMIT_URL = "https://api.useyard.app/v1/feedback-forms/yard";
@@ -46,15 +47,27 @@ export async function feedbackToYard(deps: Deps): Promise<FeedbackToYard> {
 	const [row] = await deps.db.select({ value: setting.value }).from(setting).where(eq(setting.key, FEEDBACK_TO_YARD_KEY));
 	const value = (row?.value ?? {}) as { on?: unknown; submitUrl?: unknown };
 	const submitUrl = typeof value.submitUrl === "string" && validSubmitUrl(value.submitUrl) ? value.submitUrl : OFFICIAL_FEEDBACK_SUBMIT_URL;
-	return { on: !official && value.on === true, submitUrl, defaultSubmitUrl: OFFICIAL_FEEDBACK_SUBMIT_URL, official };
+	const pending = await deps.db.select({ value: setting.value }).from(setting).where(like(setting.key, `${PENDING_PREFIX}%`));
+	const errors = pending.map((r) => (r.value as { error?: string }).error).filter(Boolean);
+	return { on: !official && value.on === true, submitUrl, defaultSubmitUrl: OFFICIAL_FEEDBACK_SUBMIT_URL, official, ...(pending.length ? { delivery: { pending: pending.length, error: errors.at(-1) ?? null } } : {}) };
 }
 
 /** Turns forwarding on or off; an empty address means the official form again. The official Yard refuses it. */
-export async function setFeedbackToYard(deps: Deps, next: { on: boolean; submitUrl?: string | null }): Promise<FeedbackToYard> {
+export async function setFeedbackToYard(deps: Deps, next: { on: boolean; submitUrl?: string | null }, fetcher: typeof fetch = fetch): Promise<FeedbackToYard> {
 	const current = await feedbackToYard(deps);
 	if (current.official) throw new RequestError(409, "official_instance", "This is the official Yard: its feedback already reaches the Yard team.");
 	const submitUrl = next.submitUrl === undefined ? current.submitUrl : next.submitUrl?.trim() || OFFICIAL_FEEDBACK_SUBMIT_URL;
 	if (!validSubmitUrl(submitUrl)) throw new RequestError(400, "invalid_submit_url", "Use the https address of a Yard feedback form, ending in /v1/feedback-forms/<name>.");
+	if (next.on) {
+		try {
+			const response = await fetcher(submitUrl, { signal: AbortSignal.timeout(10_000), redirect: "error" });
+			if (!response.ok) throw new Error(`The form returned HTTP ${response.status}.`);
+			const form = await response.json() as { slug?: string; email?: string };
+			if (!form.slug || !["optional", "off"].includes(form.email ?? "")) throw new Error("Use a published form that accepts feedback without an email address.");
+		} catch (error) {
+			throw new RequestError(400, "feedback_destination_unavailable", `Forwarding was not enabled. ${error instanceof Error ? error.message : "The form could not be reached."}`);
+		}
+	}
 	const value = { on: next.on, submitUrl };
 	await deps.db.insert(setting).values({ key: FEEDBACK_TO_YARD_KEY, value }).onConflictDoUpdate({ target: setting.key, set: { value, updatedAt: new Date() } });
 	return feedbackToYard(deps);
@@ -68,16 +81,38 @@ export function forwardedEntry(input: { kind: "feature" | "bug" | "other"; title
 	return { kind: input.kind, title: `${tag}${input.title}`.slice(0, 140), body: `${input.body}${runner}`.slice(0, 5000), ...(page ? { page } : {}) };
 }
 
-/** Forwards one entry when the setting is on. Never fails the send it follows, and never waits for the form. */
+const deliveries = new WeakMap<object, Promise<void>>();
+
+/** Durable, anonymous deliveries survive a restart and are retried while forwarding remains enabled. */
+export function retryFeedbackToYard(deps: Deps, fetcher: typeof fetch = fetch): Promise<void> {
+	const running = deliveries.get(deps.db);
+	if (running) return running;
+	const work = (async () => {
+		const destination = await feedbackToYard(deps);
+		if (!destination.on) return;
+		const queued = await deps.db.select().from(setting).where(like(setting.key, `${PENDING_PREFIX}%`)).limit(50);
+		for (const row of queued) {
+			const value = row.value as { entry: ReturnType<typeof forwardedEntry>; attempts: number; error?: string };
+			try {
+				const response = await fetcher(destination.submitUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(value.entry), redirect: "error", signal: AbortSignal.timeout(10_000) });
+				if (!response.ok) throw new Error(`HTTP ${response.status}`);
+				await deps.db.delete(setting).where(eq(setting.key, row.key));
+			} catch (error) {
+				await deps.db.update(setting).set({ value: { ...value, attempts: value.attempts + 1, error: String(error).slice(0, 300) }, updatedAt: new Date() }).where(eq(setting.key, row.key));
+			}
+		}
+	})().finally(() => deliveries.delete(deps.db));
+	deliveries.set(deps.db, work);
+	return work;
+}
+
+/** Store before sending; an unavailable destination cannot lose the forwarded entry. */
 export async function forwardToYard(deps: Deps, input: Parameters<typeof forwardedEntry>[0], fetcher: typeof fetch = fetch): Promise<void> {
 	try {
 		const to = await feedbackToYard(deps);
 		if (!to.on) return;
-		void fetcher(to.submitUrl, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(forwardedEntry(input)), signal: AbortSignal.timeout(10_000) })
-			.then((res) => {
-				if (!res.ok) console.error(JSON.stringify({ tag: "feedback_to_yard_failed", status: res.status }));
-			})
-			.catch((err) => console.error(JSON.stringify({ tag: "feedback_to_yard_failed", error: String(err) })));
+		await deps.db.insert(setting).values({ key: `${PENDING_PREFIX}${newId("fbk")}`, value: { entry: forwardedEntry(input), attempts: 0 } });
+		await retryFeedbackToYard(deps, fetcher);
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "feedback_to_yard_failed", error: String(err) }));
 	}

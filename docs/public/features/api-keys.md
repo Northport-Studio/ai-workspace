@@ -5,7 +5,7 @@ description: Create, rotate and revoke personal and organization API keys, choos
 section: How-to
 group: Connect and configure
 order: 14
-updated: 2026-12-30
+updated: 2027-01-01
 covers:
   - apps/web/src/lib/settings/registry.ts
   - apps/web/src/lib/settings/ApiKeysPanel.svelte
@@ -26,6 +26,9 @@ without a browser. How to use one in a request is in the
 [API reference](../api.md).
 
 ## Personal and organization keys
+
+Keys belong to **You** or the **organization**; there is no separate project key scope.
+From project settings, choose the organization or You in the settings scope picker to manage keys.
 
 - A **personal key** acts as you, with the role you have right now in each
   organization. If your role changes, so does what the key can do. Make

@@ -24,7 +24,7 @@ let desktopId: string;
 const online = new Set<string>();
 const live = new Map<string, RunnerCapabilities>();
 const calls: { runner: string; method: string; params: Record<string, unknown> }[] = [];
-const wake = { mac: "aa:bb:cc:dd:ee:ff", broadcast: "192.168.1.255" };
+const wake = { mac: "aa:bb:cc:dd:ee:ff", broadcast: "192.168.1.255", gatewayMac: "02:11:22:33:44:55" };
 const withWake = (extra: Partial<RunnerCapabilities> = {}): RunnerCapabilities => ({ ...caps, wake, features: [MACHINE_WAKE_FEATURE], ...extra });
 
 beforeAll(async () => {
@@ -35,7 +35,7 @@ beforeAll(async () => {
 	outsider = await t.signUp("outsider@local.dev");
 	homeId = await t.addRunner(orgId, { name: "studio", capabilities: withWake() });
 	wsId = await t.addWorkspace(orgId, owner, { slug: "site", name: "Site", runnerId: homeId });
-	const [laptop] = await t.deps.db.insert(machine).values({ scope: "personal", ownerId: member.id, name: "member-mbp", tokenHash: "h-mbp", capabilities: withWake({ wake: { mac: "11:22:33:44:55:66", broadcast: "192.168.1.255" } }) }).returning();
+	const [laptop] = await t.deps.db.insert(machine).values({ scope: "personal", ownerId: member.id, name: "member-mbp", tokenHash: "h-mbp", capabilities: withWake({ wake: { gatewayMac: wake.gatewayMac, mac: "11:22:33:44:55:66", broadcast: "192.168.1.255" } }) }).returning();
 	laptopId = laptop!.id;
 	const [desk] = await t.deps.db.insert(machine).values({ scope: "personal", ownerId: owner.id, name: "owner-desk", tokenHash: "h-desk", capabilities: caps }).returning();
 	desktopId = desk!.id;
@@ -61,18 +61,22 @@ describe("wake", () => {
 		expect(() => wakePlan(m("a", "computer", caps), [], none)).toThrow(/0\.74\.0/);
 		expect(() => wakePlan(m("a", "computer", withWake()), [], none)).toThrow(/None of the machines you can use is online/);
 		// A waker on another network does not count, and the refusal names who is online elsewhere.
-		const elsewhere = m("w", "computer", withWake({ wake: { mac: "00:11:22:33:44:55", broadcast: "10.0.0.255" } }));
+		const elsewhere = m("w", "computer", withWake({ wake: { gatewayMac: wake.gatewayMac, mac: "00:11:22:33:44:55", broadcast: "10.0.0.255" } }));
 		expect(() => wakePlan(m("a", "computer", withWake()), [elsewhere], (id) => id !== "a")).toThrow(/No machine on its network is online.*\(w is online elsewhere\)/);
 		// One on its network but too old to send the packet says so.
 		const old = m("o", "computer", { ...withWake(), features: [] });
 		expect(() => wakePlan(m("a", "computer", withWake()), [elsewhere, old], (id) => id !== "a")).toThrow(/o is on its network but can't send.*Update its runner/);
-		const near = m("n", "computer", withWake({ wake: { mac: "00:11:22:33:44:56", broadcast: wake.broadcast } }));
-		expect(wakePlan(m("a", "computer", withWake()), [elsewhere, old, near], (id) => id !== "a")).toMatchObject({ via: { id: "n" }, mac: wake.mac, broadcast: wake.broadcast, reach: "lan_unverified" });
+		const near = m("n", "computer", withWake({ wake: { gatewayMac: wake.gatewayMac, mac: "00:11:22:33:44:56", broadcast: wake.broadcast } }));
+		expect(wakePlan(m("a", "computer", withWake()), [elsewhere, old, near], (id) => id !== "a")).toMatchObject({ via: { id: "n" }, mac: wake.mac, broadcast: wake.broadcast, reach: "lan" });
 	});
 
 	test("the relay is picked by network: same LAN first, then the same public address, never a different one", () => {
+		const home = { broadcast: wake.broadcast, publicIp: null, gatewayMac: wake.gatewayMac };
+		expect(wakeReach(home, { ...home })).toBe("lan");
+		expect(wakeReach(home, { ...home, gatewayMac: "02:66:77:88:99:aa" })).toBeNull();
+		expect(wakeReach(home, { ...home, gatewayMac: null })).toBeNull();
 		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: "203.0.113.5" }, { broadcast: "192.168.1.255", publicIp: "203.0.113.5" })).toBe("lan");
-		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: null }, { broadcast: "192.168.1.255", publicIp: "203.0.113.5" })).toBe("lan_unverified");
+		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: null }, { broadcast: "192.168.1.255", publicIp: "203.0.113.5" })).toBeNull();
 		// Everyone's home router hands out 192.168.1.x: a known, different public address is another house.
 		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: "203.0.113.5" }, { broadcast: "192.168.1.255", publicIp: "198.51.100.7" })).toBeNull();
 		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: "203.0.113.5" }, { broadcast: "10.0.0.255", publicIp: "203.0.113.5" })).toBe("site");
@@ -80,7 +84,7 @@ describe("wake", () => {
 		expect(wakeReach({ broadcast: "192.168.1.255", publicIp: "203.0.113.5" }, { broadcast: null, publicIp: "203.0.113.5" })).toBe("site");
 
 		const at = (id: string, broadcast: string | null, ip: string | null, features = [MACHINE_WAKE_FEATURE]) => ({
-			...m(id, "computer", broadcast ? withWake({ wake: { mac: "00:00:00:00:00:01", broadcast }, features }) : { ...caps, features }),
+			...m(id, "computer", broadcast ? withWake({ wake: { gatewayMac: wake.gatewayMac, mac: "00:00:00:00:00:01", broadcast }, features }) : { ...caps, features }),
 			lastPublicIp: ip,
 		});
 		const target = { ...m("t", "computer", withWake()), lastPublicIp: "203.0.113.5" };
@@ -91,7 +95,7 @@ describe("wake", () => {
 		const sameLan = at("same-lan", wake.broadcast, "203.0.113.5");
 		expect(() => wakePlan(target, [neighbour], up)).toThrow(/neighbour is online elsewhere/);
 		expect(wakePlan(target, [neighbour, office], up)).toMatchObject({ via: { id: "office" }, reach: "site" });
-		expect(wakePlan(target, [office, unknown], up)).toMatchObject({ via: { id: "unknown" }, reach: "lan_unverified" });
+		expect(wakePlan(target, [office, unknown], up)).toMatchObject({ via: { id: "unknown" }, reach: "lan" });
 		expect(wakePlan(target, [office, unknown, sameLan], up)).toMatchObject({ via: { id: "same-lan" }, reach: "lan" });
 		// The nearest one is too old: the next one that can send it goes.
 		expect(wakePlan(target, [at("old", wake.broadcast, "203.0.113.5", []), office], up)).toMatchObject({ via: { id: "office" } });
@@ -113,7 +117,7 @@ describe("wake", () => {
 
 	test("another member's personal machine never relays; a different public address rules a relay out", async () => {
 		// The owner's desk sits on the same broadcast address, online and able, but it is theirs alone.
-		await t.deps.db.update(machine).set({ capabilities: withWake({ wake: { mac: "66:55:44:33:22:11", broadcast: "192.168.1.255" } }) }).where(eq(machine.id, desktopId));
+		await t.deps.db.update(machine).set({ capabilities: withWake({ wake: { gatewayMac: wake.gatewayMac, mac: "66:55:44:33:22:11", broadcast: "192.168.1.255" } }) }).where(eq(machine.id, desktopId));
 		online.add(desktopId);
 		const res = await member.post(`/v1/runners/${laptopId}/wake`, { org: orgId });
 		const body = (await res.json()) as { code: string; error: string };

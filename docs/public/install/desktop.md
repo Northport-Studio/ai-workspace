@@ -204,7 +204,7 @@ After a change to the menu, check by hand on a Mac or Windows PC:
 
 ## Updates
 
-By default the app updates itself and the Yard service without asking. A new
+With **Yard online** or an HTTPS server, the app updates itself and the Yard service by default. A new
 version is checked every 6 hours, downloaded in the background, and installed
 while no agent is working (at the latest after 24 hours, once running work
 finishes; new work waits for those few minutes). Only versions signed by Yard
@@ -212,10 +212,11 @@ are installed. If a new version does not come online within 2 minutes, the
 previous one is put back ([YRD-UPDATE-001](../troubleshooting/update-rolled-back.md)).
 **Help & logs** lists past updates.
 
-Updates come from the server in use: useyard.app for **Yard online** and
-**This computer**, and your own server for **Your own server** (it serves
-its own builds, or passes on Yard's). Either way only builds signed by Yard
-install. **Settings → About** says where they come from, when the app last
+Updates come from the server in use: useyard.app for **Yard online**, and
+your own HTTPS server for **Your own server** (it serves its own builds or passes on Yard's).
+HTTP custom servers have update checks disabled; they never fall back to useyard.app.
+**This computer** makes no online update checks until you enable them in **Settings → About**;
+that switch explicitly allows contacting useyard.app for signed updates. Only builds signed by Yard install. **Settings → About** says where they come from, when the app last
 checked and what it found; **Check for updates** looks again now without
 installing anything.
 

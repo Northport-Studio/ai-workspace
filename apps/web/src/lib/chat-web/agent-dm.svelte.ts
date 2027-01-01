@@ -7,6 +7,8 @@
  * capture and the agent's cards (questions, errors).
  */
 import type { ChatQuestion } from "@yard/shared/chat";
+import { isWorkspacePath } from "@yard/shared/doc";
+import { workspaceFileHref } from "#lib/uploads.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { ChatRegistry, type ChatController, type ChatDto } from "#lib/chat/chat.svelte.ts";
@@ -42,6 +44,7 @@ export interface AgentDmDeps {
 const MOD_ENTER_KEY = "yard.chat.agent.modEnter";
 
 export class AgentDmSystem {
+	readonly fileSrc = (path: string): string | null => this.projectId && isWorkspacePath(path) ? workspaceFileHref(this.projectId, path) : null;
 	chatId = $state<string | null>(null);
 	projectId = $state<string | null>(null);
 	controller = $state.raw<ChatController | null>(null);

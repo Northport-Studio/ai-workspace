@@ -4,13 +4,13 @@ import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
-import { feedbackEntry } from "../db/schema/index.ts";
+import { feedback, feedbackEntry } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { audit } from "../lib/admin.ts";
 import { type FeedbackDraft, feedbackPageCsp, renderFeedbackForm, renderFeedbackMessage } from "../lib/feedback-form-page.ts";
 import { addEntry, addEntryLink, addFollowUps, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
 import { takeBack, takeBackToken } from "../lib/feedback-take-back.ts";
-import { feedbackToYard, setFeedbackToYard } from "../lib/feedback-to-yard.ts";
+import { feedbackToYard, isOfficialInstance, setFeedbackToYard } from "../lib/feedback-to-yard.ts";
 import { requireFeatureAt } from "../lib/features.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
@@ -129,10 +129,21 @@ export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(publicForm, async (c) => {
 		await deps.limiter.hit(`feedback-read-ip:${clientIp(c)}`, READ_LIMIT);
+		if (c.req.valid("param").slug === "yard" && isOfficialInstance(deps.env)) {
+			return c.json({ slug: "yard", title: "Feedback to the Yard team", description: "Anonymous feedback from Yard installations.", email: "off" as const, url: `${deps.env.PUBLIC_API_URL}/v1/feedback-forms/yard` }, 200);
+		}
 		return c.json(publicFormDto(deps, await openForm(c, deps, c.req.valid("param").slug)), 200);
 	});
 
 	v1.openapi(submit, async (c) => {
+		if (c.req.valid("param").slug === "yard" && isOfficialInstance(deps.env)) {
+			await deps.limiter.hit(`feedback-form-ip:${clientIp(c)}`, SUBMIT_PER_IP);
+			await deps.limiter.hit("feedback-form:yard", SUBMIT_PER_FORM);
+			const body = c.req.valid("json");
+			if (!body.title.trim() && !body.body.trim()) throw new RequestError(400, "feedback_empty", "Describe the feedback before sending it.");
+			const [row] = await deps.db.insert(feedback).values({ kind: body.kind, title: body.title, body: body.body, context: body.page ? { path: body.page } : null }).returning({ id: feedback.id });
+			return c.json({ id: row!.id }, 200);
+		}
 		const form = await openForm(c, deps, c.req.valid("param").slug);
 		return c.json({ id: await takeSubmission(c, deps, form, "api", c.req.valid("json")) }, 200);
 	});

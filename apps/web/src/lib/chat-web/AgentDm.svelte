@@ -6,8 +6,10 @@
 	 * the context meter and the ⌘↵ switch. Its system is the page's `AgentDmSystem`.
 	 */
 	import { tick } from "svelte";
-	import { Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, TextArea } from "@yard/shared/ui";
+	import { AttachmentCard, Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, TextArea } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { turnImages } from "#lib/chat/turn-images.ts";
+	import { previewKind } from "#lib/files/preview-kind.ts";
 	import { clockTime } from "#lib/chat/feed.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
@@ -87,8 +89,10 @@
 								{#if m.role === "agent"}<Badge tone="accent" icon="bot">Agent</Badge>{/if}
 								<span class="p-c3 p-num">{clockTime(m.createdAt)}</span>
 							</div>
-							{#if m.text}<AgentReply text={m.text} />{/if}
-							{#if m.attachments.length}<p class="p-c3">{m.attachments.length === 1 ? "1 file" : `${m.attachments.length} files`} attached</p>{/if}
+							<AgentReply text={m.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} moreImages={m.role === "agent" ? turnImages(m.text, m.activity) : undefined} />
+							{#each m.attachments as path (path)}
+								<AttachmentCard name={path.split("/").at(-1) ?? path} kind={previewKind(path) === "image" ? "image" : previewKind(path) === "video" ? "video" : "file"} src={dm.fileSrc(path)} onopen={() => { const url = dm.fileSrc(path); if (url) window.open(url, "_blank", "noopener"); }} />
+							{/each}
 						</div>
 					</div>
 				{/if}
@@ -98,7 +102,7 @@
 					<span class="bot" aria-hidden="true"><Icon name="bot" size={16} /></span>
 					<div class="p-msg-body">
 						<div class="p-msg-meta"><b>Agent</b><span class="p-c3">{live.activity.findLast((a) => !a.parent)?.label ?? "Working…"}</span></div>
-						{#if live.text}<AgentReply text={live.text} streaming />{/if}
+						{#if live.text}<AgentReply text={live.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} streaming />{/if}
 					</div>
 				</div>
 			{/if}

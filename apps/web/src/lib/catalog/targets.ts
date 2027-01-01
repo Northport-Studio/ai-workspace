@@ -374,35 +374,36 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 
 export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// ── Marketing screenshots (`--marketing`) ──────────────────────
-	{ id: "marketing-spec", marketing: "spec", path: "/:org/w/:workspace/c/:container?tab=plan", waitFor: "[data-spec-pane] [data-spec-editor] .paper-doc h1, [data-plan-tab]", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-spec", marketing: "spec", path: "/:org/:project/items/:item?tab=plan", waitFor: "[data-item-page] [data-item-plan]", needsStack: true, as: "alex", only: "desktop" },
 	// Start work, and let the scripted agent finish: its commits fill the Git view, and its report is on the project page.
 	{
 		id: "marketing-report",
 		marketing: "report",
-		path: "/:org/w/:workspace/c/:container",
-		waitFor: "[data-project-card='report'][data-report-state='read'] [data-report-title]",
+		path: "/:org/:project/items/:item",
+		waitFor: "[data-item-page] [data-item-conversation]",
 		needsStack: true,
 		as: "alex",
 		only: "desktop",
-		steps: [{ waitFor: "[data-spec-actions] button, [data-view='container'][data-container-status='done']" }, { clickIfPresent: "[data-spec-actions] button:text-is('Start work')" }, { waitFor: "[data-view='container'][data-container-status='done'] [data-project-card='report'][data-report-state='read']", long: true }, { hover: "[data-project-card='report'] [data-report-title]" }, NO_TOAST],
+		steps: [NO_TOAST],
 	},
-	{ id: "marketing-git", marketing: "git", path: "/:org/w/:workspace/c/:container?tab=changes", waitFor: "[data-worktree] [role='listbox'] [role='option'] >> nth=1", needsStack: true, as: "alex", only: "desktop" },
+	{ id: "marketing-git", marketing: "git", path: "/:org/:project/items/:item?tab=changes", waitFor: "[data-item-page] [data-item-tab='changes']", needsStack: true, as: "alex", only: "desktop" },
 	// The workspace as it opens: Home with its one composer, what needs you and recent files, as the demo workspace has
 	// them (a real agent, five projects, five files), without the sidebar, as the hero draws it.
 	{
 		id: "marketing-board",
 		marketing: "board",
-		path: "/:org/w/:workspace",
-		waitFor: "[data-view='home'] [data-home-section='needs-you'] [data-home-row]",
+		path: "/:org/:project/items?layout=board",
+		waitFor: "[data-items-board]",
 		needsStack: true,
 		as: "alex",
-		home: true,
 		only: "desktop",
 		mocks: [...DEMO_HOME_MOCKS, MARKETING_LIBRARY],
-		steps: [{ store: ["yard:frame", JSON.stringify({ sidebarOpen: false })] }, { waitFor: "[data-view='home'] h1" }, { clickIfPresent: "[data-bind-prompt] button[aria-label='Not now']" }, { clickIfVisible: "[data-bind-prompt] button[aria-label='Not now']" }, { waitFor: "[data-home-section='recent'] [data-home-row]" }],
+		steps: [NO_TOAST],
 	},
 	// The homepage's tour: Everything (context), Mods, Computers, from the demo workspace as it is.
-	...(["everything", "mods", "computers"] as const).map((place): CaptureTarget => ({ id: `marketing-${place}`, marketing: place, path: `/:org/w/:workspace/${place}`, waitFor: `[data-view='${place}']`, needsStack: true, as: "alex", only: "desktop", steps: [NO_TOAST] })),
+	{ id: "marketing-everything", marketing: "everything", path: "/:org/:project/items", waitFor: "[data-items-list] [data-item-row]", needsStack: true, as: "alex", only: "desktop", steps: [NO_TOAST] },
+	{ id: "marketing-mods", marketing: "mods", path: "/:org/settings/mods", waitFor: "[data-page='settings'] .settings-main", needsStack: true, as: "alex", only: "desktop", steps: [NO_TOAST] },
+	{ id: "marketing-computers", marketing: "computers", path: "/:org/settings/machines", waitFor: "[data-org-section='machines']", needsStack: true, as: "alex", only: "desktop", steps: [NO_TOAST] },
 
 	// ── The design system: its front page, then each section whole ──
 	{ id: "design-system", path: "/design-system", waitFor: "[data-section='overview'] a" },
@@ -608,6 +609,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "photos-lightbox", path: "/:org/:project/photos", waitFor: "[data-lightbox='ph_crane'] [data-lightbox-image]", steps: [{ click: "[data-photo='ph_crane']" }], mocks: PHOTO_MOCKS, needsStack: true, as: "alex" },
 	// Settings: a project's repos, and the org's machines.
 	{ id: "settings-repos", path: "/:org/:project/settings/repos", waitFor: "[data-project-section='repositories'] :is([data-repositories], [data-repositories-empty])", needsStack: true, as: "alex" },
+	{ id: "settings-work", path: "/:org/:project/settings/work", waitFor: "[data-project-section='general'] [data-verification-depth]", needsStack: true, as: "alex" },
 	{ id: "settings-machines", path: "/:org/settings/machines", waitFor: "[data-machines-table] [data-machine], [data-add-machine]", needsStack: true, as: "alex" },
 	{ id: "settings-machines-remote-prompt", path: "/:org/settings/machines", waitFor: "[data-remote-prompt='rrn_capture01']", mocks: REMOTE_PROMPT_MOCKS, needsStack: true, as: "alex" },
 	// Settings › Features (D5): calendar, insights, feedback and preview, for the org and for a project.

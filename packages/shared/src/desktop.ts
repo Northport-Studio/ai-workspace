@@ -110,18 +110,20 @@ export const OFFICIAL_UPDATE_FEED = "https://api.useyard.app/v1/desktop/latest/l
 /**
  * Where the desktop app looks for its own updates, following the server in use: your own server's
  * `/v1/desktop/latest/latest.json` (which serves its own builds or passes the official manifest on), the official feed
- * for Yard online and for This computer (a local server publishes no builds). Your own server only over https: the
- * updater refuses anything else, and an address that is not one falls back to the official feed. Either way only a
- * build signed with the key the app was built with installs.
+ * for Yard online. This computer uses the official feed only after explicit online-update consent. Custom servers
+ * require HTTPS; HTTP and invalid addresses disable updates instead of falling back externally. Only a build signed
+ * with the key the app was built with installs.
  */
-export function updateFeed(server: Pick<ServerChoice, "kind" | "apiUrl"> | null): string {
-	if (server?.kind !== "custom") return OFFICIAL_UPDATE_FEED;
+export function updateFeed(server: Pick<ServerChoice, "kind" | "apiUrl"> | null, onlineLocal = false): string | null {
+	if (!server) return null;
+	if (server.kind === "local") return onlineLocal ? OFFICIAL_UPDATE_FEED : null;
+	if (server.kind === "official") return OFFICIAL_UPDATE_FEED;
 	try {
 		const url = new URL(server.apiUrl);
-		if (url.protocol !== "https:" || url.username || url.password) return OFFICIAL_UPDATE_FEED;
+		if (url.protocol !== "https:" || url.username || url.password) return null;
 		return `${url.origin}${url.pathname.replace(/\/+$/, "").replace(/\/v1$/, "")}/v1/desktop/latest/latest.json`;
 	} catch {
-		return OFFICIAL_UPDATE_FEED;
+		return null;
 	}
 }
 

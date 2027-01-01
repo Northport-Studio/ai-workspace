@@ -32,7 +32,7 @@ export const metaMethods = {
 	 * `replace`: the bundles named get exactly these run files (`runs/*.json` not named are removed).
 	 */
 	"meta.write": defineMethod(
-		z.object({ workspaceId: z.string().min(1).max(64), files: z.array(MetaWriteFile).max(META_WRITE_MAX_FILES), now: z.boolean().optional(), replace: z.boolean().optional() }),
+		z.object({ workspaceId: z.string().min(1).max(64), files: z.array(MetaWriteFile).max(META_WRITE_MAX_FILES), now: z.boolean().optional(), replace: z.boolean().optional(), createItems: z.boolean().optional() }),
 		z.object({ written: z.number().int(), skipped: z.number().int() }),
 	),
 } as const;

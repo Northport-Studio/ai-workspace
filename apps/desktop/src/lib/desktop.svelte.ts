@@ -293,7 +293,7 @@ export class Desktop {
 		// The shell updates itself only while automatic updates are on, like the runner, and from the server in use.
 		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
 		if (this.state) {
-			const feed = updateFeed(this.state.server);
+			const feed = updateFeed(this.state.server, this.state.updates.auto);
 			if (feed !== this.feedSent) void tauri?.core?.invoke?.("set_update_feed", { url: feed }).then(() => (this.feedSent = feed), () => {});
 		}
 		if (tauri && !this.lastCheck && !this.checkingUpdates) void tauri.core?.invoke?.("last_update_check", {}).then((c) => c && (this.lastCheck = c as UpdateCheck), () => {});

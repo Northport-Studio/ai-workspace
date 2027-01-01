@@ -159,7 +159,7 @@
 								{#if entry.kind === "turn" && entry.steps > 0}<span class="p-c3">· {plural(entry.steps, "step")}</span>{/if}
 							</div>
 							<!-- As Chat draws a reply: pictures, ```view cards, references as chips. -->
-							{#if entry.text}<div class="text"><AgentReply text={entry.text} fileHref={href} fileSrc={src} {referenceChip} {objectChip} {examples} {exampleHref} version={entry.id} /></div>{/if}
+							{#if entry.text || (entry.kind === "turn" && entry.images?.length)}<div class="text"><AgentReply text={entry.text} moreImages={entry.kind === "turn" ? entry.images : undefined} fileHref={href} fileSrc={src} {referenceChip} {objectChip} {examples} {exampleHref} version={entry.id} /></div>{/if}
 							{#if entry.kind === "turn" && entry.card}
 								{@const card = entry.card}
 								<ItemRunCard {card} title={`${agentName}'s turn`} {onapprovediff} {onrequestchanges} onfollowup={onfollowup ? () => onfollowup(card) : undefined} />

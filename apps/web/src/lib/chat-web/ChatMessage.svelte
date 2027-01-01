@@ -124,7 +124,7 @@
 			<textarea class="p-input edit" rows="2" aria-label="Edit message" bind:value={draft} onkeydown={editKey} use:focus></textarea>
 			<p class="p-c3 hint">Enter saves · Esc cancels</p>
 		{:else}
-			{#if shown}<AgentReply text={shown} referenceChip={chips.referenceChip} objectChip={chips.objectChip} />{/if}
+			{#if shown}<AgentReply {fileSrc} text={shown} referenceChip={chips.referenceChip} objectChip={chips.objectChip} />{/if}
 			{#if message.editedAt}<span class="p-c3 edited">(edited)</span>{/if}
 			{#if cards}
 				{#each shared.shared as s (s.thread)}

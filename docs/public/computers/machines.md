@@ -5,7 +5,7 @@ description: Settings → Machines lists every computer, server and phone of you
 section: How-to
 group: Connect and configure
 order: 2
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/api/src/v1/machines.ts
   - apps/api/src/lib/sync-peers.ts
@@ -104,7 +104,9 @@ subnet; the signal arrives if the router passes it on). A machine that last
 connected from a different internet address is on another network, even when
 its local addresses look the same, and is never picked. Yard knows the
 internet address only when the server runs behind a trusted proxy
-(`TRUST_PROXY`); without it, the local network alone decides.
+(`TRUST_PROXY`). Without that, runners report their gateway's hardware address: matching gateway and broadcast
+addresses identify the same LAN. Different gateways are different networks even if both use 192.168.1.x.
+If neither a shared public address nor a shared gateway can be established, Yard refuses to guess a relay.
 
 **Wake** is on the Machines page, on a machine's own page, on the organization
 home's **Machines** card, and on a project whose machine is offline.

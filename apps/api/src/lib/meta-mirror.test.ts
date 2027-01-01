@@ -63,9 +63,9 @@ describe("meta mirrors (DM23)", () => {
 		const res = await writeProjectMeta(t.deps, ws);
 		expect(calls.every((c) => c.method === "meta.write" && c.params.now && c.params.replace)).toBe(true);
 		const files = filesOf();
-		expect(new Set(files.map((f) => f.bundle))).toEqual(new Set([".yard/items/MET-4.item"]));
+		expect(new Set(files.map((f) => f.bundle))).toEqual(new Set([".yard/items/MET-4.item", ".yard/items/MET-5.item"]));
 		expect(res.files).toBe(files.length);
-		expect(files.map((f) => f.file).sort()).toEqual(["chat.jsonl", "comments.jsonl", "item.json", expect.stringMatching(/^runs\/rrn_/), "state.json"] as never);
+		expect(files.filter((f) => f.bundle === ".yard/items/MET-4.item").map((f) => f.file).sort()).toEqual(["chat.jsonl", "comments.jsonl", "item.json", expect.stringMatching(/^runs\/rrn_/), "state.json"] as never);
 		const meta = JSON.parse(file("item.json"));
 		expect(meta).toMatchObject({ schema: "yard/item@1", id: itemId, key: "MET", n: 4, ref: "MET-4", title: "Fix login" });
 		// DM3: the plan is in today's shape.

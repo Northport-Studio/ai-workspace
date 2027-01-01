@@ -12,7 +12,7 @@ export function registerMetaHandlers(this: Runner): void {
 	});
 	this.registry.method("meta.write", (p) => {
 		this.account(p.workspaceId);
-		if (p.now || p.replace) return this.meta.writeNow(p.workspaceId, p.files, { replace: p.replace });
+		if (p.now || p.replace) return this.meta.writeNow(p.workspaceId, p.files, { replace: p.replace, createItems: p.createItems });
 		this.meta.enqueue(p.workspaceId, p.files);
 		return { written: 0, skipped: 0 };
 	});

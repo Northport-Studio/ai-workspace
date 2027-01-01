@@ -71,6 +71,22 @@ beforeAll(async () => {
 afterAll(() => t.close());
 
 describe("asking first", () => {
+	test("concurrent web and desktop answers record one decision and dispatch at most once", async () => {
+		for (const choices of [["once", "deny"], ["deny", "once"], ["once", "once"]] as const) {
+			const run = await start(carl);
+			const otherProcess = new (t.deps.remoteRuns.constructor as typeof import("./remote-runs.ts").RemoteRuns)(t.deps);
+			const results = await Promise.allSettled([
+				t.deps.remoteRuns.decide(run.id, choices[0], { userId: alex.id, via: "web" }),
+				otherProcess.decide(run.id, choices[1], { userId: alex.id, via: "desktop" }),
+			]);
+			expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+			const decisions = await t.deps.db.select().from(remoteRunDecision).where(eq(remoteRunDecision.remoteRunId, run.id));
+			expect(decisions).toHaveLength(1);
+			expect(sentTo("remote.run", run.id)).toHaveLength(decisions[0]!.choice === "deny" ? 0 : 1);
+			await cancel(run.id);
+		}
+	});
+
 	test("a run waits for the computer's owner, with a preview of what would run, and nothing is sent before", async () => {
 		const run = await start(carl);
 		expect(run.state).toBe("queued");

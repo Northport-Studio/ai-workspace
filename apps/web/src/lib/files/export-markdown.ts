@@ -124,10 +124,10 @@ export async function printMarkdown(html: string, title: string, heading?: strin
  * A note's Markdown as the printed page's HTML, its math (`$…$`, `$$…$$`) drawn as a doc's PDF draws it: as MathML,
  * which the browser draws itself, so the page needs no stylesheet or font. KaTeX is loaded only when there is math.
  */
-export async function notePrintHtml(text: string): Promise<string> {
-	if (!text.includes("$")) return renderMarkdown(text);
+export async function notePrintHtml(text: string, workspaceUrl?: (path: string) => string | null): Promise<string> {
+	if (!text.includes("$")) return renderMarkdown(text, { workspaceUrl });
 	const { renderMath } = await import("@yard/shared/math");
-	return renderMarkdown(text, { math: (latex, display) => renderMath(latex, { display, output: "mathml" }).html });
+	return renderMarkdown(text, { workspaceUrl, math: (latex, display) => renderMath(latex, { display, output: "mathml" }).html });
 }
 
 /**

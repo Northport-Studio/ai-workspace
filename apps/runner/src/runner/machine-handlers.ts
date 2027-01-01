@@ -3,12 +3,14 @@ import { FILES_REVEAL_FEATURE, MACHINE_WAKE_FEATURE } from "@yard/shared/protoco
 import { hostExec } from "../exec.ts";
 import { revealFile } from "../machine/reveal.ts";
 import { sendWake, wakeInfo } from "../machine/wake.ts";
+import { gatewayMac } from "../machine/gateway.ts";
 import type { Runner } from "../runner.ts";
 
 /** What `capabilities` says about this machine's own side (since 0.74.0): where it can be woken, and whether it is a desktop. */
-export function machineCapabilities(desktop: boolean) {
+export async function machineCapabilities(desktop: boolean) {
+	const wake = wakeInfo(networkInterfaces());
 	return {
-		wake: wakeInfo(networkInterfaces()),
+		wake: wake ? { ...wake, gatewayMac: await gatewayMac() } : null,
 		desktop,
 		features: desktop ? [MACHINE_WAKE_FEATURE, FILES_REVEAL_FEATURE] : [MACHINE_WAKE_FEATURE],
 	};

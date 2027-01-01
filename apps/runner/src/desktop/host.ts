@@ -291,10 +291,10 @@ export function hostDesktopDeps(input: { version: string; compiled: boolean; def
 		connections: (dataDir) => loadConnections(dataDir),
 		updates(dataDir) {
 			const h = loadHistory(dataDir);
-			const auto = autoUpdateOn(dataDir);
+			const auto = autoUpdateOn(dataDir, serverKind(url()) === "local");
 			return { notice: h.notice ?? null, entries: h.entries.slice(-20), auto, available: auto ? null : (h.available?.version ?? null) };
 		},
-		setAutoUpdate,
+		setAutoUpdate: (dataDir, on) => setAutoUpdate(dataDir, on, serverKind(url()) === "local"),
 		async server() {
 			const api = url();
 			const answer = await health(api);

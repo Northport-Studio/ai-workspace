@@ -259,7 +259,7 @@ export async function dispatchQueue(deps: WorkDeps, now = new Date()): Promise<n
 	const rows = await db
 		.select()
 		.from(itemQueue)
-		.where(and(eq(itemQueue.state, "pending"), sql`(${itemQueue.heldUntil} is null or ${itemQueue.heldUntil} <= ${now})`))
+		.where(and(eq(itemQueue.state, "pending"), sql`(${itemQueue.heldUntil} is null or ${itemQueue.heldUntil} <= ${now.toISOString()})`))
 		.orderBy(asc(itemQueue.projectId), asc(itemQueue.position), asc(itemQueue.createdAt))
 		.limit(200);
 	const afterIds = rows.map((r) => r.afterItemId).filter((id): id is string => !!id);

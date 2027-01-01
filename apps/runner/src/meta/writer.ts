@@ -70,7 +70,23 @@ export class MetaWriter {
 	 * Writes the files now (and whatever was queued for the same workspace). With `replace`, each bundle named keeps
 	 * only the `runs/*.json` named in `files`.
 	 */
-	writeNow(workspaceId: string, files: readonly MetaWriteFile[], options: { replace?: boolean } = {}): WriteResult {
+	writeNow(workspaceId: string, files: readonly MetaWriteFile[], options: { replace?: boolean; createItems?: boolean } = {}): WriteResult {
+		if (options.createItems) {
+			const account = this.deps.account(workspaceId);
+			if (account && layoutVersion(account.home) === 2) for (const f of files) {
+				if (f.file !== "item.json" || !/^\.yard\/items\/[A-Za-z0-9][A-Za-z0-9._-]*\.item$/.test(f.bundle)) continue;
+				resolveBundle(account.home, f.bundle);
+				const data = JSON.parse(canonicalMeta(f.file, f.data));
+				if (data.schema !== "yard/item@1" || !data.id) continue;
+				if (!isDir(resolveBundle(account.home, f.bundle))) {
+					safeWrite(account.home, `${f.bundle}/spec.md`, data.instructions ?? "", 0o664);
+					this.deps.chown?.(resolveBundle(account.home, f.bundle), account);
+				}
+				// item.md is the bundle's main file (and Raw's first file); spec.md remains the work plan.
+				safeWrite(account.home, `${f.bundle}/item.md`, data.body ?? "", 0o664);
+				this.deps.chown?.(resolveBundle(account.home, f.bundle), account);
+			}
+		}
 		this.enqueue(workspaceId, files);
 		const result = this.flush(workspaceId);
 		if (options.replace) this.pruneRuns(workspaceId, files);

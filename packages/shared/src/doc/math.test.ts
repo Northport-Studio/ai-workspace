@@ -30,6 +30,10 @@ const roundTrips = (node: PmNode): string => {
 };
 
 describe("math in Markdown", () => {
+	test("a price never consumes dollars inside a code span", () => {
+		expect(read("A price $5 then `$x$`.")).toEqual([["A price $5 then ", "$x$", "."]]);
+	});
+
 	test("$…$ in a line and $$…$$ on lines of their own read as math", () => {
 		expect(read("Euler: $e^{i\\pi}+1=0$.")).toEqual([["Euler: ", { math: "e^{i\\pi}+1=0" }, "."]]);
 		expect(read("$$\n\\int_0^1 x^2\\,dx\n$$")).toEqual([{ block: "\\int_0^1 x^2\\,dx" }]);

@@ -358,6 +358,7 @@ export class Runner {
 		this.hosting.register(this.registry);
 		this.remote = new RemoteRunner({
 			driver: this.driver,
+			journalDir: resolve(config.dataDir, "state", "remote-runs"),
 			// One account that belongs to no workspace: its box sees run directories only, never a workspace's files.
 			box: async ({ gpu, kvm }) => {
 				const account = await this.accounts.ensureWorkspace({ workspaceId: REMOTE_RUNS_WORKSPACE, orgId: "org_remoteruns" });
@@ -715,7 +716,7 @@ export class Runner {
 		this.boxes.dockerAvailable = !!found.sandboxedDocker;
 		this.boxes.kvmGid = found.kvm?.gid ?? null;
 		this.lastCapabilities = found;
-		const machine = machineCapabilities(this.config.desktop === true);
+		const machine = await machineCapabilities(this.config.desktop === true);
 		return { ...found, hosting: await this.hosting.capabilities(), vault: true, loginTerminal: true, remoteRuns: true, runMove: true, wake: machine.wake, desktop: machine.desktop, features: [...OBJECT_FEATURES, ...AUTOMATION_FEATURES, ...LIVE_DOC_FEATURES, ...CODE_FEATURES, ...machine.features], quota: this.quota.report(), ...(this.options.control ? { control: this.options.control.state() } : {}) };
 	}
 

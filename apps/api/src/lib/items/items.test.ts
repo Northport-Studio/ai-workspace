@@ -7,6 +7,7 @@ import { itemMergeJob, expectedItemCount } from "../migrate/jobs/item-merge.ts";
 import { normalizeScanJob } from "../migrate/jobs/normalize-scan.ts";
 import { runJob } from "../migrate/run.ts";
 import { allocateItemNumber, itemFollows, refreshItemStatus, resolveItem, syncContainerItem, syncTaskItem } from "./index.ts";
+import { readDescription, writeDescription } from "./description.ts";
 
 let t: TestApp;
 let owner: TestUser;
@@ -125,6 +126,18 @@ describe("item-merge (DM11)", () => {
 });
 
 describe("dual-write (DM12)", () => {
+	test("a supported legacy edit updates the versioned description and the body agents read", async () => {
+		const legacy = await addTask(other, 490, { body: "Original" });
+		await syncTaskItem(db(), legacy.id);
+		const row = (await itemOf({ taskId: legacy.id }))!;
+		await writeDescription(db(), row, { body: "New editor", userId: owner.id, via: "web" });
+		await db().update(task).set({ body: "Legacy editor" }).where(eq(task.id, legacy.id));
+		await syncTaskItem(db(), legacy.id);
+		const current = (await itemOf({ taskId: legacy.id }))!;
+		expect(current.body).toBe("Legacy editor");
+		expect(await readDescription(db(), current)).toMatchObject({ body: "Legacy editor", version: 3, via: "legacy" });
+	});
+
 	test("numbers come from item_seq, shared with tasks", async () => {
 		const a = await allocateItemNumber(db(), other);
 		const b = await allocateItemNumber(db(), other);

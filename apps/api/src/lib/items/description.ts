@@ -40,7 +40,7 @@ const unversioned = (row: ItemRow): VersionRow | null => (row.body?.trim() ? { b
 /** The item's description now, or null when it has none. */
 export async function readDescription(db: Db, row: ItemRow): Promise<ItemDescription | null> {
 	const [latest] = await versionsOf(db, row.id, 1);
-	if (latest) return latest.body.trim() ? dto(latest) : null;
+	if (latest) return dto(latest);
 	const old = unversioned(row);
 	if (!old) return null;
 	const [who] = old.userId ? await db.select({ name: user.name }).from(user).where(eq(user.id, old.userId)) : [];
@@ -60,7 +60,7 @@ export async function descriptionVersions(db: Db, row: ItemRow): Promise<ItemDes
  * meanwhile the save is refused (409 `description_conflict`) so nobody's text is written over unseen. The same text
  * again saves nothing. Returns the item row as it is now.
  */
-export async function writeDescription(db: Db, row: ItemRow, edit: { body: string; base?: number; userId: string; via: string }): Promise<{ row: ItemRow; changed: boolean }> {
+export async function writeDescription(db: Db, row: ItemRow, edit: { body: string; base?: number; userId: string | null; via: string }): Promise<{ row: ItemRow; changed: boolean }> {
 	return db.transaction(async (tx) => {
 		// One writer at a time per item: the row lock orders concurrent saves, so versions never collide.
 		const [locked] = await tx.select().from(item).where(eq(item.id, row.id)).for("update");

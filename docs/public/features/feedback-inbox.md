@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a project, through a hoste
 section: How-to
 group: Work together
 order: 18
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -222,6 +222,16 @@ Without a key, a server can post to a published form:
 another site is refused, so link to the hosted form from a web page instead.
 
 Every route is in the [API reference](../api.md) under **feedback**.
+
+## Forward in-app feedback to the Yard team
+
+On a self-hosted server, **Admin → Feedback → Also send feedback to the Yard team** is off by default.
+Enabling it checks that the destination is a published form accepting entries without an email address.
+The official server provides `/v1/feedback-forms/yard` directly to its admin inbox; it needs no project form setup.
+Forwarded entries contain their kind, title, details, page and any environment details, without name or email.
+Failed deliveries are kept on this server and retried every minute while forwarding is enabled, including after
+a restart. Admin → Feedback shows how many are waiting and the last delivery error. A custom submit address
+can be saved before enabling forwarding.
 
 ## Connect your app {#connect-your-app}
 

@@ -69,6 +69,8 @@ function escaped(src: string, at: number, from = 0): boolean {
 export function closingDollar(src: string, open: number, max = src.length, raw = false): number {
 	if (src.charCodeAt(open) !== DOLLAR || isSpace(src[open + 1]) || src[open + 1] === "$") return -1;
 	for (let at = open + 2; at < max; at++) {
+		// A currency amount cannot consume a dollar inside a Markdown code span.
+		if (!raw && src[at] === "`" && !escaped(src, at, open + 1)) return -1;
 		if (src.charCodeAt(at) !== DOLLAR || (!raw && escaped(src, at, open + 1))) continue;
 		if (!isSpace(src[at - 1]) && !isDigit(src[at + 1])) return at;
 	}

@@ -38,7 +38,8 @@ Yard for desktop asks which Yard to use on its first screen (**Yard server:
 … · Change**). You can change it later in **Settings → Server**.
 
 - **This computer**: everything runs here: Yard itself, your accounts and
-  your projects. Nothing leaves this computer, and only you can reach it, at
+  your projects. Online update checks are off until you enable them in Settings → About.
+  Your local server is reachable only from this computer, at
   `http://127.0.0.1:8080`. You can add other computers as runners later: run
   the server so they can reach it ([A server](computers/server.md)) and
   [connect them](computers/another-computer.md).

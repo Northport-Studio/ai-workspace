@@ -3,10 +3,11 @@ import { OFFICIAL_UPDATE_FEED, updateFeed } from "./desktop.ts";
 
 describe("updateFeed: the desktop app's updates follow the server in use", () => {
 	test("Yard online, This computer and no server yet use the official feed", () => {
-		expect(updateFeed(null)).toBe(OFFICIAL_UPDATE_FEED);
+		expect(updateFeed(null)).toBeNull();
 		expect(updateFeed({ kind: "official", apiUrl: "https://api.useyard.app" })).toBe(OFFICIAL_UPDATE_FEED);
 		// A local server publishes no desktop builds: it never becomes the feed, whatever its address.
-		expect(updateFeed({ kind: "local", apiUrl: "http://127.0.0.1:8787" })).toBe(OFFICIAL_UPDATE_FEED);
+		expect(updateFeed({ kind: "local", apiUrl: "http://127.0.0.1:8787" })).toBeNull();
+		expect(updateFeed({ kind: "local", apiUrl: "http://127.0.0.1:8787" }, true)).toBe(OFFICIAL_UPDATE_FEED);
 	});
 
 	test("your own server over https is asked for its manifest", () => {
@@ -18,9 +19,6 @@ describe("updateFeed: the desktop app's updates follow the server in use", () =>
 	});
 
 	test("an address the updater would refuse falls back to the official feed", () => {
-		expect(updateFeed({ kind: "custom", apiUrl: "http://yard.lan:8787" })).toBe(OFFICIAL_UPDATE_FEED);
-		expect(updateFeed({ kind: "custom", apiUrl: "https://user:pw@yard.example.com" })).toBe(OFFICIAL_UPDATE_FEED);
-		expect(updateFeed({ kind: "custom", apiUrl: "not a url" })).toBe(OFFICIAL_UPDATE_FEED);
-		expect(updateFeed({ kind: "custom", apiUrl: "" })).toBe(OFFICIAL_UPDATE_FEED);
+		for (const apiUrl of ["http://yard.lan:8787", "https://user:pw@yard.example.com", "not a url", ""]) expect(updateFeed({ kind: "custom", apiUrl })).toBeNull();
 	});
 });

@@ -24,9 +24,10 @@ import {
 	tryNormalize,
 } from "@yard/shared/normalize";
 import { META_FILE_MAX_BYTES, type MetaWriteFile } from "@yard/shared/protocol";
+import { itemKey } from "@yard/shared/item";
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { SESSION_NEED_KEY } from "./remote-approval.ts";
-import { chat, chatMessage, comment, commentThread, item, remoteRun, workspace } from "../db/schema/index.ts";
+import { chat, chatMessage, comment, commentThread, item, itemDescription, remoteRun, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { RunnerCallError } from "./link-registry.ts";
 
@@ -122,6 +123,7 @@ export async function itemMetaFiles(db: Deps["db"], rows: readonly ItemRow[], ke
 	const items = rows.filter((r) => r.bundlePath);
 	if (!items.length) return [];
 	const itemIds = items.map((r) => r.id);
+	const descriptions = await db.select().from(itemDescription).where(inArray(itemDescription.itemId, itemIds)).orderBy(asc(itemDescription.version));
 	const containerIds = items.flatMap((r) => (r.containerId ? [r.containerId] : []));
 	const byContainer = new Map(items.flatMap((r) => (r.containerId ? [[r.containerId, r.id] as const] : [])));
 
@@ -183,7 +185,7 @@ export async function itemMetaFiles(db: Deps["db"], rows: readonly ItemRow[], ke
 	return items.flatMap((row) => {
 		const bundle = row.bundlePath!;
 		return [
-			{ bundle, file: "item.json", data: json(itemMeta(row, key)) },
+			{ bundle, file: "item.json", data: json({ ...itemMeta(row, key), descriptionVersions: descriptions.filter((d) => d.itemId === row.id) }) },
 			{ bundle, file: "state.json", data: json(itemState(row)) },
 			{ bundle, file: "chat.jsonl", data: jsonl(chatLines.get(row.id) ?? []) },
 			{ bundle, file: "comments.jsonl", data: jsonl(commentLines.get(row.id) ?? []) },
@@ -202,7 +204,7 @@ async function send(deps: Deps, runnerId: string, projectId: string, files: Meta
 			bytes += files[i]!.data.length;
 			batch.push(files[i++]!);
 		}
-		const res = await deps.links.call(runnerId, "meta.write", { workspaceId: projectId, files: batch, now: options.now, replace: options.replace }, { timeoutMs: 120_000 });
+		const res = await deps.links.call(runnerId, "meta.write", { workspaceId: projectId, files: batch, now: options.now, replace: options.replace, createItems: true }, { timeoutMs: 120_000 });
 		written += res.written;
 	}
 	return written;
@@ -221,7 +223,11 @@ export async function writeProjectMeta(deps: Deps, projectId: string): Promise<{
 	const ws = await projectOf(deps.db, projectId);
 	if (!ws) throw new RunnerCallError("not_found", "No such project.");
 	if (!ws.runnerId) throw new RunnerCallError("runner_offline", "This project is not on a computer.");
-	const rows = await deps.db.select().from(item).where(and(eq(item.projectId, projectId), isNotNull(item.bundlePath), isNull(item.deletedAt)));
+	const rows = await deps.db.select().from(item).where(and(eq(item.projectId, projectId), isNull(item.deletedAt)));
+	for (const row of rows) if (!row.bundlePath) {
+		row.bundlePath = `.yard/items/${itemKey(ws.key, row.number)}.item`;
+		await deps.db.update(item).set({ bundlePath: row.bundlePath }).where(and(eq(item.id, row.id), isNull(item.bundlePath)));
+	}
 	const files = await itemMetaFiles(deps.db, rows, ws.key);
 	if (!files.length) return { files: 0 };
 	return { files: await send(deps, ws.runnerId, projectId, files, { now: true, replace: true }) };
@@ -258,6 +264,11 @@ export class MetaMirror {
 	start(): void {
 		if (this.untap) return;
 		this.untap = this.deps.broker.tap((channel, name, payload) => this.observe(channel, name, payload));
+		this.deps.links.onStatus(async (runnerId, online) => {
+			if (!online || !this.untap) return;
+			const projects = await this.deps.db.select({ id: workspace.id }).from(workspace).where(and(eq(workspace.runnerId, runnerId), eq(workspace.layoutVersion, 2)));
+			for (const project of projects) await writeProjectMeta(this.deps, project.id).catch((err) => console.warn(JSON.stringify({ tag: "meta_reconnect_failed", project: project.id, error: String(err) })));
+		});
 	}
 
 	stop(): void {

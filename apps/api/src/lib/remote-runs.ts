@@ -20,7 +20,7 @@
 import { canEditWorkspace, isRemoteRunDone, needKey, needLabel, newId, type Need, REMOTE_APPROVAL_MINUTES, REMOTE_OUTPUT_MAX_BYTES, REMOTE_PREVIEW_FILES, REMOTE_RUN_DEFAULT_MINUTES, REMOTE_RUNS_PER_PROJECT, type RemoteRunApproval, type RemoteRunChoice, type RemoteRunState, RequestError, runnerMeets, runnerMissingFix, runnerNeedState, runnerOs } from "@yard/shared";
 import type { ProjectNeeds, RemoteRunDto, RemoteRunGrant, RemoteRunner, RemoteRunLog, WorkspaceRunners } from "@yard/shared/contract";
 import { channels, type RemoteLogLine, type RemoteRunStatus, type RunnerCapabilities } from "@yard/shared/protocol";
-import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { AppDeps } from "../deps.ts";
 import { container, remoteRun, remoteRunDecision, runner, runnerNeedCheck, user, workspace, workspaceRunner } from "../db/schema/index.ts";
 import { approversOf, buildPreview, grantsFor, installPromptOffers, postPrompt, REMOTE_SESSION_DEFAULT_MINUTES, SESSION_NEED_KEY, settlePrompt, standingGrant, summaryOf } from "./remote-approval.ts";
@@ -90,6 +90,13 @@ export class RemoteRuns {
 		// Answered in the desktop app on the target computer: only that runner may answer for it.
 		this.deps.links.on("remote.decision", (runnerId, p) => void this.serial(p.runId, () => this.onDesktopDecision(runnerId, p.runId, p.choice)));
 		installPromptOffers(this.deps);
+		this.deps.links.onStatus(async (runnerId, online) => {
+			if (!online) return;
+			const queued = await this.deps.db.select().from(remoteRun).where(and(eq(remoteRun.runnerId, runnerId), eq(remoteRun.state, "queued"), ne(remoteRun.needKey, SESSION_NEED_KEY)));
+			for (const row of queued) if (row.approval?.state === "approved") {
+				await this.serial(row.id, () => this.launch(row.id)).catch((error) => console.error(JSON.stringify({ tag: "remote_dispatch_recovery_failed", runId: row.id, error: String(error) })));
+			}
+		});
 		// Prompts left waiting by an earlier process still end at their time.
 		this.rearming = this.rearm().catch((err) => console.error(JSON.stringify({ tag: "remote_prompt_rearm_failed", error: String(err instanceof Error ? err.message : err) })));
 	}
@@ -556,7 +563,8 @@ export class RemoteRuns {
 	private async expire(runId: string): Promise<void> {
 		const [row] = await this.deps.db.select().from(remoteRun).where(eq(remoteRun.id, runId));
 		if (!row || row.state !== "queued" || row.approval?.state !== "waiting") return;
-		await this.deps.db.update(remoteRun).set({ approval: { ...row.approval, state: "expired", at: new Date().toISOString() } }).where(eq(remoteRun.id, runId));
+		const [expired] = await this.deps.db.update(remoteRun).set({ approval: { ...row.approval, state: "expired", at: new Date().toISOString() } }).where(and(eq(remoteRun.id, runId), eq(remoteRun.state, "queued"), sql`${remoteRun.approval}->>'state' = 'waiting'`)).returning({ id: remoteRun.id });
+		if (!expired) return;
 		if (row.needKey === SESSION_NEED_KEY) {
 			this.clearPrompt(row);
 			await this.settleSession(row, "refused", `Nobody answered the permission prompt on ${row.runnerName} within ${REMOTE_APPROVAL_MINUTES} minutes.`);
@@ -581,11 +589,18 @@ export class RemoteRuns {
 		const [row] = await db.select().from(remoteRun).where(eq(remoteRun.id, runId));
 		const a = row?.approval;
 		if (!row || !a || (who.via !== "desktop" && (!who.userId || !a.approvers.includes(who.userId)))) throw new RequestError(404, "run_not_found", "There is no remote run waiting for your answer with that id.");
-		if (row.state !== "queued" || a.state !== "waiting") throw new RequestError(409, "already_decided", a.state === "waiting" ? "This run has ended." : `This run was already ${a.state === "expired" ? "cancelled: nobody answered in time" : a.state === "denied" ? `denied${a.by ? ` by ${a.by}` : ""}` : `allowed${a.by ? ` by ${a.by}` : ""}`}.`);
+		if (row.state !== "queued" || a.state !== "waiting") throw new RequestError(409, "already_decided", "This run has already been answered or ended.");
+		if (new Date(a.preview.expiresAt).getTime() <= Date.now()) {
+			await this.expire(runId);
+			throw new RequestError(409, "already_decided", "The permission prompt expired.");
+		}
 		const by = who.userId ? ((await this.names([who.userId])).get(who.userId) ?? null) : null;
-		await db.insert(remoteRunDecision).values({ workspaceId: row.workspaceId, containerId: row.containerId, runnerId: row.runnerId, runnerName: row.runnerName, remoteRunId: row.id, choice, via: who.via, decidedBy: who.userId, summary: summaryOf(a.preview) });
 		const next: RemoteRunApproval = { ...a, state: choice === "deny" ? "denied" : "approved", choice, by, via: who.via, at: new Date().toISOString() };
-		await db.update(remoteRun).set({ approval: next }).where(eq(remoteRun.id, runId));
+		await db.transaction(async (tx) => {
+			const [claimed] = await tx.update(remoteRun).set({ approval: next }).where(and(eq(remoteRun.id, runId), eq(remoteRun.state, "queued"), sql`${remoteRun.approval}->>'state' = 'waiting'`)).returning({ id: remoteRun.id });
+			if (!claimed) throw new RequestError(409, "already_decided", "This run was already answered or ended.");
+			await tx.insert(remoteRunDecision).values({ workspaceId: row.workspaceId, containerId: row.containerId, runnerId: row.runnerId, runnerName: row.runnerName, remoteRunId: row.id, choice, via: who.via, decidedBy: who.userId, summary: summaryOf(a.preview) });
+		});
 		console.log(JSON.stringify({ tag: "remote_run_decided", runId, runner: row.runnerId, choice, via: who.via }));
 		this.clearPrompt(row);
 		if (row.needKey === SESSION_NEED_KEY) return this.toDto(await this.settleSession(row, choice === "deny" ? "refused" : "allowed", choice === "deny" ? `Denied${by ? ` by ${by}` : ""} on the permission prompt.` : null));

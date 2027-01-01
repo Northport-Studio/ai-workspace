@@ -94,7 +94,7 @@ export const Ipv4 = z.string().regex(/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0
  * address of its main interface and that network's broadcast address. Machines with the same broadcast are on one
  * network, so one of them can send the packet.
  */
-export const WakeInfo = z.object({ mac: MacAddress, broadcast: Ipv4 });
+export const WakeInfo = z.object({ mac: MacAddress, broadcast: Ipv4, gatewayMac: MacAddress.nullable().optional() });
 export type WakeInfo = z.infer<typeof WakeInfo>;
 
 export const RunnerCapabilities = z.object({

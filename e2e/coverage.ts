@@ -38,6 +38,7 @@ const AGENT = ["chat", "spec-flow", "project-page", "docs"] as const;
 const PAGES = ["walkthrough", "smoke"] as const;
 
 export const RULES: readonly Rule[] = [
+	{ why: "inserting Files and Chat references into persisted docs", paths: ["apps/web/src/lib/library/{insert-into-doc.svelte.ts,InsertIntoDoc.svelte,DocPicker.svelte}", "apps/web/src/lib/prototypes/doc-insert*", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/files/**"], run: ["insert-doc"] },
 	{
 		why: "the phone (O54, O55): its shell, tab bar, More sheet and install prompt, the manifest and the service worker that keeps the static shell offline",
 		paths: ["apps/web/src/lib/shell/phone/**", "apps/web/src/service-worker/**", "apps/web/static/{manifest.webmanifest,install.js,theme.js}"],

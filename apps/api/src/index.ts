@@ -20,6 +20,7 @@ import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
 import { startModWorker } from "./lib/mods/webhooks.ts";
 import { DigestSender } from "./lib/digest.ts";
+import { retryFeedbackToYard } from "./lib/feedback-to-yard.ts";
 
 
 export interface BootOptions {
@@ -96,6 +97,10 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 	// What can wait until the server listens. Goals were removed: their rows stay in the database unread.
 	// The email digest (O11): off where mail is not configured.
 	const digest = new DigestSender(deps);
+	let feedbackWork = Promise.resolve();
+	const retryFeedback = () => { feedbackWork = retryFeedbackToYard(deps).catch((error) => console.error(JSON.stringify({ tag: "feedback_retry_failed", error: String(error) }))); };
+	const feedbackTimer = env.NODE_ENV !== "test" ? setInterval(retryFeedback, 60_000) : null;
+	feedbackTimer?.unref();
 	const started = (async () => {
 		// After the recovery above: an item left resolving by the restart is looked at again.
 		await deps.mergeQueue.start();
@@ -136,6 +141,8 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps,
 		async stop() {
 			await started;
+			if (feedbackTimer) clearInterval(feedbackTimer);
+			await feedbackWork;
 			deps.scheduler.stop();
 			deps.containers.shutdown();
 			deps.mergeQueue.shutdown();

@@ -34,7 +34,8 @@
 	}
 	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck, webWindow = false, onwebwindow, lastCheck = null, checkingUpdates = false, oncheckupdates }: Props = $props();
 
-	const feedHost = $derived(new URL(updateFeed(desk.server)).host);
+	const feed = $derived(updateFeed(desk.server, desk.updates.auto));
+	const feedHost = $derived(feed ? new URL(feed).host : null);
 	const checkLine = $derived.by(() => {
 		if (checkingUpdates) return "Checking…";
 		if (!lastCheck) return "Not checked yet since the app started.";
@@ -119,18 +120,18 @@
 			</div>
 		</SettingsSection>
 
-		<SettingsSection layout="field" title="About" description={`Yard ${desk.version}. Updates come from ${feedHost}, the server in use. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
+		<SettingsSection layout="field" title="About" description={`Yard ${desk.version}. ${feedHost ? `Updates come from ${feedHost}.` : "Online update checks are off. Use an HTTPS server, or enable online updates for This computer."} Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
 			<div class="flex flex-wrap items-center gap-3" data-update-check={lastCheck?.result ?? "none"}>
 				<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) {lastCheck?.result === 'failed' ? 'text-danger-text' : ''}">{checkLine}</span>
 				<Button size="sm" onclick={oncheckupdates} disabled={!oncheckupdates || checkingUpdates} loading={checkingUpdates}>Check for updates</Button>
 			</div>
 			<div class="flex items-center gap-3" data-auto-update>
-				<span class="flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
+				<span class="flex-1 text-(length:--text-sm)/(--lh)">{desk.server?.kind === "local" ? "Allow online update checks and automatic signed updates from useyard.app." : desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
 				<Toggle checked={desk.updates.auto} label="Automatic updates" onchange={onauto} />
 			</div>
 			{#if !desk.updates.auto}
 				<div class="flex flex-wrap items-center gap-3" data-update-now>
-					<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : "No newer version found yet; Yard checks every 6 hours."}</span>
+					<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.available ? `Yard ${desk.updates.available} is available.` : feed ? "No newer version found yet; Yard checks every 6 hours." : "No online checks while updates are disabled."}</span>
 					<Button size="sm" variant={desk.updates.available ? "primary" : "ghost"} onclick={onupdate}>Update now</Button>
 				</div>
 			{/if}

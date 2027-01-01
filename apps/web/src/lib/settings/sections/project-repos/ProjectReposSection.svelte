@@ -274,12 +274,7 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 0 24px;
 	}
-	@media (min-width: 1280px) {
-		.pr-cols {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-			align-items: start;
-		}
-	}
+
 	.pr-col {
 		min-width: 0;
 		display: flex;

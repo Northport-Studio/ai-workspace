@@ -136,7 +136,7 @@ export const HOME = {
 			{ icon: "laptop" as IconName, text: "macOS, Windows and Linux" },
 			{ icon: "lock" as IconName, text: "Your files stay on your machine" },
 		],
-		shot: { name: "everything", alt: "A Yard workspace: its projects, chat and agents side by side" },
+		shot: { name: "everything", alt: "Yard Items in the Pane shell, grouped by status with linked work" },
 	},
 	logos: {
 		label: "Works with the tools you already use",
@@ -170,7 +170,7 @@ export const HOME = {
 					{ b: "You approve", text: "before anything is pushed or merged" },
 				],
 				more: { label: "How agents work", href: "/docs/features/agents" },
-				shot: { name: "report", alt: "An agent's report with the changes it made" },
+				shot: { name: "report", alt: "An item's conversation with its agent and linked work" },
 			},
 		],
 	},
@@ -190,7 +190,7 @@ export const HOME = {
 				kicker: { icon: "frame" as IconName, text: "Prototypes" },
 				title: "Share a clickable build, get feedback as comments",
 				body: "Agents build prototypes from items and docs. People click through and comment, and every comment links back.",
-				shot: { name: "board", alt: "A Yard board with a prototype and its comments" },
+				shot: { name: "board", alt: "The Items board with work grouped by status" },
 			},
 		],
 		minis: [

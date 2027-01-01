@@ -76,10 +76,12 @@ type Waker = Pick<MachineDb, "id" | "name" | "displayName" | "kind" | "capabilit
  * network's 192.168.1.255 is everyone's, so a known, different public address rules it out); `site`, another subnet
  * behind the same public address, which gets a directed broadcast the router may pass. Null: not on its network.
  */
-export function wakeReach(target: { broadcast: string; publicIp: string | null }, w: { broadcast: string | null; publicIp: string | null }): "lan" | "lan_unverified" | "site" | null {
+export function wakeReach(target: { broadcast: string; publicIp: string | null; gatewayMac?: string | null }, w: { broadcast: string | null; publicIp: string | null; gatewayMac?: string | null }): "lan" | "lan_unverified" | "site" | null {
 	const bothIps = !!target.publicIp && !!w.publicIp;
 	if (bothIps && target.publicIp !== w.publicIp) return null;
-	if (w.broadcast === target.broadcast) return bothIps ? "lan" : "lan_unverified";
+	const bothGateways = !!target.gatewayMac && !!w.gatewayMac;
+	if (bothGateways && target.gatewayMac!.toLowerCase() !== w.gatewayMac!.toLowerCase()) return null;
+	if (w.broadcast === target.broadcast && (bothIps || bothGateways)) return "lan";
 	return bothIps ? "site" : null;
 }
 
@@ -100,9 +102,9 @@ export function wakePlan(target: WakeTarget, machines: Waker[], isOnline: (id: s
 	const up = machines.filter((w) => w.id !== target.id && w.kind !== "phone" && isOnline(w.id));
 	if (!up.length) throw new RequestError(409, "no_waker", "None of the machines you can use is online to send the wake signal. Wake it by hand, or keep one machine on its network awake.");
 	const near = up
-		.map((w) => ({ w, reach: wakeReach({ broadcast: info.broadcast, publicIp: target.lastPublicIp ?? null }, { broadcast: w.capabilities?.wake?.broadcast ?? null, publicIp: w.lastPublicIp ?? null }) }))
+		.map((w) => ({ w, reach: wakeReach({ broadcast: info.broadcast, publicIp: target.lastPublicIp ?? null, gatewayMac: info.gatewayMac }, { broadcast: w.capabilities?.wake?.broadcast ?? null, publicIp: w.lastPublicIp ?? null, gatewayMac: w.capabilities?.wake?.gatewayMac }) }))
 		.filter((x): x is { w: Waker; reach: "lan" | "lan_unverified" | "site" } => x.reach !== null)
-		.sort((a, b) => REACH_RANK[a.reach] - REACH_RANK[b.reach]);
+		.sort((a, b) => REACH_RANK[a.reach] - REACH_RANK[b.reach] || Number(!!b.w.lastPublicIp) - Number(!!a.w.lastPublicIp));
 	const names = (list: Waker[]) => (list.length > 3 ? `${list.slice(0, 2).map(nameOfMachine).join(", ")} and ${list.length - 2} more` : list.map(nameOfMachine).join(", "));
 	if (!near.length) throw new RequestError(409, "no_waker", `No machine on its network is online to send the wake signal (${names(up)} ${up.length === 1 ? "is" : "are"} online elsewhere). Wake it by hand, or keep one machine on its network awake.`);
 	const able = near.find((x) => (x.w.capabilities?.features ?? []).includes(MACHINE_WAKE_FEATURE));

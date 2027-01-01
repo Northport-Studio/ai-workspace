@@ -45,6 +45,25 @@ afterAll(async () => {
 });
 
 describe("phone layouts", () => {
+	test("a chat channel and its thread keep a single title and fit the phone", journey("phone-layout-chat", () => [phone], async () => {
+		phone ??= await e2e.open("alex", `/${e2e.seeded.org.slug}/chat`, PHONE, { touch: true });
+		await phone.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/chat`, { waitUntil: "domcontentloaded" });
+		await phone.locator("[data-chat-row]", { hasText: "asset-library" }).first().click();
+		await phone.waitForURL(/\/chat\/cnv_/, T);
+		await phone.locator("[data-chat-stream]").waitFor(T);
+		expect(await phone.locator("[data-channel-head] h1").isVisible()).toBe(false);
+		await fits(phone, PHONE.width);
+		const field = phone.locator("[data-composer-field]:visible").first();
+		await field.fill("Phone thread layout check");
+		await field.press("Enter");
+		const message = phone.locator("[data-message]", { hasText: "Phone thread layout check" }).first();
+		await message.waitFor(T);
+		await message.getByRole("button", { name: "Reply in thread", exact: true }).click({ force: true });
+		await phone.locator("[data-thread-panel]").waitFor(T);
+		await fits(phone, PHONE.width);
+		await keepShot(phone, "phone-layout-chat-thread");
+	}), 60_000);
+
 	test(
 		"an item page with a long title and 30 attached files: a compact head, nothing wider than the screen",
 		journey("phone-layout-item", () => [phone, desk], async () => {
@@ -82,7 +101,7 @@ describe("phone layouts", () => {
 			const org = e2e.seeded.org.slug;
 			phone ??= await e2e.open("alex", `/${org}/settings`, PHONE, { touch: true });
 			const sections = ["general", "members", "storage", "usage", "api-keys", "models", "machines", "account", "notifications", "personal-api-keys", "agents", "github-accounts", "appearance", "my-features"];
-			const project = ["repos", "access", "resources", "processes", "items", "members"];
+			const project = ["work", "repos", "access", "resources", "processes", "items", "members"];
 			for (const path of [...sections.map((s) => `/${org}/settings/${s}`), ...project.map((s) => `/${org}/${scope}/settings/${s}`)]) {
 				await phone.goto(`${e2e.baseUrl}${path}`, { waitUntil: "domcontentloaded" });
 				await phone.locator("[data-page='settings'] .settings-main").waitFor(T);

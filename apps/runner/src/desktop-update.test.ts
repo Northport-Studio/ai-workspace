@@ -17,6 +17,16 @@ function keys() {
 }
 
 describe("when a desktop runner updates", () => {
+	test("local mode requires separate online-update consent, including after an upgrade", () => {
+		const dir = tmp();
+		updatePersistedConfig(dir, { desktop: true, apiUrl: "http://127.0.0.1:8787", autoUpdate: true });
+		expect(autoUpdateOn(dir)).toBe(false);
+		setAutoUpdate(dir, true);
+		expect(autoUpdateOn(dir)).toBe(true);
+		setAutoUpdate(dir, false);
+		expect(autoUpdateOn(dir)).toBe(false);
+	});
+
 	test("idle: at once; busy: when idle, and after 24 hours new turns wait", () => {
 		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: false, now, history: empty, signed: true })).toEqual({ action: "install" });
 		expect(decideUpdate({ latest: "0.15.0", current: "0.14.0", busy: true, now, history: empty, signed: true })).toEqual({ action: "wait", drain: false, since: now.toISOString() });

@@ -69,6 +69,9 @@
 </header>
 
 <style>
+	@media (max-width: 599px) {
+		.title, .desc { display: none; }
+	}
 	.head {
 		display: flex;
 		flex-direction: column;

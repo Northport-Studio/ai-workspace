@@ -7,11 +7,13 @@
  * to the item (`lib/aliases.ts`).
  */
 import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { itemKey } from "@yard/shared/item";
 import type { Db } from "../../db/client.ts";
 import { canvasSheet, chat, container, goal, item, itemAttachment, itemCheck, itemCriterion, itemRepo, mergeQueueItem, modInstall, modKv, project, task } from "../../db/schema/index.ts";
 import { type AliasRow, addAliases } from "../aliases.ts";
 import { type ContainerRow, itemFromLegacy, type TaskRow } from "./legacy.ts";
 import { allocateItemNumber, bumpItemSeq } from "./numbers.ts";
+import { writeDescription } from "./description.ts";
 
 export interface SyncResult {
 	itemId: string;
@@ -128,9 +130,13 @@ export async function syncItem(db: Db, ref: { containerId?: string | null; taskI
 			if (number !== existing.number) {
 				await addAliases(txDb, [{ orgId: p.orgId, kind: "item_number", scopeId: projectId, oldValue: String(existing.number), targetKind: "item", targetId: existing.id }]);
 			}
+			const updates = followed(fields, existing, !!t);
+			if (updates.body !== undefined && updates.body !== existing.body) {
+				await writeDescription(txDb, existing, { body: updates.body ?? "", userId: t?.createdBy ?? existing.createdBy, via: "legacy" });
+			}
 			await txDb
 				.update(item)
-				.set({ ...followed(fields, existing, !!t), number, ...(parentId !== undefined ? { parentId } : {}) })
+				.set({ ...updates, number, bundlePath: existing.bundlePath ?? `.yard/items/${itemKey(p.key, number)}.item`, ...(parentId !== undefined ? { parentId } : {}) })
 				.where(eq(item.id, existing.id));
 			row = { id: existing.id, number };
 		} else {
@@ -138,7 +144,7 @@ export async function syncItem(db: Db, ref: { containerId?: string | null; taskI
 			if (t) await bumpItemSeq(txDb, projectId, t.number);
 			const [ins] = await txDb
 				.insert(item)
-				.values({ ...fields, orgId: p.orgId, projectId, number, parentId: parentId ?? null, createdAt: t?.createdAt ?? c?.createdAt })
+				.values({ ...fields, orgId: p.orgId, projectId, number, bundlePath: `.yard/items/${itemKey(p.key, number)}.item`, parentId: parentId ?? null, createdAt: t?.createdAt ?? c?.createdAt })
 				.returning({ id: item.id, number: item.number });
 			row = ins!;
 			created = true;

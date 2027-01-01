@@ -45,9 +45,10 @@ connect behind `TRUST_PROXY`), with Wake on the org home's Machines card; the in
 
 - **Places finer than a town.** The bundled list names the nearest larger town; a village or a park needs a bigger
   offline table (GeoNames cities1000, ~2 MB), which would go to the API's data, not the web bundle.
-- **Wake without a trusted proxy.** Without `TRUST_PROXY` the API knows no public address, so two homes on the same
-  router range (192.168.1.255) look like one network and a relay in the other home may be tried; the runner could
-  report its gateway's MAC to tell them apart.
+Wake compares reported gateway MAC addresses when trusted public addresses are unavailable. A shared private
+broadcast address alone never proves two machines share a network; when neither identity is known, Wake refuses
+the relay with a reason. New item bundles, description versions, concurrent permission answers and file print math
+have regression coverage. Desktop local update checks require opt-in; HTTP custom servers never use an external fallback.
 - **The desktop shell.** `open_web` sets `window.__YARD_DESKTOP__` only on a new "Yard" window; a window already open
   learns its machine on the next start.
 

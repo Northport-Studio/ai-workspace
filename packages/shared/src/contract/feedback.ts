@@ -158,7 +158,7 @@ export const SetFeedbackConnectionBody = z.object({ workspaceId: z.string().max(
  * where the setting is not offered (its admins are the Yard team).
  */
 export const FeedbackToYard = z
-	.object({ on: z.boolean(), submitUrl: z.string(), defaultSubmitUrl: z.string(), official: z.boolean() })
+	.object({ on: z.boolean(), submitUrl: z.string(), defaultSubmitUrl: z.string(), official: z.boolean(), delivery: z.object({ pending: z.number(), error: z.string().nullable() }).optional() })
 	.meta({ id: "FeedbackToYard" });
 export type FeedbackToYard = z.infer<typeof FeedbackToYard>;
 /** `submitUrl` null goes back to the official form; left out, it stays. */

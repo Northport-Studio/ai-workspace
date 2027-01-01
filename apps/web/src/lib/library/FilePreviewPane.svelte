@@ -11,8 +11,7 @@
 	import MarkdownPictures from "#lib/chat/MarkdownPictures.svelte";
 	import { richEditor } from "#lib/editor/load.svelte.ts";
 	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
-	import { exportNote, printMarkdown, readWholeFile } from "#lib/files/export-markdown.ts";
-	import { renderMarkdown } from "#lib/chat/markdown.ts";
+	import { exportNote, notePrintHtml, printMarkdown, readWholeFile } from "#lib/files/export-markdown.ts";
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import { formatBytes } from "@yard/shared";
@@ -56,7 +55,7 @@
 	async function printWhole(shown: NonNullable<typeof markdownText>) {
 		const url = path ? canvas.host.fileUrl(path) : null;
 		const whole = shown.truncated && url ? await readWholeFile(url).catch(() => null) : null;
-		await printMarkdown(whole === null || !url ? (shown.html ?? "") : renderMarkdown(whole, { workspaceUrl: workspaceUrlFor(url) }), blockTitle);
+		await printMarkdown(await notePrintHtml(whole ?? shown.text, url ? workspaceUrlFor(url) : undefined), blockTitle);
 	}
 	const size = $derived(block.type === "file" || block.type === "image" ? (block as { size?: number }).size : undefined);
 </script>

@@ -292,6 +292,7 @@ export async function start(config: RunnerConfig, hooks: { onConnected?: (runner
 		};
 
 		const check = async () => {
+			if (config.desktop && /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(config.apiUrl ?? "") && !autoUpdateOn(config.dataDir)) return;
 			// An update asked for "when idle" whose last hold ended without the runner noticing.
 			await runner.installPendingUpdate();
 			try {

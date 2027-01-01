@@ -109,9 +109,9 @@ test(
 
 describe("the old workspace tabs, as project sections", () => {
 	test(
-		"General (on API keys): a switch is saved with Save, pull requests bring pushing with them, and a member can only look",
+		"Work settings: a switch is saved with Save, pull requests bring pushing with them, and a member can only look",
 		journey("settings-general", pages, async () => {
-			const general = await openAt(alex, "api-keys");
+			const general = await openAt(alex, "work");
 			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
 			// Nothing changed: no Save. A change brings it.
 			const save = general.getByRole("button", { name: "Save" });
@@ -137,7 +137,7 @@ describe("the old workspace tabs, as project sections", () => {
 			expect(await workspace()).toMatchObject({ autoApproveSpec: false, autoPush: true, autoOpenPr: true, prProjectContext: true });
 
 			// A member reads the same section; nothing in it can be changed, and there is no Archive.
-			const hers = await openAt(hannah, "api-keys");
+			const hers = await openAt(hannah, "work");
 			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
 			expect(await hers.getByRole("switch", { name: "Delete project worktrees when done" }).isDisabled()).toBe(true);
 			expect(await hers.getByText("Archive workspace").count()).toBe(0);
@@ -463,8 +463,8 @@ describe("the old workspace tabs, as project sections", () => {
 			await until("it is set up", () => e2e.api<{ status: string }>("alex", `/v1/workspaces/${doomed.id}`), (ws) => ws.status === "ready", 60_000);
 			const home = await e2e.api<{ project: { key: string | null } }>("alex", `/v1/projects/${doomed.id}/home`);
 			const doomedKey = home.project.key ?? doomed.slug;
-			await alex.goto(`${e2e.baseUrl}/${org}/${doomedKey}/settings/api-keys`, { waitUntil: "domcontentloaded" });
-			const general = panel(alex, "api-keys");
+			await alex.goto(`${e2e.baseUrl}/${org}/${doomedKey}/settings/work`, { waitUntil: "domcontentloaded" });
+			const general = panel(alex, "work");
 			await general.getByRole("button", { name: "Archive", exact: true }).click({ timeout: 20_000 });
 			const confirm = alex.getByRole("dialog", { name: 'Archive "Billing portal"?' });
 			// Cancel keeps it; the second time it goes.

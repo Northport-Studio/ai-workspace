@@ -120,13 +120,16 @@
 				<Switch checked={toYard.on} label="Also send feedback to the Yard team" disabled={admin.busy !== null} onchange={(on) => void setToYard(on)} />
 			</div>
 		</div>
-		{#if toYard.on}
+		{#if toYard.delivery}
+			<p class="p-card-body p-c2" role="status">{toYard.delivery.pending} forwarded entries waiting. {toYard.delivery.error ?? "Sending…"} Failed deliveries retry every minute while forwarding is on.</p>
+		{/if}
+		{#if toYard}
 			<div class="p-card-body fb-connect-body fb-address">
 				<div class="fb-address-field">
 					<TextField size="sm" label="Submit address" placeholder={toYard.defaultSubmitUrl} hint="Leave empty for the official Yard feedback form." value={addressValue} oninput={(v) => (address = v)} />
 				</div>
 				{#if address !== null}
-					<Button variant="secondary" size="sm" loading={admin.busy === "feedback-to-yard"} disabled={admin.busy !== null} onclick={() => void setToYard(true, address ?? "")}>Save address</Button>
+					<Button variant="secondary" size="sm" loading={admin.busy === "feedback-to-yard"} disabled={admin.busy !== null} onclick={() => void setToYard(toYard.on, address ?? "")}>Save address</Button>
 				{/if}
 			</div>
 		{/if}

@@ -236,7 +236,8 @@ for (const target of targets) {
 		const path = pathOf(target.path);
 		// A page that needs no stack (the public site) is ready once it has loaded and its `waitFor` shows: its status
 		// line and session check may keep the network busy, so "network idle" may never come.
-		const settled = target.needsStack ? "networkidle" : "load";
+		// Live pages keep polling and streaming. The target's own selector proves it is ready.
+		const settled = target.needsStack ? "domcontentloaded" : "load";
 		// The site's status line reads Yard's own status page only in a build that names one (VITE_PUBLIC_STATUS_SLUG),
 		// which a seeded stack has none of: answered here for such a build, so the browser logs no 404 (without an answer
 		// the site shows a plain "Status" link). Registered before the target's mocks, so a target's own answer wins.

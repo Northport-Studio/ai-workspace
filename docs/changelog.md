@@ -4,6 +4,17 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.77.0: Merge review fixes (2027-01-01)
+
+Remote permission answers are atomic, and runner dispatch records prevent duplicate execution after a restart.
+Description clearing and legacy edits preserve version history. New items have bundles and older unbundled items
+are materialized when their computer reconnects. Chat resolves attachments and restores generated-image galleries.
+Project settings no longer advertise an unsupported API-key scope; Repos uses one column on desktop.
+Phone Chat has one title and accessible message actions. Files PDF export draws math and keeps code spans literal.
+Local online updates require consent; custom HTTP servers never use an external fallback. Feedback validates its
+destination, retries durable anonymous deliveries and has a built-in receiver on the official server. Wake uses
+gateway identity when no trusted public IP is available. Marketing product shots show the rewritten app.
+
 ## 0.76.0: Item descriptions, rich conversations, phone layouts, setup and remote run permission (2027-01-01)
 
 ### Items and conversations

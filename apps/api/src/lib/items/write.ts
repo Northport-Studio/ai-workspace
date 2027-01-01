@@ -29,13 +29,13 @@ export async function projectKeyOf(db: Db, projectId: string): Promise<string | 
 export async function createItem(deps: ItemWriteDeps, scope: { orgId: string; projectId: string }, values: NewItem, toDto: (row: ItemRow, key: string) => unknown = (row) => ({ id: row.id })): Promise<{ row: ItemRow; key: string }> {
 	const { db } = deps;
 	const number = await allocateItemNumber(db, scope.projectId);
+	const key = itemKey(await projectKeyOf(db, scope.projectId), number);
 	const [inserted] = await db
 		.insert(item)
-		.values({ ...values, orgId: scope.orgId, projectId: scope.projectId, number, unstarted: values.unstarted ?? true })
+		.values({ ...values, orgId: scope.orgId, projectId: scope.projectId, number, bundlePath: `.yard/items/${key}.item`, unstarted: values.unstarted ?? true })
 		.returning();
 	const derived = await itemStatusOf(db, inserted!);
 	const [row] = await db.update(item).set({ derivedStatus: derived.status, derivedReason: derived.reason }).where(eq(item.id, inserted!.id)).returning();
-	const key = itemKey(await projectKeyOf(db, scope.projectId), number);
 	publishProject(deps.broker, scope.projectId, "item.created", { projectId: scope.projectId, itemId: row!.id, key, item: toDto(row!, key) });
 	return { row: row!, key };
 }

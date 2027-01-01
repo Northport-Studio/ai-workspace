@@ -189,6 +189,6 @@ When an agent links a file it made for you in a reply or a report, a
 A doc, and a Markdown file opened in Files, have **Export** with **Markdown
 (.md)** and **PDF**. **Markdown (.md)** saves the text. **PDF** opens your
 browser's print dialog on the rendered page alone; choose **Save as PDF**
-there. The PDF is made in your browser: nothing is sent anywhere. A note's PDF
-draws its math (`$…$` and `$$…$$`) as a doc's PDF does; see
+there. The PDF is made in your browser: nothing is sent anywhere. Both Markdown files and notes
+draw their math (`$…$` and `$$…$$`) as a doc's PDF does; see
 [Math](docs.md#math).

@@ -11,6 +11,8 @@
  * written into the project's `.yard/remote/<run>/`, through the path jail (`unpackArtifacts`).
  */
 import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileAtomic } from "../persist.ts";
 import type { RemoteRunParams, RemoteRunStatus } from "@yard/shared/protocol";
 import type { BoxDriver, BoxSpec, ExecHandle } from "../box/driver.ts";
 import { runInBox } from "../box/driver.ts";
@@ -78,6 +80,8 @@ export const PROBE_SCRIPT = [
 
 export interface RemoteRunDeps {
 	driver: BoxDriver;
+	/** Runner-owned state, outside every box mount: durable dispatch deduplication. */
+	journalDir?: string;
 	/** The box remote runs go in, started, with a GPU or KVM when the need asks; `release` lets it idle again. */
 	box(options: { gpu: boolean; kvm: boolean }): Promise<{ spec: BoxSpec; release: () => void }>;
 	/** Gives a path the runner wrote (as root) to the box's account. */
@@ -107,11 +111,29 @@ export class RemoteRunner {
 		if (this.runs.has(p.runId)) return { accepted: true };
 		if (this.runs.size >= MAX_REMOTE_RUNS) throw new RpcError("runner_busy", `This computer already has ${MAX_REMOTE_RUNS} remote runs going; try again when one has ended.`);
 		if (!p.probe && !p.command.trim()) throw new RpcError("invalid_params", "a command to run");
+		let journal: string | null = null;
+		if (this.deps.journalDir) {
+			if (!/^rrn_[A-Za-z0-9_-]+$/.test(p.runId)) throw new RpcError("invalid_params", "a remote run id");
+			mkdirSync(this.deps.journalDir, { recursive: true, mode: 0o700 });
+			journal = join(this.deps.journalDir, `${p.runId}.json`);
+			try {
+				writeFileSync(journal, JSON.stringify({ started: true }), { flag: "wx", mode: 0o600 });
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+				const saved = JSON.parse(readFileSync(journal, "utf8")) as RemoteRunStatus & { started?: boolean };
+				this.deps.emit("remote.status", saved.started ? { runId: p.runId, state: "error", exitCode: null, error: "This run was already dispatched before the runner restarted. It will not be executed twice; inspect its output and start a new run if needed.", outputBytes: null } : saved);
+				return { accepted: true };
+			}
+		}
+		const report = (status: RemoteRunStatus) => {
+			if (journal) writeFileAtomic(journal, JSON.stringify(status));
+			this.deps.emit("remote.status", status);
+		};
 		const state: Running = { handle: null, cancelled: false, timedOut: false };
 		this.runs.set(p.runId, state);
 		void this.run(p, state)
-			.then((status) => this.deps.emit("remote.status", status))
-			.catch((err) => this.deps.emit("remote.status", { runId: p.runId, state: "error", exitCode: null, error: String(err instanceof Error ? err.message : err).slice(0, 2000), outputBytes: null }))
+			.then(report)
+			.catch((err) => report({ runId: p.runId, state: "error", exitCode: null, error: String(err instanceof Error ? err.message : err).slice(0, 2000), outputBytes: null }))
 			.finally(() => this.runs.delete(p.runId));
 		return { accepted: true };
 	}

@@ -34,7 +34,7 @@ fn stop_backend(app: &AppHandle) {
 
 /// The window's "Automatic updates" switch, sent at every refresh (`tray()` in desktop.svelte.ts). The first check
 /// waits a minute for it, so a switch turned off is honoured from the start.
-static AUTO_UPDATE: AtomicBool = AtomicBool::new(true);
+static AUTO_UPDATE: AtomicBool = AtomicBool::new(false);
 static AUTO_KNOWN: AtomicBool = AtomicBool::new(false);
 
 #[tauri::command]
@@ -56,7 +56,11 @@ async fn update_now(app: AppHandle) -> Result<(), String> {
 static UPDATE_FEED: Mutex<Option<String>> = Mutex::new(None);
 
 #[tauri::command]
-fn set_update_feed(url: String) -> Result<(), String> {
+fn set_update_feed(url: Option<String>) -> Result<(), String> {
+    let Some(url) = url else {
+        *UPDATE_FEED.lock().map_err(|e| e.to_string())? = None;
+        return Ok(());
+    };
     let parsed: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;
     if parsed.scheme() != "https" || !parsed.path().ends_with("/v1/desktop/latest/latest.json") || !parsed.username().is_empty() || parsed.password().is_some() {
         return Err("updates come only from a Yard server's https manifest".into());
@@ -93,6 +97,9 @@ fn note_check(feed: &Option<String>, result: &str, version: Option<String>, erro
 /// The updater for the feed in use. Signatures stay required: the builder keeps the configured public key.
 fn shell_updater(app: &AppHandle, feed: &Option<String>) -> Result<tauri_plugin_updater::Updater, String> {
     use tauri_plugin_updater::UpdaterExt;
+    if feed.is_none() {
+        return Err("Online updates are disabled. Enable automatic updates for This computer, or use an HTTPS server in Settings → Server.".into());
+    }
     let mut builder = app.updater_builder();
     if let Some(url) = feed {
         let url: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;

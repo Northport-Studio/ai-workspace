@@ -84,6 +84,18 @@
 {/if}
 
 <style>
+	@media (hover: none) and (max-width: 599px) {
+		.p-msg-tools {
+			position: static;
+			display: flex;
+			flex-wrap: wrap;
+			margin-top: 6px;
+			max-width: 100%;
+			box-shadow: none;
+			background: transparent;
+		}
+		.p-msg-tools :global(.p-ib) { min-width: 44px; min-height: 44px; }
+	}
 	.inline {
 		position: static;
 		display: inline-flex;

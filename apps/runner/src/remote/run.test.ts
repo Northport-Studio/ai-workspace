@@ -167,6 +167,7 @@ describe("a run", () => {
 		const done: RemoteRunStatus[] = [];
 		const r = new RemoteRunner({
 			driver: localDriver(),
+			journalDir: join(scratch, "dispatch-journal"),
 			box: async () => ({ spec, release: () => {} }),
 			chown: () => {},
 			emit: ((name: string, payload: { lines?: { text: string }[] } & RemoteRunStatus) => {
@@ -191,6 +192,16 @@ describe("a run", () => {
 		maxOutputBytes: 1 << 20,
 		probe: false,
 		...over,
+	});
+
+	test("a dispatch retried after runner restart replays its result without executing again", async () => {
+		const first = runner();
+		first.r.start(params({ runId: "rrn_once", command: "true" }));
+		const result = await first.finished();
+		const next = runner();
+		next.r.start(params({ runId: "rrn_once", command: "exit 99" }));
+		expect(await next.finished()).toEqual(result);
+		expect(next.r.active).toBe(0);
 	});
 
 	test("runs against the packed worktree, streams its log, returns $YARD_OUT and leaves nothing behind", async () => {

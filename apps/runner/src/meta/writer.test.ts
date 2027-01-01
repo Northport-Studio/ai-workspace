@@ -54,6 +54,20 @@ describe("meta format", () => {
 });
 
 describe("meta writer", () => {
+	it("materializes a newly indexed item through the jail and keeps later spec edits", () => {
+		const w = writer();
+		const bundle = ".yard/items/SHED-99.item";
+		const files = [{ bundle, file: "item.json", data: JSON.stringify({ schema: "yard/item@1", id: "itm_new", instructions: "Start here", body: "Description", descriptionVersions: [{ version: 1, body: "Description" }] }) }];
+		expect(w.writeNow("ws_1", files, { createItems: true }).written).toBe(1);
+		expect(read(`${bundle}/spec.md`)).toBe("Start here");
+		expect(read(`${bundle}/item.md`)).toBe("Description");
+		writeFileSync(join(home, bundle, "spec.md"), "Edited by an agent");
+		w.writeNow("ws_1", files, { createItems: true });
+		expect(read(`${bundle}/spec.md`)).toBe("Edited by an agent");
+		expect(JSON.parse(read(`${bundle}/.meta/item.json`)).descriptionVersions).toHaveLength(1);
+		w.stop();
+	});
+
 	it("mirrors equal the events after 100 random changes (batched, last one wins)", () => {
 		const random = rng(23);
 		const w = writer();
