@@ -77,6 +77,46 @@ function setup(rows: ItemSummary[], opts: { failMove?: boolean } = {}) {
 
 const key = (k: string, more: Partial<KeyboardEvent> = {}) => ({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
 
+describe("the order with an item open beside the list", () => {
+	const keysOf = (list: ItemsListState, group: string) => list.groups.find((g) => g.id === group)?.items.map((r) => r.number) ?? [];
+
+	test("rows keep their places as work changes them; a new or moved one goes on top of its group; closing sorts again", async () => {
+		const { list, store } = setup([]);
+		const serve = (...rows: ItemSummary[]) => {
+			store.clear();
+			for (const r of rows) store.set(r.id, r);
+			return list.load();
+		};
+		const busy = { status: "agents_working" } as const;
+		await serve(row(1), row(2), row(3), row(9, busy));
+		list.show("ACME-2");
+		await serve(row(3, { title: "Changed" }), row(2), row(1), row(9, busy));
+		expect(keysOf(list, "planned")).toEqual([1, 2, 3]);
+		expect(list.byKey("ACME-3")?.title).toBe("Changed");
+
+		await serve(row(2, busy), row(4), row(3), row(1), row(9, busy));
+		expect(keysOf(list, "planned")).toEqual([4, 1, 3]);
+		expect(keysOf(list, "agents_working")).toEqual([2, 9]);
+
+		list.open = null;
+		expect(keysOf(list, "planned")).toEqual([4, 3, 1]);
+	});
+
+	test("another filter is read in the list's own order", async () => {
+		const { list, store } = setup([row(1), row(2)]);
+		await list.load();
+		list.show("ACME-1");
+		const [one, two] = [...store.values()];
+		store.clear();
+		for (const r of [two!, one!]) store.set(r.id, r);
+		await list.load();
+		expect(keysOf(list, "planned")).toEqual([1, 2]);
+		list.setTyped("item");
+		await list.load();
+		expect(keysOf(list, "planned")).toEqual([2, 1]);
+	});
+});
+
 describe("the items list", () => {
 	test("groups rows in status order and walks them with J/K", async () => {
 		const { list } = setup([row(1), row(2, { status: "needs_you" }), row(3)]);
