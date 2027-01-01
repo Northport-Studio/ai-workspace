@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ItemList, ItemSummary } from "@yard/shared/contract";
-import { AllItemsState, chipsOf, groupRows, isArchived, withArchived, withoutToken } from "./all-items.svelte.ts";
+import { AllItemsState, chipsOf, groupRows, isArchived, rowTemplate, withArchived, withoutToken } from "./all-items.svelte.ts";
 
 const item = (over: Partial<ItemSummary>): ItemSummary => ({
 	id: "it_1",
@@ -28,6 +28,15 @@ const item = (over: Partial<ItemSummary>): ItemSummary => ({
 }) as ItemSummary;
 
 describe("all-projects items (W21)", () => {
+	test("a field has a column while it is on; the parent and the agent always have theirs", () => {
+		const names = (template: string) => [...template.matchAll(/\[([a-z -]+)\]/g)].map((m) => m[1]);
+		expect(names(rowTemplate(["key", "project", "status", "priority", "assignee", "due", "updated"]))).toEqual(["priority", "key", "status", "title", "parent", "project", "agent", "assignee", "due", "updated"]);
+		expect(names(rowTemplate(["status", "due"]))).toEqual(["status", "title", "parent", "agent", "due"]);
+		expect(names(rowTemplate([]))).toEqual(["title", "parent", "agent"]);
+		expect(rowTemplate(["key", "priority", "updated"], "stacked")).toBe("[priority] 14px [title] 50px [key-end parent] 88px [agent] 20px [updated] minmax(84px, 1fr)");
+		expect(rowTemplate(["status"], "phone")).toBe("[status] 14px [title] 0px [key-end agent] minmax(20px, 1fr)");
+	});
+
 	test("rows group by project in the API's order", () => {
 		const rows = [item({ id: "1", projectId: "ws_yard" }), item({ id: "2", projectId: "ws_shed" }), item({ id: "3", projectId: "ws_yard" })];
 		const groups = groupRows(rows, [{ id: "ws_shed", label: "Shed", count: 5 }, { id: "ws_yard", label: "Yard", count: 2 }], "project");

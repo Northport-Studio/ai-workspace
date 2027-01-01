@@ -24,6 +24,28 @@ export const ALL_COLUMNS: readonly AllItemsColumn[] = ["key", "project", "status
 export const GROUP_WORDS: Record<AllItemsGroup, string> = { project: "Project", status: "Status", priority: "Priority", assignee: "Assignee", kind: "Kind", none: "No grouping" };
 export const SORT_WORDS: Record<AllItemsSort, string> = { updated: "Updated", created: "Created", priority: "Priority", number: "Number", due: "Due date", title: "Title" };
 
+/**
+ * The rows' grid template from the fields chosen under Display: a field that is off has no column, one that is on
+ * keeps its column in every row. The item it is part of and the agent are no Display fields: they always have theirs.
+ * Each column is a line by its name, which the row's cells are placed on.
+ *
+ * A narrow list's rows have two lines: the icons and the title, and the rest under them. The key starts under the
+ * icons, so the title's column is what they leave of it, and the last column takes what is over. `phone` has no
+ * parent, and the project gives way first. The gap is the row's own (`AllItems.svelte`).
+ */
+export function rowTemplate(columns: readonly AllItemsColumn[], layout: "line" | "stacked" | "phone" = "line"): string {
+	const col = (name: AllItemsColumn | "parent" | "agent", width: string, shown = columns.includes(name as AllItemsColumn)) => (shown ? [`[${name}] ${width}`] : []);
+	const priority = col("priority", "14px");
+	const status = col("status", "14px");
+	const key = col("key", "72px");
+	const meta = [...col("parent", "88px", layout !== "phone"), ...col("project", layout === "phone" ? "minmax(0, 64px)" : "64px"), ...col("agent", "20px", true), ...col("assignee", "20px"), ...col("due", "76px"), ...col("updated", "84px")];
+	if (layout === "line") return [...priority, ...key, ...status, "[title] minmax(0, 1fr)", ...meta].join(" ");
+	const gap = layout === "phone" ? 4 : 8;
+	const rest = key.length ? 72 - (priority.length + status.length) * (14 + gap) : 0;
+	// Names of one line share a pair of brackets: `[key-end] [parent]` is no valid template.
+	return [...priority, ...status, `[title] ${rest}px`, ...meta].join(" ").replace(/(\[title\] \d+px) \[/, "$1 [key-end ").replace(/(\d+px)$/, "minmax($1, 1fr)");
+}
+
 export interface AllItemsDeps {
 	list(org: string, query: ItemQuery): Promise<ItemList>;
 	storage?: Pick<Storage, "getItem" | "setItem"> | null;
