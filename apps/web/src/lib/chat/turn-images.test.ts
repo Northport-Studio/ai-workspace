@@ -1,3 +1,4 @@
+// @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { expect, test } from "bun:test";
 import { turnImages } from "./turn-images.ts";
 
