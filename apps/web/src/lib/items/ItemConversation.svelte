@@ -4,7 +4,7 @@
 	 * messages (`.p-msg`), handover lines between them, shared chat summaries as cards, the turn in progress, and the
 	 * composer at the foot with "To the agent / To the team". Stateless: `ItemConversation` and `ComposerState` hold it.
 	 */
-	import type { ComponentProps, Snippet } from "svelte";
+	import { untrack, type ComponentProps, type Snippet } from "svelte";
 	import { plural } from "@yard/shared";
 	import { goto } from "$app/navigation";
 	import { Alert, AttachmentCard, Avatar, Button, EmptyState, Icon, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
@@ -21,6 +21,7 @@
 	import type { RunCardView } from "#lib/runs/run-card.ts";
 	import type { Audience, StreamEntry } from "./conversation.svelte.ts";
 	import ItemRunCard from "./ItemRunCard.svelte";
+	import { LogEnd } from "./log-end.ts";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
 	import { objectReferenceChip, objectReferenceHref, type ObjectChipPlace, type ObjectReference } from "#lib/chat/object-references.ts";
 	import { modelFormat } from "#lib/model/model-file.ts";
@@ -38,6 +39,8 @@
 		/** The item has an agent chat: "To the agent" can be picked. */
 		hasAgent: boolean;
 		agentName?: string;
+		/** The agent's chat could not be read: the people's messages are all there is. */
+		agentFailed?: boolean;
 		me?: string | null;
 		fileHref?: (path: string) => string | null;
 		/** Where a path in a message loads from: pictures, videos and attachments draw inline, as in Chat. */
@@ -84,21 +87,29 @@
 		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", agentFailed = false, me = null, fileHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
 	// The composer is always on (spec D5).
 	const composerOff = false;
 
-	let unfolded = $state(false); // ui-state: "n earlier" was opened
-	let log = $state<HTMLElement | null>(null); // ui-state: the scrolled log, kept at its end as entries come
+	let first = $state<string | null>(null); // ui-state: the first entry shown under "n earlier" ("": all are), null until drawn
+	const end = new LogEnd();
 
-	const hidden = $derived(unfolded ? 0 : Math.max(0, entries.length - fold));
+	const folded = $derived(Math.max(0, entries.length - fold));
+	// Set once drawn: new entries at the end do not push drawn ones under the fold.
+	const hidden = $derived.by(() => {
+		if (first === "") return 0;
+		const at = first === null ? -1 : entries.findIndex((entry) => entry.id === first);
+		return at < 0 ? folded : at;
+	});
 	const shown = $derived(entries.slice(hidden));
 	const placeholder = $derived(audience === "agent" ? `Reply to ${agentName}, @ to bring in another agent` : "Write to the team, @ to mention, # to link an object");
 
 	$effect(() => {
-		void shown.length;
-		void live?.text;
-		if (log) log.scrollTop = log.scrollHeight;
+		const drawn = status === "ready";
+		untrack(() => {
+			first = drawn ? (hidden > 0 ? (shown[0]?.id ?? "") : "") : null;
+			end.draw(drawn);
+		});
 	});
 
 	const href = (path: string) => fileHref?.(path) ?? null;
@@ -112,8 +123,9 @@
 </script>
 
 <section class="p-chat conv" class:phone data-item-conversation={status}>
-	<div class="p-chat-log log" bind:this={log}>
+	<div class="p-chat-log" data-log>
 		<RefHover {workspaceId}>
+		<div class="log" {@attach end.attach}>
 		{#if head}<div class="head">{@render head()}</div>{/if}
 		{#if status === "loading" || status === "idle"}
 			<div class="pad" aria-busy="true"><Skeleton width="40%" /><Skeleton height={48} /><Skeleton width="60%" /></div>
@@ -124,13 +136,13 @@
 					{#snippet action()}{#if onretry}<Button size="sm" onclick={onretry}>Try again</Button>{/if}{/snippet}
 				</Alert>
 			</div>
-		{:else if entries.length === 0 && !live}
+		{:else if entries.length === 0 && !live && !agentFailed}
 			<EmptyState title="Nothing said yet" icon="message-square">
 				{hasAgent ? `Write to ${agentName} or the team below.` : "Write to the team below, or Start work to bring in an agent."}
 			</EmptyState>
 		{:else}
 			{#if hidden > 0}
-				<div class="fold"><Button variant="ghost" size="sm" icon="chevron-up" onclick={() => (unfolded = true)} data-conv-earlier>{hidden} earlier</Button></div>
+				<div class="fold"><Button variant="ghost" size="sm" icon="chevron-up" onclick={() => (first = "")} data-conv-earlier>{hidden} earlier</Button></div>
 			{/if}
 			{#each shown as entry (entry.id)}
 				{#if entry.kind === "handover"}
@@ -195,7 +207,16 @@
 					</div>
 				</article>
 			{/if}
+			{#if agentFailed}
+				<div class="pad" data-conv-agent-failed>
+					<Alert tone="danger" title={`The chat with ${agentName} could not be read`}>
+						The team's messages are shown.
+						{#snippet action()}{#if onretry}<Button size="sm" onclick={onretry}>Try again</Button>{/if}{/snippet}
+					</Alert>
+				</div>
+			{/if}
 		{/if}
+		</div>
 		</RefHover>
 	</div>
 
@@ -212,7 +233,10 @@
 		compact={phone}
 		label={audience === "agent" ? `Message to ${agentName}` : "Message to the team"}
 		submitLabel={audience === "agent" ? "Send" : "Post"}
-		onSubmit={onsend}
+		onSubmit={() => {
+			end.follow();
+			onsend();
+		}}
 		class="foot"
 	>
 		{#snippet head()}
@@ -250,6 +274,9 @@
 		min-height: 0;
 	}
 	.log {
+		display: flex;
+		flex: none;
+		flex-direction: column;
 		gap: var(--s1);
 	}
 	.head {

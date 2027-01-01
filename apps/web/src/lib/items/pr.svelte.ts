@@ -125,16 +125,22 @@ export class ItemPr implements NextStepView {
 		return bar ? barActions(bar, this.blockers, this.busy) : [];
 	}
 
-	/** Reads which open items block the merge. */
+	#blockersOf: string | null = null;
+
+	/** Reads which open items block the merge. Reading the same item again keeps the ones shown until the answer is in. */
 	async loadBlockers(): Promise<void> {
 		const it = this.item();
 		if (!it) return;
+		if (it.id !== this.#blockersOf) {
+			this.#blockersOf = it.id;
+			this.blockers = [];
+		}
 		try {
 			const keys = gatingKeys(await this.deps.relations(it.id));
 			const found = await Promise.all(keys.map(async (key) => ({ key, row: await this.deps.lookup(key).catch(() => null) })));
-			this.blockers = found.filter((f) => f.row && f.row.status !== "done").map((f) => ({ key: f.key, title: f.row!.title, href: this.href(f.key) }));
+			if (it.id === this.#blockersOf) this.blockers = found.filter((f) => f.row && f.row.status !== "done").map((f) => ({ key: f.key, title: f.row!.title, href: this.href(f.key) }));
 		} catch {
-			this.blockers = [];
+			// The ones shown stay; the API checks them again when the merge is asked for.
 		}
 	}
 

@@ -38,9 +38,9 @@ const DEMO_ACTIVITY = [
 const AGENT: ItemAgentChat = {
 	chatId: "chat-demo",
 	messages: [
-		{ id: "t1", chatId: "chat-demo", role: "user", author: MIA, text: "Plan it from the spec, then start with the checkbox column.", attachments: [], createdAt: ago(120) },
-		{ id: "t2", chatId: "chat-demo", role: "agent", author: null, text: "The plan has two phases: **Selection** (checkbox column, selection state) and **Bulk actions** (shift-click, ⌘A, the bar). The checkbox column and the selection state are in. I am on shift-click ranges now.", attachments: [], createdAt: ago(60), activity: DEMO_ACTIVITY },
-		{ id: "t3", chatId: "chat-demo", role: "user", author: MIA, text: "Make shift-click work across pages too.", attachments: [], createdAt: ago(4) },
+		{ id: "t1", seq: 1, chatId: "chat-demo", role: "user", author: MIA, text: "Plan it from the spec, then start with the checkbox column.", attachments: [], createdAt: ago(120) },
+		{ id: "t2", seq: 2, chatId: "chat-demo", role: "agent", author: null, text: "The plan has two phases: **Selection** (checkbox column, selection state) and **Bulk actions** (shift-click, ⌘A, the bar). The checkbox column and the selection state are in. I am on shift-click ranges now.", attachments: [], createdAt: ago(60), activity: DEMO_ACTIVITY },
+		{ id: "t3", seq: 3, chatId: "chat-demo", role: "user", author: MIA, text: "Make shift-click work across pages too.", attachments: [], createdAt: ago(4) },
 	],
 	live: { text: "Shift-click now keeps the anchor row when the page changes, so a range can span pages. Writing the tests for", step: "Editing src/lib/users/selection.ts" },
 	send: async () => true,

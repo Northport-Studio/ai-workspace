@@ -91,6 +91,22 @@ describe("ItemOutputsView", () => {
 		expect(view.reportState).toBe("none");
 	});
 
+	test("reading the same box again keeps the report and shots on screen; another box starts empty", async () => {
+		const texts = ["# One\n\nFirst.", "# Two\n\nSecond."];
+		const { api } = fake({ report: async () => texts.shift() ?? null });
+		let now: { [K in keyof typeof target]: string } = target;
+		const view = new ItemOutputsView(api, () => now);
+		await view.load();
+		const again = view.load();
+		expect([view.reportState, view.reportParts?.title, view.sets.length, view.loaded]).toEqual(["read", "One", 1, true]);
+		await again;
+		expect(view.reportParts?.title).toBe("Two");
+		now = { ...target, containerId: "ctr_2" };
+		const other = view.load();
+		expect([view.reportState, view.report, view.sets.length, view.loaded]).toEqual(["loading", null, 0, false]);
+		await other;
+	});
+
 	test("record adds the new recording and shows its warnings", async () => {
 		const { api, calls } = fake();
 		const view = new ItemOutputsView(api, () => target);

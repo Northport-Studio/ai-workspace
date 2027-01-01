@@ -44,7 +44,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/shell/phone/**", "apps/web/src/service-worker/**", "apps/web/static/{manifest.webmanifest,install.js,theme.js}"],
 		run: ["phone", "shell", "inbox", "automations"],
 	},
-	{ why: "phone layouts (wave 21): an item page's head and criteria, the items toolbar and rows, the settings shell, Pane's phone sizes", paths: ["apps/web/src/lib/items/{ItemView,ItemNextStep,ItemRow}.svelte", "apps/web/src/routes/(app)/*/*/items/+page.svelte", "apps/web/src/lib/settings/SettingsPage.svelte", "packages/pane/web/css/layout/phone.css"], run: ["phone-layout", "phone", "items", "composer", "shell", "project-page", "merge-queue", "spec-flow", "settings", "auth"] },
+	{ why: "phone layouts (wave 21): an item page's head and criteria, the items toolbar and rows, the settings shell, Pane's phone sizes", paths: ["apps/web/src/lib/items/{ItemView,ItemNextStep,ItemRow}.svelte", "apps/web/src/routes/(app)/*/*/items/+page.svelte", "apps/web/src/lib/settings/SettingsPage.svelte", "packages/pane/web/css/layout/phone.css"], run: ["phone-layout", "phone", "items", "item-conversation", "composer", "shell", "project-page", "merge-queue", "spec-flow", "settings", "auth"] },
 	// --- documentation the web app renders --------------------------------------------------------------------
 	{ why: "the public docs and legal pages' text (rendered at build time)", paths: ["docs/legal/*.md", "docs/public/**"], run: ["smoke"] },
 	{ why: "a view's frame: its shell page, its message protocol and its renderer", paths: ["apps/web/static/view-frame.html", "packages/shared/src/view/frame.ts", "packages/shared/ui/view/ViewFrame.svelte"], run: ["view-frame"] },
@@ -245,7 +245,7 @@ export const RULES: readonly Rule[] = [
 			"packages/shared/src/contract/items.ts",
 			"apps/web/src/lib/views/{FrameTicketLayer.svelte,frame-ticket.svelte.ts}",
 		],
-		run: ["items", "composer", "shell", "project-page", "merge-queue", "spec-flow"],
+		run: ["items", "item-conversation", "composer", "shell", "project-page", "merge-queue", "spec-flow"],
 	},
 	{
 		why: "Runs (W40–W45): the overview, Running, Tests, the merge queue and a run's page, and chat turns reported as runs",
@@ -310,7 +310,7 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "comments on blocks, in the spec and on a project's objects", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow", "comments"] },
 	{ why: "the project home", paths: ["apps/web/src/lib/project-home/**", "apps/api/src/v1/project-home.ts"], run: ["project-page"] },
-	{ why: "the composer, the chat it sends in, an item's conversation and Plan it", paths: ["apps/web/src/lib/composer/**", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/items/{conversation*,item-work*,ItemConversation.svelte,work-api.ts}"], run: ["composer"] },
+	{ why: "the composer, the chat it sends in, an item's conversation and Plan it", paths: ["apps/web/src/lib/composer/**", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/items/{conversation*,item-work*,ItemConversation.svelte,work-api.ts}"], run: ["composer", "item-conversation"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },
 	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["canvas"] },
 	{ why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time", paths: ["apps/web/src/lib/workspace/selection.svelte.ts", "packages/shared/ui/work/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue/**", "apps/api/src/{v1,lib}/merge-queue.ts"], run: ["merge-queue", "spec-flow"] },

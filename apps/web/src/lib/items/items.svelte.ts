@@ -76,7 +76,15 @@ export class ItemsListState {
 	/** The row the keyboard is on. */
 	focused = $state<string | null>(null);
 	/** The row shown in the split detail (`?item=KEY-n`): its key. */
-	open = $state<string | null>(null);
+	#open = $state<string | null>(null);
+	get open(): string | null {
+		return this.#open;
+	}
+	set open(key: string | null) {
+		const closes = this.#open !== null && key === null;
+		this.#open = key;
+		if (closes) this.items = this.#ordered(this.items);
+	}
 	collapsed = $state.raw<ReadonlySet<string>>(new Set());
 	/** What the groups are (kept per scope). */
 	groupBy = $state<ItemsGroupBy>("status");
@@ -93,6 +101,9 @@ export class ItemsListState {
 
 	#request = 0;
 	#scopeKey = "";
+	/** The rows' ids in the server's order, and the scope and filter they were read with. */
+	#order: string[] = [];
+	#read = "";
 
 	constructor(
 		readonly deps: ItemsDeps,
@@ -170,10 +181,15 @@ export class ItemsListState {
 		this.#restoreCollapsed(project ?? "all");
 		const request = ++this.#request;
 		this.loading = true;
+		const query = this.#query;
+		const read = JSON.stringify([org, project, this.view.id, query]);
 		try {
-			const list = await this.deps.list({ org, project }, this.#query);
+			const list = await this.deps.list({ org, project }, query);
 			if (request !== this.#request) return;
-			this.#take(list, false);
+			// The same rows again: they keep their places under the reader of an open item.
+			const same = read === this.#read;
+			this.#read = read;
+			this.#take(list, false, same && this.#open !== null);
 			this.error = null;
 		} catch (err) {
 			if (request === this.#request) this.error = message(err);
@@ -201,8 +217,29 @@ export class ItemsListState {
 		}
 	}
 
-	#take(list: ItemList, append: boolean): void {
-		const items = append ? [...this.items, ...list.items.filter((row) => !this.items.some((have) => have.id === row.id))] : list.items;
+	/**
+	 * While an item is open beside the list its work changes the rows all the time, and the list is sorted by the last
+	 * change. So the rows shown keep their order within their group; a new one, or one that moved to another group, goes
+	 * to the top of it. Closing the item puts the list's own order back.
+	 */
+	#held(rows: ItemSummary[]): ItemSummary[] {
+		const groupOf = (row: ItemSummary) => (this.groupBy === "status" ? row.status : this.groupBy === "none" ? "" : this.#bucketOf(row)[0]);
+		const before = new Map(this.items.map((row) => [row.id, groupOf(row)]));
+		const next = new Map(rows.map((row) => [row.id, row]));
+		const stays = (row: ItemSummary) => before.get(row.id) === groupOf(row);
+		return [...rows.filter((row) => !stays(row)), ...this.items.flatMap((row) => next.get(row.id) ?? []).filter(stays)];
+	}
+
+	/** Rows in the list's own order, ones made since on top. */
+	#ordered(rows: ItemSummary[]): ItemSummary[] {
+		const at = new Map(this.#order.map((id, i) => [id, i]));
+		return [...rows].sort((a, b) => (at.get(a.id) ?? -1) - (at.get(b.id) ?? -1));
+	}
+
+	#take(list: ItemList, append: boolean, hold = false): void {
+		const added = append ? list.items.filter((row) => !this.items.some((have) => have.id === row.id)) : [];
+		const items = append ? [...this.items, ...added] : hold ? this.#held(list.items) : list.items;
+		this.#order = append ? [...this.#order, ...added.map((row) => row.id)] : list.items.map((row) => row.id);
 		this.items = items;
 		this.counts = Object.fromEntries(list.groups.map((g) => [g.id, g.count]));
 		this.total = list.total;
