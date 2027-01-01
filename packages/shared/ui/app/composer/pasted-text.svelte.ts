@@ -64,5 +64,10 @@ export class PastedText {
 
 /** The attachment a converted paste became, by its name: the newest of that name. */
 export function pastedAttachment<T extends { id: string; name: string }>(items: readonly T[], name: string): T | undefined {
-	return items.findLast((item) => item.name === name);
+	// A plain loop rather than findLast: the desktop app compiles against ES2022, which lacks it.
+	for (let index = items.length - 1; index >= 0; index--) {
+		const item = items[index];
+		if (item?.name === name) return item;
+	}
+	return undefined;
 }
