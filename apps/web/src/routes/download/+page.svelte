@@ -1,7 +1,9 @@
 <script lang="ts">
 	/* The Download page (O41): Yard for desktop's installers for this system first (DesktopDownloadsLive reads them from
-	   the public releases), what the app does, and the other ways in: the browser and the CLI. */
+	   the public releases), what the app does, the three ways to use Yard (SERVER_MODES, the same words as the desktop's first screen), and
+	   the other ways in: the browser and the CLI. */
 	import { onMount } from "svelte";
+	import { SERVER_MODES, type ServerKind } from "@yard/shared/desktop";
 	import { Icon } from "@yard/shared/ui";
 	import { SITE } from "#lib/marketing/content.ts";
 	import Seo from "#lib/marketing/Seo.svelte";
@@ -58,6 +60,9 @@
 		{ icon: "folder" as const, b: "Name your organization", text: "Its first project is made on this computer. Sign in to an agent now or later." },
 	];
 
+	const MODE_ICON: Record<ServerKind, "laptop" | "globe" | "server"> = { local: "laptop", official: "globe", custom: "server" };
+	const MODE_KICKER: Record<ServerKind, string> = { local: "Private", official: "The default", custom: "Self-hosted" };
+
 	const POINTS = [
 		{ icon: "laptop" as const, b: "Runs on your computer", text: "projects, agents and their files stay on your disk" },
 		{ icon: "activity" as const, b: "Lives in the tray", text: "see what is running and stop it from the menu bar" },
@@ -103,6 +108,21 @@
 				{/each}
 			</div>
 			<p class="p-site-body" style:margin-top="16px">No GitHub, hosting or cloud account needed: projects keep their files on your computer. Repositories, backups and hosting are optional, under Settings. <a href="/docs/getting-started">Getting started</a> walks through each screen.</p>
+		</div>
+	</section>
+	<section class="p-site-section lined" aria-labelledby="modes">
+		<div class="p-site-wrap">
+			<h2 class="p-site-h2" id="modes" style:margin-bottom="24px">Three ways to use Yard</h2>
+			<div class="p-site-grid cols-3">
+				{#each SERVER_MODES as m (m.kind)}
+					<div class="p-site-tile" data-mode={m.kind}>
+						<span class="p-site-kicker"><Icon name={MODE_ICON[m.kind]} class="p-i" />{MODE_KICKER[m.kind]}</span>
+						<h3 class="p-site-h3">{m.label}</h3>
+						<p class="p-site-body">{m.description}</p>
+					</div>
+				{/each}
+			</div>
+			<p class="p-site-body" style:margin-top="16px">The desktop app shows the choice on its first screen, under <b>Yard server</b>, and you can change it later. <a href="/docs/getting-started#modes">Getting started</a> explains each one.</p>
 		</div>
 	</section>
 	<section class="p-site-section lined" aria-labelledby="other-ways">

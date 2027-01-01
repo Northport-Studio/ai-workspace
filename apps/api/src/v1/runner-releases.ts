@@ -4,7 +4,8 @@ import { RequestError } from "@yard/shared";
 import { DesktopRelease, RunnerReleases } from "@yard/shared/contract";
 import type { App } from "../app.ts";
 import type { AppDeps } from "../deps.ts";
-import { DESKTOP_INSTALLERS, DESKTOP_UPDATER_JSON, DesktopReleases } from "../lib/desktop-releases.ts";
+import { isProduction } from "../env.ts";
+import { DESKTOP_INSTALLERS, DESKTOP_UPDATER_JSON, DesktopReleases, UpstreamDesktopFeed } from "../lib/desktop-releases.ts";
 import { RUNNER_COMPOSE_VERSION } from "../lib/install-scripts.ts";
 import { errorResponses, jsonRes } from "../lib/openapi.ts";
 import { openReleaseStores, type ServedFile } from "../lib/release-store.ts";
@@ -52,6 +53,9 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 	const stores = openReleaseStores(env, deps.github, env.RELEASE_STORE);
 	const runnerDist = new RunnerDist(stores.runner);
 	const desktop = new DesktopReleases(stores.desktop);
+	// A self-hosted server without desktop builds of its own passes the official, signed manifest on (in production:
+	// tests and dev servers make no calls out).
+	const upstream = isProduction(env) && !UpstreamDesktopFeed.isSelf(base) ? new UpstreamDesktopFeed() : null;
 	// DESKTOP_DOWNLOAD_URL wins; otherwise this API serves the newest published release once it holds every installer.
 	const desktopBase = async () => (env.DESKTOP_DOWNLOAD_URL?.trim() ? env.DESKTOP_DOWNLOAD_URL : (await desktop.available()) ? `${base}/v1/desktop/latest` : undefined);
 
@@ -116,7 +120,7 @@ export function registerRunnerReleaseRoutes(v1: App, deps: AppDeps): void {
 	v1.get("/desktop/latest/:file", async (c) => {
 		const name = c.req.param("file");
 		if (name === DESKTOP_UPDATER_JSON) {
-			const manifest = await desktop.updaterJson(base);
+			const manifest = (await desktop.updaterJson(base)) ?? (await upstream?.manifest()) ?? null;
 			if (!manifest) throw new RequestError(404, "release_not_found");
 			c.header("Cache-Control", "public, max-age=60");
 			return c.json(manifest, 200);

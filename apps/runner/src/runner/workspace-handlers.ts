@@ -136,7 +136,22 @@ export function registerWorkspaceHandlers(this: Runner): void {
 	// Remote runs: a project of another workspace of this org runs a command here; its output comes back into the
 	// project through the workspace's runner (docs/runner.md → Remote runs).
 	r.method("remote.run", (p) => this.remote.start(p));
-	r.method("remote.cancel", (p) => this.remote.cancel(p.runId));
+	r.method("remote.cancel", (p) => {
+		this.options.control?.settleRemote(p.runId);
+		return this.remote.cancel(p.runId);
+	});
+	// The permission prompt (docs/runner.md → Remote runs, "Asking first"): shown in the desktop app here; the owner's
+	// answer goes back as `remote.decision`. Without local control (a CLI runner with no desktop app) nobody sees it.
+	r.method("remote.ask", (p) => {
+		const control = this.options.control;
+		if (!control) return { shown: false };
+		control.askRemote(p.preview, (choice) => this.api.emit("remote.decision", { runId: p.preview.runId, choice }));
+		return { shown: true };
+	});
+	r.method("remote.settled", (p) => {
+		this.options.control?.settleRemote(p.runId);
+		return { ok: true as const };
+	});
 	r.method("workspace.status", (p) => {
 		const account = this.accounts.lookup(p.workspaceId);
 		return { provisioned: !!account, account, homeMissing: !!account && !existsSync(account.home) };

@@ -202,3 +202,25 @@ export const itemQueue = pgTable(
 		index("item_queue_project_idx").on(t.projectId, t.state, t.position),
 	],
 );
+
+/**
+ * An item's description (wave 21): its own document, apart from the spec, the report and the conversation. One row per
+ * saved version; the newest is the description. `item.body` mirrors the newest text for readers that still use it
+ * (Start work's instructions, the dual-written task). Migration 0184 kept every body there was as version 1.
+ */
+export const itemDescription = pgTable(
+	"item_description",
+	{
+		id: id("idv"),
+		itemId: text("item_id")
+			.notNull()
+			.references(() => item.id, { onDelete: "cascade" }),
+		version: integer("version").notNull(),
+		body: text("body").notNull(),
+		authorUserId: text("author_user_id").references(() => user.id, { onDelete: "set null" }),
+		/** Where the edit came from: `web`, `cli` (a person or an agent in a box), `create`, `migrate`. */
+		via: text("via"),
+		createdAt: createdAt(),
+	},
+	(t) => [unique("item_description_item_version").on(t.itemId, t.version)],
+);

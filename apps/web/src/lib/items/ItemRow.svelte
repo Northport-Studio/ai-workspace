@@ -12,7 +12,7 @@
 	 */
 	import type { Snippet } from "svelte";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, Progress, setItemDrag } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, IconButton, Progress, setItemDrag } from "@yard/shared/ui";
 	import ItemMarks from "./ItemMarks.svelte";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
 	import { agentBadge, itemEntity, PRIORITY_MARKS, runLabel, shortAgo } from "./format.ts";
@@ -111,7 +111,8 @@
 			<span class="start" onclick={(e) => e.stopPropagation()} data-item-row-start>{@render start()}</span>
 		{/if}
 		{#if onstart && startable}
-			<span class="start-phone"><Button size="sm" icon="play" onclick={(e: MouseEvent) => { e.stopPropagation(); onstart(); }} data-item-row-start-phone>Start</Button></span>
+			<!-- An icon on a phone (its name is its label): the title keeps the row's width. -->
+			<span class="start-phone"><IconButton label={`Start ${item.key}`} variant="outline" size={44} onclick={(e: MouseEvent) => { e.stopPropagation(); onstart(); }} data-item-row-start-phone><Icon name="play" class="p-i" /></IconButton></span>
 		{/if}
 		{#if work?.diff}<span class="p-diffstat" title={`${work.diff.additions} added, ${work.diff.deletions} removed`}><b class="add">+{work.diff.additions}</b><b class="del">−{work.diff.deletions}</b></span>{/if}
 		{#if agent && !work?.action && !multi}<Badge tone={agent.tone === "neutral" ? "neutral" : agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
@@ -233,6 +234,18 @@
 			display: inline-flex;
 		}
 		.step :global(.bar) {
+			display: none;
+		}
+		/* A phone's title gets the row: it wraps to two lines before it cuts, and the "no agent yet" note goes. */
+		.title {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+		.note {
 			display: none;
 		}
 	}

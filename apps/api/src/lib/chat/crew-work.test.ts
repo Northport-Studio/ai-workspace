@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:tes
 import { BoxCliOp, type RunnerCapabilities } from "@yard/shared/protocol";
 import { asc, eq } from "drizzle-orm";
 import * as Y from "yjs";
-import { agentAccount, agentUsageLimit, chat, chatMessage, chatQueue, container, crewRule, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
+import { agentAccount, agentUsageLimit, chat, chatMessage, chatQueue, container, crewRule, remoteRun, remoteRunDecision, runner, workspace, workspaceAgent } from "../../db/schema/index.ts";
 import { createTestApp, type TestApp, type TestUser } from "../../testing/harness.ts";
 import { BoxCli } from "../box-cli.ts";
 import { USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE } from "./engine/helpers.ts";
@@ -503,10 +503,45 @@ describe("yard agent (plan 10)", () => {
 			await finish(lead, id);
 		}));
 
-	test("on a computer from 0.62.0 it is a live session: its turn runs there in its own folder, and its card in the lead's chat follows it", () =>
+	/** The permission prompts asked of computers (`remote.ask`), as the stubbed link saw them. */
+	const asking = () => {
+		const asked: { on: string; preview: { runId: string; session?: Record<string, unknown>; commands: string[]; timeoutMinutes: number } }[] = [];
+		const call = t.deps.links.call;
+		t.deps.links.call = (async (on: string, method: string, params: { preview: (typeof asked)[number]["preview"] }) => {
+			if (method === "remote.ask") asked.push({ on, preview: params.preview });
+			return { ok: true, shown: true };
+		}) as never;
+		return { asked, restore: () => (t.deps.links.call = call) };
+	};
+	/** The session's permission prompt, as its row keeps it. */
+	const sessionRun = async (chatId: string) => {
+		const runId = (await t.deps.chats.byId(chatId))!.remoteSession!.permission!.runId;
+		return (await t.deps.db.select().from(remoteRun).where(eq(remoteRun.id, runId)))[0]!;
+	};
+
+	test("on a computer from 0.62.0 it is a live session: its owner is asked first; once allowed its turn runs there in its own folder, and its card in the lead's chat follows it", () =>
 		onWindows(async (id, lead, from) => {
 			const win = await windows("win-02", "0.62.0");
-			expect(await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" })).toMatchObject({ ok: true, data: { computer: "win-02" } });
+			const { asked, restore } = asking();
+			try {
+				expect(await box(lead.turnId, { op: "agent.call", agent: "codex", task: "Build the installer" })).toMatchObject({ ok: true, data: { computer: "win-02", permission: "waiting", state: "running" } });
+			} finally {
+				restore();
+			}
+			const [waiting] = await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id));
+			// The same prompt as a remote run's, on that computer, with the agent, its model, the task and the time limit.
+			expect(asked).toEqual([{ on: win, preview: expect.objectContaining({ computer: { id: win, name: "win-02" }, commands: [], session: expect.objectContaining({ chatId: waiting!.id, agentId: codexAgent, agent: "Codex", task: "Build the installer" }), timeoutMinutes: 120 }) }]);
+			const run = await sessionRun(waiting!.id);
+			expect(run).toMatchObject({ state: "queued", needKey: "session", approval: { state: "waiting", approvers: [alex.id] } });
+			expect((await t.deps.remoteRuns.pendingFor((await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId, alex.id)).map((r) => r.id)).toContain(run.id);
+			// Nothing went there yet; the card says it waits.
+			await Bun.sleep(50);
+			expect(turns.length).toBe(from + 1);
+			expect((await messages(id)).find((m) => m.meta.remoteSession)?.meta.remoteSession?.text).toContain("Waiting for permission on win-02");
+
+			await t.deps.remoteRuns.decide(run.id, "once", { userId: alex.id, via: "web" });
+			expect(await sessionRun(waiting!.id)).toMatchObject({ state: "passed", approval: { state: "approved", choice: "once" } });
+			expect(await t.deps.db.select().from(remoteRunDecision).where(eq(remoteRunDecision.remoteRunId, run.id))).toEqual([expect.objectContaining({ choice: "once", via: "web", decidedBy: alex.id })]);
 			const child = await nextTurn(from, 1);
 			const [childRow] = await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id));
 			// Over the same stream as any turn, to that computer, in a session named after the child chat.
@@ -534,6 +569,48 @@ describe("yard agent (plan 10)", () => {
 			expect(await card()).toMatchObject({ state: "done", summary: "Built: installer.msi", folder });
 			await until(() => lead.written.some((w) => JSON.stringify(w).includes("Built: installer.msi")), "the lead to be told");
 			await finish(lead, id);
+		}));
+
+	test("a live session denied, or not answered in time, never reaches the computer and the lead is told; Always on this computer starts the next at once", () =>
+		onWindows(async (id, lead, from) => {
+			await windows("win-03", "0.62.0");
+			const call = () => box(lead.turnId, { op: "agent.call", agent: "codex", task: "Sign the installer" });
+			const newest = async () => (await t.deps.db.select().from(chat).where(eq(chat.parentChatId, id)).orderBy(asc(chat.createdAt))).at(-1)!;
+
+			expect(await call()).toMatchObject({ ok: true, data: { permission: "waiting" } });
+			const denied = await newest();
+			await t.deps.remoteRuns.decide((await sessionRun(denied.id)).id, "deny", { userId: alex.id, via: "inbox" });
+			expect(await sessionRun(denied.id)).toMatchObject({ state: "cancelled", approval: { state: "denied", choice: "deny" } });
+			expect((await t.deps.chats.byId(denied.id))!.closedAt).not.toBeNull();
+			await until(() => lead.written.some((w) => JSON.stringify(w).includes("was not started on win-03: Denied by Alex Kim")), "the lead to be told of the denial");
+			expect(await box(lead.turnId, { op: "crew.status", child: denied.id })).toMatchObject({ ok: true, data: { children: [{ state: "stopped", reply: expect.stringContaining("Denied") }] } });
+			// A message a person sends it meanwhile does not go there either.
+			expect(turns.length).toBe(from + 1);
+
+			expect(await call()).toMatchObject({ ok: true, data: { permission: "waiting" } });
+			const silent = await newest();
+			await (t.deps.remoteRuns as unknown as { expire(runId: string): Promise<void> }).expire((await sessionRun(silent.id)).id);
+			expect(await sessionRun(silent.id)).toMatchObject({ state: "cancelled", approval: { state: "expired" } });
+			expect((await t.deps.chats.byId(silent.id))!.remoteSession!.permission).toMatchObject({ state: "refused", why: expect.stringContaining("Nobody answered") });
+			expect(turns.length).toBe(from + 1);
+
+			expect(await call()).toMatchObject({ ok: true, data: { permission: "waiting" } });
+			const allowed = await newest();
+			await t.deps.remoteRuns.decide((await sessionRun(allowed.id)).id, "computer", { userId: alex.id, via: "desktop" });
+			const first = await nextTurn(from, 1);
+			expect(first.session?.id).toBe(allowed.id);
+			first.end("Signed.");
+			await idle(allowed.id);
+
+			// The standing answer covers the next one: it starts without asking.
+			const next = await call();
+			expect(next).toMatchObject({ ok: true, data: { state: "running" } });
+			expect((next as { data: Record<string, unknown> }).data.permission).toBeUndefined();
+			const again = await newest();
+			expect(await sessionRun(again.id)).toMatchObject({ state: "passed", approval: { state: "standing", choice: "computer" } });
+			(await nextTurn(from, 2)).end("Signed again.");
+			await idle(again.id);
+			await endAll(from, id);
 		}));
 
 	test("crew rules become tags and first tasks once; one lead per workspace", async () => {

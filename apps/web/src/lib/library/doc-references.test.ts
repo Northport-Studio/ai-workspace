@@ -69,3 +69,48 @@ describe("the host", () => {
 		expect(await refs.pick(hitOption(hit()))).toEqual({ kind: "object", target: "obj_item1", title: "Fix the shed door" });
 	});
 });
+
+describe("a run or an app on a line of its own", () => {
+	const run = { id: "run_1", number: 12, kind: "tests", title: "Fix the door", status: "failed", startedAt: null, queuedAt: null, endedAt: null, durationMs: null, testsPassed: null, testsFailed: null } as const;
+	const app = { id: "app_1", title: "Shed site", name: "shed", projectName: "Shed", status: "running", url: "https://shed.example.com", error: null, updatedAt: null } as const;
+	const host = (over: { run?: () => Promise<unknown>; app?: () => Promise<unknown> } = {}) => {
+		const opened: string[] = [];
+		const asked: string[] = [];
+		const refs = new DocReferences({
+			org: () => "acme",
+			scope: () => "SHED",
+			cache: new ObjectCache({ transport: async () => [], schedule: () => {} }),
+			open: (href) => opened.push(href),
+			live: {
+				run: async (id) => (asked.push(`run:${id}`), (over.run ?? (async () => run))()) as never,
+				app: async (id) => (asked.push(`app:${id}`), (over.app ?? (async () => app))()) as never,
+			},
+		});
+		return { refs, opened, asked };
+	};
+
+	test("reads the run once and draws its live card, opening the run's page", async () => {
+		const { refs, opened, asked } = host();
+		const ref = { kind: "run" as const, target: "run_1", title: "" };
+		expect(refs.embed(ref)).toMatchObject({ kind: "run", meta: "Reading…", href: "/acme/SHED/runs/run_1" });
+		await new Promise((done) => setTimeout(done, 0));
+		expect(refs.embed(ref)).toMatchObject({ kind: "run", title: "Run #12: Fix the door", status: "Failed", href: "/acme/SHED/runs/run_1" });
+		expect(asked).toEqual(["run:run_1"]);
+		refs.open(ref);
+		expect(opened).toEqual(["/acme/SHED/runs/run_1"]);
+	});
+
+	test("an app as its card, and one that cannot be read as missing", async () => {
+		const { refs } = host({ run: async () => Promise.reject(new Error("404")) });
+		refs.embed({ kind: "app", target: "app_1", title: "" });
+		refs.embed({ kind: "run", target: "run_gone", title: "Old run" });
+		await new Promise((done) => setTimeout(done, 0));
+		expect(refs.embed({ kind: "app", target: "app_1", title: "" })).toMatchObject({ kind: "app", title: "Shed site", href: "/acme/SHED/apps/app_1" });
+		expect(refs.embed({ kind: "run", target: "run_gone", title: "Old run" })).toMatchObject({ kind: "missing", title: "Old run" });
+	});
+
+	test("any other reference is no live card", () => {
+		expect(host().refs.embed({ kind: "object", target: "obj_item1", title: "" })).toBe(null);
+		expect(host().refs.embed({ kind: "doc", target: "doc_1", title: "" })).toBe(null);
+	});
+});

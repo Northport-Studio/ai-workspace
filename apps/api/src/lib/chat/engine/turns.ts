@@ -426,7 +426,9 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 		if (!links.isOnline(remote.runnerId)) throw new RequestError(409, "runner_offline", `${remote.runnerName}, the computer this session works on, is offline. Send the message again once it is back.`);
 		const version = links.version(remote.runnerId) ?? "0.0.0";
 		if (compareVersions(version, REMOTE_SESSION_RUNNER_VERSION) < 0) throw new RequestError(409, "runner_outdated", `${remote.runnerName} runs Yard ${version}; remote sessions need ${REMOTE_SESSION_RUNNER_VERSION} or later. Update it (yard update).`);
-		const sources = remote.folder ? [] : await this.deps.remoteRuns.packSources(ws, ctr, row.id);
+		if (remote.permission && remote.permission.state !== "allowed") throw new RequestError(409, "session_not_allowed", `${remote.runnerName}'s owner has not allowed this session${remote.permission.why ? `: ${remote.permission.why}` : ""}.`);
+		// What the permission prompt showed, packed then; a session from before the prompt packs now.
+		const sources = remote.folder ? [] : remote.packed ? await this.deps.remoteRuns.signedSources(ws, row.id, remote.packed) : await this.deps.remoteRuns.packSources(ws, ctr, row.id);
 		return { runnerId: remote.runnerId, version, session: { id: row.id, sources, ...(remote.gpu ? { gpu: true } : {}), ...(remote.kvm ? { kvm: true } : {}) } };
 	}
 

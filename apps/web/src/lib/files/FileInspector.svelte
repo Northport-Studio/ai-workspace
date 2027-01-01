@@ -12,6 +12,8 @@
 	import type { TextPreview } from "./preview.svelte.ts";
 	import type { ProvenanceRef } from "./provenance.svelte.ts";
 	import { bundleType, iconOf, nameSplit } from "./row-look.ts";
+	import { modelFormat } from "#lib/model/model-file.ts";
+	import ModelPreview from "#lib/model/ModelPreview.svelte";
 	import { type KeepChoice, MACHINE_ICON } from "./sync.ts";
 
 	/** The preview's first lines, numbered (`.p-codeblock`). */
@@ -127,6 +129,7 @@
 
 	// ui-state: the ⋯ menu's button while it is open.
 	let menuAt = $state<HTMLElement | null>(null);
+	const model = $derived(row && !row.dir ? modelFormat(row.name) : null);
 	const kindWords = $derived(row ? [row.kind, ...(row.dir ? [] : [props.find((p) => p.key === "Size")?.value ?? ""])].filter(Boolean).join(" · ") : "");
 	const lines = $derived(text?.status === "ready" ? text.text.split("\n").slice(0, PREVIEW_LINES) : []);
 	const pick = (run: () => void) => () => {
@@ -156,7 +159,10 @@
 				</div>
 				{#if onclose}<IconButton size={24} label="Close the inspector" onclick={onclose}><Icon name="x" size="sm" /></IconButton>{/if}
 			</div>
-			{#if url && kind}
+			{#if url && model && row}
+				<!-- A 3D model: the research viewport, imported as it opens. -->
+				<ModelPreview src={url} format={model} name={row.name} open height={240} />
+			{:else if url && kind}
 				<div class="prev" data-preview={kind}>
 					{#if kind === "image"}
 						<img src={url} alt={row.name} />

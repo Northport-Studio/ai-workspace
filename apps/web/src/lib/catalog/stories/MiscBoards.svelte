@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DocAnswered, DocEmbed, DocQuestion, type DocEmbedData } from "@yard/shared/ui";
+	import { appEmbed, runEmbed } from "#lib/editor/object-embeds.ts";
 
 	let {
 		kind = "DocEmbed",
@@ -41,6 +42,11 @@
 		gone: { size: "full", data: { id: "t-gone", kind: "missing", icon: "file-text", label: "Doc", tag: "Doc", title: "Old plan", meta: "Not on this board any more" } },
 		canvas: { size: "full", data: { id: "t-canvas", kind: "canvas", icon: "layout-grid", label: "Canvas", tag: "Canvas", title: "Checkout evidence", meta: "Canvas · 6 blocks · updated 2 h ago" } },
 		"canvas gone": { size: "full", data: { id: "t-canvas-gone", kind: "missing", icon: "layout-grid", label: "Canvas", tag: "Canvas", title: "Old evidence", meta: "Not available: the canvas was deleted, or you cannot open it" } },
+		run: { size: "full", data: runEmbed({ id: "run_12", number: 12, kind: "test", title: "Door tests", status: "succeeded", queuedAt: null, startedAt: "2026-12-31T22:00:00Z", endedAt: "2026-12-31T22:00:41Z", durationMs: 41_000, testsPassed: 12, testsFailed: 0 }, "#run_12", Date.parse("2027-01-01T00:00:00Z")) },
+		"run failed": { size: "full", data: runEmbed({ id: "run_13", number: 13, kind: "test", title: "Door tests", status: "failed", queuedAt: null, startedAt: "2026-12-31T23:00:00Z", endedAt: "2026-12-31T23:00:38Z", durationMs: 38_000, testsPassed: 10, testsFailed: 2, diagnosis: { cause: "test", text: "2 tests failed in door.test.ts: the hinge test times out.", fixes: [] } }, "#run_13", Date.parse("2027-01-01T00:00:00Z")) },
+		"run card": { size: "card", data: runEmbed({ id: "run_14", number: 14, kind: "deploy", title: "Shed site", status: "running", queuedAt: null, startedAt: "2026-12-31T23:58:00Z", endedAt: null, durationMs: null, testsPassed: null, testsFailed: null }, "#run_14", Date.parse("2027-01-01T00:00:00Z")) },
+		app: { size: "full", data: appEmbed({ id: "app_1", title: "Shed site", name: "shed", projectName: "Shed", status: "live", url: "https://shed.apps.example", error: null, updatedAt: "2026-12-31T23:00:00Z" }, "#app_1", Date.parse("2027-01-01T00:00:00Z")) },
+		"app crashing": { size: "full", data: appEmbed({ id: "app_2", title: "Shed API", name: "shed-api", projectName: "Shed", status: "crashing", url: "https://shed-api.apps.example", error: "exit 1: port 3000 is in use", updatedAt: "2026-12-31T23:40:00Z" }, "#app_2", Date.parse("2027-01-01T00:00:00Z")) },
 	};
 	/** A canvas embed starts as one row; Expand shows its quick view (drawn by the app; a stand-in here). */
 	let canvasFolded = $state(true);

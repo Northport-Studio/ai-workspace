@@ -241,9 +241,12 @@
 	.add input {
 		flex: 1;
 	}
+	/* The group's name shrinks last: on a narrow list the note is cut first ("Planned", never "Plann…"). */
 	.gh-label {
+		flex-shrink: 0;
 		overflow: hidden;
 		min-width: 0;
+		max-width: 60%;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}

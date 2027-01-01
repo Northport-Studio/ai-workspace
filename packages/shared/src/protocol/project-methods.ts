@@ -119,8 +119,24 @@ export const projectMethods = {
 	 * environment (docs/hosting.md, Environments); its working copy is never touched. `branch_not_found` when there is none.
 	 */
 	"container.sourceArchive": defineMethod(
-		z.object({ workspaceId: z.string(), slug: z.string().nullable(), repo: z.string(), url: z.string().nullable(), maxBytes: z.number().int().positive().default(512 * 1024 * 1024), branch: z.string().max(250).optional() }),
-		z.object({ sha: z.string(), size: z.number() }),
+		z.object({
+			workspaceId: z.string(),
+			slug: z.string().nullable(),
+			repo: z.string(),
+			url: z.string().nullable(),
+			maxBytes: z.number().int().positive().default(512 * 1024 * 1024),
+			branch: z.string().max(250).optional(),
+			/** List the files packed (a remote run's permission prompt, since 0.76.0): `files` holds the first `list`. */
+			list: z.number().int().min(1).max(1000).optional(),
+		}),
+		z.object({
+			sha: z.string(),
+			size: z.number(),
+			/** With `list`: how many files were packed, their size unpacked, and the first ones. Left out by older runners. */
+			fileCount: z.number().int().optional(),
+			fileBytes: z.number().int().optional(),
+			files: z.array(z.object({ path: z.string(), size: z.number().int() })).optional(),
+		}),
 	),
 	/** Which of these paths exist in a worktree (`slug` null, since 0.24.0: in the workspace's own copy): an app whose `workdir` or `Dockerfile` is missing is not on this branch. */
 	/**

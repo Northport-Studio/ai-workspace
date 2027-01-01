@@ -93,6 +93,31 @@ export const AdminSystem = z
 export const UpdateAdminSignupBody = z.object({ requiresApproval: z.boolean() }).meta({ id: "UpdateAdminSignupBody" });
 
 /**
+ * An instance setting that used to be only an environment variable (apps/api/src/lib/instance-settings.ts). `value` is
+ * written as the variable would be (`on`, `true`, `a,b`); `source` says where the value in force comes from: the
+ * variable (it wins over the panel, and the panel cannot change it), the panel, or the default. `restart`: a change
+ * takes effect when the API restarts.
+ */
+export const InstanceSetting = z
+	.object({
+		key: z.string(),
+		label: z.string(),
+		description: z.string(),
+		kind: z.enum(["switch", "choice", "list", "text"]),
+		options: z.array(z.string()).nullable(),
+		value: z.string(),
+		source: z.enum(["env", "panel", "default"]),
+		restart: z.boolean(),
+		updatedAt: z.string().nullable(),
+	})
+	.meta({ id: "InstanceSetting" });
+export type InstanceSetting = z.infer<typeof InstanceSetting>;
+export const InstanceSettings = z.object({ settings: z.array(InstanceSetting) }).meta({ id: "InstanceSettings" });
+export type InstanceSettings = z.infer<typeof InstanceSettings>;
+/** `value` as the variable would be written; empty: back to the default. */
+export const UpdateInstanceSettingBody = z.object({ value: z.string().max(2000) }).meta({ id: "UpdateInstanceSettingBody" });
+
+/**
  * Admin insights: every number for a period (`days`, ending now) next to the same number for the period it is
  * compared with (`previous`: the days just before; `year`: the same days a year earlier). Days are UTC calendar days,
  * today included; a 1-day period is the last 24 hours, by the hour. The comparison period is cut to the same length

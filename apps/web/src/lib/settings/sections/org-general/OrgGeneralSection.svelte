@@ -97,9 +97,14 @@
 			<div class="p-setgroup-head"><h2 id="og-agents">Sharing</h2></div>
 			<div class="p-setgroup-body">
 				<div class={["p-setting", !system.canEdit && "is-disabled"]}>
-					<div class="p-setting-text"><span class="p-setting-label">Agents send feedback</span><div class="p-setting-desc">Agents report what their environment lacks to Yard themselves, instead of offering a card</div></div>
+					<div class="p-setting-text"><span class="p-setting-label">Agents send feedback</span><div class="p-setting-desc">Agents report what their environment lacks themselves, instead of offering a card</div></div>
 					<div class="p-setting-ctl"><Switch label="Agents send feedback" checked={form.draft.agentFeedback} disabled={!system.canEdit} onchange={(on) => system.set("agentFeedback", on)} /></div>
 				</div>
+				{#if system.feedbackTo}
+					<div class="p-setting" data-feedback-destination={system.feedbackTo.yardTeam ? "yard-team" : "admins"}>
+						<div class="p-setting-text"><span class="p-setting-label">Where feedback goes</span><div class="p-setting-desc">{system.feedbackToText}</div></div>
+					</div>
+				{/if}
 				<div class={["p-setting", !system.canEdit && "is-disabled"]}>
 					<div class="p-setting-text"><span class="p-setting-label">Readable app names</span><div class="p-setting-desc">New free subdomains read app-repo-org instead of a random id</div></div>
 					<div class="p-setting-ctl"><Switch label="Readable app names" checked={form.draft.publicReadableNames} disabled={!system.canEdit} onchange={(on) => system.set("publicReadableNames", on)} /></div>

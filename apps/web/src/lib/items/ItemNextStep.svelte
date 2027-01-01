@@ -22,6 +22,9 @@
 
 	let { next, title, prs = [], closedAt = null, waitForChecks = false, onreopen, reopening = false, onsettings = () => {} }: Props = $props();
 
+	let expanded = $state(false); // ui-state: a phone shows the bar's whole text, not its first two lines
+	/** Long enough to fold on a phone: more than two lines of a 390px screen. */
+	const long = $derived(`${next.bar?.head ?? ""}: ${next.bar?.text ?? ""}`.length > 90);
 	const tone = $derived(next.bar?.kind === "conflict" || next.bar?.kind === "queue-failed" ? "danger" : next.bar?.kind === "merged" ? "ok" : next.blocked ? "warn" : "default");
 </script>
 
@@ -40,7 +43,7 @@
 		{#if onreopen}<Button size="sm" icon="rotate-ccw" loading={reopening} onclick={onreopen} data-item-reopen-box>Reopen</Button>{/if}
 	</section>
 {:else if next.bar}
-	<div class="next" data-item-next-step={next.bar.kind}>
+	<div class="next" class:folded={long && !expanded} data-item-next-step={next.bar.kind}>
 		{#if next.blockers.length}
 			<Alert tone="warning" title="Blocked by another item">
 				{next.blocked}
@@ -53,6 +56,9 @@
 			</Alert>
 		{/if}
 		<NextStepBar head={next.bar.head} text={next.bar.text} {tone} actions={next.actions} busy={!!next.busy} blocked={next.blocked ?? undefined} onaction={(id) => void next.act(id)} inline />
+		{#if long}
+			<button type="button" class="p-link fold" aria-expanded={expanded} onclick={() => (expanded = !expanded)} data-item-next-fold>{expanded ? "Show less" : "Show all"}</button>
+		{/if}
 		{#if next.error}<p class="p-c2 err" role="alert"><Icon name="circle-alert" class="p-i" /> {next.error}</p>{/if}
 	</div>
 {/if}
@@ -110,11 +116,31 @@
 			-webkit-line-clamp: unset;
 			line-clamp: unset;
 		}
+		/* Folded: the banner's words are two lines; Show all opens them. */
+		.next.folded :global([data-next-step] [data-next-text]) {
+			display: -webkit-box;
+			overflow: hidden;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+		}
+		.fold {
+			display: inline-flex;
+			align-self: flex-start;
+			align-items: center;
+			min-height: 32px;
+			font-size: var(--text-sm);
+		}
 		.next :global([data-next-step] [data-next-action]) {
 			flex: 1;
 		}
 		.next :global([data-next-step] [data-next-action] .p-btn) {
 			flex: 1;
+		}
+	}
+	@media (min-width: 641px) {
+		.fold {
+			display: none;
 		}
 	}
 	.err {

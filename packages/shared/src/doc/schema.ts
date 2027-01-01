@@ -182,7 +182,7 @@ export function isWebUrl(value: unknown): value is string {
  * `project`, `prototype`, `canvas` and `research` point at a workspace object by its id; `branch` is `<repo>::<branch>`
  * and `pr` is `<repo>::<number>`: a moving reference, resolved against the repository when it is read.
  */
-export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr", "issue", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date", "object"] as const;
+export const REFERENCE_KINDS = ["image", "file", "link", "block", "repo", "code", "doc", "project", "prototype", "canvas", "research", "branch", "pr", "issue", "task", "cycle", "calendar-entry", "conversation", "conversation-message", "person", "date", "object", "run", "app"] as const;
 export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
 /** The two nodes a reference can be: a card of its own, or a chip in the text. */
 export const REFERENCE_TYPES = ["reference", "mention"] as const;
@@ -285,6 +285,9 @@ export function isReferenceTarget(kind: unknown, target: unknown): target is str
 		case "conversation":
 		case "conversation-message":
 		case "person":
+		// A run and a hosted app by their ids (wave 21): a doc shows each as a live card with its state.
+		case "run":
+		case "app":
 			return typeof target === "string" && OBJECT_ID.test(target);
 		case "date":
 			return typeof target === "string" && /^\d{4}-\d{2}-\d{2}$/.test(target);

@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AdminClaimState, AdminRunner, AdminSystem, AdminUser, AuditEventDto, EmailEventDto, Feedback, Ok, UpdateAdminSignupBody, UpdateAdminUserBody } from "@yard/shared/contract";
+import { AdminClaimState, AdminRunner, AdminSystem, AdminUser, AuditEventDto, EmailEventDto, Feedback, InstanceSetting, InstanceSettings, Ok, UpdateAdminSignupBody, UpdateAdminUserBody, UpdateInstanceSettingBody } from "@yard/shared/contract";
 import { and, count, desc, eq, gt, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
@@ -14,6 +14,7 @@ import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 
 import { isInstanceAdmin, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { isPendingApproval, setSignupRequiresApproval, signupRequiresApproval } from "../lib/early-access.ts";
+import { listInstanceSettings, updateInstanceSetting } from "../lib/instance-settings.ts";
 import { API_VERSION } from "../version.ts";
 
 const tags = ["admin"];
@@ -39,6 +40,8 @@ const updateFeedback = createRoute({ method: "patch", path: "/admin/feedback/{id
 const emails = createRoute({ method: "get", path: "/admin/email", tags, summary: "Recent emails and failures (instance admins)", responses: { 200: jsonRes(z.object({ transport: z.string(), delivers: z.boolean(), emails: z.array(EmailEventDto) })), ...errorResponses } });
 const testEmail = createRoute({ method: "post", path: "/admin/email/test", tags, summary: "Send a test email to yourself (instance admins)", responses: { 200: jsonRes(EmailEventDto.nullable()), ...errorResponses } });
 const auditLog = createRoute({ method: "get", path: "/admin/audit", tags, summary: "What instance admins did (instance admins)", responses: { 200: jsonRes(z.object({ events: z.array(AuditEventDto) })), ...errorResponses } });
+const instanceSettings = createRoute({ method: "get", path: "/admin/instance-settings", tags, summary: "The instance settings that were environment variables, with where each value comes from (instance admins)", responses: { 200: jsonRes(InstanceSettings), ...errorResponses } });
+const updateInstance = createRoute({ method: "put", path: "/admin/instance-settings/{key}", tags, summary: "Set an instance setting (empty: back to the default); refused while the environment sets it (instance admins)", request: { params: z.object({ key: z.string().max(64) }), body: jsonBody(UpdateInstanceSettingBody) }, responses: { 200: jsonRes(InstanceSetting), ...errorResponses } });
 const updateSignup = createRoute({ method: "put", path: "/admin/settings/signup", tags, summary: "Turn early access on or off: whether new accounts wait for an admin (instance admins)", request: { body: jsonBody(UpdateAdminSignupBody) }, responses: { 200: jsonRes(UpdateAdminSignupBody), ...errorResponses } });
 const system = createRoute({ method: "get", path: "/admin/system", tags, summary: "Version and which settings are configured (instance admins)", responses: { 200: jsonRes(AdminSystem), ...errorResponses } });
 
@@ -222,5 +225,20 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 		await setSignupRequiresApproval(deps, requiresApproval);
 		await audit(deps, c, { actorId: auth.user.id, action: "signup.requires_approval", payload: { requiresApproval } });
 		return c.json({ requiresApproval }, 200);
+	});
+
+	v1.openapi(instanceSettings, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json({ settings: await listInstanceSettings(env, db) }, 200);
+	});
+
+	v1.openapi(updateInstance, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const { key } = c.req.valid("param");
+		const { value } = c.req.valid("json");
+		await updateInstanceSetting(env, db, key, value);
+		// The value is kept out of the audit log: a webhook address can carry a token.
+		await audit(deps, c, { actorId: auth.user.id, action: "instance.setting", payload: { key, cleared: !value.trim() } });
+		return c.json((await listInstanceSettings(env, db)).find((s) => s.key === key)!, 200);
 	});
 }

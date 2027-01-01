@@ -90,8 +90,11 @@ export function messageBody(message: ComposerMessage): string {
 export interface ItemAgentChat {
 	chatId: string | null;
 	messages: StreamInput["turns"];
-	/** A turn is running: what it has said so far, and the step it is on. */
-	live: { text: string; step: string | null } | null;
+	/**
+	 * A turn is running: what it has said so far, the step it is on ("Reading src/app.ts", "Running bun test"), and
+	 * its run card from the activity streamed so far (null until it used a tool).
+	 */
+	live: { text: string; step: string | null; card?: RunCardView | null } | null;
 	send(text: string, attachments: string[]): Promise<boolean>;
 }
 

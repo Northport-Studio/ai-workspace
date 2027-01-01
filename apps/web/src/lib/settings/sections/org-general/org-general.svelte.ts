@@ -77,6 +77,16 @@ export class OrgGeneralSystem {
 	rows = $state.raw<ProjectRow[] | null>(null);
 	/** The org's machines, for the Run defaults' Machines line; null until loaded (or when they could not be read). */
 	machines = $state.raw<{ connected: number; total: number; primaries: number } | null>(null);
+	/** Where feedback from the app (and from agents) goes on this server; null until read. */
+	feedbackTo = $state.raw<{ official: boolean; yardTeam: boolean } | null>(null);
+
+	/** "Where feedback goes", in words. */
+	get feedbackToText(): string {
+		const to = this.feedbackTo;
+		if (!to) return "";
+		if (to.official) return "To the Yard team, who run this server";
+		return to.yardTeam ? "To this server's admins, who also send it on to the Yard team without who sent it" : "To this server's admins only. They can also send it on to the Yard team, in Admin › Feedback";
+	}
 
 	transferOpen = $state(false);
 	transferTo = $state("");
@@ -153,6 +163,7 @@ export class OrgGeneralSystem {
 	mount = (): (() => void) => {
 		void this.#loadProjects();
 		void this.#loadMachines();
+		void this.#loadFeedbackTo();
 		return this.#ctx.register(this.form as unknown as SettingsForm<Record<string, unknown>>, (values, changed) => this.#write(values as GeneralValues, changed as (keyof GeneralValues)[]));
 	};
 
@@ -192,6 +203,14 @@ export class OrgGeneralSystem {
 			this.machines = { total: own.length, connected: own.filter((m) => m.online).length, primaries: own.filter((m) => m.primary).length };
 		} catch {
 			this.machines = null;
+		}
+	}
+
+	async #loadFeedbackTo() {
+		try {
+			this.feedbackTo = await unwrap(api.GET("/v1/feedback/destination"));
+		} catch {
+			this.feedbackTo = null;
 		}
 	}
 

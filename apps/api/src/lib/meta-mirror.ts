@@ -24,7 +24,8 @@ import {
 	tryNormalize,
 } from "@yard/shared/normalize";
 import { META_FILE_MAX_BYTES, type MetaWriteFile } from "@yard/shared/protocol";
-import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { SESSION_NEED_KEY } from "./remote-approval.ts";
 import { chat, chatMessage, comment, commentThread, item, remoteRun, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { RunnerCallError } from "./link-registry.ts";
@@ -136,7 +137,7 @@ export async function itemMetaFiles(db: Deps["db"], rows: readonly ItemRow[], ke
 	const comments = threads.length
 		? await db.select().from(comment).where(and(inArray(comment.threadId, threads.map((t) => t.id)), isNull(comment.deletedAt))).orderBy(asc(comment.createdAt), asc(comment.id))
 		: [];
-	const runs = containerIds.length ? await db.select().from(remoteRun).where(inArray(remoteRun.containerId, containerIds)).orderBy(asc(remoteRun.createdAt)) : [];
+	const runs = containerIds.length ? await db.select().from(remoteRun).where(and(inArray(remoteRun.containerId, containerIds), ne(remoteRun.needKey, SESSION_NEED_KEY))).orderBy(asc(remoteRun.createdAt)) : [];
 
 	const threadById = new Map(threads.map((t) => [t.id, t]));
 	const chatLines = new Map<string, unknown[]>();

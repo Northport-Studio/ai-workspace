@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2026-12-30
+updated: 2027-01-01
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -469,6 +469,8 @@ everything it can do needs edit access to the workspace anyway.
 | `yard comments list [--all]` | From a project's box: the comments people left on lines of the project's diff (its Changes tab). Each thread with its id, repository, `path:line` and side, the line as it read, whether it is outdated (the diff no longer has that line as it read), whether and when it was sent to the agent, and who said what. Only open threads; `--all` lists resolved ones too. |
 | `yard comments resolve <thread> [--note "<what was done>"]` | From a project's box: resolve one of its diff threads once it is addressed. `--note` answers in the thread first. From an agent's turn the thread is resolved by that agent ("Resolved by Claude Code"), and the note is the agent's comment; from a terminal, by you. The Changes tab updates at once and the thread's notifications settle, as with **Resolve** there. Needs edit access. |
 | `yard comments reply <thread> "<text>"` | From a project's box: answer in one of its diff threads without resolving it; an answer opens a resolved thread again, and the others in the thread are told. Needs edit access. |
+| `yard item show <KEY-n>` | An item of the org you may open (by its key, or a bare number in the box's project): its status and its description, with the version it is at and who saved it. |
+| `yard item describe <KEY-n> (--file <md>\|-) [--base <version>]` | Save a new version of the item's description (the Markdown at the top of its page); earlier versions are kept. With `--base`, refused when someone saved a newer version since: read it again with `yard item show`. The same text again saves nothing. Needs edit access. See [Items](../features/items.md#the-description). |
 | `yard chat list` | The chats you may write to: id, what each is about, status. |
 | `yard chat message <chat\|canvas:<id>\|doc:<id>\|project:<slug>> (--file <path>\|-) [--no-wake]` | Send a message to another chat of the workspace (a doc's, a canvas's or a project's). It is shown there as from this chat and starts that chat's agent on it; `--no-wake` only delivers it. |
 | `yard goal …` | Removed: every `yard goal` command answers "Goals were removed from Yard". |

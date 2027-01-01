@@ -1,6 +1,7 @@
 <script lang="ts" module>
 	import { plural } from "../../src/format.ts";
 	import type { IconName } from "../icons.ts";
+	import type { StatusTone } from "../Status.svelte";
 
 	/** A screen of a prototype as an embed shows it. */
 	export interface DocEmbedScreen {
@@ -13,7 +14,7 @@
 	/** What a block placed in a doc shows. Plain data: the host looks the block up and fills this in. */
 	export interface DocEmbedData {
 		id: string;
-		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "doc" | "project" | "prototype" | "canvas" | "spec" | "report" | "other" | "missing";
+		kind: "note" | "image" | "file" | "link" | "code" | "repo" | "doc" | "project" | "prototype" | "canvas" | "spec" | "report" | "run" | "app" | "other" | "missing";
 		icon: IconName;
 		/** The kind in a word: "Note", "Image", "PDF". */
 		label: string;
@@ -49,6 +50,10 @@
 		tag?: string;
 		/** A small picture in place of the icon on a typed card (a prototype's first screen); "" for its empty frame. */
 		thumb?: string;
+		/** A run's or an app's state as a word (`status`) has it: how the status chip is coloured. */
+		tone?: StatusTone;
+		/** A run's or an app's page: "Open" goes there. */
+		href?: string;
 	}
 </script>
 
@@ -57,6 +62,7 @@
 	import Icon from "../Icon.svelte";
 	import { cx } from "../cx.ts";
 	import ChatMessage from "../app/ChatMessage.svelte";
+	import Status from "../Status.svelte";
 
 	interface Props {
 		data: DocEmbedData;
@@ -106,7 +112,26 @@
 	</span>
 {/snippet}
 
-{#if size === "card"}
+{#if data.kind === "run" || data.kind === "app"}
+	<!-- A run or a hosted app, in a card or on its own line: what it is, its state as a word with its tone, and Open. -->
+	<article class={cx("flex min-w-0 flex-col gap-1.5 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5 text-fg", size === "card" && "h-full")} data-doc-embed={data.kind} data-embed-size={size} data-block={data.id}>
+		<span class="flex min-w-0 items-center gap-2">
+			<Icon name={data.icon} size={size === "card" ? 14 : 16} class="flex-none text-(--text-2)" />
+			<span class="flex min-w-0 flex-1 flex-col">
+				<span class="truncate text-(length:--text-md)/(--lh) font-semibold" data-embed-title>{data.title}</span>
+				<span class="truncate text-(length:--text-sm)/(--lh) text-(--text-2)" data-embed-meta>{[data.label, data.meta].filter(Boolean).join(" · ")}</span>
+			</span>
+			{#if data.status && size === "full"}<span class="flex-none" data-embed-status={data.tone ?? "neutral"}><Status label={data.status} tone={data.tone ?? "neutral"} /></span>{/if}
+			{#if data.href}
+				<a class="inline-flex h-7 flex-none items-center gap-1.5 rounded-(--r-2) border border-line bg-bg px-2.5 text-(length:--text-sm)/(--lh) text-fg no-underline hover:bg-(--hover)" href={data.href} data-embed-open onclick={onopen ? (e) => { e.preventDefault(); onopen(); } : undefined}><Icon name="external-link" size={12} />Open</a>
+			{:else if onopen}
+				<button type="button" class="inline-flex h-7 flex-none items-center gap-1.5 rounded-(--r-2) border border-line bg-bg px-2.5 text-(length:--text-sm)/(--lh) text-fg hover:bg-(--hover)" data-embed-open onclick={onopen}><Icon name="external-link" size={12} />Open</button>
+			{/if}
+		</span>
+		{#if data.status && size === "card"}<span class="flex" data-embed-status={data.tone ?? "neutral"}><Status label={data.status} tone={data.tone ?? "neutral"} /></span>{/if}
+		{#if data.text}<span class="line-clamp-2 text-(length:--text-sm)/(--lh) text-(--text-2)">{data.text}</span>{/if}
+	</article>
+{:else if size === "card"}
 	<article class="flex h-full min-w-0 flex-col gap-2 rounded-(--r-3) border border-line bg-(--panel) px-3 py-2.5 text-fg" data-doc-embed={data.kind} data-embed-size="card" data-block={data.id}>
 		{@render head()}
 		{#if data.kind === "image" && data.src}

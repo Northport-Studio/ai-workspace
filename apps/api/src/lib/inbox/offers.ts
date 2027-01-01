@@ -12,12 +12,20 @@ import type { ThreadRow } from "./query.ts";
 
 export type OfferHandler = (ctx: { deps: InboxDeps; thread: ThreadRow; offer: InboxOfferRow; userId: string; answer?: string }) => Promise<string | null | void>;
 
-const handlers = new Map<InboxOfferRow["kind"], OfferHandler>();
+const handlers = new Map<string, OfferHandler>();
 
-/** A source says what one of its offers does. The last registration wins (tests replace them). */
-export function registerOfferHandler(kind: InboxOfferRow["kind"], handler: OfferHandler): void {
-	handlers.set(kind, handler);
+/**
+ * A source says what one of its offers does. The last registration wins (tests replace them). With `refPrefix`
+ * (`remote_run`), the handler only takes offers whose `ref` starts with `remote_run:`; it is tried before the kind's.
+ */
+export function registerOfferHandler(kind: InboxOfferRow["kind"], handler: OfferHandler, refPrefix?: string): void {
+	handlers.set(refPrefix ? `${kind}:${refPrefix}` : kind, handler);
 }
+
+const handlerOf = (offer: InboxOfferRow): OfferHandler | undefined => {
+	const prefix = offer.ref?.includes(":") ? offer.ref.slice(0, offer.ref.indexOf(":")) : null;
+	return (prefix ? handlers.get(`${offer.kind}:${prefix}`) : undefined) ?? handlers.get(offer.kind);
+};
 
 export async function takeOffer(deps: InboxDeps, thread: ThreadRow, offerId: string, userId: string, answer?: string, now = new Date()): Promise<{ thread: ThreadRow; offer: InboxOfferRow }> {
 	const offer = thread.offers.find((o) => o.id === offerId);
@@ -25,7 +33,7 @@ export async function takeOffer(deps: InboxDeps, thread: ThreadRow, offerId: str
 	if (offer.doneAt) throw new RequestError(409, "offer_done", "Someone already did this.");
 	if (offer.kind === "answer" && offer.options?.length && (!answer || !offer.options.includes(answer))) throw new RequestError(400, "invalid_answer", `Answer one of: ${offer.options.join(", ")}.`);
 	if (offer.kind === "answer" && !answer) throw new RequestError(400, "answer_required", "Write an answer.");
-	const handler = handlers.get(offer.kind);
+	const handler = handlerOf(offer);
 	// An offer nobody handles (its source is not on this instance yet) is recorded as done, without effect.
 	const result = handler ? await handler({ deps, thread, offer, userId, answer }) : null;
 	const done: InboxOfferRow = { ...offer, doneAt: now.toISOString(), doneBy: userId, result: (result ?? answer ?? null) || null };

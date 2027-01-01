@@ -7,8 +7,12 @@
 	import type { ConversationMessageDto } from "@yard/shared/contract";
 	import { AttachmentCard, Avatar, Badge, Button, Icon, MessageHoverBar, Popover, QUICK_REACTIONS, ReactionBar, SharedCard, ThreadSummary } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { replyChips } from "#lib/chat/message-mentions.ts";
+	import type { ObjectChipPlace } from "#lib/chat/object-references.ts";
 	import { messageFileName } from "#lib/messages/messages.svelte.ts";
 	import { clock } from "./chat-model.ts";
+	import { modelFormat } from "#lib/model/model-file.ts";
+	import ModelPreview from "#lib/model/ModelPreview.svelte";
 	import ChatRunCard from "./ChatRunCard.svelte";
 	import DocPicker from "#lib/library/DocPicker.svelte";
 	import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
@@ -49,9 +53,11 @@
 		ondoc?: () => void;
 		/** The project's docs to pick from, hung from this line, while this message is going into a doc. */
 		docPick?: DocInsert | null;
+		/** Where the conversation is: `[[run:…]]`, `[[doc:…]]`, `[[item:…]]` and the like draw as chips opening there. */
+		place?: ObjectChipPlace | null;
 	}
 
-	let { cards, ondoc, docPick = null, found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
+	let { place = null, cards, ondoc, docPick = null, found = false, message, cont = false, mine, root = false, threadOpen = false, threadHref, editing = false, fileSrc, attachmentKind, onreact, onreply, onask, onlink, onitem, oncopy, onpin, onunread, onedit, ondelete, oneditstart, onopenfile }: Props = $props();
 
 	let reactAt = $state<HTMLElement | null>(null); // ui-state: the Add reaction picker's anchor
 	let line = $state<HTMLElement | null>(null); // ui-state: the line, which the docs picker hangs from
@@ -63,6 +69,8 @@
 	const shown = $derived(choices?.text ?? shared.text);
 	const runs = $derived(cards ? runRefs(message.body) : []);
 	const pulls = $derived(cards ? pullRefs(message.body) : []);
+	// The same chips as an item's conversation: references and registry objects open in this conversation's place.
+	const chips = $derived(replyChips(place));
 	let chosen = $state<string | null>(null); // ui-state: the choice just sent (the buttons stop)
 
 	async function choose(option: string) {
@@ -116,7 +124,7 @@
 			<textarea class="p-input edit" rows="2" aria-label="Edit message" bind:value={draft} onkeydown={editKey} use:focus></textarea>
 			<p class="p-c3 hint">Enter saves · Esc cancels</p>
 		{:else}
-			{#if shown}<AgentReply text={shown} />{/if}
+			{#if shown}<AgentReply text={shown} referenceChip={chips.referenceChip} objectChip={chips.objectChip} />{/if}
 			{#if message.editedAt}<span class="p-c3 edited">(edited)</span>{/if}
 			{#if cards}
 				{#each shared.shared as s (s.thread)}
@@ -155,7 +163,13 @@
 		{#if !deleted && message.attachments.length}
 			<div class="files">
 				{#each message.attachments as path (path)}
-					<AttachmentCard name={messageFileName(path)} kind={attachmentKind(path)} src={fileSrc(path)} onlink={onlink} onopen={onopenfile ? () => onopenfile(path) : undefined} />
+					{@const model = modelFormat(path)}
+					{#if model}
+						<!-- A 3D model: "View in 3D" opens the research viewport here. -->
+						<ModelPreview src={fileSrc(path)} format={model} name={messageFileName(path)} />
+					{:else}
+						<AttachmentCard name={messageFileName(path)} kind={attachmentKind(path)} src={fileSrc(path)} onlink={onlink} onopen={onopenfile ? () => onopenfile(path) : undefined} />
+					{/if}
 				{/each}
 			</div>
 		{/if}

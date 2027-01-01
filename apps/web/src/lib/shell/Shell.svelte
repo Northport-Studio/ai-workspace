@@ -90,7 +90,10 @@
 	const tabs: PhoneTabLink[] = $derived(phoneTabs().map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) || undefined : undefined })));
 	const more = $derived(moreRows(phoneMore(shell.frame.featuresOff), (id) => shell.hrefOf(id), shell.mods.phoneRows, app));
 	const phoneCurrent = $derived(phoneTabs().some((p) => p.id === app) ? app : phoneMore().some((p) => p.id === app) ? "more" : null);
-	const back = $derived(app === "home" ? null : backOf(pathname, shell.hrefOf(app).split("?")[0]!));
+	// A settings section goes back to the settings list (the phone's one header: the page draws no back row of its own).
+	const settingsPage = $derived(pageOfPath(pathname, shell.slug));
+	const settingsBack = $derived(settingsPage?.id === "settings" && settingsPage.rest.length ? pathname.replace(/\/+$/, "").split("/").slice(0, -settingsPage.rest.length).join("/") : null);
+	const back = $derived(settingsBack ?? (app === "home" ? null : backOf(pathname, shell.hrefOf(app).split("?")[0]!)));
 	// ui-state: the phone's More sheet is open
 	let moreOpen = $state(false);
 	// ui-state: the ⋯ button the phone's page menu hangs off, while it is open

@@ -20,6 +20,7 @@ import { agentDmKey, agentDmOf, chatSections, conversationProject, flatRows, mer
 import { loadAgentDms } from "./agent-dm-model.ts";
 import { insertIntoDoc, type InsertIntoDocOpts, type InsertTarget } from "#lib/library/insert-into-doc.svelte.ts";
 import type { DocInsert } from "#lib/prototypes/doc-insert.svelte.ts";
+import type { ObjectChipPlace } from "#lib/chat/object-references.ts";
 import type { ToastAction } from "#lib/state/toasts.svelte.ts";
 import { gitItemRequest, pullRepo, pullSource, type PullRepo } from "#lib/project/start-requests.ts";
 import { StartWorkDialog, type StartWorkDialogDeps } from "#lib/project/start-work-dialog.svelte.ts";
@@ -235,6 +236,14 @@ export class ChatSystem {
 	runHref(run: Run): string {
 		const key = this.deps.projects().find((p) => p.id === run.projectId)?.key ?? "all";
 		return `/${this.deps.org()?.slug ?? ""}/${key}/runs/${encodeURIComponent(run.id)}`;
+	}
+
+	/** Where the chips of `conv` open: the org and the conversation's project (`all` when it has none). */
+	chipPlace(conv: ConversationDto): ObjectChipPlace | null {
+		const org = this.deps.org()?.slug;
+		if (!org) return null;
+		const projectId = conversationProject(conv);
+		return { org, scope: this.deps.projects().find((p) => p.id === projectId)?.key ?? "all" };
 	}
 
 	/** Playtest a build: the project's home opens its playtest (`?playtest`). */

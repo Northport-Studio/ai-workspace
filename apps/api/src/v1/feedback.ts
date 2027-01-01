@@ -11,7 +11,7 @@ import { connectedWorkspace, madeOf } from "../lib/feedback-inbox.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
 
 const tags = ["feedback"];
-const send = createRoute({ method: "post", path: "/feedback", tags, summary: "Send a request or a problem to the people who build Yard", request: { body: jsonBody(FeedbackBody) }, responses: { 200: jsonRes(z.object({ id: z.string() })), ...errorResponses } });
+const send = createRoute({ method: "post", path: "/feedback", tags, summary: "Send a request or a problem to this server's admins (and the Yard team when they send feedback on)", request: { body: jsonBody(FeedbackBody) }, responses: { 200: jsonRes(z.object({ id: z.string() })), ...errorResponses } });
 const list = createRoute({ method: "get", path: "/admin/feedback", tags, summary: "Everything people sent, the inbox or the archived (instance admins)", request: { query: z.object({ archived: z.enum(["true", "false"]).default("false") }) }, responses: { 200: jsonRes(z.object({ feedback: z.array(Feedback) })), ...errorResponses } });
 
 /**

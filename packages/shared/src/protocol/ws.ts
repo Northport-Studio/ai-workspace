@@ -121,6 +121,8 @@ export const ServerEventName = z.enum([
 	"app.status",
 	/** On a project's channel: a remote run started, moved on or ended, `{ containerId, run }` (a `RemoteRun`); with `lines`, new log lines of it. Also `needs` when the project's need or chosen runner changed. */
 	"remote.run",
+	/** On a person's own channel: a remote run waiting for their answer was asked, answered or ended, `{ runId }`; read the pending prompts again (since 0.76.0). */
+	"remote.approval",
 	/** On a workspace's channel: a runner was allowed in it or taken away (Workspace settings → Runners), `{ workspaceId }`; read them again. */
 	"workspace.runners",
 	/** On a workspace's channel: an app environment was made, renamed, given another branch, lost its branch or removed, `{ workspaceId }`; reload the environments. */

@@ -1,10 +1,11 @@
 <script lang="ts">
 	/*
 	 * Feedback: what people sent from the app, as a list with a search, open/handled chips and a kind filter. Each entry
-	 * can be marked handled (done) or reopened, and archived. The workspace connection sits in a card above the list.
+	 * can be marked handled (done) or reopened, and archived. The workspace connection sits in a card above the list,
+	 * and on a self-hosted server a second card sends feedback on to the Yard team (without who sent it).
 	 */
 	import { onMount } from "svelte";
-	import { Alert, Button, ConfirmDialog, EmptyState, Segmented, Select, Skeleton, Status, Tag, TextField } from "@yard/shared/ui";
+	import { Alert, Button, ConfirmDialog, EmptyState, Segmented, Select, Skeleton, Status, Switch, Tag, TextField } from "@yard/shared/ui";
 	import { feedbackHeadline, feedbackRunnerLine } from "@yard/shared";
 	import { admin, type FeedbackItem } from "#lib/admin/admin.svelte.ts";
 	import { counts, FEEDBACK_FILTERS, feedbackHandled, filterFeedback, showingText, type FeedbackFilter } from "#lib/admin/tables.ts";
@@ -59,6 +60,17 @@
 		toasts.show("Disconnected. What already arrived stays in the workspace.");
 	}
 
+	// Also to the Yard team: the address as typed before saving; null shows the saved one.
+	const toYard = $derived(admin.feedbackToYard);
+	let address = $state<string | null>(null); // ui-state: the submit address being edited
+	const addressValue = $derived(address ?? (toYard && toYard.submitUrl !== toYard.defaultSubmitUrl ? toYard.submitUrl : ""));
+
+	async function setToYard(on: boolean, submitUrl?: string) {
+		if (!(await admin.setFeedbackToYard({ on, ...(submitUrl !== undefined ? { submitUrl } : {}) }))) return toasts.show(admin.error ?? "Could not change that", "error");
+		address = null;
+		toasts.show(submitUrl !== undefined ? "Address saved" : on ? "New feedback also goes to the Yard team" : "Feedback stays on this server");
+	}
+
 	async function mark(f: FeedbackItem, handled: boolean) {
 		if (await admin.setFeedbackStatus(f.id, handled ? "done" : "seen")) toasts.show(handled ? "Marked handled" : "Reopened");
 		else toasts.show(admin.error ?? "Could not change that", "error");
@@ -92,6 +104,34 @@
 		</div>
 	</div>
 </section>
+
+{#if toYard && !toYard.official}
+	<section class="p-card fb-connect" data-admin-feedback-to-yard={toYard.on ? "on" : "off"}>
+		<div class="p-card-body fb-connect-body">
+			<div class="fb-connect-text">
+				<span class="fb-connect-title">Also send feedback to the Yard team</span>
+				<span class="p-c2">
+					{toYard.on
+						? "New feedback from the app also goes to the Yard team's feedback form: its kind, title, details, the page it came from and, for an environment gap, the runner's details. Never who sent it."
+						: "Off: feedback from the app stays on this server. Turn it on to pass it to the people who build Yard as well. Who sent it is never included."}
+				</span>
+			</div>
+			<div class="fb-connect-actions">
+				<Switch checked={toYard.on} label="Also send feedback to the Yard team" disabled={admin.busy !== null} onchange={(on) => void setToYard(on)} />
+			</div>
+		</div>
+		{#if toYard.on}
+			<div class="p-card-body fb-connect-body fb-address">
+				<div class="fb-address-field">
+					<TextField size="sm" label="Submit address" placeholder={toYard.defaultSubmitUrl} hint="Leave empty for the official Yard feedback form." value={addressValue} oninput={(v) => (address = v)} />
+				</div>
+				{#if address !== null}
+					<Button variant="secondary" size="sm" loading={admin.busy === "feedback-to-yard"} disabled={admin.busy !== null} onclick={() => void setToYard(true, address ?? "")}>Save address</Button>
+				{/if}
+			</div>
+		{/if}
+	</section>
+{/if}
 
 <div class="admin-filters">
 	<Segmented size="sm" label="Feedback lists" items={VIEWS} value={admin.feedbackView} onchange={(v) => admin.showFeedback(v as "inbox" | "archived")} />
@@ -191,6 +231,14 @@
 		min-width: 0;
 		flex: 1 1 320px;
 		font-size: var(--text-sm);
+	}
+	.fb-address {
+		align-items: flex-end;
+		border-top: 1px solid var(--line);
+	}
+	.fb-address-field {
+		flex: 1 1 320px;
+		min-width: 0;
 	}
 	.fb-connect-title {
 		font-weight: 500;

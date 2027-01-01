@@ -7,6 +7,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, normalize, resolve } from "node:path";
+import { RemoteRunChoice } from "@yard/shared";
 import { ControlLevel } from "@yard/shared/protocol";
 import { z } from "zod";
 import { writeFileAtomic } from "../persist.ts";
@@ -25,7 +26,8 @@ const Body = {
 	shared: z.object({ workspace: z.string().min(1).max(200), path: z.string().min(1).max(1000), allow: z.boolean(), write: z.boolean().optional() }),
 	logs: z.object({ lines: z.number().int().min(10).max(2000).optional() }),
 	workspace: z.object({ org: z.string().max(80), name: z.string().trim().min(1).max(60) }),
-	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
+	/** `choice`: the answer to a remote run's prompt. */
+	answer: z.object({ approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional(), choice: RemoteRunChoice.optional() }),
 	level: z.object({ level: ControlLevel }),
 	workspaceId: z.object({ workspaceId: z.string().min(1).max(64) }),
 	activity: z.object({ limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional() }),

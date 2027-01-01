@@ -19,6 +19,7 @@ import { constraintTags, DECISION_STATE_LABEL, mathPlugin, readDecisions, readRe
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 import type { Reference } from "@yard/shared/doc";
+import { readObjectReference, type ObjectReference } from "./object-references.ts";
 import { iconSvg } from "@yard/shared/ui/icons.ts";
 import { escapeHtml } from "@yard/shared";
 import { highlightLines, languageFor } from "#lib/code/highlight.ts";
@@ -158,6 +159,11 @@ export interface RenderOptions {
 	 * reference, or null to draw it as its label. Code and repository references stay GitHub chips (`referencePill`).
 	 */
 	referenceChip?: (ref: Reference) => MentionChipProps | null;
+	/**
+	 * The chip for an object a `#` pick named (`[[item:SHED-41]](…)`, `[[run:…]]`, `[[app:…]]`, `[[automation:…]]`,
+	 * `[[example:…]]`: `object-references.ts`), or null to draw it as its label. Without it they read as their label.
+	 */
+	objectChip?: (ref: ObjectReference) => MentionChipProps | null;
 	/**
 	 * Pictures the turn made that the text does not show (paths it only names, files its commands wrote): drawn after
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
@@ -430,6 +436,18 @@ function references(state: StateInline, silent: boolean): boolean {
 			state.pos += read.length;
 			return true;
 		}
+	}
+	// An object a `#` pick named (an item, a run, an app, an example): its chip, else its label.
+	// Also a doc kind the caller drew no chip for (a run, an app, a doc by its registry id).
+	const object = readObjectReference(source);
+	if (object) {
+		const chip = (state.env as RenderOptions | undefined)?.objectChip?.(object.ref) ?? null;
+		if (!silent) {
+			if (chip) state.push("mention_chip", "", 0).meta = chip;
+			else state.push("text", "", 0).content = object.ref.title || object.ref.target;
+		}
+		state.pos += object.length;
+		return true;
 	}
 	const resolved = (state.env as RenderOptions | undefined)?.referencePill?.(source) ?? null;
 	const found = resolved ?? (() => {

@@ -77,6 +77,58 @@ describe("the control policy", () => {
 	});
 });
 
+/** A remote run as its prompt shows it (wave 21). */
+const PREVIEW = {
+	runId: "rrn_1",
+	computer: { id: "rnr_1", name: "alex-pc" },
+	project: { id: "ctr_1", title: "Windows app" },
+	workspace: { id: "ws_known", name: "Main" },
+	requestedBy: { id: OTHER.userId, name: OTHER.name },
+	commands: ["dotnet test"],
+	probe: false,
+	files: { count: 2, bytes: 30, list: [{ path: "app/a.cs", size: 20 }], truncated: true, repos: [{ repo: "app", sha: "abc", count: 2, bytes: 30 }] },
+	returns: "the log",
+	maxOutputBytes: 1024,
+	timeoutMinutes: 20,
+	expiresAt: new Date(Date.now() + 60_000).toISOString(),
+};
+
+describe("a remote run's prompt on this computer", () => {
+	test("is shown once per run, answered with a choice that goes to the API, and goes away when answered elsewhere", () => {
+		const c = new LocalControl(tmp());
+		const shown: string[] = [];
+		c.onApproval = (a) => shown.push(a.kind);
+		const answers: string[] = [];
+		const asked = c.askRemote(PREVIEW, (choice) => answers.push(choice));
+		expect(c.askRemote(PREVIEW, (choice) => answers.push(`again ${choice}`)).id).toBe(asked.id);
+		expect(shown).toEqual(["remote-run"]);
+		expect(c.pending()).toEqual([expect.objectContaining({ kind: "remote-run", method: "remote.run", remoteRun: PREVIEW, requestedBy: OTHER })]);
+		expect(c.answerRemote(asked.id, "project")).toBe(true);
+		expect(answers).toEqual(["project"]);
+		expect(c.answerRemote(asked.id, "deny")).toBe(false);
+		expect(c.pending()).toEqual([]);
+
+		c.askRemote({ ...PREVIEW, runId: "rrn_2" }, (choice) => answers.push(choice));
+		expect(c.settleRemote("rrn_2")).toBe(true);
+		expect(c.pending()).toEqual([]);
+		expect(answers).toEqual(["project"]);
+		c.close();
+	});
+
+	test("a live agent session asks the same way, shows its agent, model and task, and its answer is logged as a session", () => {
+		const dir = tmp();
+		const c = new LocalControl(dir);
+		const session = { ...PREVIEW, runId: "rrn_s", commands: [], session: { chatId: "cht_1", agentId: "agt_1", agent: "Builder", model: "opus", task: "Build the installer" } };
+		const answers: string[] = [];
+		const asked = c.askRemote(session, (choice) => answers.push(choice));
+		expect(c.pending()).toEqual([expect.objectContaining({ kind: "remote-run", method: "agent.session", remoteRun: expect.objectContaining({ session: session.session }) })]);
+		expect(c.answerRemote(asked.id, "deny")).toBe(true);
+		expect(answers).toEqual(["deny"]);
+		expect(c.activity.read({ method: "agent.session" })).toEqual([expect.objectContaining({ outcome: "denied", workspaceId: "ws_known" })]);
+		c.close();
+	});
+});
+
 describe("local control", () => {
 	test("a runner set up with the CLI keeps today's behaviour (`org`, nothing paused); leaving `org` keeps the workspaces already on the machine running", () => {
 		const c = new LocalControl(tmp(), { knownWorkspaces: () => ["ws_old", "ws_agentlogin"] });
@@ -261,6 +313,11 @@ describe("the control socket", () => {
 			expect(listed.pending).toHaveLength(1);
 			expect(await controlRequest(dir, { op: "answer", approvalId: listed.pending[0]!.id, approve: true })).toMatchObject({ ok: true });
 			expect(await wait).toBe("approved");
+			// A remote run's prompt is answered with a choice.
+			let chose = "";
+			const remote = control.askRemote(PREVIEW, (choice) => (chose = choice));
+			expect(await controlRequest(dir, { op: "answer", approvalId: remote.id, approve: false, choice: "once" })).toMatchObject({ ok: true });
+			expect(chose).toBe("once");
 		} finally {
 			socket.close();
 			control.close();

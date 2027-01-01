@@ -12,6 +12,7 @@
 	import AddMachineDialog from "./AddMachineDialog.svelte";
 	import KeepProjectsDialog from "./KeepProjectsDialog.svelte";
 	import MachineDetail from "./MachineDetail.svelte";
+	import RemoteRunPrompts from "./RemoteRunPrompts.svelte";
 	import { diskText, diskUsed, FILL_OPTIONS, KEEP_DAYS_OPTIONS, MODE_OPTIONS, type MachineRow, type MachinesSystem, STATUS, WARN_OPTIONS, whoseText } from "./machines.svelte.ts";
 
 	interface Props {
@@ -21,6 +22,7 @@
 	let { system }: Props = $props();
 
 	onMount(() => system.mount());
+	onMount(() => system.remote.start());
 	// The address's ask (`?connect`, `?tab=`), where the old addresses land: applied once it can be.
 	$effect(() => system.land());
 
@@ -49,6 +51,7 @@
 				{#each system.hostable as m, i (m.id)}{i ? ", " : " "}<a href={system.hostingHref(m)} data-hosting-link={m.name}>{m.name}</a>{/each}.
 			</Alert>
 		{/if}
+		<RemoteRunPrompts system={system.remote} />
 		{#each system.lowSpace as m (m.id)}
 			<Alert tone={m.status === "stopped" ? "danger" : "warning"} title={m.status === "stopped" ? `${m.name} stopped taking copies` : `${m.name} is low on space`} data-low-space={m.name}>
 				{diskText(m)}, below the {system.policy?.warnGb} GB the organization warns at.{m.primary ? " It is a primary, so it keeps a full copy." : ""}{m.status === "stopped" ? " New copies wait until there is space." : ""}

@@ -4,6 +4,44 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.76.0: Item descriptions, rich conversations, phone layouts, setup and remote run permission (2027-01-01)
+
+### Items and conversations
+
+- **Items have a Description.** A versioned document at the top of the item page, edited with the Docs editor,
+  separate from the spec, reports and conversation. Existing bodies become version 1. A stale save gets
+  `description_conflict` and offers to save again. Agents use `yard item show` and `yard item describe`, and Ask
+  includes the descriptions of linked items.
+- **Item conversations draw like Chat.** Images, `view` cards, file previews and attachments render inline, and the
+  run card shows the agent's current tool step.
+- **3D models and research examples inline.** Model files (glb, gltf, obj, stl, ply and more) get a "View in 3D" card
+  in conversations and Files; research examples get a card that opens the viewer in place.
+- **More references.** `#` and `@` resolve runs, apps, automations, docs, research, files, prototypes, canvases and
+  examples into chips with previews. Docs get run and app embed cards.
+
+### Phone
+
+- Compact item header (two-line title, one chip row, overflow menu, foldable criteria banner), one header and stacked
+  sections in Settings with tables as lists, and a single Items bar with a Filter sheet. Icon-only buttons stay square.
+
+### Setup, updates and feedback
+
+- The three setup choices read "This computer", "Yard online" and "Your own server", from one source for the desktop
+  and the download page.
+- The desktop updater follows the chosen server; your own server serves or passes on the signed feed. Settings › About
+  has "Check for updates".
+- Self-hosted servers can "Also send feedback to the Yard team" (Admin › Feedback, off by default, no name or email).
+
+### Remote runs and instance settings
+
+- **Nothing runs on another computer before someone answers.** Remote runs and `yard agent call --computer` sessions
+  show a preview (computer, command or task, files sent, what comes back, time limit) with Run once, Always for this
+  project, Always on this computer or Deny. Answers are recorded; unanswered prompts end after 30 minutes. Existing
+  computer allowances ask once after the upgrade.
+- Eight environment variables are now instance settings on Admin › System (an env value still wins), and
+  `.env.example` is grouped into Required, Public hosting and Optional overrides.
+- The `/v1/workspaces` cleanup gate moves to CLI 0.77.0: this release still calls workspace-only paths.
+
 ## 0.75.0: Follow-ups to research and machines (2027-01-01)
 
 ### Research

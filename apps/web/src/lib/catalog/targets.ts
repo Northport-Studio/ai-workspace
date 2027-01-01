@@ -8,7 +8,7 @@
 import { DEMO_HOME_MOCKS } from "./home-demo.ts";
 
 /** One step of a shot. `unless`: these steps, only when nothing matches the selector (made by an earlier shot already). `long`: a `waitFor` for the scripted agent, which takes a while. */
-export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string, at?: [x: number, y: number]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; waitFor?: string; gone?: string; unless?: [selector: string, steps: Step[]]; long?: boolean };
+export type Step = { store?: [key: string, value: string]; click?: string; clickIfPresent?: string; clickIfVisible?: string; clickThrough?: string; shiftClick?: string; ctrlClick?: string; rightClick?: string; rightClickAt?: [selector: string, x: number, y: number]; clickOr?: [selector: string, opener: string, item: string]; press?: string; hover?: string; dragOver?: [selector: string, items: unknown[]]; dragHold?: [from: string, to: string, at?: [x: number, y: number]]; drop?: [selector: string, items: unknown[]]; fill?: [selector: string, value: string]; paste?: [selector: string, text: string]; waitFor?: string; gone?: string; unless?: [selector: string, steps: Step[]]; long?: boolean };
 
 export interface CaptureTarget {
 	id: string;
@@ -110,6 +110,61 @@ const PHOTO_SKIES: [id: string, w: number, h: number, sky: string, ground: strin
 ];
 const svgPhoto = (w: number, h: number, sky: string, ground: string) =>
 	btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${sky}"/><circle cx="${w * 0.72}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.08}" fill="#fff6d8" opacity="0.8"/><path d="M0 ${h * 0.68} L${w * 0.3} ${h * 0.55} L${w * 0.55} ${h * 0.64} L${w} ${h * 0.5} V${h} H0 Z" fill="${ground}"/></svg>`); // tokens-allow: photo fixture colours
+/** A remote run waiting for permission on Settings › Machines, and one standing "Always for this project". */
+const REMOTE_PROMPT_FILES = ["package.json", "src/app.ts", "src/window.ts", "src/window.test.ts", "tests/windows/open.ps1", "README.md"];
+const REMOTE_PROMPT_MOCKS: Mocks = [
+	{
+		path: "^/v1/orgs/[^/]+/remote-runs/pending$",
+		body: {
+			runs: [
+				{
+					id: "rrn_capture01",
+					containerId: "ctr_atlas",
+					runnerId: "rnr_winbox",
+					runnerName: "win-desk-02",
+					needKey: "desktop:windows",
+					command: "npm run test:windows",
+					state: "queued",
+					exitCode: null,
+					error: null,
+					probe: false,
+					artifacts: [],
+					screenshots: [],
+					startedBy: "usr_alex",
+					createdAt: AT,
+					finishedAt: null,
+					approval: {
+						state: "waiting",
+						choice: null,
+						by: null,
+						via: null,
+						at: null,
+						approvers: [],
+						preview: {
+							runId: "rrn_capture01",
+							computer: { id: "rnr_winbox", name: "win-desk-02" },
+							project: { id: "ctr_atlas", title: "Atlas app" },
+							workspace: { id: "ws_north", name: "Northport" },
+							requestedBy: { id: "usr_alex", name: "Alex K" },
+							commands: ["npm run test:windows"],
+							probe: false,
+							files: { count: 214, bytes: 3_482_112, list: REMOTE_PROMPT_FILES.map((p, i) => ({ path: `atlas/${p}`, size: 1200 + i * 830 })), truncated: true, repos: [{ repo: "atlas", sha: "3f2a9c1", count: 214, bytes: 3_482_112 }] },
+							returns: "The log, the exit code and the files the command writes to $YARD_OUT, into .yard/remote/<run>/ (200 MB at most).",
+							maxOutputBytes: 209_715_200,
+							timeoutMinutes: 30,
+							expiresAt: "2099-01-01T00:00:00.000Z",
+						},
+					},
+				},
+			],
+		},
+	},
+	{
+		path: "^/v1/orgs/[^/]+/remote-runs/grants$",
+		body: { grants: [{ id: "rrd_capture01", runnerId: "rnr_gpu", runnerName: "northport-gpu-01", workspaceId: "ws_north", workspaceName: "Northport", containerId: "ctr_atlas", containerTitle: "Atlas app", choice: "project", by: "Sam R", createdAt: AT }] },
+	},
+];
+
 const PHOTO_MOCKS: Mocks = [
 	{
 		path: "^/v1/projects/[^/]+/photos$",
@@ -140,7 +195,19 @@ const DOC_BUNDLE_MOCKS: Mocks = [
 		},
 	},
 	{ path: "^/v1/objects/obj_relnotes/file$", query: "meta", body: file(".meta/meta.json", `{\n  "schema": "yard/doc@1",\n  "id": "doc_relnotes01",\n  "title": "Release notes",\n  "madeBy": { "item": "ASSET-3" }\n}\n`, "yard/doc@1") },
-	{ path: "^/v1/objects/obj_relnotes/file$", query: "index.md", body: file("index.md", "# Release notes\n\n## Asset library 1.4\n\n- Bulk select: Shift-click a range of assets, then tag, move or delete them at once.\n- Undo: the last bulk change can be undone from its toast for ten seconds.\n- The grid keeps its scroll position when you come back from an asset.\n\n## Known issues\n\n- On small screens the Undo toast can cover the last row. Fixed in 1.4.1.\n") },
+	{ path: "^/v1/objects/obj_relnotes/file$", query: "index.md", body: file("index.md","# Release notes\n\n## Asset library 1.4\n\n- Bulk select: Shift-click a range of assets, then tag, move or delete them at once.\n- Undo: the last bulk change can be undone from its toast for ten seconds.\n- The grid keeps its scroll position when you come back from an asset.\n\n## Known issues\n\n- On small screens the Undo toast can cover the last row. Fixed in 1.4.1.\n") },
+];
+
+/** A run and a hosted app for a doc's live cards and Chat's chips: the seed has neither. */
+const W21_LIVE_MOCKS: Mocks = [
+	{
+		path: "^/v1/runs/run_w21demo$",
+		body: { id: "run_w21demo", number: 12, kind: "test", sourceTable: "items", sourceId: "itm_1", projectId: "{projectId}", itemId: null, title: "Nightly tests", status: "succeeded", agentAccountId: null, startedBy: null, machineId: null, location: "remote", queuedAt: AT, startedAt: AT, endedAt: AT, durationMs: 41_000, testsPassed: 212, testsFailed: 0, costCents: null, tokensIn: null, tokensOut: null, diagnosis: null },
+	},
+	{
+		path: "^/v1/apps/app_w21demo$",
+		body: { id: "app_w21demo", projectId: "{projectId}", projectKey: null, projectName: "Shed", name: "shed-site", title: "Shed site", subdomain: "shed", url: "https://shed.example.com", access: "org", persistence: "none", stopAfterDays: null, runsOn: null, status: "live", error: null, uptime: [], updatedAt: AT },
+	},
 ];
 
 /** A prototype kept as a bundle, opened on its first round: two HTML screens. */
@@ -390,6 +457,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-storage", path: "/admin/storage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
 	{ id: "admin-audit", path: "/admin/audit", waitFor: "[data-admin-audit], [data-page='admin'] .p-empty", needsStack: true, as: "alex" },
 	{ id: "admin-system", path: "/admin/system", waitFor: "[data-admin-system]", needsStack: true, as: "alex" },
+	{ id: "admin-instance-settings", path: "/admin/system", waitFor: "[data-admin-instance-settings] [data-instance-setting='AUTOMATIONS_ENGINE']", needsStack: true, as: "alex" },
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace]", needsStack: true, as: "alex" },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
 	// ── Wave 9: the mod editor in the new shell (O33) ──
@@ -431,6 +499,46 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	).map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex" })),
 	// A phone opens the row's page straight away (no split detail, no Open full page): the second click lands on its open tab.
 	{ id: "w-item-page", path: "/:org/:project/items", waitFor: "[data-item-page] [data-item-tabs]", steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-full], [data-shell='phone'] [data-item-page] [data-item-tabs] [aria-selected='true']" }], needsStack: true, as: "alex" },
+	// Wave 21 (step 78): the item's description, written in the Docs editor and saved, then shown folded at the top.
+	{ id: "w-item-description", path: "/:org/:project/items", waitFor: "[data-item-description='read'] [data-item-description-more]", steps: [{ click: "[data-items-list] [data-item-row]" }, { click: "[data-item-full], [data-shell='phone'] [data-item-page] [data-item-tabs] [aria-selected='true']" }, { waitFor: "[data-item-description]" }, { unless: ["[data-item-description='read']", [{ click: "[data-item-description-add]" }, { fill:["[data-item-description-editor] [contenteditable='true']", "People pick many assets at once and act on them together. The bulk bar from the users table comes back here: select with a checkbox or shift-click a range, then delete the batch or move it to a folder. Every bulk action offers Undo for ten seconds, and a batch over 500 assets asks first. Selection survives paging and filtering, and the count in the bar says how many are picked across pages. Keyboard: Space toggles the row, Shift+Down extends, Escape clears. Out of scope: bulk tagging and bulk sharing, which come with the tags rework."] }, { click: "[data-item-description-save]" }]] }], needsStack: true, as: "alex" },
+	// Wave 21 (G1): `#` references as chips, model files and a research example opened in the conversation; run and app embeds in a doc.
+	{ id: "w21-conv-references", path: "/design-system?c=ItemConversation&view=references", waitFor: "[data-item-conversation] [data-example-embed]" },
+	{ id: "w21-conv-example-open", path: "/design-system?c=ItemConversation&view=references&exampleOpen=true", waitFor: "[data-item-conversation] [data-example-state='ready']" },
+	{ id: "w21-conv-model-open", path: "/design-system?c=ItemConversation&view=references", waitFor: "[data-item-conversation] [data-model-view]", steps: [{ click: "[data-item-conversation] [data-model-open-button]" }] },
+	{ id: "w21-doc-embed-run", path: "/design-system?c=DocEmbed&embed=run", waitFor: "[data-doc-embed='run']" },
+	{ id: "w21-doc-embed-states", path: "/design-system?c=DocEmbed&tab=states", waitFor: "[data-doc-embed='app']" },
+	// A real doc of the seeded project: a run and an app pasted on lines of their own draw as their live cards.
+	{
+		id: "w21-doc-live-embeds",
+		path: "/:org/:project/docs",
+		waitFor: "[data-doc-page] [data-doc-embed='run'] >> text=Nightly tests",
+		steps: [
+			{ click: "[data-docs-app] .p-main button:has-text('New doc') >> nth=0" },
+			// A phone opens a doc to read: Edit first.
+			{ waitFor: "[data-doc-page] [contenteditable]" },
+			{ clickIfPresent: "[data-doc-reading='true']" },
+			// The templates show once the empty doc is in step and can be written in.
+			{ waitFor: "[data-doc-page] [data-doc-templates]" },
+			{ fill: ["[data-doc-page] input[aria-label='Title']", "Release check"] },
+			{ paste: ["[data-doc-page] [contenteditable='true']", "Before we ship, the nightly run and the preview:\n\n[[run:run_w21demo]](Nightly tests)\n\n[[app:app_w21demo]](Shed site)\n"] },
+			{ waitFor: "[data-doc-page] [data-doc-embed='app'] >> text=Shed site" },
+		],
+		mocks: W21_LIVE_MOCKS,
+		needsStack: true,
+		as: "alex",
+		theme: "light",
+	},
+	// The seeded channel: a message naming a run, an app and a doc draws them as chips, as an item's conversation does.
+	{
+		id: "w21-chat-chips",
+		path: "/:org/chat/:conversation",
+		waitFor: "[data-message] [href*='/runs/run_w21demo']",
+		steps: [{ unless: ["[data-message] [href*='/runs/run_w21demo']", [{ fill: ["[data-composer-field]:visible", "Nightly is green: [[run:run_w21demo]](Nightly tests). Preview on [[app:app_w21demo]](Shed site), notes in [[doc:doc_k2m9xq]](Release check)."] }, { press: "Enter" }]] }],
+		mocks: W21_LIVE_MOCKS,
+		needsStack: true,
+		as: "alex",
+		theme: "light",
+	},
 	{ id: "w-run-page", path: "/:org/all/runs", waitFor: ".y-run[data-run], section[aria-label='Recent runs']", steps: [{ clickIfPresent: "section[aria-label='Recent runs'] [data-run] a" }], needsStack: true, as: "alex" },
 	{ id: "a-doc-page", path: "/:org/:project/docs", waitFor: "[data-doc-page]", steps: [{ click: "[data-docs-list] a" }], needsStack: true, as: "alex" },
 	// ── Wave 10: the phone (O54, O55), at 390 × 844 on a touch screen; the tap-target check runs on each ──
@@ -501,6 +609,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	// Settings: a project's repos, and the org's machines.
 	{ id: "settings-repos", path: "/:org/:project/settings/repos", waitFor: "[data-project-section='repositories'] :is([data-repositories], [data-repositories-empty])", needsStack: true, as: "alex" },
 	{ id: "settings-machines", path: "/:org/settings/machines", waitFor: "[data-machines-table] [data-machine], [data-add-machine]", needsStack: true, as: "alex" },
+	{ id: "settings-machines-remote-prompt", path: "/:org/settings/machines", waitFor: "[data-remote-prompt='rrn_capture01']", mocks: REMOTE_PROMPT_MOCKS, needsStack: true, as: "alex" },
 	// Settings › Features (D5): calendar, insights, feedback and preview, for the org and for a project.
 	{ id: "settings-features", path: "/:org/settings/features", waitFor: "[data-features-section='org'] [data-feature='calendar']", needsStack: true, as: "alex" },
 	{ id: "project-settings-features", path: "/:org/:project/settings/features", waitFor: "[data-features-section='project'] [data-feature='calendar']", needsStack: true, as: "alex" },

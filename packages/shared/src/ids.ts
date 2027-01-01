@@ -19,6 +19,8 @@ export const ID_PREFIXES = [
 	"apenv",
 	"act", "acv", "acg", "acr", "acs", "acx", "acf",
 	"rrn",
+	// A remote run's permission answer (wave 21).
+	"rrd",
 	"rcn",
 	"lnk",
 	"cnv", "cvm", "prp", "apr",
@@ -60,6 +62,8 @@ export const ID_PREFIXES = [
 	"mge",
 	// Item labels (wave 18): an org's or a project's label set.
 	"lbl",
+	// An item's description (wave 21): one row per saved version.
+	"idv",
 ] as const;
 export type IdPrefix = (typeof ID_PREFIXES)[number];
 

@@ -26,6 +26,34 @@ export const isInternalWorkspace = (workspaceId: string): boolean => workspaceId
 /** The account remote agent sessions run as (`remote/session.ts`): apart from remote runs, so a run's command never sees a session's folder. */
 export const REMOTE_SESSIONS_WORKSPACE = "ws_remotesessions";
 
+/**
+ * `git ls-tree -r -l -z` output as the permission prompt shows it: every blob counted and summed, the first `keep`
+ * listed (submodules and symlinks count as files of size 0 or their own size, as git reports them).
+ */
+export function listTree(out: string, keep: number): { fileCount: number; fileBytes: number; files: { path: string; size: number }[] } {
+	const files: { path: string; size: number }[] = [];
+	let fileCount = 0;
+	let fileBytes = 0;
+	for (const entry of out.split("\0")) {
+		const tab = entry.indexOf("\t");
+		if (tab < 0) continue;
+		const [, type, , sizeText] = entry.slice(0, tab).split(/\s+/);
+		if (type !== "blob" && type !== "commit") continue;
+		const size = Number(sizeText) || 0;
+		fileCount++;
+		fileBytes += size;
+		if (files.length < keep) files.push({ path: entry.slice(tab + 1), size });
+	}
+	return { fileCount, fileBytes, files };
+}
+
+/** The run's first log line: who let it run here, and how. */
+export function approvalLine(a: NonNullable<RemoteRunParams["approval"]>): string {
+	const how = a.choice === "once" ? "for this run" : a.choice === "project" ? "always for this project" : "always on this computer";
+	const who = a.by ?? "someone";
+	return a.via === "standing" ? `allowed without asking: ${who} said ${how}` : `allowed by ${who} ${how}${a.via === "desktop" ? " (on this computer)" : ""}`;
+}
+
 /** One packed worktree may be this large. */
 const MAX_SOURCE_BYTES = 512 * 1024 * 1024;
 /** How often (and at most how many lines at once) output goes to the API. */
@@ -100,6 +128,7 @@ export class RemoteRunner {
 	private async run(p: RemoteRunParams, state: Running): Promise<RemoteRunStatus> {
 		const { driver } = this.deps;
 		const say = (text: string) => this.deps.emit("remote.log", { runId: p.runId, lines: [{ stream: "yard", text }] });
+		if (p.approval) say(approvalLine(p.approval));
 		const { spec, release } = await this.deps.box({ gpu: !!p.need.gpu, kvm: !!p.need.kvm });
 		const rel = join("runs", p.runId);
 		const dir = safeMkdir(spec.home, rel);

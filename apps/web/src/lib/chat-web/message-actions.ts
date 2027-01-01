@@ -11,6 +11,7 @@ export function messageActions(chat: ChatSystem, stream: MessageStream, message:
 	return {
 		mine: message.author.id === chat.deps.me()?.id,
 		fileSrc: (path: string) => messageFileSrc(stream.conversation.workspaceId, path),
+		place: chat.chipPlace(stream.conversation),
 		attachmentKind,
 		onreact: (emoji: string) => void stream.react(message.id, emoji),
 		onreply: () => chat.deps.goto(chat.href(stream.id, message.threadRootId ?? message.id)),

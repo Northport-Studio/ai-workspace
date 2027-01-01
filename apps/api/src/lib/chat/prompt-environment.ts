@@ -110,8 +110,8 @@ function moveTo(runners: string[] | undefined): string {
 /** Step 3 of the environment list: report the gap yourself (`yard feedback`) when the organization allows it, else offer a card. */
 function feedbackStep(env: PromptEnvironment): string {
 	if (env.agentFeedback && env.driver === "docker")
-		return `3. Otherwise, report it to the Yard team yourself, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the computer's details itself. Say so in one line in your reply ("Reported to Yard: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
-	return `3. Otherwise, offer feedback marked as an environment gap, so the Yard team can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the computer's details itself.`;
+		return `3. Otherwise, report it yourself to the admins of this Yard server, so they can add it (for example to the box image): \`yard feedback "<title>" --details "<what is missing, the command that failed and its error>" --area environment\`. Yard adds the computer's details itself. Say so in one line in your reply ("Reported: …"); do not also offer a feedback card for it. If \`yard feedback\` is refused, offer the card below instead: { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }.`;
+	return `3. Otherwise, offer feedback marked as an environment gap, so the admins of this Yard server can add it (for example to the box image): { "kind": "feedback", "area": "environment", "title": "…", "summary": "…" }. Name exactly what is missing and the command that failed, with its error. Yard adds the computer's details itself.`;
 }
 
 /** A Windows PC in direct mode: what is different from a box, for programs with windows above all (a game). */

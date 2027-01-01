@@ -119,6 +119,15 @@ export interface ChatRemoteSession {
 	folder: string | null;
 	gpu?: boolean;
 	kvm?: boolean;
+	/**
+	 * The computer's permission prompt for this session (`remote_run` `runId`, `needKey` "session"): nothing is sent
+	 * there while `waiting`; `refused` when it was denied or nobody answered. Absent on sessions from before it.
+	 */
+	permission?: { runId: string; state: "waiting" | "allowed" | "refused"; why?: string };
+	/** The worktrees packed for the prompt (under this chat's id): the first turn sends these, as the prompt showed them. */
+	packed?: { repo: string; sha: string }[];
+	/** The time limit the prompt showed: a turn of the session running longer is stopped. */
+	timeoutMinutes?: number;
 }
 
 /** What one workspace agent and account has of a chat: its CLI session, and how far it read (`chat.cliSessions`). */

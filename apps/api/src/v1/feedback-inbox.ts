@@ -1,6 +1,6 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
-import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult, CreateFeedbackEntryBody, FeedbackConnection, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchedFeedbackEntry, PatchFeedbackEntryBody, PublicFeedbackForm, SaveFeedbackFormBody, SetFeedbackConnectionBody, SubmitFeedbackBody, TakeBackFeedbackBody } from "@yard/shared/contract";
+import { AddFeedbackLinkBody, BulkFeedbackEntriesBody, BulkFeedbackEntriesResult, CreateFeedbackEntryBody, FeedbackConnection, FeedbackDestination, FeedbackEntry, FeedbackEntryList, FeedbackForm, FeedbackKind, FeedbackSettings, Ok, PatchedFeedbackEntry, PatchFeedbackEntryBody, PublicFeedbackForm, FeedbackToYard, SaveFeedbackFormBody, SetFeedbackConnectionBody, SetFeedbackToYardBody, SubmitFeedbackBody, TakeBackFeedbackBody } from "@yard/shared/contract";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
@@ -10,10 +10,11 @@ import { audit } from "../lib/admin.ts";
 import { type FeedbackDraft, feedbackPageCsp, renderFeedbackForm, renderFeedbackMessage } from "../lib/feedback-form-page.ts";
 import { addEntry, addEntryLink, addFollowUps, connectedWorkspace, connectionDto, connectWorkspace, entryDto, entryDtos, formDto, formOf, listEntries, publicFormDto, publishedForm, requireEntry, saveForm, updateEntries, updateEntry, type FormRow } from "../lib/feedback-inbox.ts";
 import { takeBack, takeBackToken } from "../lib/feedback-take-back.ts";
+import { feedbackToYard, setFeedbackToYard } from "../lib/feedback-to-yard.ts";
 import { requireFeatureAt } from "../lib/features.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
-import { clientIp, requireInstanceAdmin } from "../middleware/auth.ts";
+import { clientIp, requireAuth, requireInstanceAdmin } from "../middleware/auth.ts";
 import { canEditWorkspace } from "@yard/shared";
 
 /**
@@ -40,6 +41,9 @@ const putForm = createRoute({ method: "put", path: "/workspaces/{ws}/feedback/fo
 const publicForm = createRoute({ method: "get", path: "/feedback-forms/{slug}", tags, summary: "A published form: its title, description and whether it asks for an email address", request: { params: SlugParam }, responses: { 200: jsonRes(PublicFeedbackForm), ...errorResponses } });
 const submit = createRoute({ method: "post", path: "/feedback-forms/{slug}", tags, summary: "Send feedback to a published form, without signing in", request: { params: SlugParam, body: jsonBody(SubmitFeedbackBody) }, responses: { 200: jsonRes(z.object({ id: z.string() })), ...errorResponses } });
 const connection = createRoute({ method: "get", path: "/admin/feedback/connection", tags, summary: "The workspace Yard's in-app feedback also goes to (instance admins)", responses: { 200: jsonRes(FeedbackConnection), ...errorResponses } });
+const toYard = createRoute({ method: "get", path: "/admin/feedback/to-yard", tags, summary: "Whether in-app feedback is also sent to the Yard team, and to which form address (instance admins)", responses: { 200: jsonRes(FeedbackToYard), ...errorResponses } });
+const setToYard = createRoute({ method: "put", path: "/admin/feedback/to-yard", tags, summary: "Also send in-app feedback to the Yard team, without who sent it, or stop (instance admins)", request: { body: jsonBody(SetFeedbackToYardBody) }, responses: { 200: jsonRes(FeedbackToYard), ...errorResponses } });
+const destination = createRoute({ method: "get", path: "/feedback/destination", tags, summary: "Where in-app feedback goes from this server: its admins, and the Yard team when that is on", responses: { 200: jsonRes(FeedbackDestination), ...errorResponses } });
 const setConnection = createRoute({ method: "put", path: "/admin/feedback/connection", tags, summary: "Send Yard's in-app feedback to a workspace you can edit as well, or stop (instance admins)", request: { body: jsonBody(SetFeedbackConnectionBody) }, responses: { 200: jsonRes(FeedbackConnection.extend({ imported: z.number().int() })), ...errorResponses } });
 
 /** Per address: a person filling in a form, not a script filling an inbox. */
@@ -151,6 +155,24 @@ export function registerFeedbackInboxRoutes(v1: App, deps: AppDeps): void {
 		} else await connectWorkspace(deps, null);
 		await audit(deps, c, { actorId: auth.user.id, action: workspaceId ? "feedback.connect" : "feedback.disconnect", targetKind: "workspace", ...(workspaceId ? { targetId: workspaceId } : {}) });
 		return c.json({ ...(await connectionDto(deps)), imported }, 200);
+	});
+
+	v1.openapi(toYard, async (c) => {
+		requireInstanceAdmin(c);
+		return c.json(await feedbackToYard(deps), 200);
+	});
+
+	v1.openapi(setToYard, async (c) => {
+		const auth = requireInstanceAdmin(c);
+		const next = await setFeedbackToYard(deps, c.req.valid("json"));
+		await audit(deps, c, { actorId: auth.user.id, action: next.on ? "feedback.to_yard_on" : "feedback.to_yard_off", targetKind: "instance" });
+		return c.json(next, 200);
+	});
+
+	v1.openapi(destination, async (c) => {
+		requireAuth(c);
+		const to = await feedbackToYard(deps);
+		return c.json({ official: to.official, yardTeam: to.official || to.on }, 200);
 	});
 }
 

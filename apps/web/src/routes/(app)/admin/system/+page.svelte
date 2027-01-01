@@ -6,11 +6,15 @@
 	import { onMount } from "svelte";
 	import { EmptyState, KeyValue, Skeleton, Status, Switch, Table, type TableColumn, Tag, TextField } from "@yard/shared/ui";
 	import { admin } from "#lib/admin/admin.svelte.ts";
+	import InstanceSettings from "#lib/admin/InstanceSettings.svelte";
+	import { InstanceSettingsSystem } from "#lib/admin/instance-settings.svelte.ts";
 	import { filterSettings, showingText } from "#lib/admin/tables.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { relativeTime } from "#lib/workspace/time.ts";
 
+	const instance = new InstanceSettingsSystem();
 	onMount(() => void admin.loadSystem());
+	onMount(() => void instance.load());
 	const yes = (v: boolean) => (v ? "Configured" : "Not configured");
 
 	async function setEarlyAccess(on: boolean) {
@@ -89,6 +93,8 @@
 			</div>
 		</section>
 	</div>
+
+	<InstanceSettings system={instance} />
 
 	<section class="settings" data-admin-settings>
 		<div class="p-section-head"><h2 class="p-h3">Stored settings</h2></div>

@@ -29,6 +29,8 @@
    small controls that sit inside dense rows keep their look and get an invisible 44px hit area around them instead. */
 .p-phone .p-tab, .p-phone .p-nav-item, .p-phone .p-select:not(.sm) { height: var(--row-touch); }
 .p-phone .p-btn.sm, .p-phone .p-btn.xs { height: 32px; padding: 0 12px; }
+/* an icon-only button stays square on a phone: the touch padding above would leave its icon no room (a blank button) */
+.p-phone .p-btn.icon { width: var(--row-touch); padding: 0; } .p-phone .p-btn.icon.sm, .p-phone .p-btn.icon.xs { width: 32px; padding: 0; }
 /* the one primary of a phone view is a thumb's main target: 44px whatever size it was drawn at, also in a sheet or
    dialog moved to the body (below the phone breakpoint, 640px); min-height so a page's own height does not undo it. */
 .p-phone .p-btn.primary, .p-phone .p-split > .p-btn.primary { min-height: var(--row-touch); }

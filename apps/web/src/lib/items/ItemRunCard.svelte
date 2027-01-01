@@ -15,9 +15,13 @@
 		onrequestchanges?: () => void;
 		/** A failed turn: Follow up puts what the agent should do next in the composer. */
 		onfollowup?: () => void;
+		/** A running turn: the step it is on now ("Editing src/app.ts"), shown before the counts. */
+		step?: string | null;
 	}
 
-	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges, onfollowup }: Props = $props();
+	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges, onfollowup, step = null }: Props = $props();
+
+	const sub = $derived(card.status === "running" && step ? [step, card.sub].filter(Boolean).join(" · ") : card.sub);
 
 	const agent = $derived(agentMarkFor(card.provider ?? "claude"));
 	const tools = $derived<TurnRunTool[]>(
@@ -45,4 +49,4 @@
 	{#if following}<Button size="sm" variant={acting ? "ghost" : "secondary"} icon="corner-down-right" onclick={() => onfollowup?.()} data-follow-up>Follow up</Button>{/if}
 {/snippet}
 
-<TurnRunCard {agent} {title} status={card.status} sub={card.sub} {tools} {tests} subagents={card.subagents} error={card.error} {href} {menu} actions={acting || following ? cardActions : undefined} />
+<TurnRunCard {agent} {title} status={card.status} {sub} {tools} {tests} subagents={card.subagents} error={card.error} {href} {menu} actions={acting || following ? cardActions : undefined} />

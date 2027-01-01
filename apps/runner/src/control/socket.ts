@@ -13,6 +13,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
 import { join } from "node:path";
+import { RemoteRunChoice } from "@yard/shared";
 import { ControlLevel, RequestedBy } from "@yard/shared/protocol";
 import { z } from "zod";
 import { writeFileAtomic } from "../persist.ts";
@@ -35,7 +36,8 @@ const Request = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("control") }),
 	z.object({ op: z.literal("activity"), limit: z.number().int().min(1).max(2000).optional(), method: z.string().max(64).optional(), workspaceId: z.string().max(64).optional() }),
 	z.object({ op: z.literal("approvals") }),
-	z.object({ op: z.literal("answer"), approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional() }),
+	/** `choice`: the answer to a remote run's prompt (`approve` is then ignored). */
+	z.object({ op: z.literal("answer"), approvalId: z.string().max(64), approve: z.boolean(), remember: z.boolean().optional(), choice: RemoteRunChoice.optional() }),
 	z.object({ op: z.literal("level"), level: ControlLevel }),
 	z.object({ op: z.literal("pause") }),
 	z.object({ op: z.literal("resume") }),
@@ -59,6 +61,10 @@ export async function handleControl(control: LocalControl, req: ControlRequest, 
 		case "approvals":
 			return { pending: control.pending() };
 		case "answer":
+			if (req.choice) {
+				if (!control.answerRemote(req.approvalId, req.choice)) throw new Error("no such approval (it was answered or timed out)");
+				return { ok: true };
+			}
 			if (!control.answer(req.approvalId, req.approve, req.remember ?? true)) throw new Error("no such approval (it was answered or timed out)");
 			return { ok: true };
 		case "level":

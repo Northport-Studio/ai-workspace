@@ -117,10 +117,32 @@ export const ItemOutputs = z
 	.meta({ id: "ItemOutputs" });
 export type ItemOutputs = z.infer<typeof ItemOutputs>;
 
+/**
+ * An item's description (wave 21): a document of its own, apart from the spec, the report and the conversation. What the
+ * work is; the agent reads it as the instructions when work starts. Markdown, versioned: each save is a new version.
+ */
+export const ItemDescription = z
+	.object({
+		body: z.string(),
+		/** The newest saved version; 0 for a body written before descriptions had versions (it becomes version 1 on the first edit). */
+		version: z.number().int(),
+		updatedAt: z.string(),
+		updatedBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** Where the last edit came from: `web`, `cli`, `create`, `migrate`. */
+		via: z.string().nullable(),
+	})
+	.meta({ id: "ItemDescription" });
+export type ItemDescription = z.infer<typeof ItemDescription>;
+
+export const ItemDescriptionVersions = z.object({ versions: z.array(ItemDescription) }).meta({ id: "ItemDescriptionVersions" });
+export type ItemDescriptionVersions = z.infer<typeof ItemDescriptionVersions>;
+
 /** An item's page: the row, its children and what it made. */
 export const ItemDetail = z
 	.object({
 		item: Item,
+		/** Its description; null when it has none yet. */
+		description: ItemDescription.nullable().optional(),
 		children: z.array(ItemSummary),
 		outputs: ItemOutputs.nullable(),
 		/** Earlier keys that still open it (`T-42`, `OLD-12`). */
@@ -212,6 +234,10 @@ export const ItemPatch = z
 		repoIds: z.array(z.string().max(64)).max(20).optional(),
 		/** Its whole label set: the org's labels or its project's. */
 		labelIds: z.array(z.string().max(64)).max(20).optional(),
+		/** A new version of its description (markdown); an empty text clears it. */
+		body: z.string().max(100_000).optional(),
+		/** The description version this edit started from: a newer one saved meanwhile answers 409 `description_conflict`. */
+		bodyVersion: z.number().int().min(0).optional(),
 	})
 	.meta({ id: "ItemPatch" });
 export type ItemPatch = z.infer<typeof ItemPatch>;

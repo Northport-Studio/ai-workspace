@@ -18,6 +18,8 @@ import { goto } from "$app/navigation";
 import { isWebUrl, parseCodeTarget, referenceLabel, referenceOf, type Reference } from "@yard/shared/doc";
 import { plainReference, type EditorReferences, type ReferenceShown } from "./reference-shown.ts";
 import ReferenceNode from "./ReferenceNode.svelte";
+import EmbedView from "./EmbedView.svelte";
+import type { DocEmbedData } from "@yard/shared/ui";
 import type { EditorFiles } from "./attachments.svelte.ts";
 
 type CardProps = ReferenceShown & { inline: boolean; compact: boolean; onopen?: () => void; onscreen?: (screenId: string) => void };
@@ -117,12 +119,66 @@ export class ReferenceNodeView implements NodeView {
 	}
 }
 
+/** The reference kinds a host may draw as live cards (`EditorReferences.embed`) when on a line of their own. */
+const LIVE_KINDS: readonly string[] = ["run", "app"];
+/** A run or a hosted app on a line of its own, where the host draws live cards. */
+export const isLiveEmbed = (node: PmNode, host: EditorReferences | null): boolean => node.type.name === "reference" && LIVE_KINDS.includes(String(node.attrs.kind)) && !!host?.embed && referenceOf(node) !== null;
+
+/** A run or a hosted app on a line of its own: its live card (`DocEmbed` `run` / `app`), with its state and Open. */
+export class LiveEmbedNodeView implements NodeView {
+	readonly dom: HTMLElement;
+	#node = $state.raw<PmNode | null>(null);
+	#props = $state<{ data: DocEmbedData; size: "full"; onopen?: () => void }>({ data: { id: "", kind: "missing", icon: "file", label: "", title: "" }, size: "full" });
+	readonly #view: Record<string, unknown>;
+	readonly #stop: () => void;
+
+	constructor(node: PmNode, host: () => EditorReferences | null) {
+		this.#node = node;
+		this.dom = document.createElement("div");
+		this.dom.className = "doc-embed";
+		this.dom.contentEditable = "false";
+		const draw = () => {
+			const ref = referenceOf(this.#node!);
+			if (!ref) return;
+			const refs = host();
+			this.#props.data = refs?.embed?.(ref) ?? { id: ref.target, kind: "missing", icon: "activity", label: ref.kind === "app" ? "App" : "Run", title: ref.title || ref.target, meta: "Not available" };
+			this.#props.onopen = refs ? () => refs.open(ref) : undefined;
+			this.dom.dataset.reference = ref.kind;
+			this.dom.dataset.target = ref.target;
+		};
+		draw();
+		this.#view = mount(EmbedView, { target: this.dom, props: this.#props });
+		this.#stop = $effect.root(() => {
+			$effect(draw);
+		});
+	}
+
+	update(node: PmNode): boolean {
+		if (node.type.name !== "reference" || !LIVE_KINDS.includes(String(node.attrs.kind))) return false;
+		this.#node = node;
+		return true;
+	}
+
+	stopEvent(event: Event): boolean {
+		return event.type === "click";
+	}
+
+	ignoreMutation(): boolean {
+		return true;
+	}
+
+	destroy(): void {
+		this.#stop();
+		void unmount(this.#view);
+	}
+}
+
 /** Draws reference and mention nodes. `host` and `files` are read whenever one is drawn, so they may change. */
 export const referenceViews = (host: () => EditorReferences | null, files: () => EditorFiles | null, compact: boolean) =>
 	Extension.create({
 		name: "referenceViews",
 		addProseMirrorPlugins() {
-			const view = (node: PmNode) => new ReferenceNodeView(node, host, files, compact);
+			const view = (node: PmNode) => (isLiveEmbed(node, host()) ? new LiveEmbedNodeView(node, host) : new ReferenceNodeView(node, host, files, compact));
 			return [new Plugin({ props: { nodeViews: { reference: view, mention: view } } })];
 		},
 	});

@@ -506,6 +506,20 @@ describe("references", () => {
 		}
 	});
 
+	test("a run and a hosted app are referenced by their ids, as a live card or inside text, and survive a round trip", () => {
+		const page = "[[run:run_7f2k]](Nightly tests)\n\n[[app:app_3x9]](Shed site)\n\nSee [[run:run_7f2k]](the run).\n";
+		expect(refs(page)).toEqual([
+			{ type: "reference", kind: "run", target: "run_7f2k", title: "Nightly tests" },
+			{ type: "reference", kind: "app", target: "app_3x9", title: "Shed site" },
+			{ type: "mention", kind: "run", target: "run_7f2k", title: "the run" },
+		]);
+		expect(nodeToMarkdown(markdownToNode(page))).toBe(page);
+		for (const target of ["", "run/../x", "a b"]) {
+			expect(isReferenceTarget("run", target)).toBe(false);
+			expect(isReferenceTarget("app", target)).toBe(false);
+		}
+	});
+
 	test("a canvas is referenced by its sheet id, as a card or inside text; it starts folded and survives a round trip", () => {
 		const page = "## Evidence\n\n[[canvas:sht_9f2k1x]](Checkout flow)\n\nThe [[canvas:sht_9f2k1x]](canvas) groups the excerpts.\n";
 		expect(refs(page)).toEqual([

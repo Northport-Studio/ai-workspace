@@ -6,8 +6,11 @@
 	 */
 	import type { ComponentProps, Snippet } from "svelte";
 	import { plural } from "@yard/shared";
-	import { Alert, Avatar, Button, EmptyState, Icon, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
+	import { goto } from "$app/navigation";
+	import { Alert, AttachmentCard, Avatar, Button, EmptyState, Icon, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
+	import AgentReply from "#lib/chat/AgentReply.svelte";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
+	import { attachmentKind } from "#lib/chat-web/message-stream.svelte.ts";
 	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
 	import { clockTime, fileName } from "#lib/chat/feed.ts";
 	import Composer from "#lib/composer/Composer.svelte";
@@ -19,6 +22,10 @@
 	import type { Audience, StreamEntry } from "./conversation.svelte.ts";
 	import ItemRunCard from "./ItemRunCard.svelte";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
+	import { objectReferenceChip, objectReferenceHref, type ObjectChipPlace, type ObjectReference } from "#lib/chat/object-references.ts";
+	import { modelFormat } from "#lib/model/model-file.ts";
+	import ModelPreview from "#lib/model/ModelPreview.svelte";
+	import type { ExampleEmbedSource } from "#lib/research/examples/example-embeds.svelte.ts";
 
 
 	interface Props {
@@ -26,15 +33,21 @@
 		status: "idle" | "loading" | "ready" | "error";
 		error?: string | null;
 		/** The turn the agent is on: what it said so far and its step. */
-		live?: { text: string; step: string | null } | null;
+		live?: { text: string; step: string | null; card?: RunCardView | null } | null;
 		audience: Audience;
 		/** The item has an agent chat: "To the agent" can be picked. */
 		hasAgent: boolean;
 		agentName?: string;
 		me?: string | null;
 		fileHref?: (path: string) => string | null;
+		/** Where a path in a message loads from: pictures, videos and attachments draw inline, as in Chat. */
+		fileSrc?: (path: string) => string | null;
 		/** The item's project (workspace): the refs in the text show their hover previews, a mod entity's views read from it. */
 		workspaceId?: string | null;
+		/** Where `#` references lead (the org and project): runs, files, docs and examples read as chips. */
+		place?: ObjectChipPlace | null;
+		/** Research examples a message links to open here, in a card (`ExampleEmbeds`, from the page). */
+		examples?: ExampleEmbedSource | null;
 		/** Older entries over this many are folded under "n earlier". */
 		fold?: number;
 		onaudience: (to: Audience) => void;
@@ -71,7 +84,7 @@
 		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, workspaceId = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
 	// The composer is always on (spec D5).
 	const composerOff = false;
 
@@ -90,7 +103,12 @@
 
 	const href = (path: string) => fileHref?.(path) ?? null;
 	// A `[[kind:target]](label)` the composer wrote (a doc, a prototype, a file, a link) reads as its chip.
-	const html = (text: string) => renderMarkdown(text, { referenceChip: (ref) => referenceChipOf(ref, { fileHref: href }) });
+	const referenceChip = (ref: Parameters<typeof referenceChipOf>[0]) => referenceChipOf(ref, { fileHref: href, place: place ?? undefined });
+	// `[[run:…]]`, `[[example:…]]`, `[[file:…]]` and the other objects `#` links, as chips with hover previews.
+	const objectChip = (ref: ObjectReference) => (place ? objectReferenceChip(ref, { ...place, fileHref: href }) : null);
+	const exampleHref = (id: string) => (place?.scope ? objectReferenceHref("example", id, place) : null);
+	const html = (text: string) => renderMarkdown(text, { referenceChip, objectChip, workspaceUrl: fileSrc });
+	const src = (path: string) => fileSrc?.(path) ?? null;
 </script>
 
 <section class="p-chat conv" class:phone data-item-conversation={status}>
@@ -140,7 +158,8 @@
 								<span class="p-c3">{clockTime(entry.at)}</span>
 								{#if entry.kind === "turn" && entry.steps > 0}<span class="p-c3">· {plural(entry.steps, "step")}</span>{/if}
 							</div>
-							<div class="text">{@html html(entry.text)}</div>
+							<!-- As Chat draws a reply: pictures, ```view cards, references as chips. -->
+							{#if entry.text}<div class="text"><AgentReply text={entry.text} fileHref={href} fileSrc={src} {referenceChip} {objectChip} {examples} {exampleHref} version={entry.id} /></div>{/if}
 							{#if entry.kind === "turn" && entry.card}
 								{@const card = entry.card}
 								<ItemRunCard {card} title={`${agentName}'s turn`} {onapprovediff} {onrequestchanges} onfollowup={onfollowup ? () => onfollowup(card) : undefined} />
@@ -149,7 +168,11 @@
 								<div class="files">
 									{#each entry.attachments as path (path)}
 										{@const to = href(path)}
-										{#if to}<a class="p-chip" href={to}><Icon name="paperclip" size={12} />{fileName(path)}</a>{:else}<span class="p-chip"><Icon name="paperclip" size={12} />{fileName(path)}</span>{/if}
+										{@const bytes = src(path)}
+										{@const model = bytes ? modelFormat(path) : null}
+										{#if bytes && model}<ModelPreview src={bytes} format={model} name={fileName(path)} href={to} />
+										{:else if bytes}<AttachmentCard name={fileName(path)} kind={attachmentKind(path)} src={bytes} onopen={to ? () => void goto(to) : undefined} />
+										{:else if to}<a class="p-chip" href={to}><Icon name="paperclip" size={12} />{fileName(path)}</a>{:else}<span class="p-chip"><Icon name="paperclip" size={12} />{fileName(path)}</span>{/if}
 									{/each}
 								</div>
 							{/if}
@@ -162,8 +185,13 @@
 					<span class="bot"><Icon name="bot" size={14} /></span>
 					<div class="p-msg-body">
 						<div class="p-msg-meta"><b>{agentName}</b><span class="p-c3">working</span></div>
-						{#if live.text}<div class="text">{@html html(live.text)}</div>{/if}
-						<div class="p-livestep"><Spinner size="sm" /><span class="p-livestep-text">{live.step ?? "Thinking"}</span></div>
+						{#if live.text}<div class="text"><AgentReply text={live.text} streaming fileHref={href} fileSrc={src} {referenceChip} {objectChip} /></div>{/if}
+						<!-- The run card as it goes, with the step it is on; before the first tool, the step alone. -->
+						{#if live.card}
+							<ItemRunCard card={live.card} title={`${agentName}'s turn`} step={live.step} />
+						{:else}
+							<div class="p-livestep" data-conv-live-step><Spinner size="sm" /><span class="p-livestep-text">{live.step ?? "Thinking"}</span></div>
+						{/if}
 					</div>
 				</article>
 			{/if}
@@ -268,6 +296,21 @@
 		border-radius: 50%;
 		background: var(--accent-soft);
 		color: var(--accent-text);
+	}
+	/* A long path, a long line of code or a wide picture stays inside the column. */
+	.text {
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.text :global(pre),
+	.text :global(table) {
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	.text :global(img),
+	.text :global(video) {
+		max-width: 100%;
+		height: auto;
 	}
 	.text :global(p) {
 		margin: 0 0 var(--s1);

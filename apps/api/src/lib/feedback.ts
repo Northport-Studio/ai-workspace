@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { feedback, runner, workspace } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { feedbackEmpty, mirrorFeedback } from "./feedback-inbox.ts";
+import { forwardToYard } from "./feedback-to-yard.ts";
 import { runnerKind } from "./workspace-scope.ts";
 
 /** The runner of a workspace, as stored and as it last reported itself. */
@@ -33,6 +34,7 @@ export async function storeFeedback(
 	if (input.area || host || input.by) context = { ...context, ...(input.area ? { area: input.area } : {}), ...(host ? { runner: host } : {}), ...(input.by ? { by: input.by } : {}) };
 	const [row] = await deps.db.insert(feedback).values({ userId: input.user.id, kind: input.kind, title: input.title, body: input.body, workspaceId: input.workspaceId, chatId: input.chatId ?? null, messageId: input.messageId ?? null, context }).returning();
 	await mirrorFeedback(deps, row!, { name: input.user.name, email: input.user.email });
+	await forwardToYard(deps, { kind: input.kind, title: input.title, body: input.body, area: input.area, context });
 	const url = deps.env.FEEDBACK_WEBHOOK_URL;
 	if (url) {
 		// What a person (or an agent) typed must not ping a channel: Slack's <!channel>/<@U…> and @everyone/@here lose

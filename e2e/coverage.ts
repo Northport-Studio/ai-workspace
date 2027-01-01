@@ -43,6 +43,7 @@ export const RULES: readonly Rule[] = [
 		paths: ["apps/web/src/lib/shell/phone/**", "apps/web/src/service-worker/**", "apps/web/static/{manifest.webmanifest,install.js,theme.js}"],
 		run: ["phone", "shell", "inbox", "automations"],
 	},
+	{ why: "phone layouts (wave 21): an item page's head and criteria, the items toolbar and rows, the settings shell, Pane's phone sizes", paths: ["apps/web/src/lib/items/{ItemView,ItemNextStep,ItemRow}.svelte", "apps/web/src/routes/(app)/*/*/items/+page.svelte", "apps/web/src/lib/settings/SettingsPage.svelte", "packages/pane/web/css/layout/phone.css"], run: ["phone-layout", "phone", "items", "composer", "shell", "project-page", "merge-queue", "spec-flow", "settings", "auth"] },
 	// --- documentation the web app renders --------------------------------------------------------------------
 	{ why: "the public docs and legal pages' text (rendered at build time)", paths: ["docs/legal/*.md", "docs/public/**"], run: ["smoke"] },
 	{ why: "a view's frame: its shell page, its message protocol and its renderer", paths: ["apps/web/static/view-frame.html", "packages/shared/src/view/frame.ts", "packages/shared/ui/view/ViewFrame.svelte"], run: ["view-frame"] },

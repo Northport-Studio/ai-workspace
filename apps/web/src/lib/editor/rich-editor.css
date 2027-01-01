@@ -259,6 +259,8 @@
 /* A doc's placed blocks: an embed full width, Cards as a dashed frame of cards that wraps three to a row. */
 .paper-doc > .doc-embed {
 	margin: 8px 0;
+	/* Its width is the page's: a long title is cut short, not widening the doc (a phone's column sizes to its content). */
+	contain: inline-size;
 }
 /* A schema stands among the blocks of any editor, not only a doc's. */
 .ProseMirror > .schema-embed {

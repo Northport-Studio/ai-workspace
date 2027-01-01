@@ -14,6 +14,7 @@
 	import { composerLinks, composerModel } from "#lib/composer/sources.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import ItemConversationView from "./ItemConversation.svelte";
+	import ItemDescription from "./ItemDescription.svelte";
 	import ItemNextStep from "./ItemNextStep.svelte";
 	import ItemRawView from "./ItemRaw.svelte";
 	import ItemScreens from "./ItemScreens.svelte";
@@ -94,7 +95,10 @@
 			agentName={detail.agentLabel}
 			me={detail.me}
 			fileHref={detail.fileHref}
+			fileSrc={detail.fileSrc}
 			workspaceId={detail.workspace}
+			place={{ org, scope }}
+			examples={detail.examples}
 			onaudience={(to) => conv.setAudience(to)}
 			onretry={() => detail.itemId && void conv.load({ itemId: detail.itemId, containerId: detail.containerId })}
 			composer={composerProps(detail.composer)}
@@ -110,6 +114,9 @@
 		{#if item.container}
 			<ItemNextStep next={detail.pr} title={item.title} prs={detail.prs} closedAt={item.container.closedAt} onreopen={() => void item.reopenBox()} reopening={item.busy === "move"} />
 		{/if}
+	{/snippet}
+	{#snippet description()}
+		<ItemDescription description={detail.description} fileHref={detail.fileHref} fileSrc={detail.fileSrc} place={{ org, scope }} />
 	{/snippet}
 	{#snippet screens()}
 		<ItemScreens

@@ -76,3 +76,58 @@ export class DesktopReleases {
 		return manifest;
 	}
 }
+
+/** The official Yard's updater manifest: what a server without desktop releases of its own passes on. */
+export const OFFICIAL_DESKTOP_FEED = "https://api.useyard.app/v1/desktop/latest/latest.json";
+
+/**
+ * A self-hosted server that publishes no desktop builds of its own passes the official `latest.json` on (the desktop
+ * app of a self-hosted install asks its own server, `updateFeed` in @yard/shared/desktop). The manifest is only
+ * passed on, never signed here: every platform must carry a signature, which the app checks against the key it was
+ * built with, and its downloads stay on the official host. Kept for 10 minutes; a failed fetch answers null.
+ */
+export class UpstreamDesktopFeed {
+	private kept: { at: number; manifest: unknown | null } | null = null;
+
+	constructor(
+		private readonly feed: string = OFFICIAL_DESKTOP_FEED,
+		private readonly fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch,
+		private readonly now: () => number = Date.now,
+	) {}
+
+	/** The server is the official one itself: asking it would ask ourselves. */
+	static isSelf(apiBase: string, feed: string = OFFICIAL_DESKTOP_FEED): boolean {
+		try {
+			return new URL(apiBase).host === new URL(feed).host;
+		} catch {
+			return false;
+		}
+	}
+
+	async manifest(): Promise<unknown | null> {
+		if (this.kept && this.now() - this.kept.at < 10 * 60_000) return this.kept.manifest;
+		let manifest: unknown | null = null;
+		try {
+			const res = await this.fetcher(this.feed, { signal: AbortSignal.timeout(5000), headers: { accept: "application/json" } });
+			if (res.ok) manifest = signedManifest(await res.json());
+		} catch {
+			manifest = null;
+		}
+		this.kept = { at: this.now(), manifest };
+		return manifest;
+	}
+}
+
+/** A Tauri updater manifest whose every platform has an https download and a signature; anything else is null. */
+export function signedManifest(value: unknown): unknown | null {
+	if (!value || typeof value !== "object") return null;
+	const m = value as { version?: unknown; platforms?: unknown };
+	if (typeof m.version !== "string" || !m.platforms || typeof m.platforms !== "object") return null;
+	const platforms = Object.values(m.platforms as Record<string, unknown>);
+	if (platforms.length === 0) return null;
+	for (const p of platforms) {
+		const { url, signature } = (p ?? {}) as { url?: unknown; signature?: unknown };
+		if (typeof signature !== "string" || !signature.trim() || typeof url !== "string" || !url.startsWith("https://")) return null;
+	}
+	return value;
+}

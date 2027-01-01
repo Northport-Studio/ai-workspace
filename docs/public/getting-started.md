@@ -4,7 +4,7 @@ slug: getting-started
 description: Download Yard for desktop, sign up, name your organization and open your first project on your own computer, with nothing else to set up.
 section: Start
 order: 1
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/onboarding/**
@@ -31,6 +31,27 @@ where projects keep their files and agents work. The quickest machine is the
 computer you are on. Nothing else is needed: no GitHub, no hosting, no cloud
 account. Repositories, backups and hosting are optional, each under
 **Settings**, when a project needs them.
+
+## Three ways to use Yard {#modes}
+
+Yard for desktop asks which Yard to use on its first screen (**Yard server:
+… · Change**). You can change it later in **Settings → Server**.
+
+- **This computer**: everything runs here: Yard itself, your accounts and
+  your projects. Nothing leaves this computer, and only you can reach it, at
+  `http://127.0.0.1:8080`. You can add other computers as runners later: run
+  the server so they can reach it ([A server](computers/server.md)) and
+  [connect them](computers/another-computer.md).
+- **Yard online**: the official Yard at useyard.app, the default. Open it
+  from any device, your phone included. Your projects still run on your own
+  computers, and the ones you make **Primary** keep their files in step with
+  each other ([How machines stay in step](computers/machines.md#peer-sync)).
+- **Your own server**: a Yard your team or company runs on another machine
+  ([A server](computers/server.md)). Enter its address; the app checks that
+  it answers before switching.
+
+Each one has its own accounts, so you sign in again after switching. The
+rest of this page uses Yard online; the steps are the same on the others.
 
 ## The short way: Yard for desktop {#desktop}
 

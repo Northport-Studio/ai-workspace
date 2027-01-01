@@ -8,6 +8,7 @@ import { decodeCursor, encodeCursor, ITEM_GROUPS, itemFilter, itemKey, ITEM_PRIO
 import { aliasedTable, type AnyColumn, and, asc, desc, eq, ilike, inArray, isNotNull, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { alias, item, itemLabel, itemRelation, itemRepo, label, machine, object, objectLink, project, repo, run, user } from "../../db/schema/index.ts";
+import { readDescription } from "./description.ts";
 import type { ItemRow } from "./write.ts";
 
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
@@ -118,7 +119,7 @@ export async function itemDetail(db: Db, row: ItemRow): Promise<ItemDetail> {
 	const scopeKeys = await projectKeys(db, olds.map((a) => a.scopeId).filter((s): s is string => !!s));
 	const aliases = olds.flatMap((a) => (a.kind === "item_number" && a.scopeId ? [itemKey(scopeKeys.get(a.scopeId) ?? null, Number(a.oldValue))] : a.kind === "task_number" ? [`T-${a.oldValue}`] : []));
 	const extras = await itemExtras(db, [row.id]);
-	return { item: { ...itemDto(row, keys.get(row.projectId) ?? null), ...extras.get(row.id) }, children: await itemSummaries(db, children, childKeys), outputs: await itemOutputs(db, row), aliases };
+	return { item: { ...itemDto(row, keys.get(row.projectId) ?? null), ...extras.get(row.id) }, description: await readDescription(db, row), children: await itemSummaries(db, children, childKeys), outputs: await itemOutputs(db, row), aliases };
 }
 
 /**

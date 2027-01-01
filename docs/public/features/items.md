@@ -5,7 +5,7 @@ description: Every piece of work in a project is an item with a key (AL-12). Lis
 section: How-to
 group: Run a project
 order: 26
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/routes/(app)/*/*/items/**
   - apps/web/src/lib/items/**
@@ -64,6 +64,16 @@ An item's page (`/<org>/AL/items/AL-12`) has its title, status, priority and who
 | **Canvas**, **More** | The item's canvas, and under **More** its **Context**, **Files**, **Screens**, **Children** (sub-items), **Crew** and **Mods**. |
 
 A bar under the head says the next step: push the branch, open a pull request, queue it to merge, or close it. **Close** marks the item done; **Reopen** opens it and its work again.
+
+### The description
+
+Over the tabs is the item's **Description**: what the item is about, in its own document, apart from the spec, the report and the conversation. A long one is folded to a few lines; **Show more** opens it. **Edit** opens it in the same editor as Docs (headings, lists, code, pictures, `/` for a block); **Save** keeps it as a new version, and the earlier versions stay. If someone saved a newer version while you were editing, Yard says so and keeps your text: **Save again** replaces theirs, **Cancel** shows it.
+
+Agents read the description too. When you ask about an item from its page, the agent gets its description with your question, and in a box `yard item show AL-12` prints it and `yard item describe AL-12 --file notes.md` saves a new version (`--base <version>` refuses the save if someone changed it since).
+
+### The conversation
+
+The conversation draws messages the way Chat does: pictures and videos the agent names show inline, a ```` ```view ```` the agent drafts is drawn as its view, references show as chips with a preview on hover, and attached pictures show as previews. While the agent works, its turn shows the run card as it goes, with the step it is on now (reading a file, running the tests, editing a file).
 
 ## Ready to ship
 

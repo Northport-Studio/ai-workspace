@@ -9,6 +9,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { ChatRegistry } from "#lib/chat/chat.svelte.ts";
 import type { ChatController } from "#lib/chat/chat-controller.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
+import { runCard } from "#lib/runs/run-card.ts";
 import type { ItemAgentChat, ItemConversationDeps } from "./conversation.svelte.ts";
 
 export function httpItemConversation(): ItemConversationDeps {
@@ -65,7 +66,7 @@ export class ItemAgentSide {
 		return {
 			chatId,
 			messages: c.messages.map((m) => ({ ...m, chatId: chatId ?? "" })),
-			live: c.status === "running" && c.live ? { text: c.live.text, step: step ? activityText(step) : null } : null,
+			live: c.status === "running" && c.live ? { text: c.live.text, step: step ? activityText(step) : null, card: runCard({ activity: c.live.activity, subagents: c.live.subagents, live: true }) } : null,
 			send: (text, attachments) => c.send(text, { attachments }),
 		};
 	}

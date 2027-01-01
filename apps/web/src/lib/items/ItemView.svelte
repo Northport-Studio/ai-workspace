@@ -59,6 +59,8 @@
 		plan?: PlanView | null;
 		/** The next step bar and pull request flow (W16, `ItemNextStep`), under the head. */
 		nextStep?: Snippet;
+		/** The Description block (wave 21, `ItemDescription`), over the tabs. */
+		description?: Snippet;
 		/** More › Screens (W19, `ItemScreens`). */
 		screens?: Snippet;
 		/** The Raw view (W19, ⌥R): shown instead of the tabs while `rawOpen`. */
@@ -94,13 +96,21 @@
 		onstopagent?: () => void;
 	}
 
-	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
+	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, description, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
 	let menuAnchor = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's button while it is open
 	let copiedFailure = $state(false); // ui-state: the setup failure's Copy said Copied
 	let menuRename = $state(0); // ui-state: ⋯ Rename's own request, added to the page's
+	let titleOpen = $state(false); // ui-state: a phone shows the whole title, not its first two lines
+	let phoneRenaming = $state(false); // ui-state: a phone's title is open as its edit (Rename or F2)
+	let renameSeen = 0; // ui-state: the rename requests already acted on
+	$effect(() => {
+		const asked = renameRequest + menuRename;
+		if (asked > renameSeen) phoneRenaming = true;
+		renameSeen = asked;
+	});
 
 	const item = $derived(page.item);
 	const agent = $derived(agentBadge(item?.agentState ?? null));
@@ -170,6 +180,7 @@
 	const pickMore = (more: MoreTabId) => ontab(tabValue({ tab: "more", more, mod: null }));
 
 	async function rename(title: string) {
+		phoneRenaming = false;
 		await page.rename(title);
 	}
 
@@ -204,7 +215,14 @@
 					<ItemStatusIcon status={item.status} size={18} />
 					<span class="key p-mono p-c3" data-item-key>{item.key}</span>
 					<div class="title p-h2">
-						<InlineEdit value={page.title} label="Title" requested={renameRequest + menuRename} disabled={page.deleted} validate={(v) => (v.trim() ? (v.length > (page.legacy ? 80 : 300) ? `At most ${page.legacy ? 80 : 300} characters` : null) : "A title is needed")} oncommit={rename} />
+						{#if phone && !phoneRenaming}
+							<!-- A phone: the title wraps to two lines at most; a tap shows all of it (Rename is in ⋯, or F2). -->
+							<button type="button" class="ptitle" class:open={titleOpen} aria-expanded={titleOpen} title={page.title} onclick={() => (titleOpen = !titleOpen)} data-item-title>{page.title}</button>
+						{/if}
+						<!-- Kept mounted on a phone too, hidden until Rename asks for it, so the request opens its edit. -->
+						<div class="edit" hidden={phone && !phoneRenaming} onfocusout={(e) => phone && !(e.currentTarget as HTMLElement).querySelector(".is-error") && (phoneRenaming = false)}>
+							<InlineEdit value={page.title} label="Title" requested={renameRequest + menuRename} disabled={page.deleted} validate={(v) => (v.trim() ? (v.length > (page.legacy ? 80 : 300) ? `At most ${page.legacy ? 80 : 300} characters` : null) : "A title is needed")} oncommit={rename} oncancel={() => (phoneRenaming = false)} />
+						</div>
 					</div>
 					<!-- The head's own actions, ⋯ among them: on a phone they stay on the title's row, never a row of their own. -->
 					<div class="actions">
@@ -218,7 +236,8 @@
 						{/if}
 					</div>
 				</div>
-				<div class="meta">
+				<!-- A phone: the status and everything about it is one row of chips that scrolls sideways, never a stack. -->
+				<div class="meta" class:chips={phone} data-item-meta>
 					<span class="p-c2">{STATUS_MARKS[item.status].label}</span>
 					<span class="p-c3">· {reasonLabel(item.statusReason)}{item.statusOverride ? " · set by hand" : ""}</span>
 					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
@@ -227,13 +246,15 @@
 					{#if labels}<ItemLabelsPicker {labels} />{/if}
 					<span class="grow"></span>
 					{#if item.run}<span class="p-c3 p-sm p-num" data-item-run>{runLabel(item.run)}</span>{/if}
+					{#if phone && (who || runLine.length)}
+						<span class="chip p-c3" data-item-who>{#if box?.agent.provider}<AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{/if}{[who, ...runLine].filter(Boolean).join(" · ")}</span>
+					{/if}
+					{#if phone && worktree}
+						<span class="chip p-c3" title={`Worktree: ${worktree.repoSlug} @ ${worktree.branch}`} data-item-worktree><Icon name="git-branch" size={12} /><span class="p-mono">{worktree.repoSlug} @ {worktree.branch}</span></span>
+					{/if}
 					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} open={reposOpen} />{/if}
-					{#if !page.deleted}
-						{#if start && !page.closed && !working && phone}
-							<Button size="md" variant={startPrimary ? "primary" : "secondary"} icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
-								{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}
-							</Button>
-						{:else if start && !page.closed && !working}
+					{#if !page.deleted && !phone}
+						{#if start && !page.closed && !working}
 							<StartWork
 								agent={start.choice?.agent ?? "claude"}
 								account={start.choice?.account ?? ""}
@@ -252,22 +273,27 @@
 								data-item-start
 							/>
 						{/if}
-						<!-- A phone keeps one button in the head: Close and Reopen are in ⋯. -->
-						{#if phone}{:else if page.closed}
+						{#if page.closed}
 							<Button size="md" icon="rotate-ccw" loading={page.busy === "move"} onclick={() => void page.reopen()} data-item-reopen>Reopen</Button>
 						{:else}
 							<Button size="md" icon="circle-check" loading={page.busy === "move"} onclick={() => void page.close()} data-item-close>Close</Button>
 						{/if}
 					{/if}
 				</div>
-				{#if who || runLine.length}
+				<!-- A phone: Start work is the head's one button, and only while it is the view's primary; else it is in ⋯. -->
+				{#if phone && start && startPrimary && !page.deleted && !page.closed && !working}
+					<Button size="md" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
+						{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}
+					</Button>
+				{/if}
+				{#if !phone && (who || runLine.length)}
 					<div class="who p-c3" data-item-run>
 						{#if box?.agent.provider}<AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{/if}
 						{#if who}<b class="p-c2">{who}</b>{/if}
 						{#each runLine as part, i (i)}<span>{who || i ? "· " : ""}{part}</span>{/each}
 					</div>
 				{/if}
-				{#if item.bundlePath || worktree}
+				{#if !phone && (item.bundlePath || worktree)}
 					<div class="storage" data-item-storage>
 						{#if item.bundlePath}
 							<span class="where"><span class="p-mono p-ell" title={item.bundlePath}>{item.bundlePath}</span>{#if filesHref}<Button size="sm" variant="ghost" icon="folder-open" href={filesHref} data-item-open-folder>Open folder</Button>{/if}</span>
@@ -297,6 +323,7 @@
 		{/if}
 
 		{#if nextStep && !page.deleted}{@render nextStep()}{/if}
+		{#if description && !rawOpen}{@render description()}{/if}
 
 		{#if rawOpen && raw}
 			{@render raw()}
@@ -379,6 +406,9 @@
 		{#if onlink}<MenuItem icon="link" onselect={() => { menuAnchor = null; onlink(); }}>Copy link</MenuItem>{/if}
 		{#if filesHref}<MenuItem icon="folder" hint={item.bundlePath ?? undefined} onselect={() => { menuAnchor = null; location.href = filesHref; }}>Show in Files</MenuItem>{/if}
 		{#if editorHref}<MenuItem icon="code" onselect={() => { menuAnchor = null; location.href = editorHref; }}>Open worktree in editor</MenuItem>{/if}
+		{#if phone && start && !startPrimary && !page.closed && !page.deleted && !working}
+			<MenuItem icon={start.planFirst ? "list-checks" : "play"} onselect={() => { menuAnchor = null; startSheet = true; }}>{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}…</MenuItem>
+		{/if}
 		{#if start && onstart && !page.closed && !page.deleted && start.choices.some((c) => !c.expired)}
 			<MenuItem icon="bot" submenuLabel="Agents">
 				{box?.agent.provider ? "Hand to another agent" : "Start with…"}
@@ -547,8 +577,51 @@
 			width: 44px;
 			min-height: 44px;
 		}
-		.meta :global(.p-btn) {
-			flex: 1;
+		/* One row of chips that scrolls sideways: the status, why, agent, labels, run, who and where. */
+		.meta.chips {
+			flex-wrap: nowrap;
+			overflow-x: auto;
+			scrollbar-width: none;
+			margin: 0 calc(-1 * var(--s2));
+			padding: 0 var(--s2);
 		}
+		.meta.chips > :global(*) {
+			flex: none;
+			white-space: nowrap;
+		}
+		.head > :global([data-item-start]) {
+			width: 100%;
+		}
+	}
+	.chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		height: 24px;
+		padding: 0 var(--s2);
+		border-radius: var(--r-2);
+		box-shadow: inset 0 0 0 1px var(--line);
+		font-size: var(--text-sm);
+	}
+	.ptitle {
+		display: -webkit-box;
+		overflow: hidden;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		overflow-wrap: anywhere;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+	}
+	.ptitle.open {
+		display: block;
+	}
+	.title :global(.p-inline-edit) {
+		overflow-wrap: anywhere;
 	}
 </style>

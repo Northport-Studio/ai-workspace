@@ -18,6 +18,7 @@ import { appComposer } from "#lib/composer/composer-app.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 import { scopeOf } from "#lib/files/scope.ts";
+import { ExampleEmbeds } from "#lib/research/examples/example-embeds.svelte.ts";
 import type { WorktreeGit } from "#lib/code/git.svelte.ts";
 import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
 import { gitItemRequest } from "#lib/project/start-requests.ts";
@@ -40,6 +41,9 @@ import { httpOutputs } from "./outputs-api.ts";
 import { ItemPlan } from "./plan.svelte.ts";
 import { ItemPr } from "./pr.svelte.ts";
 import { ItemRaw } from "./raw.svelte.ts";
+import { ItemDescriptionState } from "./description.svelte.ts";
+import { rawFileUrl } from "#lib/code/roots.ts";
+import { insideProject } from "#lib/container/report-reader.svelte.ts";
 import { httpItemPlan, httpItemPr } from "./work-api.ts";
 
 export type ItemPage = ItemPageState<AppsView, ProjectPreviews, TerminalList>;
@@ -70,6 +74,10 @@ export class ItemDetailState {
 	readonly plan: ItemPlan;
 	readonly pr: ItemPr;
 	readonly raw: ItemRaw;
+	/** The Description block at the top (wave 21). */
+	readonly description: ItemDescriptionState;
+	/** Research examples the conversation links to, opened in place (wave 21). */
+	readonly examples = new ExampleEmbeds();
 	readonly canvas: ReturnType<typeof canvasPage>;
 	/** Make item from the Changes tab's branch or its pull request: the one create path (`StartWorkDialog`, `ItemCreate.from`). */
 	readonly makeItem: StartWorkDialog;
@@ -204,6 +212,14 @@ export class ItemDetailState {
 			},
 			() => (this.workspace && item.item?.bundlePath ? { workspaceId: this.workspace, bundlePath: item.item.bundlePath } : null),
 		);
+		this.description = new ItemDescriptionState(
+			{
+				save: (id, body, base) => item.deps.patch(id, { body, bodyVersion: base }),
+				refresh: () => item.refresh(),
+				toast,
+			},
+			() => ({ itemId: item.item?.id ?? null, description: item.detail?.description ?? null, canEdit: !!item.item && !item.deleted }),
+		);
 		// The Canvas tab (A51): the item's container's canvas, in its project. The session opens only while the tab shows
 		// and the item has a container.
 		this.canvas = canvasPage(() => ({
@@ -240,6 +256,19 @@ export class ItemDetailState {
 	}
 
 	fileHref = (path: string): string | null => (path ? `/${this.input.org()}/${this.input.scope()}/files/${path}` : null);
+	/**
+	 * Where a path in the conversation or the description loads from (pictures, a model, a video): `~/workspace/…` and
+	 * paths of an item without a box from the project's home, the rest from the item's box.
+	 */
+	fileSrc = (path: string): string | null => {
+		const projectId = this.item.item?.projectId;
+		if (!projectId || !path) return null;
+		const box = this.item.container;
+		if (path.startsWith("~/workspace/")) return rawFileUrl(projectId, { scope: "workspace" }, path.slice("~/workspace/".length));
+		const plain = path.replace(/^(\.\/)+/, "");
+		if (!insideProject(plain)) return null;
+		return box ? rawFileUrl(projectId, box.closedAt ? { scope: "workspace" } : { scope: "container", container: box.slug }, box.closedAt ? `.archived/${box.slug}/${plain}` : plain) : rawFileUrl(projectId, { scope: "workspace" }, plain);
+	};
 	childHref = (key: string): string => itemHref(this.input.org(), this.input.scope(), key);
 
 	/** ⌥R outside a field opens or closes Raw. */
@@ -310,5 +339,6 @@ export class ItemDetailState {
 	dispose(): void {
 		this.conv.dispose();
 		this.agentSide.dispose();
+		this.examples.dispose();
 	}
 }

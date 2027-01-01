@@ -1367,6 +1367,28 @@ have planted. On the way back only regular files are written into the
 project, through the path jail; links and `..` are dropped. No secrets or app
 variables go with a run.
 
+**Asking first.** Before anything reaches the other computer, the API packs the sources (keeping their commit
+ids) and builds a preview (`lib/remote-approval.ts`, `RemoteRunPreview` in `packages/shared/src/needs.ts`): the
+computer, the command(s), the files sent (count, size, the first 200 as `<repo>/<path>`), what comes back and the
+time limit. The run waits (`approval.state = "waiting"`) and asks its approvers: the computer's owner and whoever
+allowed it in the workspace. They see it in the Inbox (an answer offer, ref `remote_run:<run>`), on Settings >
+Machines (`GET /v1/orgs/{org}/remote-runs/pending`, `POST …/remote-runs/{run}/decision`) and, when the computer runs
+the desktop app, in its Privacy & control screen (`remote.ask` → a `remote-run` pending approval; the answer comes
+back as the `remote.decision` event, taken only from that runner). The choices: **Run once**, **Always for this
+project**, **Always on this computer** (the old implicit "allowed once per computer", now explicit) and **Deny**.
+Each answer is a `remote_run_decision` row; the two "Always" rows are standing grants, listed and taken back on
+Machines (`GET`/`DELETE /v1/orgs/{org}/remote-runs/grants`), and stopping allowing a runner in a workspace takes its
+grants back too. A run a grant covers starts at once (`approval.state = "standing"`). Unanswered after 30 minutes,
+the run is cancelled (`expired`); the timers are re-armed when the API starts. The run's log opens with who allowed
+it, and `yard remote run` prints `waiting for permission` while it waits.
+A live agent session (`yard agent call --computer`, plan 20) asks the same way (`RemoteRuns.askSession`): its
+prompt is a `remote_run` row with `needKey` `session`, kept out of the project's runs, whose preview adds `session`
+(agent, model, task, child chat) and the worktrees packed under the child chat's id; its first turn sends those
+(`chat.remoteSession.packed`). Nothing is sent to the child until it is allowed (`remoteSession.permission`; a turn
+is refused meanwhile); a grant starts it at once; Deny or silence closes the child unstarted and tells the caller
+(`Delegation.sessionAnswered`). A session's turn is stopped after the prompt's time limit (120 minutes, or the
+project's `[runs] max_minutes`).
+
 **Limits.** At most 2 runs at once per project and 4 per runner; 30 minutes
 by default, 120 at most (`--timeout`); 512 MB per packed repository and
 200 MB of packed output. Past its time limit or on Cancel the command is

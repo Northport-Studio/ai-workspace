@@ -169,6 +169,13 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("task.update"), task: TaskRef, status: z.enum(["todo", "doing", "review", "done", "dropped"]).optional(), note: z.string().trim().min(1).max(8000).optional() }),
 	/** `yard task comment <T-42> "<text>"`: a comment on the task, as the turn's agent (the person, in a terminal). Not for a viewer. */
 	z.object({ op: z.literal("task.comment"), task: TaskRef, text: z.string().trim().min(1).max(8000) }),
+	/** `yard item show <KEY-n>`: an item of the org the person may open, with its description (wave 21). Answered as `BoxItem`. */
+	z.object({ op: z.literal("item.show"), item: z.string().trim().min(1).max(64) }),
+	/**
+	 * `yard item describe <KEY-n> (--file <md>|-) [--base <version>]`: saves `markdown` as the item's next description
+	 * version; with `base`, refused when someone saved a newer one since. Not for a viewer. Answered as `BoxItem`.
+	 */
+	z.object({ op: z.literal("item.describe"), item: z.string().trim().min(1).max(64), markdown: z.string().max(100_000), base: z.number().int().min(0).optional() }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -501,6 +508,21 @@ export const BoxTask = z.object({
 export type BoxTask = z.infer<typeof BoxTask>;
 export const BoxTaskList = z.object({ scope: z.string(), tasks: z.array(BoxTask.omit({ body: true, comments: true, attached: true })) });
 export type BoxTaskList = z.infer<typeof BoxTaskList>;
+
+/** An item as `yard item show|describe` prints it: its description is the newest saved version (0: never saved). */
+export const BoxItem = z.object({
+	key: z.string(),
+	title: z.string(),
+	status: z.string(),
+	description: z.string().nullable(),
+	version: z.number().int(),
+	updatedBy: z.string().nullable(),
+	updatedAt: z.string().nullable(),
+	/** Whether `item.describe` saved a new version (false: the same text again). */
+	changed: z.boolean().optional(),
+	url: z.string(),
+});
+export type BoxItem = z.infer<typeof BoxItem>;
 
 /** One diff comment thread as `yard comments` prints it. */
 export const BoxCommentThread = z.object({

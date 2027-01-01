@@ -26,6 +26,7 @@ import { ANSWER_WITHIN_MS, appsBoxOp, isAppsOp } from "./apps/box-ops.ts";
 import { familyOf, relationOf } from "./sub-projects.ts";
 import { commentsBoxOp, isCommentsOp } from "./comments-box.ts";
 import { isResearchOp, researchBoxOp } from "./research/box.ts";
+import { isItemOp, itemBoxOp } from "./items/box.ts";
 import { isTaskOp, taskBoxOp } from "./tasks-box.ts";
 
 
@@ -232,6 +233,7 @@ export class BoxCli {
 		if (isCommentsOp(request)) return commentsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
 		if (isTaskOp(request)) return taskBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
+		if (isItemOp(request)) return itemBoxOp(this.deps, { workspace: ws, userId: claims.userId }, request);
 		if (isResearchOp(request)) return researchBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, kind: claims.kind, ref: claims.ref, container: params.container }, request);
 
 		if (isAppsOp(request)) return appsBoxOp(this.deps, { workspace: ws, role: access.role, userId: claims.userId, container: params.container, projectOf }, request);

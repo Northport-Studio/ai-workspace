@@ -5,10 +5,12 @@ description: Let a project run commands on another machine of your organization,
 section: How-to
 group: Run a project
 order: 13
-updated: 2026-12-30
+updated: 2027-01-01
 covers:
   - docker/box/yard.ts
   - apps/api/src/v1/remote-runs.ts
+  - apps/api/src/lib/remote-approval.ts
+  - apps/web/src/lib/settings/sections/machines/RemoteRunPrompts.svelte
   - apps/web/src/lib/project-new/**
   - apps/api/src/lib/chat/delegation.ts
   - apps/api/src/lib/chat/remote-sessions.ts
@@ -57,6 +59,28 @@ yard remote cancel <run>
 - Files the command writes to `$YARD_OUT` come back to `.yard/remote/<run>/`.
   Pictures (PNG) also go to `.yard/screenshots/`.
 
+### Permission first {#permission}
+
+Nothing reaches the other computer until someone says yes. The computer's
+owner, and whoever allowed the computer in the workspace, get a prompt in
+their Inbox, on **Settings > Machines** and, when that computer runs the
+desktop app, in its **Privacy & control** screen. The prompt shows the
+computer, the command, the files sent (how many, their size and the list),
+what comes back and the time limit. The choices:
+
+- **Run once**: this run only.
+- **Always for this project**: runs from this project on this computer start
+  without asking.
+- **Always on this computer**: runs from any project of this workspace on
+  this computer start without asking.
+- **Deny**: the run is cancelled.
+
+While it waits, `yard remote run` prints `waiting for permission`. An
+unanswered prompt is cancelled after 30 minutes. Each answer is recorded;
+the "Always" ones are listed on **Settings > Machines** under *Remote runs
+allowed without asking*, where **Take back** ends them. The run's log starts
+with who allowed it.
+
 An agent can say what the project needs with `yard needs set desktop` (for
 example `--os windows --real-screen`).
 
@@ -67,6 +91,12 @@ needs. When another agent calls it with `yard agent call`, Yard picks an
 allowed, online machine that fits, and the called agent works there in a live
 session of its own:
 
+- First the machine's owner is asked, with the same prompt and choices as a
+  [run](#permission). It shows the agent and its model, the task, the files
+  copied there and the time limit (2 hours a turn, or the project's own
+  lower limit). Until someone says yes, nothing goes to that machine and the
+  card says it is waiting. Deny, or no answer in 30 minutes, and the session
+  never starts: the calling agent is told why.
 - It runs its turns on that machine, in its own folder `sessions/<session>`,
   with each of the project's repositories copied in as a git repository of its
   own (branch `yard-session`). The project's own checkout is never touched, and

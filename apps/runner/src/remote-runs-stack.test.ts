@@ -8,11 +8,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Container, ProjectNeeds, RemoteRunDto, RemoteRunLog } from "@yard/shared/contract";
-import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3 } from "@yard/shared/testing";
+import { type FakeGithub, type FakeS3, startFakeGithub, startFakeS3, tempDir } from "@yard/shared/testing";
 
 import type { TestRunner } from "./testing/harness.ts";
 import { bootStack, type Person, type TestStack, until } from "./testing/stack.ts";
 import { REMOTE_RUNS_WORKSPACE } from "./remote/run.ts";
+import { LocalControl } from "./control/local-control.ts";
 
 let gh: FakeGithub;
 let s3: FakeS3;
@@ -23,6 +24,8 @@ let wsId: string;
 let home: { runnerId: string; test: TestRunner };
 let desktop: { runnerId: string; test: TestRunner };
 let project: Container;
+/** The desktop app's side of the target computer: where its owner sees the permission prompt. */
+const desktopControl = new LocalControl(tempDir("yard-remote-control-"));
 
 beforeAll(async () => {
 	gh = startFakeGithub();
@@ -34,7 +37,7 @@ beforeAll(async () => {
 	orgId = (await alex.json<{ id: string }>("/v1/orgs", { json: { name: "Northport" } })).id;
 	await alex.json(`/v1/orgs/${orgId}/storage`, { method: "PUT", json: { kind: "r2", endpoint: s3.url, bucket: s3.bucket, accessKeyId: "key", secretAccessKey: "secret" } });
 	home = await stack.startRunner(alex, orgId, "home");
-	desktop = await stack.startRunner(alex, orgId, "desktop");
+	desktop = await stack.startRunner(alex, orgId, "desktop", {}, { control: desktopControl });
 	wsId = (await alex.json<{ id: string }>(`/v1/orgs/${orgId}/workspaces`, { json: { name: "Inventory", runnerId: home.runnerId } })).id;
 	await until(async () => (await alex.json<{ status: string }>(`/v1/workspaces/${wsId}`)).status === "ready", 10_000, "workspace");
 	await alex.json("/v1/github/pat", { method: "PUT", json: { token: "ghp_alexkim-personal-token" } });
@@ -83,9 +86,23 @@ test("declare → pick → run → the output and screenshot are in the project,
 		json: { command: 'cat atlas/app/window.txt && printf "png" > "$YARD_OUT/settings.png" && mkdir -p "$YARD_OUT/logs" && echo ok > "$YARD_OUT/logs/run.txt"' },
 	});
 	expect(started.runnerName).toBe("desktop");
+	// Asking first: nothing runs before the computer's owner says yes to what would run and what is sent.
+	expect(started).toMatchObject({ state: "queued", approval: { state: "waiting", approvers: [alex.id] } });
+	const preview = started.approval!.preview;
+	expect(preview.files.list.map((f) => f.path)).toContain("atlas/app/window.txt");
+	expect(preview.files.count).toBe(preview.files.list.length);
+	expect(preview.commands[0]).toContain("cat atlas/app/window.txt");
+	// The desktop app on that computer shows the same prompt.
+	await until(() => desktopControl.pending().some((a) => a.remoteRun?.runId === started.id), 10_000, "the desktop prompt");
+	const pending = await alex.json<{ runs: RemoteRunDto[] }>(`/v1/orgs/${orgId}/remote-runs/pending`);
+	expect(pending.runs.map((r) => r.id)).toEqual([started.id]);
+	await alex.json(`/v1/orgs/${orgId}/remote-runs/${started.id}/decision`, { json: { choice: "once" } });
 	const run = await ended(started.id, "the run to end");
-	expect(run.run).toMatchObject({ state: "passed", exitCode: 0, error: null });
+	expect(run.run).toMatchObject({ state: "passed", exitCode: 0, error: null, approval: { state: "approved", choice: "once", via: "web" } });
 	expect(run.lines).toContain("settings window, not committed yet");
+	expect(run.lines).toContain("[yard] allowed by Alex K for this run");
+	// Answered: the desktop prompt went away.
+	expect(desktopControl.pending().some((a) => a.remoteRun?.runId === started.id)).toBe(false);
 	expect(run.run.artifacts.map((a) => a.path).sort()).toEqual(["logs/run.txt", "settings.png"]);
 	expect(run.run.screenshots).toEqual([`.yard/screenshots/remote-${started.id}-settings.png`]);
 
@@ -106,11 +123,18 @@ test("declare → pick → run → the output and screenshot are in the project,
 
 test("a failing command fails with its exit code; cancel stops a long one", async () => {
 	const failing = await alex.json<RemoteRunDto>(`/v1/containers/${project.id}/remote-runs`, { json: { command: "echo nope >&2; exit 7" } });
+	// Run once did not stand; this time, from the desktop app on that computer: Always for this project.
+	expect(failing.approval?.state).toBe("waiting");
+	let asked: { id: string } | undefined;
+	await until(() => !!(asked = desktopControl.pending().find((a) => a.remoteRun?.runId === failing.id)), 10_000, "the desktop prompt");
+	expect(desktopControl.answerRemote(asked!.id, "project")).toBe(true);
 	const run = await ended(failing.id, "the failing run");
+	expect(run.run.approval).toMatchObject({ state: "approved", choice: "project", via: "desktop" });
 	expect(run.run).toMatchObject({ state: "failed", exitCode: 7 });
 	expect(run.lines).toContain("nope");
 
 	const long = await alex.json<RemoteRunDto>(`/v1/containers/${project.id}/remote-runs`, { json: { command: "sleep 60" } });
+	expect(long.approval).toMatchObject({ state: "standing", choice: "project" });
 	await alex.json(`/v1/containers/${project.id}/remote-runs/${long.id}/cancel`, { method: "POST", json: {} });
 	await ended(long.id, "the cancelled run", (r) => r.run.state === "cancelled", 20_000);
 }, 90_000);
@@ -144,6 +168,9 @@ test("from the project's box: what yard needs and yard remote send, through the 
 		await alex.json(`/v1/containers/${project.id}/remote-runner`, { method: "PUT", json: { runnerId: desktop.runnerId } });
 		const started = await ask({ op: "remote.run", command: "echo from-the-box && exit 3" });
 		expect(started).toMatchObject({ ok: true, data: { run: { runnerName: "desktop" } } });
+		// Taking the computer away took its standing answer with it: this run asks again.
+		expect(started.data.run.approval.state).toBe("waiting");
+		await alex.json(`/v1/orgs/${orgId}/remote-runs/${started.data.run.id}/decision`, { json: { choice: "once" } });
 		// What `yard remote run` does next: follow it by line count until it ends.
 		let since = 0;
 		const lines: string[] = [];

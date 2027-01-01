@@ -20,6 +20,7 @@ import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { SectionContext } from "../../registry.ts";
 import { machineLanding, withoutKeys } from "./machine-landing.ts";
 import { MachineRunSystem } from "./machine-run.svelte.ts";
+import { RemotePromptsSystem } from "./remote-prompts.svelte.ts";
 
 export type MachineList = components["schemas"]["MachineList"];
 export type MachineRow = components["schemas"]["MachineRow"];
@@ -106,8 +107,12 @@ export class MachinesSystem {
 	/** The backup add-on's price, for the backup strip; null until read, or on a server without billing. */
 	backupPrice = $state.raw<BackupPrice | null>(null);
 
+	/** Remote runs waiting for the viewer's permission, and the standing answers they gave (wave 21). */
+	readonly remote: RemotePromptsSystem;
+
 	constructor(readonly orgState: OrgState) {
 		this.run = new MachineRunSystem(() => this.orgId);
+		this.remote = new RemotePromptsSystem(() => this.orgId, () => auth.user?.id ?? null);
 	}
 
 	get orgId(): string {

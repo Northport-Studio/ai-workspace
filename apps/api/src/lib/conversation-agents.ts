@@ -19,6 +19,7 @@ import type { AppDeps } from "../deps.ts";
 import type { ChatRow, TurnEnd } from "./chat/engine.ts";
 import { conversationDtos, insertMessage, readableConversation, type ConversationRow, type MessageRow } from "./conversations.ts";
 import { makesTask, messageToTask } from "./conversations/agent-task.ts";
+import { describedItems } from "./items/description.ts";
 import type { ProposalRow } from "./proposals.ts";
 
 type UserRow = { id: string; name: string; email: string };
@@ -56,7 +57,7 @@ export function transcriptLine(row: Pick<MessageRow, "seq" | "body" | "deletedAt
 }
 
 /** The text the asker's agent is sent for one `@agent` in a conversation. */
-export function askText(input: { asker: string; where: string; conversationId: string; message: string; transcript: string[]; thread: boolean; proposal: { id: string; kind: string; payload: unknown } | null; summaries: { who: string; summary: string }[]; owner: string | null; ownsProject: boolean | null }): string {
+export function askText(input: { asker: string; where: string; conversationId: string; message: string; transcript: string[]; thread: boolean; proposal: { id: string; kind: string; payload: unknown } | null; summaries: { who: string; summary: string }[]; owner: string | null; ownsProject: boolean | null; items?: { key: string; title: string; description: string | null }[] }): string {
 	const parts = [
 		`${input.asker} asked you (@-mentioned you) in ${input.where} (conversation \`${input.conversationId}\`):`,
 		"",
@@ -70,6 +71,13 @@ export function askText(input: { asker: string; where: string; conversationId: s
 		...(input.transcript.length ? input.transcript : ["(none)"]),
 		"</conversation>",
 	];
+	if (input.items?.length)
+		parts.push(
+			"",
+			`The items ${input.asker} is looking at, with their descriptions (\`yard item show <KEY>\` reads one again, \`yard item describe <KEY>\` changes it when asked to):`,
+			"",
+			...input.items.flatMap((i) => [`<item key="${i.key}" title="${i.title.replace(/"/g, "'")}">`, i.description ?? "(no description yet)", "</item>"]),
+		);
 	if (input.summaries.length) parts.push("", "Summaries other people shared of their own agent sessions on this project (their raw sessions are private):", "", ...input.summaries.flatMap((s) => [`<summary by="${s.who}">`, s.summary.trim(), "</summary>"]));
 	if (input.proposal) parts.push("", `This thread is about your proposal \`${input.proposal.id}\` (${input.proposal.kind}). Its fields now:`, "", "```json", JSON.stringify(input.proposal.payload, null, 2), "```", "", `Changes asked here ("call the branch history-page, add Mia") go into it: \`yard proposal update ${input.proposal.id} --file <json>\` with all its fields. The card shows what changed.`);
 	parts.push(
@@ -169,6 +177,8 @@ export class ConversationAgents {
 			summaries,
 			owner: ownerName,
 			ownsProject: ctr ? ctr.createdBy === writer.id : null,
+			// What the Ask panel is looking at (its linked refs): an item comes with its description.
+			items: await describedItems(db, conv.orgId, writer.id, conv.linkedRefs ?? []),
 		});
 		const item = await chats.send(chat, writer, { text, provider: provider as never, accountId: account.id }, "chat");
 		this.asks.set(item.id, {

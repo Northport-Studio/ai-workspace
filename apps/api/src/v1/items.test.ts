@@ -114,4 +114,27 @@ describe("items read/write (W2)", () => {
 		const list = (await (await member.get(`/v1/projects/${web}/items?q=Nope`)).json()) as ItemList;
 		expect(list.items).toEqual([]);
 	});
+
+	test("the description is edited as versions: the body it was made with stays version 1, a stale edit is refused", async () => {
+		const db = t.deps.db;
+		const made = await make(owner, web, { title: "Describe me", body: "First text" });
+		const page = async () => ((await (await member.get(`/v1/orgs/${orgId}/items/${made.key}`)).json()) as ItemLookup).item!;
+		expect((await page()).description).toMatchObject({ body: "First text", version: 0 });
+
+		expect((await member.patch(`/v1/items/${made.id}`, { body: "Second text", bodyVersion: 0 })).status).toBe(200);
+		expect((await page()).description).toMatchObject({ body: "Second text", version: 2, updatedBy: { id: member.id }, via: "web" });
+		// An edit from the version before is refused; nothing is written over.
+		const stale = await owner.patch(`/v1/items/${made.id}`, { body: "Old tab", bodyVersion: 0 });
+		expect(stale.status).toBe(409);
+		expect(((await stale.json()) as { code: string }).code).toBe("description_conflict");
+		// With other fields in the same patch, both land.
+		expect((await owner.patch(`/v1/items/${made.id}`, { body: "Third text", bodyVersion: 2, priority: "low" })).status).toBe(200);
+		const [row] = await db.select({ body: item.body, priority: item.priority }).from(item).where(eq(item.id, made.id));
+		expect(row!.body).toBe("Third text");
+
+		const versions = (await (await member.get(`/v1/items/${made.id}/description/versions`)).json()) as { versions: { body: string; version: number }[] };
+		expect(versions.versions.map((v) => [v.version, v.body])).toEqual([[3, "Third text"], [2, "Second text"], [1, "First text"]]);
+		// Someone outside the org cannot read them.
+		expect((await outsider.get(`/v1/items/${made.id}/description/versions`)).status).toBe(404);
+	});
 });

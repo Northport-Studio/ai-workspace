@@ -28,7 +28,7 @@ Clear the blockers of an org before you turn it on. A failed job is retried with
 
 ## 2. Staged enablement per org
 
-The instance setting `LAYOUT_V2_MOVE` (`off`, `rehearse` or `on`; `on` by default, so an upgrade moves every project by itself) works as a kill switch. Each org flag overrides it:
+The instance setting `LAYOUT_V2_MOVE` (`off`, `rehearse` or `on`; `on` by default, so an upgrade moves every project by itself) works as a kill switch. Set it on `/admin/system` under *Instance settings* (it takes effect when the API restarts), or with the environment variable, which wins over the panel (docs/deploy.md → Environment). Each org flag overrides it:
 
 | `LAYOUT_V2_MOVE` | Org flag | What the background pass does for the org |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ Before a staged rollout, `bun apps/api/src/lib/migrate/cli.ts check` (or `GET /v
 
 The suggested order, for an operator who wants it staged instead:
 
-1. Set `LAYOUT_V2_MOVE=rehearse` for the whole instance.
+1. Set `LAYOUT_V2_MOVE` to `rehearse` for the whole instance (Instance settings, then restart the API).
 2. Turn orgs on one at a time:
    ```
    PUT /v1/admin/migrations/orgs/{org}/flag   {"state": "on", "reason": "first org"}
@@ -79,7 +79,7 @@ This shows the days since the last go-live or rollback, the rollbacks in the las
 - `soak_days`: at least 30 days since the last go-live or rollback
 - `zero_rollbacks`: no rollback in the last 30 days
 - `layout_v2`: every project not archived is live on layout v2
-- `cli_version`: every machine seen in the last 30 days runs Yard 0.76.0 or newer (`CLEANUP_MIN_CLI_VERSION` in `apps/api/src/lib/migrate/soak.ts`; raise it to the release whose `yard` CLI no longer calls `/v1/workspaces`)
+- `cli_version`: every machine seen in the last 30 days runs Yard 0.77.0 or newer (`CLEANUP_MIN_CLI_VERSION` in `apps/api/src/lib/migrate/soak.ts`; raise it to the release whose `yard` CLI no longer calls `/v1/workspaces`)
 - `data_jobs`: no data migration job pending, running or failed
 
 ## 5. Cleanup (gated, after approval)

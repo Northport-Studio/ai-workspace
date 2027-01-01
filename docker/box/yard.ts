@@ -95,6 +95,11 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard task update <T-42> [--status todo|doing|review|done|dropped] [--note "<text>"]
                                                  move a task on; --note comments on it as you
   yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
+  yard item show <KEY-n>                         an item: its status and its description (the markdown people see at
+                                                 the top of the item page), with the version it is at
+  yard item describe <KEY-n> (--file <md>|-) [--base <version>]
+                                                 save a new version of the item's description; with --base, refused
+                                                 when someone saved a newer one since (read it again first)
   yard research search "<words>" [--layer foundation|topic|deep] [--category <A/B>]
                                                  the research this project may use: its own, shared with it and the
                                                  org's. Search it before planning; agents see only what may be cited
@@ -282,13 +287,17 @@ const USAGE = `yard — this Yard workspace, from inside its box
                                                  as they are now (uncommitted changes too), each under its repo's name.
                                                  Files it writes to $YARD_OUT come back to .yard/remote/<run>/, PNGs also
                                                  to .yard/screenshots/. Streams the log; its exit code is yard's.
-                                                 Default time limit 30 minutes, at most 120.
+                                                 Default time limit 30 minutes, at most 120. Its computer's owner
+                                                 is asked first (Run once, Always for this project, Always on this
+                                                 computer, Deny); unanswered in 30 minutes, it is cancelled.
   yard remote status [<run>]                     a run (the latest without one): state, exit code, log
   yard remote cancel <run>                       stop a run
 
   yard feedback ["<title>"] --details "<text>" [--area environment]
-                                                 tell the people who build Yard what this environment lacks (when the
-                                                 organization lets agents do so); the computer's details go with it
+                                                 tell the admins of this Yard server what this environment lacks (when
+                                                 the organization lets agents do so); the computer's details go with
+                                                 it. On useyard.app, or when the admins send feedback on, the Yard team
+                                                 gets it too
   yard feedback connect                          this workspace's feedback form, for connecting an app to its
                                                  Feedback inbox: published or not, the address the app's server
                                                  posts to ($YARD_FEEDBACK_URL), and the fields it takes
@@ -1654,6 +1663,27 @@ if (group === "task" || group === "tasks") {
 	fail(usage);
 }
 
+if (group === "item" || group === "items") {
+	const usage = "usage: yard item show <KEY-n> | describe <KEY-n> (--file <md>|-) [--base <version>]";
+	const print = (d: any) => {
+		console.log(`${d.key}  ${d.title}`);
+		console.log(`  ${d.status} · description ${d.version ? `v${d.version}` : "not saved yet"}${d.updatedBy ? ` by ${d.updatedBy}` : ""}${d.updatedAt ? `, ${ago(d.updatedAt)}` : ""}${d.changed === false ? " (the same text: nothing saved)" : ""}`);
+		console.log(d.description?.trim() ? `\n${d.description.trim()}\n` : "\nNo description yet: yard item describe adds one.\n");
+		console.log(d.url);
+	};
+	if (!target) fail(usage);
+	if (command === "show") done(await ask({ op: "item.show", item: target }), print);
+	if (command === "describe") {
+		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+		const base = flag("--base");
+		if (!from || (base !== undefined && !/^\d+$/.test(base))) fail(usage);
+		const markdown = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		if (markdown.length > 100_000) fail("The description is over 100000 characters: put the detail in a doc and link it.");
+		done(await ask({ op: "item.describe", item: target, markdown, ...(base !== undefined ? { base: Number(base) } : {}) }), print);
+	}
+	fail(usage);
+}
+
 if (group === "research") {
 	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" --layer <layer> --category <A/B> (--file <md>|-) | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder> [--entry <file>] [--viewer auto|three|web|files|<mod>/<view>]';
 	const pick = (name: string) => (flag(name) ? { [name.slice(2).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())]: flag(name) } : {});
@@ -2859,7 +2889,16 @@ if (group === "needs") {
 
 if (group === "remote") {
 	const STATE_LABEL: Record<string, string> = { confirmed: "confirmed", reported: "should work", "not-allowed": "fits, not allowed here yet", missing: "does not match" };
-	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${r.error ? `\n  ${r.error}` : ""}`);
+	// Asking first: who may let it run, and who did.
+	const permission = (r: any): string => {
+		const a = r.approval;
+		if (!a) return "";
+		if (a.state === "waiting") return `\n  waiting for permission on ${r.runnerName} (the Inbox, Settings → Machines, or the desktop app there)`;
+		if (a.state === "standing") return `\n  allowed: ${a.by ?? "someone"} said ${a.choice === "computer" ? "always on this computer" : "always for this project"}`;
+		if (a.state === "approved") return `\n  allowed by ${a.by ?? "its owner"}${a.choice === "once" ? " for this run" : a.choice === "computer" ? ", always on this computer" : ", always for this project"}`;
+		return "";
+	};
+	const printRun = (r: any) => console.log(`${r.id}  ${r.state}${r.exitCode !== null ? ` (exit ${r.exitCode})` : ""}  on ${r.runnerName}  ${r.probe ? "probe" : r.command}${permission(r)}${r.error ? `\n  ${r.error}` : ""}`);
 	if (command === "runners") {
 		done(await ask({ op: "remote.runners" }), (d) => {
 			if (d.need) console.log(`Need: ${d.needLabel}${d.metHere ? " (this box's computer has it)" : ""}`);
@@ -2900,6 +2939,7 @@ if (group === "remote") {
 		if (!runId) console.error("yard: packing the worktrees takes a while; following the run once it starts…");
 		let since = 0;
 		let last: any = null;
+		let asked = false;
 		for (;;) {
 			const res = await ask({ op: "remote.status", ...(runId ? { run: runId } : {}), since }, 60_000, true);
 			if (res.ok) {
@@ -2908,6 +2948,11 @@ if (group === "remote") {
 				if (!runId && Date.parse(run.createdAt) >= startedAt - 5000) runId = run.id;
 				if (runId === run.id) {
 					if (!last) console.error(`yard: ${run.id} on ${run.runnerName}`);
+					// Nothing runs there before its owner says yes; unanswered, it is cancelled after 30 minutes.
+					if (run.approval?.state === "waiting" && !asked) {
+						asked = true;
+						console.error(`yard: waiting for permission: ${run.runnerName}'s owner is asked to run this (Inbox, Settings → Machines, or the desktop app there)`);
+					}
 					for (const line of res.data.lines) console.log(line);
 					since = res.data.total;
 					last = run;
@@ -2955,7 +3000,7 @@ if (group === "feedback") {
 	const area = flag("--area");
 	if (!title.trim() && !flag("--details")?.trim()) fail('usage: yard feedback ["<title>"] --details "<text>" [--area environment]');
 	if (area !== undefined && area !== "environment") fail("--area can only be environment");
-	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the people who build Yard, with this computer's details. Say so in one line in your reply."));
+	done(await ask({ op: "feedback", title, details: flag("--details") ?? "", ...(area ? { area } : {}) }), () => console.log("Sent to the admins of this Yard server, with this computer's details (the Yard team gets it when they send feedback on). Say so in one line in your reply."));
 }
 
 fail(`unknown command ${group}\n\n${USAGE}`);

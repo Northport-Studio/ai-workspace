@@ -5,7 +5,7 @@ description: Send an idea, a problem or anything else to the Yard team, from any
 section: How-to
 group: Work together
 order: 17
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/lib/feedback/**
   - packages/shared/ui/app/FeedbackDialog.svelte
@@ -14,9 +14,11 @@ covers:
   - apps/api/src/lib/feedback.ts
   - apps/web/src/lib/commands/defaults.ts
   - apps/web/src/lib/settings/sections/org-general/OrgGeneralSection.svelte
+  - apps/api/src/lib/feedback-to-yard.ts
+  - apps/web/src/routes/(app)/admin/feedback/+page.svelte
 ---
 
-The Feedback button sends a note straight to the Yard team. Use it for an idea, something that went wrong, or anything else.
+The Feedback button sends a note to the people who run your Yard: on useyard.app that is the Yard team. Use it for an idea, something that went wrong, or anything else.
 
 ## Where to find it
 
@@ -92,5 +94,22 @@ refused and the agent offers the card as before.
 
 ## What happens next
 
-Feedback you send goes to the Yard team, with who sent it and from which
-page. They read everything and use it to decide what to fix and build next.
+Feedback you send goes to the admins of the Yard server you use, with who
+sent it and from which page. On useyard.app, the admins are the Yard team.
+They read everything and use it to decide what to fix and build next.
+**Settings**, **General**, **Sharing**, **Where feedback goes** says which it
+is for your server.
+
+## On your own server {#self-hosted}
+
+On a Yard you run yourself, feedback stays on your server and shows up in
+**Admin**, **Feedback**. To pass it on to the Yard team as well, an instance
+admin turns on **Also send feedback to the Yard team** there (off by
+default). Each new entry is then also posted to the Yard team's feedback
+form: its kind, title, details, the page it came from and, for an
+environment gap, the computer's details. Who sent it is never included: no
+name, no email.
+
+It goes to the official form unless you give another **Submit address**: the
+https address of a Yard feedback form, ending in `/v1/feedback-forms/<name>`.
+No key is needed, and nothing else leaves your server.

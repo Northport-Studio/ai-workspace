@@ -49,6 +49,79 @@ async fn update_now(app: AppHandle) -> Result<(), String> {
     update_shell(&app).await.map_err(|e| e.to_string())
 }
 
+/// Where the shell looks for its updates: the window sends it with every refresh, following the server in use
+/// (`updateFeed` in packages/shared/src/desktop.ts: your own server's manifest, else the official one). Until then,
+/// and for anything that is not an https manifest address, tauri.conf.json's official endpoint. The key that checks
+/// each build's signature is the one the app was built with, whichever feed it came from.
+static UPDATE_FEED: Mutex<Option<String>> = Mutex::new(None);
+
+#[tauri::command]
+fn set_update_feed(url: String) -> Result<(), String> {
+    let parsed: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;
+    if parsed.scheme() != "https" || !parsed.path().ends_with("/v1/desktop/latest/latest.json") || !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("updates come only from a Yard server's https manifest".into());
+    }
+    *UPDATE_FEED.lock().map_err(|e| e.to_string())? = Some(parsed.to_string());
+    Ok(())
+}
+
+/// The last look for a newer build of the shell, as Settings › About shows it (`UpdateCheck` in desktop.ts).
+static LAST_CHECK: Mutex<Option<serde_json::Value>> = Mutex::new(None);
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+fn feed_in_use() -> Option<String> {
+    UPDATE_FEED.lock().ok().and_then(|f| f.clone())
+}
+
+fn note_check(feed: &Option<String>, result: &str, version: Option<String>, error: Option<String>) -> serde_json::Value {
+    let check = serde_json::json!({
+        "at": now_ms(),
+        "feed": feed.clone().unwrap_or_else(|| "https://api.useyard.app/v1/desktop/latest/latest.json".into()),
+        "result": result,
+        "version": version,
+        "error": error,
+    });
+    if let Ok(mut last) = LAST_CHECK.lock() {
+        *last = Some(check.clone());
+    }
+    check
+}
+
+/// The updater for the feed in use. Signatures stay required: the builder keeps the configured public key.
+fn shell_updater(app: &AppHandle, feed: &Option<String>) -> Result<tauri_plugin_updater::Updater, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let mut builder = app.updater_builder();
+    if let Some(url) = feed {
+        let url: tauri::Url = url.parse().map_err(|_| "not an address".to_string())?;
+        builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
+    }
+    builder.build().map_err(|e| e.to_string())
+}
+
+/// "Check for updates" in Settings › About: asks the feed, installs nothing, and answers what it found.
+#[tauri::command]
+async fn check_updates(app: AppHandle) -> serde_json::Value {
+    let feed = feed_in_use();
+    let found = match shell_updater(&app, &feed) {
+        Ok(updater) => updater.check().await.map_err(|e| e.to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    match found {
+        Ok(Some(update)) => note_check(&feed, "available", Some(update.version.clone()), None),
+        Ok(None) => note_check(&feed, "up_to_date", None, None),
+        Err(e) => note_check(&feed, "failed", None, Some(e)),
+    }
+}
+
+/// The last check (the automatic one every 6 hours, or the button's); null before the first.
+#[tauri::command]
+fn last_update_check() -> Option<serde_json::Value> {
+    LAST_CHECK.lock().ok().and_then(|l| l.clone())
+}
+
 /// A project in the tray's Run locally ▸ and Playtest ▸ menus (`recentProjects` in desktop.svelte.ts).
 #[derive(serde::Deserialize, Clone, PartialEq)]
 struct Project {
@@ -316,8 +389,23 @@ fn show(app: &AppHandle) {
 /// on (or at "Update now"). The runner updates itself
 /// separately, signed builds only, while it is idle (apps/runner/src/desktop-update.ts).
 async fn update_shell(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    use tauri_plugin_updater::UpdaterExt;
-    if let Some(update) = app.updater()?.check().await? {
+    let feed = feed_in_use();
+    let found = match shell_updater(app, &feed) {
+        Ok(updater) => updater.check().await,
+        Err(e) => {
+            note_check(&feed, "failed", None, Some(e.clone()));
+            return Err(e.into());
+        }
+    };
+    let found = match found {
+        Ok(found) => found,
+        Err(e) => {
+            note_check(&feed, "failed", None, Some(e.to_string()));
+            return Err(e.into());
+        }
+    };
+    note_check(&feed, if found.is_some() { "available" } else { "up_to_date" }, found.as_ref().map(|u| u.version.clone()), None);
+    if let Some(update) = found {
         let bytes = update.download(|_, _| {}, || {}).await?;
         stop_backend(app);
         update.install(bytes)?;
@@ -336,7 +424,7 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now, quit, set_menu, get_prefs, set_web_window, open_web])
+        .invoke_handler(tauri::generate_handler![set_tray, set_auto_update, update_now, set_update_feed, check_updates, last_update_check, quit, set_menu, get_prefs, set_web_window, open_web])
         // The app menu bar: ⌘Q quits here; the window's pages come up first; the rest is the window's (`onMenu`).
         .on_menu_event(|app, event| {
             let Some(id) = event.id.as_ref().strip_prefix(MENU_PREFIX) else { return };

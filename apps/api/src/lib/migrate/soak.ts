@@ -24,10 +24,10 @@ const DAY_MS = 24 * 60 * 60_000;
 /**
  * The first runner release whose `yard` CLI calls only `/v1/projects` and the v2 paths. 0.75.0 moved the aliased
  * paths (files, git, code, chats, archive, logo, repos) but still calls about 30 workspace-only paths (mods, entities,
- * vault, terminals, containers, agents, chat), so this is the release after it; when the release that moves the rest
- * ships, this is set to its version.
+ * vault, terminals, containers, agents, chat). 0.76.0 did not move them either, so this is the release after it; when
+ * the release that moves the rest ships, this is set to its version.
  */
-export const CLEANUP_MIN_CLI_VERSION = "0.76.0";
+export const CLEANUP_MIN_CLI_VERSION = "0.77.0";
 
 export interface SoakGate {
 	since: Date | null;

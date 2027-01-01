@@ -15,7 +15,7 @@ import { modsOauth } from "../mods-oauth.ts";
 import { modsScript } from "../mods-script.ts";
 import { checkInsightDisplay, queryInsight, runMonitor } from "../monitors.ts";
 import { fetchPreview } from "../preview.ts";
-import { unpackArtifacts } from "../remote/run.ts";
+import { listTree, unpackArtifacts } from "../remote/run.ts";
 import { RpcError } from "../rpc.ts";
 import type { Runner } from "../runner.ts";
 import { dirnameRel } from "./file-handlers.ts";
@@ -138,6 +138,8 @@ export function registerContainerHandlers(this: Runner): void {
 				sha = (await this.git.run(spec, root, ["write-tree"], { env })).stdout.trim();
 			}
 			if (!/^[0-9a-f]{40,64}$/.test(sha)) throw new RpcError("git_failed", "git write-tree gave no tree");
+			// A remote run's permission prompt shows what is sent: the count and size of every file, and the first ones.
+			const listing = p.list ? listTree((await this.git.run(spec, root, ["ls-tree", "-r", "-l", "-z", "--full-tree", sha], { timeoutMs: 60_000 })).stdout, p.list) : null;
 			const handle = this.git.stream(spec, root, ["archive", "--format=tar.gz", sha]);
 			const chunks: Uint8Array[] = [];
 			let size = 0;
@@ -153,11 +155,11 @@ export function registerContainerHandlers(this: Runner): void {
 			if ((await handle.exited) !== 0) throw new RpcError("git_failed", `git archive failed: ${err.trim().slice(0, 300)}`);
 			if (!url) {
 				storeSource(hostingDir(this.config.secondary ? orgRoot(this.config) : this.config.dataDir), sha, Buffer.concat(chunks));
-				return { sha, size };
+				return { sha, size, ...listing };
 			}
 			const res = await fetch(url, { method: "PUT", body: Buffer.concat(chunks), headers: { "content-type": "application/gzip" } });
 			if (!res.ok) throw new RpcError("upload_failed", `upload failed with ${res.status}`);
-			return { sha, size };
+			return { sha, size, ...listing };
 		} finally {
 			if (scratch) await this.git.exec(spec, root, ["rm", "-f", scratch]).catch(() => {});
 		}

@@ -4,5 +4,5 @@
   "description": "The window is served by the bundled `yard desktop` on 127.0.0.1; it may tell the shell what the tray shows, and open its links (a guide, the sign-in page) in the browser. The shell plugin opens every `target=\"_blank\"` link through `plugin:shell|open`, limited by its default scope to http(s), mailto and tel.",
   "windows": ["main"],
   "remote": { "urls": ["http://127.0.0.1:*"] },
-  "permissions": ["core:default", "allow-set-tray", "allow-quit", "allow-menu", "shell:allow-open"]
+  "permissions": ["core:default", "allow-set-tray", "allow-quit", "allow-menu", "allow-updates", "shell:allow-open"]
 }

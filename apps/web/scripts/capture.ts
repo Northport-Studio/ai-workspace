@@ -340,6 +340,14 @@ for (const target of targets) {
 					}, [items, kinds] as const);
 				}
 				if (step.fill) await page.fill(step.fill[0], step.fill[1].replace("{viewport}", shot).replace("{fixture}", fixture?.url ?? ""));
+				// Text pasted where the focus is in the element (an editor reads pasted Markdown).
+				if (step.paste)
+					await page.locator(step.paste[0]).first().evaluate((node, text) => {
+						(node as HTMLElement).focus();
+						const data = new DataTransfer();
+						data.setData("text/plain", text);
+						node.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: data }));
+					}, step.paste[1]);
 				if (step.waitFor) await page.waitForSelector(step.waitFor.replace("{viewport}", shot), { timeout: step.long ? 90_000 : 15_000 });
 				if (step.gone) await page.waitForSelector(step.gone, { state: "detached", timeout: 15_000 });
 			};

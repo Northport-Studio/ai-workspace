@@ -2,8 +2,9 @@
  * The window's state: one poll of `yard desktop`'s `/api/state` every two seconds, and the calls the pages make.
  * The session key comes in the URL fragment the shell opened the window with (`#key=…`), which no request carries.
  */
+import type { RemoteRunChoice } from "@yard/shared";
 import { DESKTOP_MENU } from "@yard/shared/commands";
-import type { ActivityEntry, CheckResult, DesktopState, RunMode, ServerChoice, ServerKind } from "@yard/shared/desktop";
+import { type ActivityEntry, type CheckResult, type DesktopState, type RunMode, type ServerChoice, type ServerKind, type UpdateCheck, updateFeed } from "@yard/shared/desktop";
 import { menuAction, menuContext, webBase } from "./menu.ts";
 
 export type Page = "computer" | "run" | "workspaces" | "settings" | "control" | "activity" | "logs";
@@ -289,9 +290,33 @@ export class Desktop {
 	private tray(): void {
 		const tauri = (globalThis as { __TAURI__?: { core?: { invoke?: (cmd: string, args: unknown) => Promise<unknown> } } }).__TAURI__;
 		void tauri?.core?.invoke?.("set_tray", { state: trayState(this.state), paused: !!this.state?.runner?.control.paused, recent: recentProjects(this.state) }).catch(() => {});
-		// The shell updates itself only while automatic updates are on, like the runner.
+		// The shell updates itself only while automatic updates are on, like the runner, and from the server in use.
 		if (this.state) void tauri?.core?.invoke?.("set_auto_update", { on: this.state.updates.auto }).catch(() => {});
+		if (this.state) {
+			const feed = updateFeed(this.state.server);
+			if (feed !== this.feedSent) void tauri?.core?.invoke?.("set_update_feed", { url: feed }).then(() => (this.feedSent = feed), () => {});
+		}
+		if (tauri && !this.lastCheck && !this.checkingUpdates) void tauri.core?.invoke?.("last_update_check", {}).then((c) => c && (this.lastCheck = c as UpdateCheck), () => {});
 	}
+
+	/** The update manifest the shell was last told to follow. */
+	private feedSent: string | null = null;
+	/** Settings › About: the last look for a newer build of the app (automatic or "Check for updates"). */
+	lastCheck = $state<UpdateCheck | null>(null);
+	checkingUpdates = $state(false);
+	/** Outside the shell (a browser on the backend's address) there is no updater to ask. */
+	readonly canCheckUpdates = !!invoke();
+	/** "Check for updates": the shell asks the feed and installs nothing (Update now, or the next automatic update, does). */
+	checkUpdates = async () => {
+		const call = invoke();
+		if (!call) return;
+		this.checkingUpdates = true;
+		try {
+			this.lastCheck = ((await call("check_updates", {}).catch(() => null)) as UpdateCheck | null) ?? this.lastCheck;
+		} finally {
+			this.checkingUpdates = false;
+		}
+	};
 
 	/** Tells the shell to install its own newer build now ("Update now"); outside the shell, nothing. */
 	private shellUpdateNow(): void {
@@ -339,6 +364,8 @@ export class Desktop {
 	finishSetup = (mode: RunMode) => this.act("/api/setup", { mode });
 	adopt = (dataDir: string) => this.act("/api/adopt", { dataDir });
 	answer = (approvalId: string, approve: boolean) => this.act("/api/control/answer", { approvalId, approve });
+	/** A remote run's prompt: run once, always for the project, always on this computer, or deny. */
+	answerRemote = (approvalId: string, choice: RemoteRunChoice) => this.act("/api/control/answer", { approvalId, approve: choice !== "deny", choice });
 	setLevel = (level: string) => this.act("/api/control/level", { level });
 	pause = () => this.act("/api/control/pause");
 	resume = () => this.act("/api/control/resume");

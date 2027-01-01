@@ -144,6 +144,16 @@
 	.api :global(table td:first-child) {
 		white-space: nowrap;
 	}
+	/* A phone: a long field name ("storageBucketId optional") wraps, or the table is wider than the screen. */
+	@media (max-width: 640px) {
+		.api :global(table td:first-child) {
+			white-space: normal;
+		}
+		/* A summary that names a long path ("POST /v1/workspaces/{ws}/code/suggestions/…") breaks inside it. */
+		.op p {
+			overflow-wrap: anywhere;
+		}
+	}
 	.api :global(td code) {
 		overflow-wrap: anywhere;
 	}

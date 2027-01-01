@@ -39,6 +39,12 @@ The top bar shows the page's title and a search button. Below an app's own page 
 - **Photos**: browse, open and comment on photos. See [photos](../features/photos.md).
 - **Code**: read only. You can browse files, see Problems and read the Git tab, but not edit or open a terminal. See [Code](../features/code.md#on-a-phone).
 
+On a phone the top bar is the page's only header:
+
+- **Items**: one bar under it has **Filter**, the view and **New**. **Filter** opens a sheet with the filter, **Group by** and **Show** with the count.
+- **An item's page**: the title shows two lines; tap it to read all of it. The status, agent and worktree are one row you swipe sideways, **Start** is one full-width button, and the other actions are in **⋯**. A long criteria note folds to two lines with **Show all**.
+- **Settings**: **Back** in the top bar goes to the list of sections. Each section's groups stack, and its tables become lists.
+
 Anything that needs a keyboard and a wide screen, such as a terminal or editing code, waits for a computer.
 
 ## With no connection

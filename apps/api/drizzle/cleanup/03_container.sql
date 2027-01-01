@@ -28,6 +28,7 @@ ALTER TABLE IF EXISTS "monitor_environment" DROP CONSTRAINT IF EXISTS "monitor_e
 ALTER TABLE IF EXISTS "public_host" DROP CONSTRAINT IF EXISTS "public_host_container_id_container_id_fk";--> statement-breakpoint
 ALTER TABLE IF EXISTS "published_port" DROP CONSTRAINT IF EXISTS "published_port_container_id_container_id_fk";--> statement-breakpoint
 ALTER TABLE IF EXISTS "remote_run" DROP CONSTRAINT IF EXISTS "remote_run_container_id_container_id_fk";--> statement-breakpoint
+ALTER TABLE IF EXISTS "remote_run_decision" DROP CONSTRAINT IF EXISTS "remote_run_decision_container_id_container_id_fk";--> statement-breakpoint
 ALTER TABLE IF EXISTS "review_digest" DROP CONSTRAINT IF EXISTS "review_digest_container_id_container_id_fk";--> statement-breakpoint
 ALTER TABLE IF EXISTS "review_read" DROP CONSTRAINT IF EXISTS "review_read_container_id_container_id_fk";--> statement-breakpoint
 ALTER TABLE IF EXISTS "run_move" DROP CONSTRAINT IF EXISTS "run_move_container_id_container_id_fk";--> statement-breakpoint

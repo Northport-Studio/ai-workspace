@@ -18,7 +18,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { agentName, Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, StartWorkSheet, ViewsSheet } from "@yard/shared/ui";
+	import { agentName, BottomSheet, Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, StartWorkSheet, ViewsSheet } from "@yard/shared/ui";
 	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
 	import ConflictsView from "#lib/items/views/ConflictsView.svelte";
 	import { itemConflicts } from "#lib/items/views/conflicts.ts";
@@ -127,6 +127,7 @@
 	let folded = $state<string[]>([]); // ui-state: the Projects table's folded groups
 	let groupButton = $state<HTMLElement | null>(null); // ui-state: the Group by menu's anchor
 	let groupOpen = $state(false); // ui-state: the Group by menu is open
+	let filterOpen = $state(false); // ui-state: the phone's filter sheet is open
 	let newButton = $state<HTMLElement | null>(null); // ui-state: New item's project picker anchor (all projects)
 	let newOpen = $state(false); // ui-state: the project picker is open
 	let sheetRow = $state<ItemSummary | null>(null); // ui-state: the phone's Start work sheet is for this row
@@ -376,31 +377,45 @@
 
 <svelte:head><title>{view.id ? `${view.label} · ` : ""}Items</title></svelte:head>
 
+{#snippet headActions()}
+	{#if ready && phone}
+		{@const current = viewItems.find((v) => v.value === viewValue) ?? viewItems[0]!}
+		<Button variant="secondary" icon={current.icon} haspopup="dialog" expanded={viewsOpen} onclick={() => (viewsOpen = true)} data-items-views>
+			{current.label}<Icon name="chevron-down" class="p-i" />
+		</Button>
+	{:else if ready}
+		<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" compact={narrowBar} data-items-layout />
+	{/if}
+	{#if canCreate}
+		<Button variant="secondary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
+		<span bind:this={moreButton} class="more">
+			<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
+		</span>
+	{:else if ready && project === null && scopes.projects.length}
+		<!-- Every project: New item asks which project it goes in. -->
+		<span bind:this={newButton} class="more">
+			<Button variant="secondary" icon="plus" haspopup="menu" expanded={newOpen} onclick={() => (newOpen = !newOpen)} data-items-new>{phone ? "New" : "New item"}<Icon name="chevron-down" class="p-i" /></Button>
+		</span>
+	{/if}
+{/snippet}
+
 <div class="items-page" class:with-detail={!!openKey && !phone && listing} class:phone data-items-page={isAll ? "all" : shown} bind:clientWidth={pageWidth}>
-	<PageShell title={isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"}>
-		{#snippet actions()}
-			{#if ready && phone}
-				{@const current = viewItems.find((v) => v.value === viewValue) ?? viewItems[0]!}
-				<Button variant="secondary" icon={current.icon} haspopup="dialog" expanded={viewsOpen} onclick={() => (viewsOpen = true)} data-items-views>
-					{current.label}<Icon name="chevron-down" class="p-i" />
-				</Button>
-			{:else if ready}
-				<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" compact={narrowBar} data-items-layout />
-			{/if}
-			{#if canCreate}
-				<Button variant="secondary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
-				<span bind:this={moreButton} class="more">
-					<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
-				</span>
-			{:else if ready && project === null && scopes.projects.length}
-				<!-- Every project: New item asks which project it goes in. -->
-				<span bind:this={newButton} class="more">
-					<Button variant="secondary" icon="plus" haspopup="menu" expanded={newOpen} onclick={() => (newOpen = !newOpen)} data-items-new>{phone ? "New" : "New item"}<Icon name="chevron-down" class="p-i" /></Button>
-				</span>
-			{/if}
-		{/snippet}
+	<!-- A phone: the top bar is the page's one header (it says Items); the view switch, New and ⋯ sit in the bar. -->
+	<PageShell title={phone ? undefined : isAll ? (view.id ? `${view.label} · All projects` : "All items") : view.id ? view.label : "Items"} actions={phone ? undefined : headActions}>
 		{#snippet bar()}
-			{#if listing}
+			{#if phone}
+				<div class="bar phone-bar" data-items-bar>
+					{#if listing}
+						{@const terms = list.typed.trim() ? list.typed.trim().split(/\s+/).length : 0}
+						<Button variant={terms ? "secondary" : "ghost"} icon="list-filter" haspopup="dialog" expanded={filterOpen} onclick={() => (filterOpen = true)} data-items-filter-open>
+							{terms ? `Filter · ${terms}` : "Filter"}
+						</Button>
+						<!-- The count is in each group's head and in the Filter sheet's Show button: the bar stays one line. -->
+					{/if}
+					<span class="grow"></span>
+					{@render headActions()}
+				</div>
+			{:else if listing}
 			<div class="bar">
 			<label class="filter">
 				<Icon name="search" class="p-i" />
@@ -420,7 +435,7 @@
 			{#if layout === "list"}
 				<span bind:this={groupButton}>
 					<Button variant="ghost" size="sm" icon="layers" haspopup="menu" expanded={groupOpen} onclick={() => (groupOpen = !groupOpen)} data-items-group-by={list.groupBy}>
-						{phone ? groupLabel : `Group: ${groupLabel}`}<Icon name="chevron-down" class="p-i" />
+						{`Group: ${groupLabel}`}<Icon name="chevron-down" class="p-i" />
 					</Button>
 				</span>
 			{/if}
@@ -531,7 +546,7 @@
 							{scopeName}
 							onpage={openPage}
 							onclearfilter={clearFilter}
-							onfilter={() => filterInput?.focus()}
+							onfilter={() => (phone ? (filterOpen = true) : filterInput?.focus())}
 							workOf={(item) => rowWork(item, containerOf(item), queued.get(item.key) ?? null)}
 							assigneeOf={(item) => (item.assigneeUserId ? memberName(item.assigneeUserId) : null)}
 							onaction={(item, tab) => openOn(item.key, tab)}
@@ -595,6 +610,40 @@
 		{/if}
 	</PageShell>
 </div>
+
+{#if filterOpen && phone}
+	<!-- A phone's filters: the query and how the list is grouped, in a sheet opened from the bar's Filter. -->
+	<BottomSheet label="Filter items" title="Filter" onclose={() => (filterOpen = false)} data-items-filter-sheet>
+		<div class="filter-sheet">
+			<label class="filter">
+				<Icon name="search" class="p-i" />
+				<input
+					bind:this={filterInput}
+					class="p-input"
+					value={list.typed}
+					placeholder={view.q ? `${view.q} · e.g. priority:high` : "e.g. status:planned priority:high"}
+					aria-label="Filter items"
+					oninput={(e) => list.setTyped(e.currentTarget.value)}
+					onkeydown={(e) => e.key === "Enter" && (filterOpen = false)}
+					data-items-filter
+				/>
+			</label>
+			{#if list.invalid.length}<span class="p-c3">Not understood: {list.invalid.join(", ")}</span>{/if}
+			{#if layout === "list"}
+				<div class="p-c3 p-sm">Group by</div>
+				<div class="groups" role="group" aria-label="Group by">
+					{#each GROUP_BY as g (g.id)}
+						<Button variant={g.id === list.groupBy ? "secondary" : "ghost"} icon={g.id === list.groupBy ? "check" : undefined} onclick={() => list.setGroupBy(g.id)} data-items-group-by={g.id === list.groupBy ? g.id : undefined}>{g.label}</Button>
+					{/each}
+				</div>
+			{/if}
+		</div>
+		{#snippet foot()}
+			<Button variant="ghost" disabled={!list.typed} onclick={() => list.setTyped("")}>Clear</Button>
+			<Button variant="primary" onclick={() => (filterOpen = false)}>Show {list.loaded ? plural(list.total, "item") : "items"}</Button>
+		{/snippet}
+	</BottomSheet>
+{/if}
 
 {#if viewsOpen && phone}
 	<ViewsSheet views={viewItems} value={viewValue} onchange={setShown} onclose={() => (viewsOpen = false)} />
@@ -699,6 +748,31 @@
 	}
 	.count {
 		margin-left: auto;
+	}
+	/* A phone: one bar under the top bar (Filter, the count, the view, New, ⋯), never wider than the screen. */
+	.phone-bar {
+		gap: var(--s1);
+		padding: var(--s1) var(--s2);
+	}
+	.phone-bar .grow {
+		flex: 1;
+	}
+	.phone-bar :global(.p-btn) {
+		flex: none;
+	}
+	.filter-sheet {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		padding: var(--s2);
+	}
+	.filter-sheet .filter {
+		max-width: none;
+	}
+	.groups {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--s1);
 	}
 	.body {
 		display: flex;

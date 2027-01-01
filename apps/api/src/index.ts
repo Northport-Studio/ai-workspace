@@ -10,6 +10,7 @@ import { runnerLinkRoute } from "./ws/runner-link.ts";
 import { terminalRoute } from "./ws/terminal.ts";
 import { websocketHandlers, type WsData } from "./ws/router.ts";
 import { forwardedClient } from "./lib/client-ip.ts";
+import { envSourceOf, withInstanceSettings } from "./lib/instance-settings.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
 import { startWorkTimers } from "./lib/work-timers.ts";
 import { watchCounts } from "./lib/counts.ts";
@@ -42,9 +43,12 @@ export interface RunningApi {
  * the periodic jobs) in the background. WebSocket upgrades are matched before Hono.
  */
 export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
-	const env = options.env ?? loadEnv();
-	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(env)));
+	const loaded = options.env ?? loadEnv();
+	const dbHandle = options.dbHandle ?? (await createDb(resolveDatabaseUrl(loaded)));
 	await dbHandle.migrate();
+	// The admin panel's instance settings, where the environment leaves them unset (read once, here).
+	// An `env` handed in is its own source: what it sets wins over the panel, and nothing of this process's does.
+	const env = await withInstanceSettings(loaded, dbHandle.db, options.env ? envSourceOf(options.env) : process.env);
 
 	const deps = createDeps(env, dbHandle.db);
 	await deps.cluster.start(env.DATABASE_URL);
@@ -146,6 +150,7 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 			deps.status.stop();
 
 			deps.hosting.stop();
+			await deps.remoteRuns.shutdown();
 			await deps.cluster.stop();
 			// Force-closing can wait on sockets whose close handlers are still running; do not let shutdown hang on them.
 			await Promise.race([server.stop(true), Bun.sleep(1_000)]);

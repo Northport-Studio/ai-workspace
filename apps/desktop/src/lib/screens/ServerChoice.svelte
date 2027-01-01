@@ -1,11 +1,11 @@
 <script lang="ts">
 	/**
-	 * The three Yard servers a computer can work with, each a card: the hosted one (the default), your own (its address
-	 * typed in the card), or one started on this computer (`yard server`). "Use this server" appears once the choice
-	 * differs from the one in use. Opened from the server row (ServerRow).
+	 * The three ways this computer can use Yard, each a card: everything on this computer (`yard server`, started by the
+	 * app), Yard online at useyard.app (the default), or your own server on another machine (its address typed in the
+	 * card). "Use this server" appears once the choice differs from the one in use. Opened from the server row (ServerRow).
 	 */
 	import { Button, Tag, TextField } from "@yard/shared/ui";
-	import type { ServerChoice, ServerKind } from "@yard/shared/desktop";
+	import { SERVER_MODES as OPTIONS, type ServerChoice, type ServerKind } from "@yard/shared/desktop";
 
 	interface Props {
 		server: ServerChoice | null;
@@ -21,11 +21,6 @@
 	const kind = $derived(picked ?? server?.kind ?? "official");
 	const typed = $derived(address.trim());
 	const changed = $derived(kind !== (server?.kind ?? "official") || (kind === "custom" && typed !== "" && typed !== server?.apiUrl));
-	const OPTIONS: { kind: ServerKind; label: string; description: string }[] = [
-		{ kind: "official", label: "Yard (official)", description: "useyard.app. Run by Yard, nothing else to set up." },
-		{ kind: "custom", label: "Your own Yard server", description: "Self-hosted by your team or company." },
-		{ kind: "local", label: "Yard on this computer", description: "Starts a private Yard server here, with this computer as its only computer. For trying it, or a team on one machine." },
-	];
 
 	function use() {
 		onuse(kind, kind === "custom" ? typed : undefined);
@@ -48,7 +43,7 @@
 			</label>
 			{#if o.kind === "custom" && checked}
 				<div class="pl-7">
-					<TextField label="Address of its API" placeholder="https://yard.example.com" type="url" mono value={address || (server?.kind === "custom" ? server.apiUrl : "")} oninput={(v: string) => (address = v)} hint="The API's address, as yard server prints it." />
+					<TextField label="Server address" placeholder="https://api.yard.example.com" type="url" mono value={address || (server?.kind === "custom" ? server.apiUrl : "")} oninput={(v: string) => (address = v)} hint="The address of its API, as yard server prints it. Yard checks that it answers before switching." />
 				</div>
 			{/if}
 		</div>

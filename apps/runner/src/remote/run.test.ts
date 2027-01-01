@@ -12,7 +12,7 @@ import type { BoxDriver, BoxSpec, ExecHandle, ExecOptions } from "../box/driver.
 import { buildRunArgs } from "../box/docker.ts";
 import { safeWrite } from "../fs/safe.ts";
 import { readTar } from "../hosting/preflight.ts";
-import { artifactFiles, isInternalWorkspace, REMOTE_RUNS_WORKSPACE, RemoteRunner, screenshotName, unpackArtifacts } from "./run.ts";
+import { approvalLine, artifactFiles, isInternalWorkspace, listTree, REMOTE_RUNS_WORKSPACE, RemoteRunner, screenshotName, unpackArtifacts } from "./run.ts";
 
 const scratch = tempDir("yard-remote-");
 
@@ -233,3 +233,17 @@ describe("a run", () => {
 });
 
 writeFileSync(join(scratch, ".keep"), "");
+
+describe("the permission prompt's side of a run (wave 21)", () => {
+	test("listTree counts every file and submodule of a tree, sums their sizes, and keeps the first ones", () => {
+		const out = ["100644 blob aaa     120\tsrc/a.ts", "100644 blob bbb       5\tREADME.md", "160000 commit ccc       -\tvendor/lib", "040000 tree ddd       -\tsrc", ""].join("\0");
+		expect(listTree(out, 2)).toEqual({ fileCount: 3, fileBytes: 125, files: [{ path: "src/a.ts", size: 120 }, { path: "README.md", size: 5 }] });
+		expect(listTree("", 10)).toEqual({ fileCount: 0, fileBytes: 0, files: [] });
+	});
+
+	test("the run's log starts by saying who let it run here", () => {
+		expect(approvalLine({ by: "Alex", choice: "once", via: "web" })).toBe("allowed by Alex for this run");
+		expect(approvalLine({ by: "Alex", choice: "computer", via: "desktop" })).toBe("allowed by Alex always on this computer (on this computer)");
+		expect(approvalLine({ by: null, choice: "project", via: "standing" })).toBe("allowed without asking: someone said always for this project");
+	});
+});

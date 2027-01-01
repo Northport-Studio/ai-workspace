@@ -71,6 +71,8 @@ export class AdminState {
 	feedbackWorkspace = $state.raw<S["FeedbackConnection"]["workspace"]>(null);
 	/** The workspaces in-app feedback can be sent to: the ones this admin can edit. Null until they are read. */
 	feedbackTargets = $state.raw<{ id: string; name: string; org: string }[] | null>(null);
+	/** "Also send feedback to the Yard team" (a self-hosted server's), null until read. */
+	feedbackToYard = $state.raw<S["FeedbackToYard"] | null>(null);
 	email = $state.raw<{ transport: string; delivers: boolean; emails: S["EmailEvent"][] } | null>(null);
 	audit = $state.raw<S["AuditEvent"][] | null>(null);
 	system = $state.raw<S["AdminSystem"] | null>(null);
@@ -171,6 +173,7 @@ export class AdminState {
 			// Switched again while this was out: the newer answer wins.
 			if (view === this.feedbackView) this.feedback = feedback as FeedbackItem[];
 			this.feedbackWorkspace = (await unwrap(api.GET("/v1/admin/feedback/connection"))).workspace;
+			this.feedbackToYard = await unwrap(api.GET("/v1/admin/feedback/to-yard"));
 		});
 	/** Asked organization by organization: the API only connects a workspace the admin can edit. */
 	loadFeedbackTargets = () =>
@@ -230,6 +233,13 @@ export class AdminState {
 		// Each item names its copy in the connected workspace: read them again for the new one (or none).
 		if (imported !== null) void this.loadFeedback();
 		return imported;
+	}
+
+	/** Forwards in-app feedback to the Yard team's form as well, or stops; an empty address is the official form. */
+	async setFeedbackToYard(body: { on: boolean; submitUrl?: string | null }): Promise<boolean> {
+		return this.#run("feedback-to-yard", async () => {
+			this.feedbackToYard = await unwrap(api.PUT("/v1/admin/feedback/to-yard", { body }));
+		});
 	}
 
 	showFeedback(view: "inbox" | "archived"): void {

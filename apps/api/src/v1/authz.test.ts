@@ -201,6 +201,8 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/admin/audit": { policy: "instance.admin" },
 	"GET /v1/admin/system": { policy: "instance.admin" },
 	"PUT /v1/admin/settings/signup": { policy: "instance.admin", body: { requiresApproval: false } },
+	"GET /v1/admin/instance-settings": { policy: "instance.admin" },
+	"PUT /v1/admin/instance-settings/{key}": { policy: "instance.admin", body: { value: "off" } },
 	"POST /v1/admin/runners": { policy: "instance.admin", body: { name: "official-01" } },
 	"POST /v1/admin/runners/{id}/rotate-token": { policy: "instance.admin" },
 	"GET /v1/admin/runners/{id}/setup": { policy: "instance.admin" },
@@ -714,6 +716,9 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/feedback-forms/{slug}": { policy: "public", body: { title: "The export is slow" } },
 	"GET /v1/admin/feedback/connection": { policy: "instance.admin" },
 	"PUT /v1/admin/feedback/connection": { policy: "instance.admin", body: { workspaceId: null } },
+	"GET /v1/admin/feedback/to-yard": { policy: "instance.admin" },
+	"PUT /v1/admin/feedback/to-yard": { policy: "instance.admin", body: { on: false } },
+	"GET /v1/feedback/destination": { policy: "user" },
 	"POST /v1/containers/{id}/reopen": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/chat-log-block": { policy: "ws.edit" },
 	"POST /v1/containers/{id}/push": { policy: "ws.edit" },
@@ -908,6 +913,11 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/containers/{id}/remote-runs": { policy: "ws.view" },
 	"GET /v1/containers/{id}/remote-runs/{run}": { policy: "ws.view" },
 	"POST /v1/containers/{id}/remote-runs/{run}/cancel": { policy: "ws.edit" },
+	// Wave 21: a remote run's permission prompt. Only its approvers may answer: anyone else in the org gets 404 run_not_found.
+	"GET /v1/orgs/{org}/remote-runs/pending": { policy: "org.member" },
+	"POST /v1/orgs/{org}/remote-runs/{run}/decision": { policy: "org.member", body: { choice: "once" } },
+	"GET /v1/orgs/{org}/remote-runs/grants": { policy: "org.member" },
+	"DELETE /v1/orgs/{org}/remote-runs/grants/{grant}": { policy: "org.member" },
 
 	// Apps (docs/hosting.md). No runner is connected: a call past the gate ends in 404 (no such app) or 409.
 	"GET /v1/containers/{id}/apps": { policy: "ws.view" },
@@ -1116,6 +1126,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/projects/{project}/items/import": { policy: "ws.edit", body: { text: "title\nAuthz imported" } },
 	"GET /v1/orgs/{org}/items/{ref}": { policy: "ws.view" },
 	"PATCH /v1/items/{id}": { policy: "ws.edit", body: { priority: "high" } },
+	"GET /v1/items/{id}/description/versions": { policy: "ws.view" },
 	// Labels (w18 F2): anyone in the org reads them; a project's label is changed by those who edit the project.
 	"GET /v1/orgs/{org}/labels": { policy: "org.member" },
 	"POST /v1/orgs/{org}/labels": { policy: "ws.edit", body: { name: "Authz label", projectId: "set in beforeAll" } },
@@ -1465,6 +1476,7 @@ beforeAll(async () => {
 		"runner@runners": "rnr_nope",
 		"mod@mods": "authz",
 		"key@kv": "ui.filters",
+		"key@instance-settings": "AUTOMATIONS_ENGINE",
 		"name@secrets": "AUTHZ_KEY",
 		"hook@webhooks": "hk_authz_missing",
 		"event@events": "1",
@@ -1529,6 +1541,8 @@ beforeAll(async () => {
 	ids["id@automations"] = atm;
 	ids["run@automation-runs"] = await add(automationRun, { objectId: atm, projectId: ws, status: "waiting", waitingFor: "an approval" });
 	ids["token@automations"] = "whk_authzfixturenotarealtoken0000";
+	// A remote run's standing answer nobody gave: allowed actors get 404 grant_not_found past the gate.
+	ids["grant@grants"] = "rrd_authzfixture";
 	ids["id@vault-logins"] = await add(loginVaultEntry, { orgId, domain: "app.example.com", label: "Authz fixture", sealedName: "login:lgn_authzfixture" });
 	ids["id@project-templates"] = await add(projectTemplate, { orgId, slug: "authz-fixture", name: "Authz fixture", parts: ["items"] });
 	const itg = await add(object, { orgId, projectId: ws, kind: "integration", refId: ".yard/integrations/authz-fixture", path: ".yard/integrations/authz-fixture", title: "Authz fixture" });

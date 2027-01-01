@@ -11,4 +11,5 @@ export const APPROVAL_TEXT: Record<string, string> = {
 	"agent-login": "wants to sign an agent in",
 	turn: "wants to start an agent",
 	tests: "wants to run tests",
+	"remote-run": "wants to run a project on this computer",
 };

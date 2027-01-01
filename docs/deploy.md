@@ -166,8 +166,34 @@ a secret environment variable. It wins over the file.
 Every variable, with its default and meaning, is in `.env.example`
 (development) and `deploy/.env.example` (compose), both generated from the
 schemas in `apps/api/src/env.ts` and `apps/runner/src/env.ts`; the API and
-the runner check their environment against them when they start. The ones
-that matter most:
+the runner check their environment against them when they start.
+`.env.example` sorts the API's variables into three groups:
+
+- **Required** on a server: `DATABASE_URL` and the master key
+  (`MASTER_KEY_PATH` or `MASTER_KEY`). A local instance (`bun run dev`,
+  `yard server`, Yard for desktop) needs nothing: every variable has a
+  working default.
+- **Public hosting**, for a server people reach from the internet: its
+  addresses (`PUBLIC_API_URL`, `PUBLIC_WEB_URL`, `WEB_ORIGINS`,
+  `COOKIE_DOMAIN`, `TRUST_PROXY`) and an email provider (`EMAIL_TRANSPORT`
+  and its key), so sign-in codes reach people.
+- **Optional overrides**: everything else.
+
+**Instance settings.** These used to be variables only, and are now set by an
+instance admin on `/admin/system` under *Instance settings*
+(`apps/api/src/lib/instance-settings.ts`, `GET`/`PUT
+/v1/admin/instance-settings`): `NEW_WORKSPACE_MODS`, `CHAT_TERMINAL_AGENTS`,
+`FEEDBACK_WEBHOOK_URL`, `INBOUND_MAIL_DOMAIN`, `AUTOMATIONS_ENGINE`,
+`LAYOUT_V2_MOVE`, `YARD_SYNC_V2` and `CUSTOMER_SECRETS_SEALED`. Each is kept in
+the `setting` table as `instance.env.<VARIABLE>`, parsed by the variable's own
+schema, and read once when the API starts. The variable stays an override:
+set in the environment, it wins and the panel shows it read-only. With nothing
+stored, a setting is what the variable (or its default) says, so an upgrade
+changes nothing. A change in the panel applies at once, except
+`LAYOUT_V2_MOVE` and `CUSTOMER_SECRETS_SEALED`, which wait for a restart.
+Workspace buckets are set on `/admin/storage`; the disk is the default.
+
+The ones that matter most:
 
 | Variable | Required | Meaning |
 | --- | --- | --- |

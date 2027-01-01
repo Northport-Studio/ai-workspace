@@ -2,7 +2,7 @@ import { defineStory } from "../story.ts";
 import MiscBoards from "./MiscBoards.svelte";
 
 const section = "boards";
-const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone"];
+const embeds = ["note", "image", "link", "file", "code", "project", "prototype", "linked file", "repo", "doc", "research", "gone", "canvas", "canvas gone", "run", "run failed", "run card", "app", "app crashing"];
 
 export default [
 	defineStory({

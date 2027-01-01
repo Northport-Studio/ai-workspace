@@ -82,10 +82,11 @@
 		</p>
 		<ol class="m-0 flex max-w-[720px] list-none flex-col gap-1 p-0 text-(length:--text-md)/(--lh)" aria-label="Levels of an address" data-hierarchy-route>
 			{#each ROUTE as [level, example, what], i (level)}
-				<li class="flex items-baseline gap-3" style:padding-left={`calc(${i} * var(--s4))`}>
+				<!-- It wraps on a phone (the example and what it is go under the level), never wider than the screen. -->
+				<li class="flex flex-wrap items-baseline gap-x-3" style:padding-left={`calc(${i} * var(--s4))`}>
 					<span class="w-20 flex-none font-medium text-(--text)">{level}</span>
-					<code class="w-72 flex-none font-mono text-(length:--text-sm)/(--lh) text-(--text-2)">{example}</code>
-					<span class="min-w-0 text-(--text-2)">{what}</span>
+					<code class="w-72 max-w-full flex-none font-mono text-(length:--text-sm)/(--lh) break-all text-(--text-2)">{example}</code>
+					<span class="min-w-[16em] flex-1 text-(--text-2)">{what}</span>
 				</li>
 			{/each}
 		</ol>

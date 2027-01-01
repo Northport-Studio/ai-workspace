@@ -6,7 +6,9 @@
  */
 import type { ObjectSearchHit } from "@yard/shared/contract";
 import type { Reference } from "@yard/shared/doc";
-import type { ReferenceKind } from "@yard/shared/ui";
+import type { DocEmbedData, ReferenceKind } from "@yard/shared/ui";
+import { objectReferenceHref } from "#lib/chat/object-references.ts";
+import { appEmbed, runEmbed, type AppEmbedRow, type RunEmbedRow } from "#lib/editor/object-embeds.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { shortAgo } from "#lib/items/format.ts";
 import { objectHref } from "#lib/shell/chip/objects.ts";
@@ -81,7 +83,24 @@ export interface DocReferencesOpts {
 	search?: SearchFn;
 	/** How long typing must pause before a search goes out. */
 	wait?: number;
+	/** The page's scope (a project's key, or `all`): where a run's or an app's card opens. */
+	scope?: () => string | null;
+	/** Reads a run or a hosted app for its live card; the API by default. */
+	live?: LiveFetch;
 }
+
+/** How a doc reads the runs and apps it embeds (`[[run:…]]`, `[[app:…]]`). */
+export interface LiveFetch {
+	run(id: string): Promise<RunEmbedRow>;
+	app(id: string): Promise<AppEmbedRow>;
+}
+const liveViaApi: LiveFetch = {
+	run: (id) => unwrap(api.GET("/v1/runs/{id}", { params: { path: { id } } })),
+	app: (id) => unwrap(api.GET("/v1/apps/{id}", { params: { path: { id } } })),
+};
+
+/** How long a run or an app card keeps what it read before it asks again (a running run changes). */
+export const LIVE_MS = 15_000;
 
 export class DocReferences implements EditorReferences {
 	readonly #opts: DocReferencesOpts;
@@ -90,9 +109,40 @@ export class DocReferences implements EditorReferences {
 	#busy = $state(0);
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#asked = new Set<string>();
+	/** The runs and apps the doc embeds, by `kind:id`: the row once read, null when it could not be. */
+	#live = $state.raw<Map<string, RunEmbedRow | AppEmbedRow | null>>(new Map());
+	#liveAt = new Map<string, number>();
 
 	constructor(opts: DocReferencesOpts) {
 		this.#opts = opts;
+	}
+
+	#href(ref: Reference): string | null {
+		return objectReferenceHref(ref.kind, ref.target, { org: this.#opts.org(), scope: this.#opts.scope?.() ?? null });
+	}
+
+	/** A run or a hosted app on a line of its own, as its live card: read when first drawn, again after a while. */
+	embed(ref: Reference): DocEmbedData | null {
+		if (ref.kind !== "run" && ref.kind !== "app") return null;
+		const key = `${ref.kind}:${ref.target}`;
+		const row = this.#live.get(key);
+		const at = this.#liveAt.get(key);
+		if (at === undefined || Date.now() - at > LIVE_MS) void this.#read(ref.kind, ref.target, key);
+		const href = this.#href(ref);
+		const label = ref.kind === "run" ? "Run" : "App";
+		const icon = ref.kind === "run" ? "activity" : "app-window";
+		if (row === null) return { id: ref.target, kind: "missing", icon, label, title: ref.title || ref.target, meta: "Deleted, or you cannot open it" };
+		if (!row) return { id: ref.target, kind: ref.kind, icon, label, title: ref.title || ref.target, meta: "Reading…", ...(href ? { href } : {}) };
+		return ref.kind === "run" ? runEmbed(row as RunEmbedRow, href) : appEmbed(row as AppEmbedRow, href);
+	}
+
+	async #read(kind: "run" | "app", id: string, key: string): Promise<void> {
+		this.#liveAt.set(key, Date.now());
+		const live = this.#opts.live ?? liveViaApi;
+		const row = await (kind === "run" ? live.run(id) : live.app(id)).catch(() => null);
+		const next = new Map(this.#live);
+		next.set(key, row);
+		this.#live = next;
 	}
 
 	get loading(): boolean {
@@ -121,6 +171,11 @@ export class DocReferences implements EditorReferences {
 			const target = at?.blocks.target(ref.target, at.canvasHref);
 			if (target?.external) window.open(target.href, "_blank", "noopener");
 			else if (target) this.#opts.open(target.href);
+			return;
+		}
+		if (ref.kind === "run" || ref.kind === "app") {
+			const href = this.#href(ref);
+			if (href) this.#opts.open(href);
 			return;
 		}
 		if (ref.kind !== "object") return;

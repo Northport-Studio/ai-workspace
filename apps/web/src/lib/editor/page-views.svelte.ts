@@ -21,7 +21,7 @@ import CardsView from "./CardsView.svelte";
 import RefGroupView from "./RefGroupView.svelte";
 import EmbedView from "./EmbedView.svelte";
 import { answeredDecorations, DecisionsNodeView, isCanvas, isTyped, QuestionNodeView, TypedNodeView } from "./doc-card-views.svelte.ts";
-import { ReferenceNodeView } from "./references.svelte.ts";
+import { isLiveEmbed, LiveEmbedNodeView, ReferenceNodeView } from "./references.svelte.ts";
 import type { EditorReferences } from "./reference-shown.ts";
 
 /** What a top-level node of a page is, for its tick box. */
@@ -552,6 +552,8 @@ export const pageViews = (page: () => EditorPage | null, references: () => Edito
 										? new CanvasNodeView(node, view, getPos as () => number | undefined, page, references)
 										: isTyped(node) && page()?.card
 										? new TypedNodeView(node, page, references)
+										: isLiveEmbed(node, references())
+										? new LiveEmbedNodeView(node, references)
 										: new ReferenceNodeView(node, references, files, inGroup(view, getPos as () => number | undefined)),
 							cards: (node) => new CardsNodeView(node),
 							refgroup: (node, view, getPos) => new RefGroupNodeView(node, view, getPos as () => number | undefined, references),

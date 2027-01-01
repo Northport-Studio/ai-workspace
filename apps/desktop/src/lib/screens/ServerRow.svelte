@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * The server in one line ("Yard server: useyard.app · official · Change"), on Welcome, at the foot of Overview and in
+	 * The server in one line ("Yard server: useyard.app · Yard online · Change"), on Welcome, at the foot of Overview and in
 	 * Settings. Change opens the three choices under it (ServerChoice).
 	 */
 	import { Icon, Status } from "@yard/shared/ui";
@@ -20,7 +20,7 @@
 	}
 	let { server, runnerSetUp, busy, onuse, align = "start", note }: Props = $props();
 	let open = $state(false);
-	const KIND: Record<ServerKind, string> = { official: "official", custom: "your own", local: "local" };
+	const KIND: Record<ServerKind, string> = { official: "Yard online", custom: "your own server", local: "everything here" };
 	// A server that does not answer opens the choices by itself: there is nothing else to do with it.
 	const shown = $derived(open || (!!server && !server.reachable));
 </script>

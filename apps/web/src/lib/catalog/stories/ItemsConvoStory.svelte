@@ -9,13 +9,31 @@
 	import { EmptyState } from "@yard/shared/ui";
 	import { DEMO_PROTOS, DEMO_RAW, demoComposer, demoConversation, demoNextStep, demoPlan } from "../items-convo-demo.ts";
 	import { demoItemPage } from "../items-demo.ts";
+	import type { StreamEntry } from "#lib/items/conversation.svelte.ts";
+	import type { ExampleEmbedSource } from "#lib/research/examples/example-embeds.svelte.ts";
+	import { MODEL_EXAMPLE } from "./ResearchExamplesData.ts";
 
 	interface Props {
-		view?: "conversation" | "composer" | "plan" | "next-step" | "screens" | "raw" | "canvas";
+		view?: "conversation" | "composer" | "plan" | "next-step" | "screens" | "raw" | "canvas" | "references";
 		phone?: boolean;
+		/** The references view: the linked research example starts open. */
+		exampleOpen?: boolean;
 	}
 
-	let { view = "conversation", phone = false }: Props = $props();
+	let { view = "conversation", phone = false, exampleOpen = false }: Props = $props();
+
+	// Wave 21: `#` references as chips, a model attachment and a model the agent names, a linked research example.
+	const STL_URL = MODEL_EXAMPLE.files[0]!.url!;
+	const MIA = { id: "u-mia", name: "Mia Chen" };
+	const REFERENCES: StreamEntry[] = [
+		{ kind: "message", id: "m1", at: "2027-01-01T09:12:00Z", author: MIA, agent: null, attachments: ["print/bracket.stl"], text: "The bracket from [[run:run_2306]](Run #2306: print test) is in. Spec: [[doc:doc_bulk01]](Bulk select spec), code in [[file:src/grid/select.ts]](select.ts), tracked by [[item:ENG-42]](Bulk bar)." },
+		{ kind: "turn", id: "t1", at: "2027-01-01T09:14:00Z", role: "agent", author: null, chatId: "c1", steps: 3, card: null, attachments: [], text: "I checked `print/bracket.stl` against the spec: the wall is 0.3 mm thin at the bend. The research example [[example:exm_model]](Shelf bracket (STL)) shows it in 3D." },
+	];
+	let opened = $state<Record<string, boolean>>({}); // ui-state: the demo's examples opened with Open here
+	const examples: ExampleEmbedSource = {
+		state: (id) => (opened[id] || exampleOpen ? { status: "ready", example: MODEL_EXAMPLE } : null),
+		open: (id) => (opened[id] = true),
+	};
 
 	// A catalog story stands in for the page: it makes its demo systems from the args.
 	const TABS: Record<string, string> = { conversation: "conversation", composer: "conversation", plan: "plan", "next-step": "plan", screens: "screens", raw: "conversation", canvas: "canvas" };
@@ -32,6 +50,23 @@
 		<div class="solo">
 			<Composer {...composerProps(attached)} placeholder="Reply to Claude, @ to bring in another agent" sources={["upload", "files", "link"]} onSubmit={() => {}} />
 		</div>
+	{:else if view === "references"}
+		<ItemConversationView
+			entries={REFERENCES}
+			status="ready"
+			audience="team"
+			hasAgent
+			agentName="Claude"
+			me="u-mia"
+			place={{ org: "northport", scope: "assets" }}
+			{examples}
+			fileHref={(path) => `#files/${path}`}
+			fileSrc={(path) => (path.endsWith(".stl") ? STL_URL : null)}
+			onaudience={(to) => conv.setAudience(to)}
+			composer={composerProps(composer)}
+			onsend={() => {}}
+			{phone}
+		/>
 	{:else}
 		<ItemView page={item} plan={view === "plan" || view === "next-step" ? plan : null} rawOpen={view === "raw"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} filesHref="#">
 			{#snippet conversation()}

@@ -4,7 +4,7 @@ slug: install/desktop
 description: Use your own Mac or Windows PC as one of your Yard machines, with an app that sets it up, shows what it does, and lets you decide what Yard may do on it.
 section: Install
 order: 2
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/runner/src/cli/connect.ts
   - apps/desktop/src/**
@@ -212,6 +212,13 @@ are installed. If a new version does not come online within 2 minutes, the
 previous one is put back ([YRD-UPDATE-001](../troubleshooting/update-rolled-back.md)).
 **Help & logs** lists past updates.
 
+Updates come from the server in use: useyard.app for **Yard online** and
+**This computer**, and your own server for **Your own server** (it serves
+its own builds, or passes on Yard's). Either way only builds signed by Yard
+install. **Settings → About** says where they come from, when the app last
+checked and what it found; **Check for updates** looks again now without
+installing anything.
+
 To decide yourself when to update, turn off **Automatic updates** in **Help &
 logs** (or run `yard runner config set auto-update off`). Yard still checks
 for new versions, but only says "Yard 0.15.0 is available" with an **Update
@@ -225,14 +232,19 @@ The app works with the hosted Yard unless you choose otherwise. The line
 **Yard server: … · Change** shows which one, on the welcome screen, at the
 foot of the overview and in **Settings → Server**. Press **Change** and pick:
 
-- **Yard (official)**: useyard.app, the default.
-- **Your own Yard server**: one you or your team run. Enter its API's address,
-  for example `https://api.yard.example.com`; the app checks that it answers
-  before switching.
-- **Yard on this computer**: the app starts Yard's API, web app and
-  database here (`yard server`) and keeps them running. Accounts and data stay
-  on this computer, and only you can reach it, at `http://127.0.0.1:8080`.
-  Create your account there when you sign in.
+- **This computer**: the app starts Yard's API, web app and database here
+  (`yard server`) and keeps them running. Accounts and data stay on this
+  computer, and only you can reach it, at `http://127.0.0.1:8080`. Create
+  your account there when you sign in. Other computers can be added as
+  runners later ([A server](../computers/server.md)).
+- **Yard online**: the official Yard at useyard.app, the default, open from
+  any device.
+- **Your own server**: one you or your team run on another machine. Enter
+  its address (**Server address**, its API's, for example
+  `https://api.yard.example.com`); the app checks that it answers before
+  switching.
+
+All three are explained in [Getting started](../getting-started.md#modes).
 
 Each server has its own account: after switching you sign in again. A
 computer already set up as a Yard computer stays connected to the server it was set

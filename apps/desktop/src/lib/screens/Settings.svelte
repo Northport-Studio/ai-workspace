@@ -2,10 +2,10 @@
 	/**
 	 * Settings: what one sets up once, laid out as the app's settings are (a heading and its line on the left, the
 	 * control on the right): how workspaces run, whether they are kept out of your files, who this computer runs for,
-	 * the server, updates, and help.
+	 * the server, About (the version, where updates come from, Check for updates), and help.
 	 */
 	import { Button, PageHeader, SettingsSection, Status, Toggle } from "@yard/shared/ui";
-	import type { Connection, DesktopState, RunMode, ServerKind } from "@yard/shared/desktop";
+	import { type Connection, type DesktopState, type RunMode, type ServerKind, type UpdateCheck, updateFeed } from "@yard/shared/desktop";
 	import ModeCard from "./ModeCard.svelte";
 	import ServerRow from "./ServerRow.svelte";
 
@@ -26,8 +26,23 @@
 		/** "Open Yard in a window": the web app opens in a window of this app instead of the browser. */
 		webWindow?: boolean;
 		onwebwindow?: (on: boolean) => void;
+		/** The app's last look for a newer build of itself; null before the first. */
+		lastCheck?: UpdateCheck | null;
+		checkingUpdates?: boolean;
+		/** "Check for updates"; absent outside the app's shell, where there is no updater. */
+		oncheckupdates?: () => void;
 	}
-	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck, webWindow = false, onwebwindow }: Props = $props();
+	let { desk, copied, switching, onmode, onisolation, onmore, onaddorgs, onremoveorg, onserver, onauto, onupdate, oncopy, oncheck, webWindow = false, onwebwindow, lastCheck = null, checkingUpdates = false, oncheckupdates }: Props = $props();
+
+	const feedHost = $derived(new URL(updateFeed(desk.server)).host);
+	const checkLine = $derived.by(() => {
+		if (checkingUpdates) return "Checking…";
+		if (!lastCheck) return "Not checked yet since the app started.";
+		const when = new Date(lastCheck.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+		if (lastCheck.result === "available") return `Checked ${when}: Yard ${lastCheck.version} is available.`;
+		if (lastCheck.result === "up_to_date") return `Checked ${when}: this is the newest version.`;
+		return `Checked ${when}: it did not work (${lastCheck.error ?? "no answer"}).`;
+	});
 
 	const busy = $derived(!!desk.task?.running);
 	const iso = $derived(desk.isolation);
@@ -104,7 +119,11 @@
 			</div>
 		</SettingsSection>
 
-		<SettingsSection layout="field" title="Updates" description={`Yard ${desk.version}. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
+		<SettingsSection layout="field" title="About" description={`Yard ${desk.version}. Updates come from ${feedHost}, the server in use. Only versions signed by Yard are installed, never while an agent works.`} data-updates="">
+			<div class="flex flex-wrap items-center gap-3" data-update-check={lastCheck?.result ?? "none"}>
+				<span class="min-w-0 flex-1 text-(length:--text-sm)/(--lh) {lastCheck?.result === 'failed' ? 'text-danger-text' : ''}">{checkLine}</span>
+				<Button size="sm" onclick={oncheckupdates} disabled={!oncheckupdates || checkingUpdates} loading={checkingUpdates}>Check for updates</Button>
+			</div>
 			<div class="flex items-center gap-3" data-auto-update>
 				<span class="flex-1 text-(length:--text-sm)/(--lh)">{desk.updates.auto ? "New versions install by themselves." : "New versions wait for Update now."}</span>
 				<Toggle checked={desk.updates.auto} label="Automatic updates" onchange={onauto} />

@@ -194,6 +194,7 @@
 	$effect(() => () => blocks.dispose());
 	const references = new DocReferences({
 		org: () => slug,
+		scope: () => project?.key ?? scope,
 		cache: objectsCache,
 		files: () => files,
 		blocks: () => (project ? { blocks, canvasHref: `/${slug}/${project.key ?? scope}/canvas` } : null),

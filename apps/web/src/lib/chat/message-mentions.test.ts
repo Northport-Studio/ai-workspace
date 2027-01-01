@@ -1,6 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { messageMentions, referenceChipOf } from "./message-mentions.ts";
+import { messageMentions, referenceChipOf, replyChips } from "./message-mentions.ts";
+import { renderMarkdown } from "./markdown.ts";
 
 const message = (text: string, context: { id: string; type: string; title: string }[] = [], attachments: string[] = []) => ({ text, context, attachments });
 
@@ -35,5 +36,27 @@ describe("referenceChipOf", () => {
 		expect(referenceChipOf({ kind: "link", target: "https://example.com", title: "" }, {})).toMatchObject({ kind: "url", href: "https://example.com", external: true });
 		expect(referenceChipOf({ kind: "link", target: "javascript:alert(1)", title: "x" }, {})).toBeNull();
 		expect(referenceChipOf({ kind: "image", target: "shot.png", title: "Shot" }, { fileHref: () => "/f" })).toMatchObject({ kind: "file", icon: "image", file: true, href: "/f" });
+	});
+});
+
+describe("replyChips (Chat and an item's conversation)", () => {
+	test("a run, an app and a registry object open in the conversation's place", () => {
+		const chips = replyChips({ org: "acme", scope: "SHED" });
+		expect(chips.referenceChip({ kind: "run", target: "run_1", title: "Nightly" })).toMatchObject({ label: "Nightly", href: "/acme/SHED/runs/run_1" });
+		expect(chips.referenceChip({ kind: "app", target: "app_1", title: "Site" })).toMatchObject({ href: "/acme/SHED/apps/app_1" });
+		expect(chips.objectChip({ kind: "item", target: "SHED-41", title: "" })).toMatchObject({ href: "/acme/SHED/items/SHED-41" });
+	});
+
+	test("without a place, object references stay as their labels", () => {
+		const chips = replyChips(null);
+		expect(chips.referenceChip({ kind: "run", target: "run_1", title: "Nightly" })).toBeNull();
+		expect(chips.objectChip({ kind: "item", target: "SHED-41", title: "" })).toBeNull();
+	});
+
+	test("an agent's reply in Chat draws them as chips", () => {
+		const html = renderMarkdown("See [[run:run_1]](Nightly) and [[item:SHED-41]](Door).", replyChips({ org: "acme", scope: "SHED" }));
+		expect(html).toContain("/acme/SHED/runs/run_1");
+		expect(html).toContain("/acme/SHED/items/SHED-41");
+		expect(renderMarkdown("See [[run:run_1]](Nightly).", replyChips(null))).not.toContain("/runs/run_1");
 	});
 });

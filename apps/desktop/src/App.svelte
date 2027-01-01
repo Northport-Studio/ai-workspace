@@ -182,12 +182,12 @@
 					{:else if app.page === "workspaces"}
 						<Workspaces desk={s!} oncreate={(org: string, name: string) => app.createWorkspace(org, name)} onfolder={app.shareFolder} onsettings={() => go("settings")} />
 					{:else if app.page === "settings"}
-						<Settings desk={s!} copied={app.copied} switching={app.switching} onmode={app.setMode} onisolation={app.setIsolation} onmore={app.moreAccounts} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onserver={app.useServer} onauto={app.setAutoUpdate} onupdate={app.updateNow} oncopy={() => app.copySupport()} oncheck={app.check} webWindow={app.webWindow} onwebwindow={app.setWebWindow} />
+						<Settings desk={s!} copied={app.copied} switching={app.switching} onmode={app.setMode} onisolation={app.setIsolation} onmore={app.moreAccounts} onaddorgs={app.addOrgs} onremoveorg={app.removeOrg} onserver={app.useServer} onauto={app.setAutoUpdate} onupdate={app.updateNow} oncopy={() => app.copySupport()} oncheck={app.check} webWindow={app.webWindow} onwebwindow={app.setWebWindow} lastCheck={app.lastCheck} checkingUpdates={app.checkingUpdates} oncheckupdates={app.canCheckUpdates ? app.checkUpdates : undefined} />
 					{:else if app.page === "logs"}
 						<Logs lines={app.logLines} {follow} copied={app.copied} onfollow={(on: boolean) => (follow = on)} onrefresh={() => void app.loadLogs()} oncopy={() => app.copySupport()} />
 						<TraceLog lines={app.trace} />
 					{:else if app.page === "control"}
-						<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onblock={app.block} onallow={app.allow} />
+						<Control control={s!.control} onlevel={app.setLevel} onanswer={app.answer} onremote={app.answerRemote} onblock={app.block} onallow={app.allow} />
 					{:else}
 						<Activity entries={app.activity} onfilter={(m: string) => app.loadActivity(m || undefined)} />
 					{/if}

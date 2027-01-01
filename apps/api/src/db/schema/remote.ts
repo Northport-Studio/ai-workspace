@@ -1,3 +1,4 @@
+import type { RemoteRunApproval } from "@yard/shared";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text } from "drizzle-orm/pg-core";
 import { createdAt, id, ts, updatedAt } from "./_columns.ts";
 import { user } from "./auth.ts";
@@ -40,10 +41,41 @@ export const remoteRun = pgTable(
 		screenshots: jsonb("screenshots").$type<string[]>(),
 		probe: boolean("probe").notNull().default(false),
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
+		/** The permission prompt: what it showed and where the run stands with it. Null on runs from before it. */
+		approval: jsonb("approval").$type<RemoteRunApproval>(),
 		createdAt: createdAt(),
 		finishedAt: ts("finished_at"),
 	},
 	(t) => [index("remote_run_container_idx").on(t.containerId, t.createdAt)],
+);
+
+/**
+ * Every answer to a remote run's permission prompt (docs/runner.md → Remote runs, "Asking first"), kept as the
+ * record of who let what run where. `project` and `computer` answers also stand for later runs (this project, or
+ * every project of the workspace, on that runner) until `revokedAt`.
+ */
+export const remoteRunDecision = pgTable(
+	"remote_run_decision",
+	{
+		id: id("rrd"),
+		workspaceId: text("workspace_id")
+			.notNull()
+			.references(() => workspace.id, { onDelete: "cascade" }),
+		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
+		runnerId: text("runner_id").references(() => runner.id, { onDelete: "set null" }),
+		/** The runner's name then, for the record after a rename or delete. */
+		runnerName: text("runner_name").notNull(),
+		remoteRunId: text("remote_run_id").references(() => remoteRun.id, { onDelete: "set null" }),
+		choice: text("choice", { enum: ["once", "project", "computer", "deny"] }).notNull(),
+		via: text("via", { enum: ["web", "inbox", "desktop"] }).notNull(),
+		decidedBy: text("decided_by").references(() => user.id, { onDelete: "set null" }),
+		/** The command(s) and file count as the prompt showed them, for the record. */
+		summary: text("summary").notNull().default(""),
+		revokedAt: ts("revoked_at"),
+		revokedBy: text("revoked_by").references(() => user.id, { onDelete: "set null" }),
+		createdAt: createdAt(),
+	},
+	(t) => [index("remote_run_decision_runner_idx").on(t.runnerId, t.workspaceId), index("remote_run_decision_run_idx").on(t.remoteRunId)],
 );
 
 /** A runner proved it meets a need: a probe or run with that need passed there. */

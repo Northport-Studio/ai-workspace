@@ -16,6 +16,8 @@
 	import { workspaceUrlFor } from "#lib/files/preview-kind.ts";
 	import { useFilePreview } from "#lib/files/use-preview.svelte.ts";
 	import { formatBytes } from "@yard/shared";
+	import { modelFormat } from "#lib/model/model-file.ts";
+	import ModelPreview from "#lib/model/ModelPreview.svelte";
 	import type { CanvasState } from "#lib/canvas/canvas.svelte.ts";
 
 	interface Props {
@@ -36,6 +38,8 @@
 
 	const path = $derived(block.type === "image" || block.type === "file" ? block.file : "");
 	const uploading = $derived("uploading" in block && !!block.uploading);
+	/** A 3D model file: drawn by the research viewport, imported as it opens. */
+	const model = $derived(block.type === "file" && path && !uploading ? modelFormat(path) : null);
 	const preview = useFilePreview(() => ({ canvas, file: path && !uploading ? path : null, name: "title" in block ? String(block.title) : path, mime: block.type === "file" ? block.mime : undefined, eager: true }));
 	const shownKind = $derived(preview.kind === "other" && preview.text?.status === "ready" ? "text" : preview.kind);
 	/** A Markdown file or a note can be exported as `.md` or PDF. */
@@ -58,7 +62,11 @@
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-file-preview={block.id} data-file-expanded={block.type === "file" ? shownKind : undefined}>
-	{#if block.type === "file" && shownKind === "other" && ondownload}
+	{#if model && block.type === "file"}
+		<div class="flex min-h-0 flex-1 flex-col items-center overflow-auto bg-bg p-3" data-file-preview-body>
+			<ModelPreview src={fileUrl(block.file)} format={model} name={block.title} open height={420} />
+		</div>
+	{:else if block.type === "file" && shownKind === "other" && ondownload}
 		<div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto bg-bg p-6 text-center">
 			<span class="max-w-[560px] break-words text-h3 font-semibold">{block.title}</span>
 			<span class="text-(length:--text-sm)/(--lh) text-(--text-2)">{formatBytes(block.size, "—")}{#if block.mime}, <span class="font-mono">{block.mime}</span>{/if}</span>
