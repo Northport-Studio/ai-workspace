@@ -75,6 +75,8 @@ Agents read the description too. When you ask about an item from its page, the a
 
 The conversation draws messages the way Chat does: pictures and videos the agent names show inline, a ```` ```view ```` the agent drafts is drawn as its view, references show as chips with a preview on hover, and attached pictures show as previews. While the agent works, its turn shows the run card as it goes, with the step it is on now (reading a file, running the tests, editing a file).
 
+It stays on screen while work runs: new turns and messages are added at its end. At the end you follow them as they come; scroll up and you stay where you are, until you scroll back down or send a message. With an item open beside the list, the list's rows keep their order too; a row whose status changes still moves to its group, and closing the item sorts the list again by the last change.
+
 ## Ready to ship
 
 **Ready to ship** lists the Done work of each project that is not queued yet. **Queue to merge** puts one in the project's merge queue, **Queue all** puts all of them; the server merges them one after another and closes them. The queue itself is under [Runs › Merge queue](runs.md).
