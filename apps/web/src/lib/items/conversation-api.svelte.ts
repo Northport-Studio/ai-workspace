@@ -6,7 +6,8 @@
 import { activityText } from "@yard/shared/chat";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
-import { ChatRegistry } from "#lib/chat/chat.svelte.ts";
+import { ChatRegistry, type ChatTabs } from "#lib/chat/chat.svelte.ts";
+import type { ChatHost } from "#lib/chat/chat-model.ts";
 import type { ChatController } from "#lib/chat/chat-controller.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
 import { runCard } from "#lib/runs/run-card.ts";
@@ -21,11 +22,15 @@ export function httpItemConversation(): ItemConversationDeps {
 		messages: async (id) => ((await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id } } }))) as { messages: ConversationMessageDto[] }).messages,
 		post: async (id, body) => (await unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id } }, body: { ...body, alsoInChannel: false } }))) as ConversationMessageDto,
 		summaries: async (id) => await unwrap(api.GET("/v1/containers/{id}/summaries", { params: { path: { id } } })),
-		follow(conv, onmessage) {
+		follow(conv, onmessage, onready) {
 			hub.start();
-			return hub.subscribe(`ws:${conv.workspaceId}`, (event) => {
-				if (event.name === "conversation.message" && (event.payload as ConversationMessageDto | null)?.conversationId === conv.id) onmessage(event.payload as ConversationMessageDto);
-			});
+			return hub.subscribe(
+				`ws:${conv.workspaceId}`,
+				(event) => {
+					if (event.name === "conversation.message" && (event.payload as ConversationMessageDto | null)?.conversationId === conv.id) onmessage(event.payload as ConversationMessageDto);
+				},
+				{ onReady: onready },
+			);
 		},
 	};
 }
@@ -37,25 +42,79 @@ export function httpItemConversation(): ItemConversationDeps {
 export class ItemAgentSide {
 	#registry: ChatRegistry | null = null;
 	#workspace: string | null = null;
+	/** The box that is open, its tabs, and the opening of it. */
+	#box: string | null = null;
+	#tabs = $state.raw<ChatTabs | null>(null);
+	#opening: Promise<void> = Promise.resolve();
+	/** The chat shown, once read. */
 	controller = $state.raw<ChatController | null>(null);
+	/** `none`: no box is open, or it has no chat. */
+	status = $state<"none" | "loading" | "ready" | "failed">("none");
 
-	constructor(private readonly user: () => { id: string; name: string } | null) {}
+	constructor(
+		private readonly user: () => { id: string; name: string } | null,
+		private readonly registryOf: (host: ChatHost) => ChatRegistry = (host) => new ChatRegistry(host),
+	) {}
 
-	async open(workspaceId: string, containerId: string): Promise<void> {
+	/**
+	 * Opens the chat of a box; settles once it is read, or could not be (`status`), and never rejects. The box that is
+	 * open already stays as it is (one that failed is tried again); another one's chat goes at once.
+	 */
+	open(workspaceId: string, containerId: string): Promise<void> {
+		const same = this.#box === containerId && this.#workspace === workspaceId;
+		if (same && this.status !== "failed") return this.#opening;
+		if (!same) this.controller = null;
 		if (this.#workspace !== workspaceId) {
 			this.#registry?.dispose();
-			const ws = workspaceId;
-			this.#registry = new ChatRegistry({ workspaceId: () => ws, user: () => this.user() ?? { id: "", name: "" } });
+			this.#registry = this.registryOf({ workspaceId: () => workspaceId, user: () => this.user() ?? { id: "", name: "" } });
 			this.#workspace = workspaceId;
 		}
-		const registry = this.#registry!;
-		const tabs = registry.tabs(containerId);
-		await tabs.load();
-		const id = tabs.mineId ?? tabs.roomSelected;
-		if (!id || registry !== this.#registry) return;
-		const controller = registry.controller(id, containerId);
-		if (!controller.loaded) void controller.load();
+		this.#box = containerId;
+		this.status = "loading";
+		const tabs = this.#registry!.tabs(containerId);
+		this.#tabs = tabs;
+		this.#opening = tabs.load().then(
+			(ok) => (ok ? this.show() : this.#settle(tabs, "failed")),
+			() => this.#settle(tabs, "failed"),
+		);
+		return this.#opening;
+	}
+
+	#settle(tabs: ChatTabs, status: "none" | "ready" | "failed"): void {
+		if (this.#tabs === tabs) this.status = status;
+	}
+
+	/** The chat of the box to show, by id: mine, else the one the room shows. Changes when I start another there. */
+	get chosen(): string | null {
+		const tabs = this.#tabs;
+		return tabs?.loaded ? (tabs.mineId ?? tabs.roomSelected) : null;
+	}
+
+	/** Shows the chosen chat once it is read; the one before stays until then. */
+	async show(): Promise<void> {
+		const tabs = this.#tabs;
+		const registry = this.#registry;
+		if (!tabs || !registry) return;
+		const id = this.chosen;
+		if (!id) {
+			this.controller = null;
+			return this.#settle(tabs, "none");
+		}
+		const controller = registry.controller(id, tabs.containerId);
+		if (controller === this.controller && !controller.error) return this.#settle(tabs, "ready");
+		const ok = (controller.loaded && !controller.error) || (await controller.load().catch(() => false));
+		if (this.#tabs !== tabs || this.chosen !== id) return;
 		this.controller = controller;
+		this.#settle(tabs, ok ? "ready" : "failed");
+	}
+
+	/** No item with a box is open. */
+	close(): void {
+		this.#box = null;
+		this.#tabs = null;
+		this.#opening = Promise.resolve();
+		this.controller = null;
+		this.status = "none";
 	}
 
 	chat(): ItemAgentChat | null {
@@ -72,9 +131,9 @@ export class ItemAgentSide {
 	}
 
 	dispose(): void {
+		this.close();
 		this.#registry?.dispose();
 		this.#registry = null;
 		this.#workspace = null;
-		this.controller = null;
 	}
 }

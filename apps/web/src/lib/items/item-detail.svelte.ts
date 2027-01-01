@@ -7,6 +7,7 @@
  * `ItemDetail.svelte` draws it.
  */
 
+import { untrack } from "svelte";
 import { goto } from "$app/navigation";
 import type { Item, Project } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
@@ -31,7 +32,7 @@ import type { TerminalList } from "#lib/terminal/list.svelte.ts";
 import { ItemConversation } from "./conversation.svelte.ts";
 import { httpItemConversation, ItemAgentSide } from "./conversation-api.svelte.ts";
 import { ItemFollowUps } from "./follow-up.svelte.ts";
-import { followItem, ItemIds } from "./item-follow.svelte.ts";
+import { followItem, ItemIds, type ItemTarget } from "./item-follow.svelte.ts";
 import { itemHref } from "./format.ts";
 import type { ItemPageState } from "./item.svelte.ts";
 import { ItemLabels } from "./item-labels.svelte.ts";
@@ -234,18 +235,46 @@ export class ItemDetailState {
 
 		followItem(item, this.#ids, {
 			accounts: () => void this.start.load(),
-			open: (target) => {
-				if (!target) return;
-				this.composer.setKey(`item:${target.itemId}`);
-				void this.conv.load({ itemId: target.itemId, containerId: target.containerId });
-				if (target.containerId) void this.agentSide.open(target.projectId, target.containerId);
-			},
+			open: (target) => this.#open(target),
 			outputs: () => void this.outputs.load(),
 			reread: () => {
 				void this.pr.loadBlockers();
 				void this.conv.catchUp();
+				if (this.agentSide.status === "failed") void this.#openAgent();
 			},
 		});
+		// I started another chat in the box: the conversation goes on in that one.
+		$effect(() => {
+			if (this.agentSide.chosen) untrack(() => void this.agentSide.show());
+		});
+	}
+
+	#target: ItemTarget | null = null;
+
+	#open(target: ItemTarget | null): void {
+		this.#target = target;
+		if (!target) {
+			this.conv.clear();
+			this.agentSide.close();
+			return;
+		}
+		this.composer.setKey(`item:${target.itemId}`);
+		// Drawn once both are in, so the turns do not push the messages down after.
+		void this.conv.load({ itemId: target.itemId, containerId: target.containerId }, this.#openAgent());
+	}
+
+	/** The agent's chat, when the item has a box. */
+	#openAgent(): Promise<void> {
+		const target = this.#target;
+		if (target?.containerId) return this.agentSide.open(target.projectId, target.containerId);
+		this.agentSide.close();
+		return Promise.resolve();
+	}
+
+	/** "Try again" in the conversation. */
+	retryConversation(): void {
+		if (this.conv.status === "error") this.#open(this.#target);
+		else void this.#openAgent();
 	}
 
 	fileHref = (path: string): string | null => (path ? `/${this.input.org()}/${this.input.scope()}/files/${path}` : null);

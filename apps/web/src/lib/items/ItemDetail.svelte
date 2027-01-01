@@ -100,7 +100,8 @@
 			place={{ org, scope }}
 			examples={detail.examples}
 			onaudience={(to) => conv.setAudience(to)}
-			onretry={() => detail.itemId && void conv.load({ itemId: detail.itemId, containerId: detail.containerId })}
+			agentFailed={detail.agentSide.status === "failed"}
+			onretry={() => detail.retryConversation()}
 			composer={composerProps(detail.composer)}
 			objects={composerLinks(detail.composer).props}
 			model={composerModel().props}

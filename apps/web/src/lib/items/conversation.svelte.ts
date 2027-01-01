@@ -26,8 +26,8 @@ export type StreamEntry =
 
 export interface StreamInput {
 	/** The agent chat's messages, each with the chat it is in. */
-	turns: (Pick<ChatMessageDto, "id" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: { kind: string; detail?: string }[]; subagents?: unknown; error?: unknown; cancelled?: unknown; agent?: unknown })[];
-	messages: Pick<ConversationMessageDto, "id" | "author" | "body" | "attachments" | "createdAt" | "deletedAt" | "agent" | "threadRootId">[];
+	turns: (Pick<ChatMessageDto, "id" | "seq" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: { kind: string; detail?: string }[]; subagents?: unknown; error?: unknown; cancelled?: unknown; agent?: unknown })[];
+	messages: Pick<ConversationMessageDto, "id" | "seq" | "author" | "body" | "attachments" | "createdAt" | "deletedAt" | "agent" | "threadRootId">[];
 	summaries?: ChatSummaryDto[];
 	/** "Claude": how the agent is named in the lines. */
 	agentName?: string;
@@ -35,26 +35,44 @@ export interface StreamInput {
 
 const first = (name: string) => name.split(/\s+/)[0] || name;
 
+/** A row with its place in the stream: when, whose (a chat's id; "" for the people's messages), and its number there. */
+interface Placed {
+	row: Exclude<StreamEntry, { kind: "summary" }>;
+	when: string;
+	source: string;
+	seq: number;
+}
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+const byPlace = (a: Placed, b: Placed) => compare(a.when, b.when) || compare(a.source, b.source) || a.seq - b.seq || compare(a.row.id, b.row.id);
+
 /**
- * The stream, oldest first. A handover line goes where the talk turns from the team to the agent ("Mia asked the
+ * The stream, oldest first, the same for the same input. A chat's turns keep their order in the chat (`seq`): one
+ * whose clock says earlier than the turn before it goes right after that turn. The people's messages go between by
+ * time. A handover line goes where the talk turns from the team to the agent ("Mia asked the
  * agent"), back ("Back to the team"), or to another person's chat ("Sam's agent took over"); the chat's own system
  * lines (its handovers, stops) are kept as lines. Thread replies and deleted messages stay out.
  */
 export function conversationStream(input: StreamInput): StreamEntry[] {
 	const agent = input.agentName ?? "the agent";
-	const rows: Exclude<StreamEntry, { kind: "summary" }>[] = [];
-	for (const t of input.turns) {
+	const placed: Placed[] = [];
+	const reached = new Map<string, string>();
+	for (const t of [...input.turns].sort((a, b) => a.seq - b.seq)) {
+		const before = reached.get(t.chatId) ?? "";
+		const when = t.createdAt > before ? t.createdAt : before;
+		reached.set(t.chatId, when);
+		const add = (row: Placed["row"]) => placed.push({ row, when, source: t.chatId, seq: t.seq });
 		if (t.role === "system") {
-			if (t.text.trim()) rows.push({ kind: "handover", id: `sys:${t.id}`, at: t.createdAt, text: t.text.trim() });
+			if (t.text.trim()) add({ kind: "handover", id: `sys:${t.id}`, at: t.createdAt, text: t.text.trim() });
 			continue;
 		}
-		rows.push({ kind: "turn", id: t.id, at: t.createdAt, role: t.role, author: t.author ?? null, text: t.text, attachments: t.attachments, chatId: t.chatId, steps: t.activity?.length ?? 0, card: t.role === "agent" ? runCard(t) : null, images: t.role === "agent" ? turnImages(t.text, t.activity) : [] });
+		add({ kind: "turn", id: t.id, at: t.createdAt, role: t.role, author: t.author ?? null, text: t.text, attachments: t.attachments, chatId: t.chatId, steps: t.activity?.length ?? 0, card: t.role === "agent" ? runCard(t) : null, images: t.role === "agent" ? turnImages(t.text, t.activity) : [] });
 	}
 	for (const m of input.messages) {
 		if (m.deletedAt || m.threadRootId) continue;
-		rows.push({ kind: "message", id: m.id, at: m.createdAt, author: m.author, text: m.body, attachments: m.attachments, agent: m.agent?.label ?? null });
+		placed.push({ row: { kind: "message", id: m.id, at: m.createdAt, author: m.author, text: m.body, attachments: m.attachments, agent: m.agent?.label ?? null }, when: m.createdAt, source: "", seq: m.seq });
 	}
-	rows.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+	const rows = placed.sort(byPlace).map((p) => p.row);
 
 	const out: StreamEntry[] = [];
 	let side: Audience | null = null;
@@ -71,7 +89,7 @@ export function conversationStream(input: StreamInput): StreamEntry[] {
 		}
 		out.push(row);
 	}
-	for (const s of input.summaries ?? []) {
+	for (const s of [...(input.summaries ?? [])].sort((a, b) => compare(a.sharedAt, b.sharedAt) || compare(a.chatId, b.chatId))) {
 		const entry: StreamEntry = { kind: "summary", id: `summary:${s.chatId}`, at: s.sharedAt, author: s.user, text: s.summary, mine: s.mine, chatId: s.chatId };
 		const at = out.findIndex((e) => e.at > s.sharedAt);
 		if (at < 0) out.push(entry);
@@ -105,8 +123,16 @@ export interface ItemConversationDeps {
 	messages(conversationId: string): Promise<ConversationMessageDto[]>;
 	post(conversationId: string, body: { body: string; attachments: string[] }): Promise<ConversationMessageDto>;
 	summaries(containerId: string): Promise<ChatSummaryDto[]>;
-	/** New messages in the conversation, live. Returns the unsubscribe. */
-	follow?(conversation: ConversationDto, onmessage: (message: ConversationMessageDto) => void): () => void;
+	/**
+	 * New messages in the conversation, live. `onready` each time the connection is there, after a break too: what was
+	 * written before it may have been missed. Returns the unsubscribe.
+	 */
+	follow?(conversation: ConversationDto, onmessage: (message: ConversationMessageDto) => void, onready: () => void): () => void;
+}
+
+export interface ConversationTarget {
+	itemId: string;
+	containerId: string | null;
 }
 
 const errorOf = (err: unknown) => (err instanceof Error ? err.message : typeof err === "string" ? err : "Something went wrong.");
@@ -119,8 +145,14 @@ export class ItemConversation {
 	error = $state<string | null>(null);
 	/** Picked with the toggle; until then it follows whether there is an agent. */
 	#picked = $state<Audience | null>(null);
-	#target: { itemId: string; containerId: string | null } | null = null;
+	#target: ConversationTarget | null = null;
+	/** The conversation followed live, and its unsubscribe. */
+	#followed: string | null = null;
 	#off: (() => void) | null = null;
+	/** The read that is out, with the messages that came meanwhile. A later read or another item takes its place. */
+	#reading: { came: Map<string, ConversationMessageDto> } | null = null;
+	/** What is on screen may lack something: a read over it failed, or the live connection came back during one. */
+	#behind = false;
 
 	constructor(
 		private readonly deps: ItemConversationDeps,
@@ -150,41 +182,101 @@ export class ItemConversation {
 		return conversationStream({ turns: this.agent()?.messages ?? [], messages: this.messages, summaries: this.summaries, agentName: this.agentName() });
 	}
 
-	async load(target: { itemId: string; containerId: string | null }): Promise<void> {
+	/**
+	 * Opens an item's conversation. Another item starts empty and is drawn once, when its messages and the agent's chat
+	 * (`agent`: settled when that is read, or could not be) are both in. The same item again (Start work gave it a box)
+	 * keeps what is on screen and adds to it.
+	 */
+	async load(target: ConversationTarget, agent: Promise<unknown> = Promise.resolve()): Promise<void> {
+		if (target.itemId !== this.#target?.itemId) this.clear();
 		this.#target = target;
-		this.status = "loading";
-		this.error = null;
+		if (this.status !== "ready") {
+			this.status = "loading";
+			this.error = null;
+		}
+		await this.#read(target, agent);
+	}
+
+	async #read(target: ConversationTarget, agent: Promise<unknown>): Promise<void> {
+		const read = { came: new Map<string, ConversationMessageDto>() };
+		this.#reading = read;
+		this.#behind = false;
 		try {
 			const conv = await this.deps.open(target);
-			if (this.#target !== target) return;
+			if (this.#reading !== read) return;
 			this.conversation = conv;
-			const [messages, summaries] = await Promise.all([this.deps.messages(conv.id), target.containerId ? this.deps.summaries(target.containerId).catch(() => []) : Promise.resolve([])]);
-			if (this.#target !== target) return;
-			this.messages = messages;
-			this.summaries = summaries;
+			// Followed before it is read, so nothing written in between is missed.
+			this.#follow(conv);
+			const [messages, summaries] = await Promise.all([
+				this.deps.messages(conv.id),
+				target.containerId ? this.deps.summaries(target.containerId).catch(() => null) : [],
+				this.status === "ready" ? null : agent,
+			]);
+			if (this.#reading !== read) return;
+			this.#reading = null;
+			const listed = new Set(messages.map((m) => m.id));
+			this.messages = [...messages.map((m) => read.came.get(m.id) ?? m), ...this.messages.filter((m) => !listed.has(m.id))];
+			if (summaries) this.summaries = summaries;
 			this.status = "ready";
-			this.#off?.();
-			this.#off = this.deps.follow?.(conv, (m) => this.receive(m)) ?? null;
+			if (this.#behind) void this.#read(target, agent);
 		} catch (err) {
-			if (this.#target !== target) return;
+			if (this.#reading !== read) return;
+			this.#reading = null;
+			this.#behind = true;
+			if (this.status === "ready") return;
 			this.status = "error";
 			this.error = errorOf(err);
 		}
 	}
 
+	#follow(conv: ConversationDto): void {
+		if (this.#followed === conv.id) return;
+		this.#off?.();
+		this.#followed = conv.id;
+		// A connection that is there already says so at once; the read comes after that anyway.
+		let starting = true;
+		this.#off =
+			this.deps.follow?.(
+				conv,
+				(m) => this.receive(m),
+				() => {
+					if (starting || this.#followed !== conv.id) return;
+					this.#behind = true;
+					if (!this.#reading) void this.catchUp();
+				},
+			) ?? null;
+		starting = false;
+	}
+
 	/** The item was read again: the summaries people shared since (no event carries them), and a failed read once more. */
 	async catchUp(): Promise<void> {
 		const target = this.#target;
-		if (!target) return;
-		if (this.status === "error") return this.load(target);
+		if (!target || this.#reading) return;
+		if (this.#behind) return this.#read(target, Promise.resolve());
 		if (this.status !== "ready" || !target.containerId) return;
 		const summaries = await this.deps.summaries(target.containerId).catch(() => null);
 		if (summaries && this.#target === target) this.summaries = summaries;
 	}
 
+	/** No item is open, or another one: nothing of this one stays. */
+	clear(): void {
+		this.#off?.();
+		this.#off = null;
+		this.#followed = null;
+		this.#target = null;
+		this.#reading = null;
+		this.#behind = false;
+		this.conversation = null;
+		this.messages = [];
+		this.summaries = [];
+		this.status = "idle";
+		this.error = null;
+	}
+
 	/** A message that came live: added once, replaced when edited. */
 	receive(message: ConversationMessageDto): void {
 		if (!this.conversation || message.conversationId !== this.conversation.id) return;
+		this.#reading?.came.set(message.id, message);
 		const at = this.messages.findIndex((m) => m.id === message.id);
 		this.messages = at < 0 ? [...this.messages, message] : this.messages.map((m, i) => (i === at ? message : m));
 	}
@@ -226,6 +318,8 @@ export class ItemConversation {
 	dispose(): void {
 		this.#off?.();
 		this.#off = null;
+		this.#followed = null;
 		this.#target = null;
+		this.#reading = null;
 	}
 }

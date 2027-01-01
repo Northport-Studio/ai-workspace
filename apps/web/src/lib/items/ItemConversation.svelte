@@ -38,6 +38,8 @@
 		/** The item has an agent chat: "To the agent" can be picked. */
 		hasAgent: boolean;
 		agentName?: string;
+		/** The agent's chat could not be read: the people's messages are all there is. */
+		agentFailed?: boolean;
 		me?: string | null;
 		fileHref?: (path: string) => string | null;
 		/** Where a path in a message loads from: pictures, videos and attachments draw inline, as in Chat. */
@@ -84,7 +86,7 @@
 		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", me = null, fileHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", agentFailed = false, me = null, fileHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
 	// The composer is always on (spec D5).
 	const composerOff = false;
 
@@ -124,7 +126,7 @@
 					{#snippet action()}{#if onretry}<Button size="sm" onclick={onretry}>Try again</Button>{/if}{/snippet}
 				</Alert>
 			</div>
-		{:else if entries.length === 0 && !live}
+		{:else if entries.length === 0 && !live && !agentFailed}
 			<EmptyState title="Nothing said yet" icon="message-square">
 				{hasAgent ? `Write to ${agentName} or the team below.` : "Write to the team below, or Start work to bring in an agent."}
 			</EmptyState>
@@ -194,6 +196,14 @@
 						{/if}
 					</div>
 				</article>
+			{/if}
+			{#if agentFailed}
+				<div class="pad" data-conv-agent-failed>
+					<Alert tone="danger" title={`The chat with ${agentName} could not be read`}>
+						The team's messages are shown.
+						{#snippet action()}{#if onretry}<Button size="sm" onclick={onretry}>Try again</Button>{/if}{/snippet}
+					</Alert>
+				</div>
 			{/if}
 		{/if}
 		</RefHover>
