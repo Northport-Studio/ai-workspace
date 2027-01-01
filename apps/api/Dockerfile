@@ -43,12 +43,15 @@ COPY apps/runner/package.json apps/runner/
 COPY apps/desktop/package.json apps/desktop/
 COPY packages/shared/package.json packages/shared/
 COPY packages/monitors/package.json packages/monitors/
+COPY packages/pane/package.json packages/pane/
 # The mods' API routes (mods/<mod>/api/) import hono, drizzle and @yard/api from mods/node_modules.
 COPY mods/package.json mods/
 RUN bun install --frozen-lockfile --ignore-scripts --production
 
 COPY packages/shared packages/shared
 COPY packages/monitors packages/monitors
+# Pane's tokens and styles: the status page and template sites read them at runtime.
+COPY packages/pane packages/pane
 COPY apps/api apps/api
 # Yard's own mods (catalog.ts reads /app/mods, lib/mods/routes.ts loads their
 # api/). Without them the Mods list is empty, every By Yard feature page says
