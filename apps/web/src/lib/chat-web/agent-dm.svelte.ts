@@ -183,7 +183,7 @@ export class AgentDmSystem {
 		}
 		this.busy = "new";
 		try {
-			const made = await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws } }, body: { title: chatTitleOf(text ?? "New chat") } }));
+			const made = await unwrap(api.POST("/v1/projects/{ws}/chats", { params: { path: { ws } }, body: { title: chatTitleOf(text ?? "New chat") } }));
 			if (text?.trim()) await this.#registryFor(ws).controller(made.id, null).send(text);
 			this.deps.changed?.();
 			this.deps.goto(this.deps.href(made.id), options);

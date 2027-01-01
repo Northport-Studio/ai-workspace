@@ -16,6 +16,8 @@ export const OrgHomeMachine = z
 		lastSeenAt: z.string().nullable(),
 		/** CPU in use, 0 to 100, from its last reading; absent while it is offline or has not reported. */
 		cpuPercent: z.number().nullable().optional(),
+		/** Whether the caller may wake or set it up: an org admin for an org machine, its owner for a personal one. */
+		canManage: z.boolean().optional(),
 	})
 	.meta({ id: "OrgHomeMachine" });
 export type OrgHomeMachine = z.infer<typeof OrgHomeMachine>;

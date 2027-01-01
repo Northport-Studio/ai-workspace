@@ -10,6 +10,7 @@
 import type * as T from "three";
 import type { OrbitControls as Orbit } from "three/addons/controls/OrbitControls.js";
 import type { ParamValues } from "./params.ts";
+import { mapShaderLog, preludeLines } from "./shader-lines.ts";
 
 type Three = typeof import("three");
 
@@ -138,8 +139,19 @@ export async function createStage(canvas: HTMLCanvasElement, events: StageEvents
 	let shaderErrors: string[] = [];
 	// With parallel compiling, three checks a program when it first draws: errors can come frames after `compile`.
 	let reported = 0;
+	// The logs count lines from the top of three's prelude; map them to the example's own lines (shader-lines.ts).
 	renderer.debug.onShaderError = (gl, program, vs, fs) => {
-		const logs = [gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs), gl.getProgramInfoLog(program)].map((l) => l?.trim()).filter((l): l is string => !!l);
+		const materials = sides.map((s) => s?.shader).filter((m): m is T.ShaderMaterial => !!m);
+		const mapped = (shader: WebGLShader, kind: "vertexShader" | "fragmentShader", label: string) => {
+			const log = gl.getShaderInfoLog(shader)?.trim();
+			if (!log) return null;
+			const final = gl.getShaderSource(shader);
+			const user = materials.map((m) => m[kind]).find((src) => final != null && preludeLines(final, src) != null);
+			return user == null ? log : mapShaderLog(log, final, user, label);
+		};
+		const logs = [mapped(vs, "vertexShader", "Vertex shader"), mapped(fs, "fragmentShader", "Fragment shader"), gl.getProgramInfoLog(program)?.trim()].filter(
+			(l): l is string => !!l,
+		);
 		shaderErrors.push(...(logs.length ? logs : ["The shader did not compile."]));
 	};
 

@@ -114,7 +114,7 @@ export const appsApi = {
 		withSealedVar(ws, value, secret, (body) => unwrap(api.PUT("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, env, repo, name, var: variable } }, body }))),
 	removeEnvironmentAppEnv: (ws: string, env: string, repo: string, name: string, variable: string) => unwrap(api.DELETE("/v1/workspaces/{ws}/app-environments/{env}/apps/{repo}/{name}/env/{var}", { params: { path: { ws, env, repo, name, var: variable } } })),
 	/** A repository's branches on its remote, newest first. */
-	repoBranches: (ws: string, repoId: string) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws, id: repoId } } })),
+	repoBranches: (ws: string, repoId: string) => unwrap(api.GET("/v1/projects/{ws}/repos/{id}/branches", { params: { path: { ws, id: repoId } } })),
 
 	// ── Apps the agent proposed in a chat ─────────────────────────────
 	confirmProposal: (chatId: string, messageId: string, index: number, body: { layer: "workspace" | "project"; projectId?: string; name: string; spec: AppSpecInput; secrets?: AppSecretProposal[] }) =>

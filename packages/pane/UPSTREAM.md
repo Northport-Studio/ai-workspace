@@ -85,7 +85,7 @@ Marked F for "fundamental": should also go upstream as is.
 - (F) `web/css/patterns/data.css`: settings rows stack in a narrow group. `.p-setgroup-body` is an inline-size
   container (`p-setgroup`); at 600px or less a `.p-setting` is one column (text full width, the control under it,
   left aligned and wrapping), except a row whose only control is a `.p-switch`, which keeps it on the right.
-- Icons: 11 symbols appended to `assets/icons/icons.svg` (path data from Yard's `packages/shared/ui/icons.ts`,
+- Icons: 12 symbols appended to `assets/icons/icons.svg` (path data from Yard's `packages/shared/ui/icons.ts`,
   Lucide ISC; `window-maximize` and `window-restore` are Yard's own); `assets/icons/names.json`;
   `assets/icons/icons.test.ts`; `docs/icons.md` Yard name map.
 - Contrast (WCAG 2.2 AA, 4.5:1 for text in both themes): `tokens.json` light `label-3` `#198a7b` -> `#16806f`, and

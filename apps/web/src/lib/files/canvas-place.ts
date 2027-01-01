@@ -45,7 +45,7 @@ export function fileErrorText(err: unknown, fallback: string): string {
 /** A file's size in bytes, or undefined when it cannot be read. */
 export async function fileSize(ws: string, root: CodeRoot, path: string): Promise<number | undefined> {
 	try {
-		return (await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws }, query: { ...rootQuery(root), path } } }))).size;
+		return (await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws }, query: { ...rootQuery(root), path } } }))).size;
 	} catch {
 		return undefined;
 	}

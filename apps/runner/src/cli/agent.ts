@@ -72,7 +72,7 @@ export function agentCommand(): Promise<number> {
 		const container = projectRef ? await projectIdOf(s, ws, projectRef) : undefined;
 		const context = contextOfKeys(flagValues("context"));
 		const chat = has("new")
-			? await unwrap(s.client.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: { container } }, body: { title: arg("title") ?? text.slice(0, 80) } }))
+			? await unwrap(s.client.POST("/v1/projects/{ws}/chats", { params: { path: { ws }, query: { container } }, body: { title: arg("title") ?? text.slice(0, 80) } }))
 			: await unwrap(s.client.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query: { container } } }));
 		const queued = await unwrap(s.client.POST("/v1/chats/{id}/messages", { params: { path: { id: chat.id } }, body: { text, agentId: agent.id, attachments: [], ...(context.length ? { context } : {}) } }));
 		const where = `${await webUrlOf(s)}/${await orgOf(s)}/w/${workspace.slug}${projectRef && !projectRef.startsWith("ctr_") ? `/c/${projectRef}` : ""}`;

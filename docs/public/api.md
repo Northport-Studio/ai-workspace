@@ -25,8 +25,11 @@ Every route lives under `/v1` on the API's origin, for example
 A project's routes are under `/v1/workspaces/{ws}/…`, where `{ws}` is the
 project's id (projects were once called workspaces). Some of them also
 answer at `/v1/projects/{ws}/…` (its archive, logo,
-repositories, files, git, code and chats): the same route, listed under
-both paths. The rest keep only the old path for now.
+repositories, GitHub previews, files, git, code and chats): the same
+route, with the same permissions and API-key rules, listed under both
+paths. The web app and the `yard` CLI (from 0.75.0) call the
+`/v1/projects` path; the `/v1/workspaces` one keeps answering for older
+clients. The rest keep only the old path for now.
 
 ## Authenticating
 

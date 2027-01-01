@@ -108,7 +108,7 @@ export class ChatFiles {
 		const stamp = (this.#stamps.get(key) ?? 0) + 1;
 		this.#stamps.set(key, stamp);
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.workspaceId }, query: rootQuery(root) } }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: this.workspaceId }, query: rootQuery(root) } }));
 			if (this.#stamps.get(key) !== stamp || !this.#roots.some((entry) => rootKey(entry.root) === key)) return;
 			const known = this.#lists.get(key);
 			// The same list again (most change events are about one file's content) is not a change.

@@ -5,7 +5,7 @@ description: Write a project doc, discuss it in comments, review what an agent c
 section: How-to
 group: Plan in docs
 order: 30
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/docs/**
   - apps/web/src/lib/library/**
@@ -49,7 +49,12 @@ A dollar sign that is money stays text. `$5 and $10`, `$5-$10` and
 anywhere. The doc's Markdown keeps math as `$…$` and `$$…$$`, so agents read
 and edit it as TeX. A price is written `\$5` in the file only when math later
 in the same line could otherwise be read as closing it. Export as Markdown keeps the TeX, Export as PDF draws it,
-and Export as Word writes the TeX in a code font.
+and Export as Word writes it as Word equations you can edit in Word: inline math
+in its line, a block as an equation of its own. Fractions, scripts, roots, sums
+and integrals with their limits, brackets, matrices, cases, text, accents, bars
+and braces come across. TeX Word equations cannot hold (such as `\cancel`), or
+TeX with a mistake, is written as its source in a code font. A note exported as
+PDF from Files draws its math the same way.
 
 ## Comments {#comments}
 

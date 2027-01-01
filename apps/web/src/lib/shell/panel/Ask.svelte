@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { tick } from "svelte";
 	import { AskPanel, agentName, type AskLine } from "@yard/shared/ui";
+	import type { ConversationMessageDto } from "@yard/shared/contract";
 	import { askComposer } from "#lib/ask/ask-composer.svelte.ts";
+	import { askRunCard } from "#lib/ask/ask-run-card.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerModel } from "#lib/composer/sources.svelte.ts";
 	import { getPanelState } from "./panel.svelte.ts";
@@ -44,6 +47,19 @@
 		void tick().then(() => body?.scrollTo({ top: body.scrollHeight }));
 	});
 
+	// The run an answer reports, with the research it used (W19): links are made in the shell's scope.
+	const shell = getShellState();
+	const place = $derived({
+		org: shell?.slug ?? "",
+		scope: shell?.linkScope ?? "all",
+		projectId: shell?.project?.id ?? null,
+		keyOf: (id: string) => shell?.projects.find((p) => p.id === id)?.key ?? null,
+	});
+	const runsOf = (m: ConversationMessageDto) => {
+		const card = askRunCard(m, place);
+		return card ? [card] : undefined;
+	};
+
 	const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 	const chips = $derived(ask.chips(context).map((c) => ({ ...c, dropped: ask.registry.dropped(c.ref) })));
 	const lines: AskLine[] = $derived(
@@ -54,6 +70,7 @@
 			seed: m.author.id,
 			text: plainBody(m.body).replace(/^@\w+\s+/, ""),
 			time: time(m.createdAt),
+			runs: runsOf(m),
 		})),
 	);
 	/** The picker: what Ask sends to; a pick changes who is asked. */

@@ -9,3 +9,5 @@ export * from "./schema-block.ts";
 export * from "./view-block.ts";
 export * from "./ydoc.ts";
 export * from "./presence.ts";
+// The reader alone (no KaTeX): `@yard/shared/math` draws.
+export { mathPlugin } from "./math.ts";

@@ -11,7 +11,7 @@ export { default as PinsCard, type PinnedRow } from "./runs/PinnedCard.svelte";
 // run's step timeline, its moves between machines, its log, and a row of the Running view.
 export { default as ToolCallRow, type ToolCallKind, type ToolCallStatus } from "./runs/ToolCallRow.svelte";
 export { default as TestSummary, type TestSummaryFailure } from "./runs/TestSummary.svelte";
-export { default as TurnRunCard, type TurnRunStatus, type TurnRunSubagent, type TurnRunTool } from "./runs/TurnRunCard.svelte";
+export { default as TurnRunCard, type TurnRunResearch, type TurnRunStatus, type TurnRunSubagent, type TurnRunTool } from "./runs/TurnRunCard.svelte";
 export { default as RunMenu, type RunMenuActions } from "./runs/RunMenu.svelte";
 export { default as DiagnosisAlert, DIAGNOSIS_CAUSE, type DiagnosisFix, type DiagnosisFixKind } from "./runs/DiagnosisAlert.svelte";
 export { default as RunStepTimeline, type RunStepKind, type RunStepStatus, type RunTimelineStep } from "./runs/RunStepTimeline.svelte";

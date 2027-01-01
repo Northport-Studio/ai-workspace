@@ -12,6 +12,7 @@
 <script lang="ts">
 	// A machine on the Runs overview's Machines card (Pane `.p-machine`, W41): its kind, name, where and how it is, and
 	// up to two meters. An offline machine is drawn quieter and says so in words.
+	import type { Snippet } from "svelte";
 	import { cx } from "../cx.ts";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
@@ -27,10 +28,12 @@
 		/** One gauge across both gauge columns (the web runners' "Minutes 212 of 600 min"). */
 		wide?: boolean;
 		href?: string;
+		/** A button in the last column, where a gauge would be (the org home's Wake on an offline computer). Not with `href`. */
+		action?: Snippet;
 		class?: string;
 	}
 
-	let { name, kind = "box", detail, online = true, gauges = [], wide = false, href, class: klass = "" }: Props = $props();
+	let { name, kind = "box", detail, online = true, gauges = [], wide = false, href, action, class: klass = "" }: Props = $props();
 
 	const ICON: Record<"computer" | "box" | "web", IconName> = { computer: "laptop", box: "server", web: "globe" };
 	const shown = $derived(gauges.slice(0, 2));
@@ -46,6 +49,7 @@
 	{#each shown as g (g.label)}
 		<span class={cx("p-gauge", wide && shown.length === 1 && "y-wide")}><span>{g.label} <b>{g.text}</b></span><Progress value={g.value} tone={tone(g.value)} label="{name} {g.label}" /></span>
 	{/each}
+	{#if action}<span class="y-action">{@render action()}</span>{/if}
 </svelte:element>
 
 <style>
@@ -55,5 +59,10 @@
 	}
 	.y-wide {
 		grid-column: span 2;
+	}
+	.y-action {
+		grid-column: -2 / -1;
+		justify-self: end;
+		display: flex;
 	}
 </style>

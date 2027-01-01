@@ -56,7 +56,7 @@ export const hostingApi: HostingClient = {
 	trash: async (id) => {
 		await unwrap(api.POST("/v1/objects/{id}/trash", { params: { path: { id } } }));
 	},
-	repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos,
-	branches: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws, id } } })),
+	repos: async (ws) => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos,
+	branches: (ws, id) => unwrap(api.GET("/v1/projects/{ws}/repos/{id}/branches", { params: { path: { ws, id } } })),
 	available: (org, sub, app) => unwrap(api.GET("/v1/hosting/subdomains/{sub}/available", { params: { path: { sub }, query: { org, ...(app ? { app } : {}) } } })),
 };

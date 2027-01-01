@@ -277,7 +277,7 @@ export function rowRun(t: Pick<InboxThread, "run">, org: string, projectKey: str
 	const r = t.run;
 	if (!r) return null;
 	const live = r.status === "running" || r.status === "queued";
-	return { number: r.number, machine: r.machine, href: `/${org}/${projectKey ?? "all"}/runs/${r.id}`, additions: r.additions, deletions: r.deletions, step: live ? r.step : null, progress: live ? r.progress : null };
+	return { number: r.number, machine: r.machine, href: `/${org}/${projectKey ?? "all"}/runs/${r.id}`, additions: r.additions, deletions: r.deletions, files: r.files ?? 0, step: live ? r.step : null, progress: live ? r.progress : null };
 }
 
 /** The thread's links as chips, without the run the row draws on its own. */

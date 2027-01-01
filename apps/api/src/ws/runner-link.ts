@@ -89,7 +89,11 @@ export function runnerLinkRoute(deps: AppDeps): WsRoute<LinkData> {
 		startPings(ws, data);
 		// The first real connection swaps the setup token for the runner token (lib/runner-setup.ts).
 		if (data.setupHash) void completeSetup(deps, data.runnerId, data.setupHash).catch((err) => console.error(JSON.stringify({ tag: "runner_setup_failed", runnerId: data.runnerId, error: String(err) })));
-		await deps.db.update(runner).set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date() }).where(eq(runner.id, data.runnerId));
+		// Its public address, when trusted proxies say it: Wake picks a relay behind the same one (v1/machines.ts wakePlan).
+		await deps.db
+			.update(runner)
+			.set({ capabilities: message.capabilities, version: message.version, lastSeenAt: new Date(), ...(data.ip ? { lastPublicIp: data.ip } : {}) })
+			.where(eq(runner.id, data.runnerId));
 		// After the welcome: make the org's vault if it has none, and hand the runner the vault keys it holds.
 		deps.vaults.connected(data.runnerId);
 		// An upgraded install migrates by itself: the projects (and data jobs) that waited for this computer go now.

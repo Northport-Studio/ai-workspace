@@ -54,9 +54,9 @@
 		const x = measurementsFor(manifest, v.id).find((m) => m.pass === undefined);
 		return x ? formatMeasurement(x) : "";
 	};
-	const DEVICES: { id: Device; label: string; icon?: "smartphone" | "monitor" }[] = [
+	const DEVICES: { id: Device; label: string; icon: "smartphone" | "tablet" | "monitor" }[] = [
 		{ id: "phone", label: "Phone", icon: "smartphone" },
-		{ id: "tablet", label: "Tablet" },
+		{ id: "tablet", label: "Tablet", icon: "tablet" },
 		{ id: "desktop", label: "Desktop", icon: "monitor" },
 	];
 </script>
@@ -65,7 +65,7 @@
 	<div class="bar">
 		<div class="p-seg sm" role="group" aria-label="Width">
 			{#each DEVICES as d (d.id)}
-				<button type="button" aria-pressed={device === d.id} title="{d.label}, {DEVICE_WIDTH[d.id]} px" onclick={() => (device = d.id)}>{#if d.icon}<Icon name={d.icon} size={14} />{/if}{#if !compact || !d.icon}{d.label}{/if}</button>
+				<button type="button" aria-pressed={device === d.id} title="{d.label}, {DEVICE_WIDTH[d.id]} px" onclick={() => (device = d.id)}><Icon name={d.icon} size={14} />{#if !compact}{d.label}{/if}</button>
 			{/each}
 		</div>
 		{#if variants.length > 1 && !compact}

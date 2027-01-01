@@ -15,7 +15,7 @@
 import type { StateCore, StateInline } from "markdown-it";
 import { createMarkdown } from "@yard/shared/markdown";
 import { stripChatActions, stripChatQuestions, stripChatSteps } from "@yard/shared/chat";
-import { constraintTags, DECISION_STATE_LABEL, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
+import { constraintTags, DECISION_STATE_LABEL, mathPlugin, readDecisions, readReference, readSchema, SCHEMA_FOLDED_ROWS, tableFolds, type ConstraintKind, type DecisionRow, type DecisionState, type SchemaTable } from "@yard/shared/doc";
 import { githubPillHtml, type GithubPillProps } from "@yard/shared/ui/github-pill.ts";
 import { mentionChipHtml, type MentionChipProps } from "@yard/shared/ui/mention-chip.ts";
 import type { Reference } from "@yard/shared/doc";
@@ -163,6 +163,12 @@ export interface RenderOptions {
 	 * the text as one gallery, those that exist only. Needs `workspaceUrl` and `fileHref`.
 	 */
 	moreImages?: string[];
+	/**
+	 * Draws TeX, given it and whether it is a block: `$…$` and `$$…$$` are then read as math (`@yard/shared/doc`'s
+	 * `math.ts`), as in a doc. Without it they stay text. The caller loads KaTeX (`@yard/shared/math`); pictures stay
+	 * as written.
+	 */
+	math?: (latex: string, display: boolean) => string;
 }
 
 /** What the renderer passes its rules: the options, and the files the text already shows as pictures. */
@@ -449,11 +455,21 @@ withImages.core.ruler.push("github_links", githubLinks);
 withImages.core.ruler.push("galleries", galleries);
 withImages.inline.ruler.before("link", "yard_reference", references);
 
+/** The same rules reading math: only used when the caller draws it (`math`), such as a note printed as a PDF. */
+const withMath = createMarkdown({ linkify: true, images: false });
+withMath.renderer.rules = md.renderer.rules;
+withMath.core.ruler.push("github_links", githubLinks);
+withMath.inline.ruler.before("link", "yard_reference", references);
+mathPlugin(withMath);
+md.renderer.rules.math_inline = (tokens, idx, _options, env) => `<span class="math math-inline">${(env as RenderOptions).math!(tokens[idx]!.content, false)}</span>`;
+md.renderer.rules.math_block = (tokens, idx, _options, env) => `<div class="math math-block">${(env as RenderOptions).math!(tokens[idx]!.content, true)}</div>\n`;
+
 /** The reply without the fences the chat draws as a form or as cards. */
 const prose = (text: string) => stripChatSteps(stripChatActions(stripChatQuestions(text)));
 
 /** An agent reply as HTML. Synchronous: code that has not been highlighted yet is shown plain. */
 export function renderMarkdown(text: string, options: RenderOptions = {}): string {
+	if (options.math) return withMath.render(prose(text), options);
 	if (!options.workspaceUrl) return md.render(prose(text), options);
 	const env: Env = { ...options, shown: new Set() };
 	const html = withImages.render(prose(text), env);

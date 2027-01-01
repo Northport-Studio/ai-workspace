@@ -7,7 +7,7 @@ markup (see `component-api.md`). Working pages: `examples/html/`.
 |---|---|
 | `web/pane.css` | Tokens and every component, light and dark, with all states. It imports `web/fonts.css` (Geist, Geist Mono from `assets/fonts/`), so do not link the fonts yourself. |
 | `web/pane.js` | All behaviour, driven by data attributes. No dependencies, no network. |
-| `assets/icons/icons.svg` | The icon sprite (328 symbols, ids `i-<name>`). Append only: add a `<symbol>`, never rename or remove one. |
+| `assets/icons/icons.svg` | The icon sprite (340 symbols, ids `i-<name>`). Append only: add a `<symbol>`, never rename or remove one. |
 | `assets/logo/yard-mark.svg` | The Yard mark in use. |
 
 In the markup below `{i:name}` stands for `<svg class="p-i" aria-hidden="true"><use href=".../icons.svg#i-name"/></svg>`

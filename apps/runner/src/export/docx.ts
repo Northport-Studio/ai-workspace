@@ -2,14 +2,15 @@
  * A doc as a Word file (plan A33), made here in TypeScript: the box has no pandoc or LibreOffice, and nothing in the
  * lockfile writes `.docx`. The Markdown is read with markdown-it (the repo's one renderer, raw HTML off) and written
  * as WordprocessingML: headings, paragraphs, bold, italic, strikethrough, code, links, lists, quotes, code blocks,
- * rules, tables and math (its TeX). Pictures become their alt text. The parts are packed in a zip without compression, with fixed
- * timestamps, so the same doc always makes the same file.
+ * rules, tables and math (Word equations, `omml.ts`). Pictures become their alt text. The parts are packed in a zip
+ * without compression, with fixed timestamps, so the same doc always makes the same file.
  */
 import { createMarkdown } from "@yard/shared/markdown";
 import { mathPlugin } from "@yard/shared/math";
 import { crc32 } from "node:zlib";
+import { OMML_NS, ommlBlock, ommlInline, xml } from "./omml.ts";
 
-// Math (`$…$`, `$$…$$`) is written as its TeX in the code face: Word's own equations are a format of their own.
+// Math (`$…$`, `$$…$$`) becomes Word's own equations; TeX they cannot hold is written as TeX in the code face.
 const md = createMarkdown({ linkify: true });
 mathPlugin(md);
 type Token = ReturnType<typeof md.parse>[number];
@@ -17,15 +18,6 @@ type Token = ReturnType<typeof md.parse>[number];
 const XML_HEAD = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`;
 const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-
-/** Text for XML: escaped, and without the control characters XML 1.0 does not allow. */
-const xml = (s: string): string =>
-	s
-		.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
 
 interface RunStyle {
 	b?: boolean;
@@ -66,8 +58,10 @@ class Writer {
 					out += run(t.content, st);
 					break;
 				case "code_inline":
-				case "math_inline":
 					out += run(t.content, { ...st, code: true });
+					break;
+				case "math_inline":
+					out += ommlInline(t.content) ?? run(t.content, { ...st, code: true });
 					break;
 				case "softbreak":
 					out += run(" ", st);
@@ -206,9 +200,17 @@ export function markdownToWordBody(markdown: string): { body: string; links: str
 				first = false;
 				break;
 			}
+			case "math_block": {
+				const para = ommlBlock(t.content);
+				if (para) {
+					w.paragraph(para, { indent: lists.length ? lists.length * 360 : 0 });
+					first = false;
+					break;
+				}
+			}
+			// falls through: TeX the equations cannot hold is written as it is.
 			case "fence":
 			case "code_block":
-			case "math_block":
 				for (const line of t.content.replace(/\n$/, "").split("\n")) w.paragraph(run(line || " ", { code: true }), { style: "Code" });
 				first = false;
 				break;
@@ -241,7 +243,7 @@ const STYLES = (() => {
 /** The `.docx` for a doc's exported Markdown (`docMarkdown`), titled `title` in its properties. */
 export function markdownToDocx(markdown: string, title: string): Uint8Array {
 	const { body, links } = markdownToWordBody(markdown);
-	const document = `${XML_HEAD}<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="907" w:bottom="1020" w:left="907" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+	const document = `${XML_HEAD}<w:document xmlns:w="${W}" xmlns:r="${R}" xmlns:m="${OMML_NS}"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1020" w:right="907" w:bottom="1020" w:left="907" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
 	const rels =
 		`${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 		`<Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/>` +

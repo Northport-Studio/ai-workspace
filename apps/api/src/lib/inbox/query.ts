@@ -205,7 +205,7 @@ export async function threadRuns(db: Db, itemIds: string[]): Promise<Map<string,
 	const out = new Map<string, InboxRun>();
 	if (itemIds.length === 0) return out;
 	const rows = await db
-		.selectDistinctOn([run.itemId], { itemId: run.itemId, id: run.id, number: run.number, status: run.status, machine: machine.name, boxId: container.id, progress: container.progress, plan: container.plan, additions: container.additions, deletions: container.deletions })
+		.selectDistinctOn([run.itemId], { itemId: run.itemId, id: run.id, number: run.number, status: run.status, machine: machine.name, boxId: container.id, progress: container.progress, plan: container.plan, additions: container.additions, deletions: container.deletions, files: container.filesChanged })
 		.from(run)
 		.innerJoin(item, eq(item.id, run.itemId))
 		.leftJoin(machine, eq(machine.id, run.machineId))
@@ -214,9 +214,9 @@ export async function threadRuns(db: Db, itemIds: string[]): Promise<Map<string,
 		.orderBy(run.itemId, desc(run.number));
 	for (const r of rows) {
 		if (!r.itemId) continue;
-		const box = r.boxId ? { progress: r.progress, plan: r.plan ?? [], additions: r.additions ?? 0, deletions: r.deletions ?? 0 } : null;
+		const box = r.boxId ? { progress: r.progress, plan: r.plan ?? [], additions: r.additions ?? 0, deletions: r.deletions ?? 0, files: r.files ?? 0 } : null;
 		const live = r.status === "running" || r.status === "queued";
-		out.set(r.itemId, { id: r.id, number: r.number, status: r.status, machine: r.machine ?? null, progress: box && live ? progressOf(box) : null, step: box && live ? stepOf(box) : null, additions: box?.additions ?? 0, deletions: box?.deletions ?? 0 });
+		out.set(r.itemId, { id: r.id, number: r.number, status: r.status, machine: r.machine ?? null, progress: box && live ? progressOf(box) : null, step: box && live ? stepOf(box) : null, additions: box?.additions ?? 0, deletions: box?.deletions ?? 0, files: box?.files ?? 0 });
 	}
 	return out;
 }

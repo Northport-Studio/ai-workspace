@@ -191,7 +191,7 @@ export interface CanvasHost {
 	 */
 	connectRepos?(): Promise<void>;
 	/**
-	 * The branches of a mounted repository and the one that is checked out (`GET /v1/workspaces/{ws}/repos/{id}/branches`),
+	 * The branches of a mounted repository and the one that is checked out (`GET /v1/projects/{ws}/repos/{id}/branches`),
 	 * read when the repo block is ready (its Branches count) and when "Main branch" opens; `details` gives each
 	 * branch's last commit, newest first. Absent: the branch cannot be changed from the block.
 	 */
@@ -202,7 +202,7 @@ export interface CanvasHost {
 	 */
 	setBranch?(repoId: string, branch: string): Promise<{ branch: string }>;
 	/**
-	 * The open pull requests of a mounted repository (`GET /v1/workspaces/{ws}/repos/{id}/pulls`), for the repo block's
+	 * The open pull requests of a mounted repository (`GET /v1/projects/{ws}/repos/{id}/pulls`), for the repo block's
 	 * "Pull requests" window. Absent: the block does not offer it.
 	 */
 	loadPulls?(repoId: string): Promise<RepoPullInfo[]>;

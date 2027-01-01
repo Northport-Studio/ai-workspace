@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { ResearchLayer } from "./research.ts";
+import { RunStatus } from "./runs.ts";
 
 /**
  * Messages between people (Inbox): direct messages, channels and a project's shared chat. Kept apart from agent
@@ -86,6 +88,18 @@ export const ConversationAgentList = z.object({ agents: z.array(ConversationAgen
 
 export const ConversationReactionDto = z.object({ emoji: z.string(), count: z.number().int(), mine: z.boolean() }).meta({ id: "ConversationReaction" });
 
+/** A research doc a run read or cited (`research show` / `research cite` in its box, the `research_use` rows). */
+export const ConversationRunResearch = z
+	.object({ id: z.string(), title: z.string(), layer: ResearchLayer, version: z.number().int(), docId: z.string(), homeProjectId: z.string() })
+	.meta({ id: "ConversationRunResearch" });
+export type ConversationRunResearch = z.infer<typeof ConversationRunResearch>;
+
+/** The run an agent's message reports, from the run index; `research` holds only docs the viewer may open. */
+export const ConversationMessageRun = z
+	.object({ id: z.string(), number: z.number().int(), title: z.string(), status: RunStatus, research: z.array(ConversationRunResearch) })
+	.meta({ id: "ConversationMessageRun" });
+export type ConversationMessageRun = z.infer<typeof ConversationMessageRun>;
+
 export const ConversationMessageDto = z
 	.object({
 		id: z.string(),
@@ -107,6 +121,8 @@ export const ConversationMessageDto = z
 		agent: z.object({ label: z.string(), provider: z.string(), read: z.array(z.string()) }).nullable(),
 		/** The proposal card this message carries, when an agent posted one. */
 		proposal: z.lazy(() => AgentProposalDto).nullable(),
+		/** An agent's message: the run it reports (its turn, or the task run it started) and the research that run used. */
+		run: z.lazy(() => ConversationMessageRun).nullable().optional(),
 		pinnedAt: z.string().nullable(),
 		editedAt: z.string().nullable(),
 		deletedAt: z.string().nullable(),

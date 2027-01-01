@@ -12,6 +12,7 @@ import { agent, agentAccount, container, conversation, conversationAgentMember, 
 import type { AppDeps } from "../deps.ts";
 import { entityChanged, entityRemoved } from "./entities/systems.ts";
 import { registerLinkGuard, syncLinks } from "./links.ts";
+import { messageRuns } from "./conversations/message-runs.ts";
 import { proposalsOfMessages } from "./proposals.ts";
 
 import { noteActivity } from "./subscriptions.ts";
@@ -151,6 +152,7 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 	const nameOf = new Map(authors.map((row) => [row.id, row.name]));
 	const repliesOf = new Map(replies.map((row) => [row.root, row.n]));
 	const proposals = await proposalsOfMessages(db, rows.filter((row) => row.agentTurnId).map((row) => row.id), viewer);
+	const runs = await messageRuns(db, rows, viewer);
 	return rows.map((row) => {
 		const mine = reactions.filter((reaction) => reaction.messageId === row.id);
 		const emojis = [...new Set(mine.map((reaction) => reaction.emoji))];
@@ -168,6 +170,7 @@ export async function messageDtos(db: Db, rows: MessageRow[], viewer: string): P
 			byAgent: !!row.agentTurnId,
 			agent: row.agentMeta ? { label: agentSignature(row.agentMeta.provider, nameOf.get(row.userId) ?? "Someone"), provider: row.agentMeta.provider, read: row.agentMeta.read } : null,
 			proposal: proposals.get(row.id) ?? null,
+			run: runs.get(row.id) ?? null,
 			pinnedAt: row.pinnedAt?.toISOString() ?? null,
 			editedAt: row.editedAt?.toISOString() ?? null,
 			deletedAt: row.deletedAt?.toISOString() ?? null,

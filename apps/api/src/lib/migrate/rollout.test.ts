@@ -7,7 +7,7 @@ import { claimAdmin, createTestApp, json, okJson, type TestApp, type TestUser } 
 import { LayoutMoves, migrateProjectLayout } from "../layout-v2.ts";
 import { CLEANUP_STEPS, migrationSoak, runCleanupStep } from "./cleanup.ts";
 import { dryRun, moveMode, rollbackOrg, setOrgFlag } from "./rollout.ts";
-import { soakGate } from "./soak.ts";
+import { CLEANUP_MIN_CLI_VERSION, soakGate } from "./soak.ts";
 
 let t: TestApp;
 let admin: TestUser;
@@ -202,10 +202,10 @@ describe("an open gate", () => {
 		u = await createTestApp();
 		const owner = await u.signUp("owner@soak.dev");
 		const o = await u.createOrg(owner, "Soak");
-		const r = await u.addRunner(o, { version: "0.75.0", lastSeenAt: new Date() });
+		const r = await u.addRunner(o, { version: CLEANUP_MIN_CLI_VERSION, lastSeenAt: new Date() });
 		const p = await u.addWorkspace(o, owner, { slug: "soak", name: "Soak", runnerId: r });
 		await u.deps.db.update(project).set({ layoutVersion: 2, migrationState: "live" }).where(eq(project.id, p));
-		await u.deps.db.update(runner).set({ version: "0.75.0" });
+		await u.deps.db.update(runner).set({ version: CLEANUP_MIN_CLI_VERSION });
 		await u.deps.db.delete(dataMigration).where(inArray(dataMigration.state, ["pending", "running", "failed"]));
 		await u.deps.db.insert(migrationEvent).values({ kind: "enabled", orgId: o, at: new Date(Date.now() - 31 * 86_400_000) });
 	});

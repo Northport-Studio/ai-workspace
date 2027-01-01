@@ -81,7 +81,7 @@ describe("comments", () => {
 		journey("comments-file", pages, async () => {
 			const folder = "notes";
 			const path = `${folder}/shelf-labels.txt`;
-			await e2e.api("alex", `/v1/workspaces/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content: "Shelf labels: A to F on the left, G to M on the right.\n" } });
+			await e2e.api("alex", `/v1/projects/${e2e.seeded.workspace!.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content: "Shelf labels: A to F on the left, G to M on the right.\n" } });
 
 			await gotoScope(e2e, alex, project.key, `/files/${folder}`);
 			const list = alex.getByRole("radio", { name: "List" });

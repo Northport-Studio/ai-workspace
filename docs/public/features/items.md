@@ -36,6 +36,8 @@ A row also shows:
 - **Blocked by AL-9** when another open item blocks it;
 - its latest run and where that ran, for example `run #1192 · gpu-box`.
 
+A card on the **Board** shows the same three under its title.
+
 ## Labels
 
 Labels sort items across projects. An **org label** is offered in every project. A **project label** is offered only in its own project.

@@ -115,6 +115,11 @@ export const machine = pgTable(
 		diskReportedAt: ts("disk_reported_at"),
 		/** Where it runs, from `yard machines add --region`; shown on its detail page. */
 		region: text("region"),
+		/**
+		 * The public address it last connected from, as the API saw it behind its trusted proxies (null without
+		 * TRUST_PROXY, or never connected). Machines behind one address share a network: Wake picks its relay by it.
+		 */
+		lastPublicIp: text("last_public_ip"),
 		/** When a low-space warning was last sent for it: one warning until space is back above the threshold. */
 		lowSpaceWarnedAt: ts("low_space_warned_at"),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),

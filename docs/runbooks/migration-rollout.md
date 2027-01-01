@@ -79,7 +79,7 @@ This shows the days since the last go-live or rollback, the rollbacks in the las
 - `soak_days`: at least 30 days since the last go-live or rollback
 - `zero_rollbacks`: no rollback in the last 30 days
 - `layout_v2`: every project not archived is live on layout v2
-- `cli_version`: every machine seen in the last 30 days runs Yard 0.75.0 or newer (`CLEANUP_MIN_CLI_VERSION` in `apps/api/src/lib/migrate/soak.ts`; raise it to the release whose `yard` CLI no longer calls `/v1/workspaces`)
+- `cli_version`: every machine seen in the last 30 days runs Yard 0.76.0 or newer (`CLEANUP_MIN_CLI_VERSION` in `apps/api/src/lib/migrate/soak.ts`; raise it to the release whose `yard` CLI no longer calls `/v1/workspaces`)
 - `data_jobs`: no data migration job pending, running or failed
 
 ## 5. Cleanup (gated, after approval)

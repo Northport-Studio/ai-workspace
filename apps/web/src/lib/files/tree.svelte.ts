@@ -74,14 +74,14 @@ export class FileTreeState {
 
 	async load(): Promise<void> {
 		// The tree does not wait for the change badges: on a busy runner those take several git commands.
-		void unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
+		void unwrap(api.GET("/v1/projects/{ws}/git/diff-files", { params: { path: this.#params.path, query: { ...this.#params.query, target: "uncommitted" } } }))
 			// Not every root is a git checkout; without one there are simply no badges.
 			.catch(() => ({ files: [] }))
 			.then((changes) => {
 				this.#badges = new Map(changes.files.map((change) => [change.path, change.status === "A" || change.status === "U" ? "A" : change.status === "D" ? "D" : "M"]));
 			});
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: this.#params }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: this.#params }));
 			this.files = list.files.filter((file) => !INTERNAL.test(file));
 			// What was deleted or moved away is no longer picked.
 			for (const path of [...this.selected]) if (!this.files.some((file) => file === path || file.startsWith(`${path}/`))) this.selected.delete(path);

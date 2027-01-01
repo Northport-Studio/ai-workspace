@@ -256,7 +256,7 @@ export class MessageCards {
 		if (!peek || peek.kind !== "pull") return { ...base, title: fallback, missing: true };
 		const state = peek.draft && peek.state === "open" ? { label: "Draft", tone: "neutral" as const } : peek.state === "open" ? { label: "Open", tone: "ok" as const } : peek.state === "merged" ? { label: "Merged", tone: "done" as const } : { label: "Closed", tone: "danger" as const };
 		// The checks are in the repository's list of open pull requests (the peek does not carry them).
-		const listed = repo && peek.state === "open" ? this.#read(this.#pulls, repo.id, async () => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws: this.host.workspaceId, id: repo.id } } }))).pulls) : null;
+		const listed = repo && peek.state === "open" ? this.#read(this.#pulls, repo.id, async () => (await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/pulls", { params: { path: { ws: this.host.workspaceId, id: repo.id } } }))).pulls) : null;
 		const checks = listed?.find((pull) => pull.number === peek.number)?.checks;
 		const details = [peek.fullName, peek.additions !== null && peek.deletions !== null ? `+${peek.additions} −${peek.deletions}` : null, checks ? CHECKS[checks] : null, peek.comments ? plural(peek.comments, "comment") : null].filter((d): d is string => !!d);
 		return { ...base, title: `#${peek.number} ${peek.title}`, state, details, action: peek.state === "open" ? { label: "Review", href: `${url}/files`, external: true } : null };
@@ -271,7 +271,7 @@ export class MessageCards {
 		const board = docs.filter((d) => d.sheetId === meta.sheetId) as unknown as DocMeta[];
 		const path = `${sheetPrefix(meta.sheetId)}docs/${docSlugs(board).get(meta.id)}.md`;
 		const text = this.#read(this.#docs, path, async () => {
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: this.host.workspaceId }, query: { scope: "workspace", path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws: this.host.workspaceId }, query: { scope: "workspace", path } } }));
 			return file.binary ? "" : file.content;
 		});
 		if (text === undefined) return { ...base, title, loading: true };

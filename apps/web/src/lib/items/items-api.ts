@@ -47,10 +47,10 @@ export function httpItems(extra: Pick<ItemsDeps, "undo" | "toast">): ItemsDeps {
 export function httpItemRepos(toast?: Toast): ItemReposDeps {
 	const choice = (repo: { id: string; fullName: string; slug: string }): RepoChoice => ({ id: repo.id, fullName: repo.fullName, slug: repo.slug });
 	return {
-		mounted: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => choice(m.repo)),
+		mounted: async (ws) => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => choice(m.repo)),
 		async create(org, ws, name) {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
-			await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id } }));
+			await unwrap(api.POST("/v1/projects/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id } }));
 			return choice(repo);
 		},
 		save: async (id, repoIds) => (await unwrap(api.PATCH("/v1/items/{id}", { params: { path: { id } }, body: { repoIds } }))) as Item,

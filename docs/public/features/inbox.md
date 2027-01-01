@@ -51,7 +51,8 @@ A thread about an item that has run also shows:
 
 - the run's number, which opens the run;
 - the machine it ran on;
-- the lines its box added and removed;
+- the lines its box added and removed, and how many files they touch
+  ("6 files");
 - while the run is going, the step it is on and a progress bar.
 
 ## A thread

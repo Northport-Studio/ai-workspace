@@ -66,7 +66,7 @@ export class WorkspaceSources {
 
 	async load(): Promise<void> {
 		const params = { path: { ws: this.workspaceId } };
-		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/workspaces/{ws}/repos", { params })), unwrap(api.GET("/v1/workspaces/{ws}/containers", { params }))]);
+		const [repos, containers] = await Promise.allSettled([unwrap(api.GET("/v1/projects/{ws}/repos", { params })), unwrap(api.GET("/v1/workspaces/{ws}/containers", { params }))]);
 		if (repos.status === "fulfilled") this.repos = repos.value.repos;
 		if (containers.status === "fulfilled") this.containers = containers.value.containers;
 		const failed = repos.status === "rejected" ? repos.reason : containers.status === "rejected" ? containers.reason : null;

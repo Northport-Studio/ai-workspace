@@ -35,7 +35,7 @@ const describe = (repo: Repo): string => repo.description?.trim() || `${repo.pri
 export function createRepoHost(options: RepoHostOptions): RepoHost {
 	const { workspaceId, org, pollMs = 600, timeoutMs = 10 * 60_000 } = options;
 
-	const mounted = async (): Promise<WorkspaceRepo[]> => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } } }))).repos;
+	const mounted = async (): Promise<WorkspaceRepo[]> => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws: workspaceId } } }))).repos;
 
 	/** The branch the workspace reads is the one that was chosen for it, the repository's default until then. */
 	const infoOf = (mount: WorkspaceRepo): MountedRepoInfo => ({ repoId: mount.repo.id, slug: mount.repo.slug, title: mount.repo.fullName, branch: mount.branch || mount.repo.defaultBranch });
@@ -56,7 +56,7 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 
 
 	async function addRepo(id: string, mountOptions: MountOptions = {}): Promise<MountedRepoInfo> {
-		const mount = await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws: workspaceId } }, body: { repoId: id } }));
+		const mount = await unwrap(api.POST("/v1/projects/{ws}/repos", { params: { path: { ws: workspaceId } }, body: { repoId: id } }));
 		// Not waiting: the repo block is on the canvas while the runner clones, and shows how that goes.
 		if (mountOptions.wait === false && mount.status !== "error") return infoOf(mount);
 		return whenReady(mount);
@@ -71,19 +71,19 @@ export function createRepoHost(options: RepoHostOptions): RepoHost {
 				.map((repo) => ({ id: repo.id, label: repo.fullName, description: describe(repo), private: repo.private, about: repo.description?.trim() || undefined, branch: repo.defaultBranch }));
 		},
 		addRepo,
-		releaseRepo: (id: string) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/release", { params: { path: { ws: workspaceId, id } } })),
+		releaseRepo: (id: string) => unwrap(api.POST("/v1/projects/{ws}/repos/{id}/release", { params: { path: { ws: workspaceId, id } } })),
 		async createRepo(name: string, mountOptions?: MountOptions): Promise<MountedRepoInfo> {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/new", { params: { path: { org } }, body: { name, private: true } }));
 			return addRepo(repo.id, mountOptions);
 		},
-		loadBranches: (id: string) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: workspaceId, id } } })),
-		loadPulls: async (id: string) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws: workspaceId, id } } }))).pulls,
+		loadBranches: (id: string) => unwrap(api.GET("/v1/projects/{ws}/repos/{id}/branches", { params: { path: { ws: workspaceId, id } } })),
+		loadPulls: async (id: string) => (await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/pulls", { params: { path: { ws: workspaceId, id } } }))).pulls,
 		async setReadOnly(id: string, readOnly: boolean): Promise<void> {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/read-only", { params: { path: { ws: workspaceId, id } }, body: { readOnly } }));
+			await unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/read-only", { params: { path: { ws: workspaceId, id } }, body: { readOnly } }));
 		},
 		/** Resolves once the runner has checked the branch out. */
 		async setBranch(id: string, branch: string): Promise<{ branch: string }> {
-			const mount = await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws: workspaceId, id } }, body: { branch } }));
+			const mount = await unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/branch", { params: { path: { ws: workspaceId, id } }, body: { branch } }));
 			if (mount.status === "error") throw new Error(mount.error || `${branch} could not be checked out.`);
 			return { branch: mount.branch || branch };
 		},

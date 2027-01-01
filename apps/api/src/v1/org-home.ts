@@ -1,5 +1,5 @@
 import { createRoute, z } from "@hono/zod-openapi";
-import { type OrgRole } from "@yard/shared";
+import { isOrgAdmin, type OrgRole } from "@yard/shared";
 import { OrgHome, ProjectOrder, ProjectOrderBody, type OrgHomeProject } from "@yard/shared/contract";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type { App } from "../app.ts";
@@ -138,7 +138,7 @@ export function registerOrgHomeRoutes(v1: App, deps: AppDeps): void {
 			: orgMachines.map((m) => {
 					const online = deps.links.isOnline(m.id);
 					const cpu = online ? deps.links.health(m.id)?.host?.cpuPercent : null;
-					return { id: m.id, name: nameOf(m), kind: m.kind ?? "computer", online, lastSeenAt: m.lastSeenAt?.toISOString() ?? null, cpuPercent: typeof cpu === "number" ? cpu : null };
+					return { id: m.id, name: nameOf(m), kind: m.kind ?? "computer", online, lastSeenAt: m.lastSeenAt?.toISOString() ?? null, cpuPercent: typeof cpu === "number" ? cpu : null, canManage: m.scope === "org" ? isOrgAdmin(scope.role) : m.ownerId === scope.auth.user.id };
 				});
 
 		let shared = null;

@@ -1,7 +1,7 @@
 /**
  * The org home's system (plan O3, `/[org]/all`): `GET /v1/orgs/{org}/home` in one call; the cards' order
  * (`PATCH /v1/orgs/{org}/projects/order`), moved by dragging a card; archiving a project
- * (`POST /v1/workspaces/{ws}/archive`, with Undo in a toast) and the archived ones, recovered onto a machine
+ * (`POST /v1/projects/{ws}/archive`, with Undo in a toast) and the archived ones, recovered onto a machine
  * (`RecoverFlow`, `POST /v1/workspaces/{ws}/unarchive`).
  */
 import type { OrgHome, OrgHomeProject } from "@yard/shared/contract";
@@ -170,7 +170,7 @@ export class OrgHomeState {
 		this.archiveError = null;
 		this.home = { ...home, projects: home.projects.filter((p) => p.id !== id) };
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/archive", { params: { path: { ws: id } } }));
+			await unwrap(api.POST("/v1/projects/{ws}/archive", { params: { path: { ws: id } } }));
 		} catch (e) {
 			this.home = { ...this.home!, projects: home.projects };
 			this.archiveError = message(e, `${project.name} was not archived`);

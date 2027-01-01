@@ -183,7 +183,9 @@
 				views={state === "mod view" ? modViews : undefined}
 				keep={state === "desktop" ? { label: "Keep on this Mac", on: true, busy: false } : null}
 				onkeep={noop}
-				keptOn={state === "desktop" ? ["m3"] : []}
+				keepOn={state === "web keep" ? { machines: [{ id: "m3", name: "ana-mbp", on: true }, { id: "m4", name: "Office iMac", on: false }], busy: false } : null}
+				onkeepon={noop}
+				keptOn={state === "desktop" || state === "web keep" ? ["m3"] : []}
 				reveal={state === "desktop" ? "Show in Finder" : null}
 				insert={state === "insert" ? insert : null}
 				onreveal={noop}

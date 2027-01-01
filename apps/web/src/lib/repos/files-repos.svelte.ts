@@ -20,11 +20,11 @@ export interface ReposClient {
 }
 
 export const reposApi: ReposClient = {
-	list: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos,
-	branches: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws, id } } })),
-	checkout: (ws, id, branch) => unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws, id } }, body: { branch } })),
-	fetch: (ws, id) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/fetch", { params: { path: { ws, id } } })),
-	readOnly: (ws, id, readOnly) => unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/read-only", { params: { path: { ws, id } }, body: { readOnly } })),
+	list: async (ws) => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos,
+	branches: (ws, id) => unwrap(api.GET("/v1/projects/{ws}/repos/{id}/branches", { params: { path: { ws, id } } })),
+	checkout: (ws, id, branch) => unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/branch", { params: { path: { ws, id } }, body: { branch } })),
+	fetch: (ws, id) => unwrap(api.POST("/v1/projects/{ws}/repos/{id}/fetch", { params: { path: { ws, id } } })),
+	readOnly: (ws, id, readOnly) => unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/read-only", { params: { path: { ws, id } }, body: { readOnly } })),
 };
 
 /** The folder of a repository's files in the workspace home. */

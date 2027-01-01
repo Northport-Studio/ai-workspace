@@ -110,7 +110,7 @@ describe("inbox: Sent and runs on rows (wave 18)", () => {
 		const it = await make(member, web, "Thumbnail worker");
 		const [box] = await t.deps.db
 			.insert(container)
-			.values({ workspaceId: web, slug: "thumbs", title: "Thumbs", instructions: "", status: "ready", additions: 120, deletions: 14, plan: [{ content: "a", status: "completed" }, { content: "b", status: "completed" }, { content: "c", status: "in_progress" }, { content: "d", status: "pending" }, { content: "e", status: "pending" }] as never })
+			.values({ workspaceId: web, slug: "thumbs", title: "Thumbs", instructions: "", status: "ready", additions: 120, deletions: 14, filesChanged: 6, plan: [{ content: "a", status: "completed" }, { content: "b", status: "completed" }, { content: "c", status: "in_progress" }, { content: "d", status: "pending" }, { content: "e", status: "pending" }] as never })
 			.returning();
 		await t.deps.db.update(item).set({ containerId: box!.id }).where(eq(item.id, it.id));
 		const [gpu] = await t.deps.db.insert(machine).values({ scope: "org", orgId, name: "gpu-2", tokenHash: "h-gpu-2" }).returning();
@@ -129,7 +129,7 @@ describe("inbox: Sent and runs on rows (wave 18)", () => {
 
 		const sent = await json<InboxList>(member.get(`/v1/orgs/${orgId}/inbox?view=sent`));
 		expect(sent.threads.map((x) => x.id)).toEqual([wrote!.id]);
-		expect(sent.threads[0]!.run).toMatchObject({ number: 1192, machine: "gpu-2", status: "running", progress: 40, step: "3 of 5", additions: 120, deletions: 14 });
+		expect(sent.threads[0]!.run).toMatchObject({ number: 1192, machine: "gpu-2", status: "running", progress: 40, step: "3 of 5", additions: 120, deletions: 14, files: 6 });
 		const inbox = await json<InboxList>(member.get(`/v1/orgs/${orgId}/inbox`));
 		expect(inbox.threads.find((x) => x.id === got!.id)!.run).toBeNull();
 		// Someone else's Sent is their own.

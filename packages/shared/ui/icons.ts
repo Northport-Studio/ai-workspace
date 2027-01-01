@@ -49,7 +49,7 @@ const LUCIDE_IDS = [
 	"highlighter", "list-tree", "mail-check", "signal-high", "signal-low", "signal-medium", "square-arrow-out-up-right",
 	"volume-2", "volume-x", "captions", "cloud-download", "folder-symlink", "audio-lines", "file-audio", "git-fork",
 	"lock-keyhole", "user-lock", "crosshair", "book-open-check", "file-music", "slash", "target", "message-square-text",
-	"megaphone", "rows-2", "github", "book-marked", "sheet", "dot", "ticket", "window-maximize", "window-restore",
+	"megaphone", "rows-2", "github", "book-marked", "sheet", "dot", "ticket", "window-maximize", "window-restore", "tablet",
 ] as const;
 
 export type LucideId = (typeof LUCIDE_IDS)[number];

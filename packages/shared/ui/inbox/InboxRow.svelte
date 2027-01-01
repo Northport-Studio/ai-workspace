@@ -16,6 +16,8 @@
 		href?: string;
 		additions: number;
 		deletions: number;
+		/** Files the diff touches: "3 files" beside it. 0 or absent: not said. */
+		files?: number;
 		/** "Running tests · 3 of 5"; null when it is not running. */
 		step: string | null;
 		/** 0–100; null when not known. */
@@ -130,6 +132,7 @@
 				{#if run}
 					<ObjectChip type="run" id="#{run.number}" title={run.machine ?? undefined} href={run.href} />
 					{#if run.additions + run.deletions > 0}<span class="p-diffstat"><span class="add">+{run.additions}</span><span class="del">−{run.deletions}</span></span>{/if}
+					{#if run.files}<span class="p-c3 p-sm p-num" data-inbox-run-files>{run.files} {run.files === 1 ? "file" : "files"}</span>{/if}
 				{/if}
 			</div>
 		{/if}

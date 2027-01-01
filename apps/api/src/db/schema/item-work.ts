@@ -78,6 +78,8 @@ export const container = pgTable(
 		effort: text("effort"),
 		additions: integer("additions").notNull().default(0),
 		deletions: integer("deletions").notNull().default(0),
+		/** Files its diff touches, over every worktree (runner 0.74.1+; 0 until its next measure). */
+		filesChanged: integer("files_changed").notNull().default(0),
 		createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
 		/** Who pressed Work: they are told when it finishes or needs something. */
 		startedBy: text("started_by").references(() => user.id, { onDelete: "set null" }),
@@ -140,6 +142,8 @@ export const container = pgTable(
 export interface RepoStats {
 	additions: number;
 	deletions: number;
+	/** Files the diff touches. Missing on rows measured before runner 0.74.1. */
+	files?: number;
 	commits: number;
 	dirty: number;
 	pushed: boolean;

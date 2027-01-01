@@ -70,7 +70,7 @@ class FileCache {
 		this.#watch(projectId);
 		if (!this.#files.has(key)) this.#store(key, LOADING);
 		try {
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: projectId }, query: { ...rootQuery(root), path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws: projectId }, query: { ...rootQuery(root), path } } }));
 			const lines = file.binary ? [] : await highlightLines(file.content, path);
 			this.#store(key, { status: "ready", lines, text: file.binary ? "" : file.content, binary: file.binary, truncated: file.truncated, error: null });
 		} catch (err) {

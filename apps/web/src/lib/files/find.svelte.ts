@@ -19,8 +19,8 @@ export interface FindClient {
 const query = (place: FindPlace) => (place.scope === "repo" ? { scope: "repo" as const, repo: place.repo } : { scope: "workspace" as const });
 
 export const findApi: FindClient = {
-	files: (ws, place) => unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws }, query: query(place) } })),
-	grep: (ws, place, q) => unwrap(api.GET("/v1/workspaces/{ws}/fs/grep", { params: { path: { ws }, query: { ...query(place), q } } })),
+	files: (ws, place) => unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws }, query: query(place) } })),
+	grep: (ws, place, q) => unwrap(api.GET("/v1/projects/{ws}/fs/grep", { params: { path: { ws }, query: { ...query(place), q } } })),
 };
 
 const placeKey = (place: FindPlace) => (place.scope === "repo" ? `repo:${place.repo}` : "workspace");

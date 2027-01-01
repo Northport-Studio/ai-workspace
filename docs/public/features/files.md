@@ -5,7 +5,7 @@ description: Browse a project's files in the Files app, upload, rename and move 
 section: How-to
 group: Plan in docs
 order: 3
-updated: 2026-12-31
+updated: 2027-01-01
 covers:
   - apps/web/src/lib/files/**
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/files/**
@@ -66,9 +66,11 @@ In the desktop app's **Yard** window, the inspector's **⋯** menu has **Keep on
 this Mac** (**Keep on this computer** on Windows and Linux): the file or folder
 stays downloaded on this computer, even when it keeps the rest of the project
 on demand, and its Sync reads **Kept**. Choose it again to let it go. **Copies**
-marks the machines that keep it. A Keep belongs to one machine; the web app,
-which has no machine of its own, shows other machines' Keeps but cannot set
-them.
+marks the machines that keep it. A Keep belongs to one machine. In the web
+app, which has no machine of its own, the **⋯** menu has **Keep downloaded
+on** instead: pick one of the computers you manage (your own, or the
+organization's if you are an admin) to keep the entry there, and pick it again
+to let it go. A tick marks the computers that keep it.
 
 **Show in Finder** (**Show in Explorer**, **Show in folder**) opens the
 computer's file manager on the entry. It is only in the desktop app, and only
@@ -187,4 +189,6 @@ When an agent links a file it made for you in a reply or a report, a
 A doc, and a Markdown file opened in Files, have **Export** with **Markdown
 (.md)** and **PDF**. **Markdown (.md)** saves the text. **PDF** opens your
 browser's print dialog on the rendered page alone; choose **Save as PDF**
-there. The PDF is made in your browser: nothing is sent anywhere.
+there. The PDF is made in your browser: nothing is sent anywhere. A note's PDF
+draws its math (`$…$` and `$$…$$`) as a doc's PDF does; see
+[Math](docs.md#math).

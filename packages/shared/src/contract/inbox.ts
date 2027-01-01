@@ -70,6 +70,8 @@ export const InboxRun = z
 		step: z.string().nullable(),
 		additions: z.number().int(),
 		deletions: z.number().int(),
+		/** Files the diff touches ("3 files"); 0 until a runner of 0.74.1 or later measures it. */
+		files: z.number().int().default(0),
 	})
 	.meta({ id: "InboxRun" });
 export type InboxRun = z.infer<typeof InboxRun>;

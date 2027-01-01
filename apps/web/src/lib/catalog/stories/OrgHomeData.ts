@@ -46,6 +46,7 @@ export const HOME: OrgHome = {
 	machines: [
 		{ id: "rn_studio", name: "Studio Mac", kind: "computer", online: true, lastSeenAt: at(0), cpuPercent: 34 },
 		{ id: "rn_box", name: "Build box", kind: "box", online: true, lastSeenAt: at(-1), cpuPercent: 71 },
+		{ id: "rn_laptop", name: "Office iMac", kind: "computer", online: false, lastSeenAt: at(-180), canManage: true },
 		{ id: "rn_phone", name: "Hannah's phone", kind: "phone", online: false, lastSeenAt: at(-600) },
 	],
 	activity: [

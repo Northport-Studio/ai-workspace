@@ -6,6 +6,8 @@
 	import { timeAgo } from "@yard/shared";
 	import type { OrgHome } from "@yard/shared/contract";
 	import { Button, Icon, MachineMeter } from "@yard/shared/ui";
+	import { SvelteSet } from "svelte/reactivity";
+	import { canWake, wakeMachine, type WakeClient } from "#lib/machines/wake.ts";
 
 	interface Props {
 		org: string;
@@ -16,9 +18,23 @@
 		projects?: OrgHome["projects"];
 		/** Where new work runs by default: the person's own computer, or a box. */
 		runDefault?: OrgHome["runDefault"];
+		/** Where Wake goes; the API by default (the catalog passes a stand-in). */
+		wakeClient?: WakeClient;
 	}
 
-	let { org, machines, yours = null, projects = [], runDefault }: Props = $props();
+	let { org, machines, yours = null, projects = [], runDefault, wakeClient }: Props = $props();
+
+	// Wake goes the way the Machines page's does (`wakeMachine`): the API picks a machine on its network to send it.
+	const waking = new SvelteSet<string>();
+	async function wake(id: string) {
+		if (waking.has(id)) return;
+		waking.add(id);
+		try {
+			await wakeMachine(id, org, wakeClient ? { client: wakeClient } : {});
+		} finally {
+			waking.delete(id);
+		}
+	}
 
 	function detail(m: OrgHome["machines"][number]): string {
 		const on = projects.filter((p) => p.machine?.id === m.id).map((p) => p.name);
@@ -36,7 +52,10 @@
 		<span class="p-card-actions"><a class="p-btn ghost sm" href={`/${org}/settings/machines`}>Manage</a></span>
 	</div>
 	{#each machines as m (m.id)}
-		<MachineMeter name={m.name} kind={m.kind === "box" ? "box" : "computer"} online={m.online} detail={detail(m)} gauges={cpu(m)} />
+		{#snippet wakeButton()}
+			<Button size="sm" variant="ghost" icon="alarm-clock" loading={waking.has(m.id)} onclick={() => wake(m.id)} data-home-wake={m.name}>Wake</Button>
+		{/snippet}
+		<MachineMeter name={m.name} kind={m.kind === "box" ? "box" : "computer"} online={m.online} detail={detail(m)} gauges={cpu(m)} action={canWake(m) ? wakeButton : undefined} />
 	{:else}
 		<div class="empty" data-home-no-machine>
 			{#if yours}

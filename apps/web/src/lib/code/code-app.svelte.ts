@@ -103,9 +103,9 @@ export interface CommitIO {
 }
 
 export const httpCommitIO: CommitIO = {
-	commit: async (ws, root, message) => (await unwrap(api.POST("/v1/workspaces/{ws}/git/commit", { params: { path: { ws }, query: rootQuery(root) }, body: { message } }))).sha,
-	commitAll: async (ws, container, message) => await unwrap(api.POST("/v1/workspaces/{ws}/code/commit", { params: { path: { ws } }, body: { container, message } })),
-	worktrees: async (ws, container) => (await unwrap(api.GET("/v1/workspaces/{ws}/code/worktrees", { params: { path: { ws }, query: { container } } }))).worktrees,
+	commit: async (ws, root, message) => (await unwrap(api.POST("/v1/projects/{ws}/git/commit", { params: { path: { ws }, query: rootQuery(root) }, body: { message } }))).sha,
+	commitAll: async (ws, container, message) => await unwrap(api.POST("/v1/projects/{ws}/code/commit", { params: { path: { ws } }, body: { container, message } })),
+	worktrees: async (ws, container) => (await unwrap(api.GET("/v1/projects/{ws}/code/worktrees", { params: { path: { ws }, query: { container } } }))).worktrees,
 };
 
 /** "5 files in 2 repos" for a worktree root (all its project's repos commit together), "3 files" otherwise. */

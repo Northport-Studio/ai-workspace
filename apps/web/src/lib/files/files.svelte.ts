@@ -301,7 +301,7 @@ export class WorkspaceFiles {
 					this.#report(again, name, say);
 					return again;
 				}
-				const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(home), dir: COPY_DIR, move: false } }));
+				const result = await unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(home), dir: COPY_DIR, move: false } }));
 				path = result.path;
 				copied = true;
 				const block = await this.#place(canvas, path, options.at);
@@ -457,7 +457,7 @@ export class WorkspaceFiles {
 		const key = this.busyKey(source.root, source.path);
 		this.busy = key;
 		try {
-			const result = await unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
+			const result = await unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws: this.#ws } }, body: { from: { ...rootQuery(source.root), path: source.path }, to: rootQuery(to), move } }));
 			const where = to.scope === "workspace" ? "the workspace" : this.projectTitle(to.container ?? "");
 			const said = `${move ? "Moved" : "Copied"} ${name} to ${where} (${rootLabel(to)}/${result.path}${source.dir ? "/" : ""})`;
 			// The runner announces the change; the trees on screen do not wait for it.
@@ -522,7 +522,7 @@ export class WorkspaceFiles {
 		const session = this.session;
 		this.removing = true;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths }, ...(options.keepalive ? { keepalive: true } : {}) }));
+			await unwrap(api.POST("/v1/projects/{ws}/fs/remove", { params: { path: { ws: this.#ws }, query: rootQuery(root) }, body: { paths }, ...(options.keepalive ? { keepalive: true } : {}) }));
 			const tree = this.#trees.get(rootKey(root));
 			tree?.clearSelection();
 			// The runner announces the change; the tree on screen does not wait for it. Quiet, the list was hiding
@@ -548,7 +548,7 @@ export class WorkspaceFiles {
 	/** "Download as zip" on a folder: every file under it, zipped here (a project folder with no git, plan 11). */
 	async downloadFolder(root: CodeRoot, path: string, name = nameOf(path) || rootLabel(root)): Promise<void> {
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: rootQuery(root) } }));
 			const count = await saveFolder(list.files, (p) => rawFileUrl(this.#ws, root, p), name, path.replace(/\/+$/, ""));
 			this.session.toast(`Zipped ${plural(count, "file")}${list.truncated ? " (the list was cut short)" : ""}`);
 		} catch (err) {
@@ -578,7 +578,7 @@ export class WorkspaceFiles {
 		let paths = [path];
 		if (dir) {
 			try {
-				const { files } = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: { scope: "workspace" } } }));
+				const { files } = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: this.#ws }, query: { scope: "workspace" } } }));
 				paths = files.filter((file) => file.startsWith(`${path}/`)).sort();
 			} catch {
 				paths = [];
@@ -613,7 +613,7 @@ export class WorkspaceFiles {
 		const filesBefore = new Map(live ? members.map((block) => [block.id, planTakeFiles(live.doc, [block]).move.map((file) => file.path)]) : []);
 		const moved = new Map<string, string>();
 		const move = (path: string, dir: string) =>
-			unwrap(api.POST("/v1/workspaces/{ws}/fs/transfer", { params: { path: { ws } }, body: { from: { scope: "container", container, path }, to: { scope: "workspace" }, dir, move: true } }));
+			unwrap(api.POST("/v1/projects/{ws}/fs/transfer", { params: { path: { ws } }, body: { from: { scope: "container", container, path }, to: { scope: "workspace" }, dir, move: true } }));
 		for (const file of plan.move) {
 			try {
 				let result;

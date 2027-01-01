@@ -1282,6 +1282,13 @@
       "when": 1798732943792,
       "tag": "0182_wealthy_crusher_hogan",
       "breakpoints": true
+    },
+    {
+      "idx": 183,
+      "version": "7",
+      "when": 1798764763439,
+      "tag": "0183_worthless_cable",
+      "breakpoints": true
     }
   ]
 }

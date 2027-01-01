@@ -61,17 +61,17 @@ export function httpRuns(): RunsApi {
 export function httpTests(): TestsApi {
 	return {
 		runs: (org, query) => unwrap(api.GET("/v1/orgs/{org}/runs", { params: { path: { org }, query: clean({ ...query, kind: "test" satisfies RunKind }) as RunQuery } })),
-		repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos,
+		repos: async (ws) => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos,
 		config: async (ws, id) => {
 			try {
-				return await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/config", { params: { path: { ws, id } } }));
+				return await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/tests/config", { params: { path: { ws, id } } }));
 			} catch (err) {
 				if (err instanceof ApiRequestError && err.status === 404) return null;
 				throw err;
 			}
 		},
-		baseline: (ws, id) => unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
-		retake: (ws, id) => unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
+		baseline: (ws, id) => unwrap(api.GET("/v1/projects/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
+		retake: (ws, id) => unwrap(api.POST("/v1/projects/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })),
 	};
 }
 

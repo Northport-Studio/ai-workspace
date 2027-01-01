@@ -45,7 +45,7 @@ const storage = createRoute({ method: "patch", path: "/runners/{id}/storage", ta
 const keep = createRoute({ method: "put", path: "/runners/{id}/keep", tags, summary: "The projects a machine always keeps, whatever its mode", request: { params: IdParam, body: jsonBody(PutMachineKeepBody) }, responses: { 200: jsonRes(MachineList), ...errorResponses } });
 const policy = createRoute({ method: "patch", path: "/orgs/{org}/machine-policy", tags, summary: "When a primary fills up, when to warn, how long on-demand copies stay (org admins)", request: { params: OrgParam, body: jsonBody(PatchMachinePolicyBody) }, responses: { 200: jsonRes(MachinePolicy), ...errorResponses } });
 const code = createRoute({ method: "post", path: "/orgs/{org}/machine-codes", tags, summary: "A one-time code that adds a machine (15 minutes, once); an org machine for admins, a personal one otherwise", request: { params: OrgParam, body: jsonBody(CreateMachineCodeBody) }, responses: { 200: jsonRes(MachineCode), ...errorResponses } });
-const wake = createRoute({ method: "post", path: "/runners/{id}/wake", tags, summary: "Wake a sleeping machine with Wake-on-LAN, sent by another online machine on its network (its owner, or org admins for an org machine)", request: { params: IdParam, body: jsonBody(WakeMachineBody) }, responses: { 200: jsonRes(WakeMachineResult), ...errorResponses } });
+const wake = createRoute({ method: "post", path: "/runners/{id}/wake", tags, summary: "Wake a sleeping machine with Wake-on-LAN, sent by an online machine on its network that the caller may use (its owner, or org admins for an org machine)", request: { params: IdParam, body: jsonBody(WakeMachineBody) }, responses: { 200: jsonRes(WakeMachineResult), ...errorResponses } });
 const redeem = createRoute({ method: "post", path: "/machine-codes/redeem", tags, summary: "Add a machine with a one-time code (no sign-in; rate-limited)", request: { body: jsonBody(RedeemMachineCodeBody) }, responses: { 200: jsonRes(RedeemedMachine), ...errorResponses } });
 
 const policyOf = (o: OrgDb): MachinePolicy => ({
@@ -67,22 +67,50 @@ export function storagePolicy(mode: MachineStorageMode, opts: { kept: boolean; f
 	return { mode, keep, ...(mode === "newest" && budget != null ? { budgetBytes: budget } : {}), ...(mode === "on_demand" ? { keepDays: opts.keepDays, ...(opts.openedAt ? { openedAt: opts.openedAt.getTime() } : {}) } : {}) };
 }
 
-type WakeTarget = Pick<MachineDb, "id" | "kind" | "capabilities">;
-type Waker = Pick<MachineDb, "id" | "name" | "displayName" | "kind" | "capabilities">;
+type WakeTarget = Pick<MachineDb, "id" | "kind" | "capabilities"> & Partial<Pick<MachineDb, "lastPublicIp">>;
+type Waker = Pick<MachineDb, "id" | "name" | "displayName" | "kind" | "capabilities"> & Partial<Pick<MachineDb, "lastPublicIp">>;
 
 /**
- * How a sleeping machine gets woken: by another online machine on the same network (same broadcast address) that can
- * send the Wake-on-LAN packet. Each refusal says why, as a 409 the web shows as it is.
+ * How near a relay is to the machine to wake, best first: `lan`, the same LAN (same broadcast address) behind the same
+ * public address; `lan_unverified`, the same broadcast address where one of them has no public address known (a home
+ * network's 192.168.1.255 is everyone's, so a known, different public address rules it out); `site`, another subnet
+ * behind the same public address, which gets a directed broadcast the router may pass. Null: not on its network.
  */
-export function wakePlan(target: WakeTarget, machines: Waker[], isOnline: (id: string) => boolean): { via: Waker; mac: string; broadcast: string } {
+export function wakeReach(target: { broadcast: string; publicIp: string | null }, w: { broadcast: string | null; publicIp: string | null }): "lan" | "lan_unverified" | "site" | null {
+	const bothIps = !!target.publicIp && !!w.publicIp;
+	if (bothIps && target.publicIp !== w.publicIp) return null;
+	if (w.broadcast === target.broadcast) return bothIps ? "lan" : "lan_unverified";
+	return bothIps ? "site" : null;
+}
+
+const REACH_RANK = { lan: 0, lan_unverified: 1, site: 2 } as const;
+const nameOfMachine = (m: Pick<MachineDb, "name" | "displayName">) => m.displayName ?? m.name;
+
+/**
+ * How a sleeping machine gets woken: by the nearest online machine on its network (`wakeReach`) that can send the
+ * Wake-on-LAN packet, out of `machines`, the ones the caller may use (the route picks them). Each refusal says why, in
+ * words the web shows as they are (409).
+ */
+export function wakePlan(target: WakeTarget, machines: Waker[], isOnline: (id: string) => boolean): { via: Waker; mac: string; broadcast: string; reach: "lan" | "lan_unverified" | "site" } {
 	if (target.kind === "phone") throw new RequestError(409, "cannot_wake_phone", "A phone can't be woken from here. Open Yard on the phone instead.");
 	if (target.kind === "box") throw new RequestError(409, "cannot_wake_box", "A box has no power switch to wake; it starts on its own when a run needs it.");
 	if (isOnline(target.id)) throw new RequestError(409, "already_online", "This machine is already awake.");
 	const info = target.capabilities?.wake;
 	if (!info) throw new RequestError(409, "no_wake_address", "This machine never said how to wake it. Update its runner to 0.74.0 or later and turn on Wake-on-LAN in its network settings, or wake it by hand.");
-	const via = machines.find((w) => w.id !== target.id && w.kind !== "phone" && isOnline(w.id) && w.capabilities?.wake?.broadcast === info.broadcast && (w.capabilities.features ?? []).includes(MACHINE_WAKE_FEATURE));
-	if (!via) throw new RequestError(409, "no_waker", "No other machine is online on its network to send the wake signal. Wake it by hand, or keep one machine on that network awake.");
-	return { via, mac: info.mac, broadcast: info.broadcast };
+	const up = machines.filter((w) => w.id !== target.id && w.kind !== "phone" && isOnline(w.id));
+	if (!up.length) throw new RequestError(409, "no_waker", "None of the machines you can use is online to send the wake signal. Wake it by hand, or keep one machine on its network awake.");
+	const near = up
+		.map((w) => ({ w, reach: wakeReach({ broadcast: info.broadcast, publicIp: target.lastPublicIp ?? null }, { broadcast: w.capabilities?.wake?.broadcast ?? null, publicIp: w.lastPublicIp ?? null }) }))
+		.filter((x): x is { w: Waker; reach: "lan" | "lan_unverified" | "site" } => x.reach !== null)
+		.sort((a, b) => REACH_RANK[a.reach] - REACH_RANK[b.reach]);
+	const names = (list: Waker[]) => (list.length > 3 ? `${list.slice(0, 2).map(nameOfMachine).join(", ")} and ${list.length - 2} more` : list.map(nameOfMachine).join(", "));
+	if (!near.length) throw new RequestError(409, "no_waker", `No machine on its network is online to send the wake signal (${names(up)} ${up.length === 1 ? "is" : "are"} online elsewhere). Wake it by hand, or keep one machine on its network awake.`);
+	const able = near.find((x) => (x.w.capabilities?.features ?? []).includes(MACHINE_WAKE_FEATURE));
+	if (!able) {
+		const old = near.map((x) => x.w);
+		throw new RequestError(409, "waker_outdated", `${names(old)} ${old.length === 1 ? "is" : "are"} on its network but can't send the wake signal yet. Update ${old.length === 1 ? "its runner" : "their runners"} to 0.74.0 or later.`);
+	}
+	return { via: able.w, mac: info.mac, broadcast: info.broadcast, reach: able.reach };
 }
 
 export function registerMachineRoutes(v1: App, deps: AppDeps): void {
@@ -296,15 +324,19 @@ export function registerMachineRoutes(v1: App, deps: AppDeps): void {
 		const m = all.find((r) => r.id === c.req.valid("param").id);
 		if (!m) throw new RequestError(404, "runner_not_found");
 		if (!canManage(m, scope)) throw new RequestError(403, "forbidden", m.scope === "org" ? "Only org admins can wake an org machine." : "Only its owner can wake a personal machine.");
-		const plan = wakePlan(m, all, (id) => links.isOnline(id));
+		// The relay is any machine the caller may use: the org's own machines, and their own personal ones. Another
+		// member's personal machine is theirs alone (it may be used only by its owner), so it never sends for someone else.
+		const relays = all.filter((r) => (r.scope === "org" && r.orgId === scope.org.id) || (r.scope === "personal" && r.ownerId === scope.auth.user.id));
+		const plan = wakePlan(m, relays, (id) => links.isOnline(id));
 		try {
 			await links.call(plan.via.id, "machine.wake", { mac: plan.mac, broadcast: plan.broadcast }, { timeoutMs: 10_000 });
 		} catch (err) {
-			throw new RequestError(502, "wake_failed", `${plan.via.displayName ?? plan.via.name} could not send the wake signal: ${err instanceof Error ? err.message : String(err)}`);
+			throw new RequestError(502, "wake_failed", `${nameOfMachine(plan.via)} could not send the wake signal: ${err instanceof Error ? err.message : String(err)}`);
 		}
-		await audit(deps, c, { actorId: scope.auth.user.id, action: "machine.wake", targetKind: "runner", targetId: m.id, payload: { org: scope.org.id, via: plan.via.id } });
-		const name = plan.via.displayName ?? plan.via.name;
-		return c.json({ via: { id: plan.via.id, name }, message: `Sent the wake signal through ${name}. It shows as online once it is up, usually within a minute.` }, 200);
+		await audit(deps, c, { actorId: scope.auth.user.id, action: "machine.wake", targetKind: "runner", targetId: m.id, payload: { org: scope.org.id, via: plan.via.id, reach: plan.reach } });
+		const name = nameOfMachine(plan.via);
+		const where = plan.reach === "site" ? " (from another part of its network: it arrives if the router passes it on)" : "";
+		return c.json({ via: { id: plan.via.id, name }, message: `Sent the wake signal through ${name}${where}. It shows as online once it is up, usually within a minute.` }, 200);
 	});
 
 	v1.openapi(policy, async (c) => {

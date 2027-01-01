@@ -15,7 +15,7 @@ export interface RepoFile {
 
 /** The repositories connected to the workspace. */
 export async function workspaceRepos(ws: string): Promise<WorkspaceRepo[]> {
-	return (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos;
+	return (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos;
 }
 
 /** Every file of every repository of the workspace. A repository whose files cannot be read gives none. */
@@ -24,7 +24,7 @@ export async function allRepoFiles(ws: string): Promise<RepoFile[]> {
 	const lists = await Promise.all(
 		repos.map(async (item) => {
 			try {
-				const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws }, query: { scope: "repo", repo: item.repo.slug } } }));
+				const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws }, query: { scope: "repo", repo: item.repo.slug } } }));
 				return list.files.map((path: string) => ({ id: `${item.repo.id}:${path}`, repoId: item.repo.id, repo: item.repo.fullName, path }));
 			} catch {
 				return [];

@@ -11,7 +11,8 @@
 	import { AgentMark, Avatar, Badge, Button, EmptyState, Icon, IconButton, Kanban, Menu, MenuDivider, MenuItem, Segmented, Skeleton, type KanbanColumn } from "@yard/shared/ui";
 	import type { Snippet } from "svelte";
 	import { BOARD_COLUMNS, type BoardCard, type BoardColumnId, type BoardState } from "./board.svelte.ts";
-	import { PRIORITY_MARKS } from "./format.ts";
+	import { PRIORITY_MARKS, runLabel } from "./format.ts";
+	import ItemMarks from "./ItemMarks.svelte";
 
 	interface Props {
 		board: BoardState;
@@ -56,6 +57,7 @@
 
 {#snippet itemCard(c: BoardCard)}
 	{@const priority = PRIORITY_MARKS[c.item.priority]}
+	{@const run = runLabel(c.item.run)}
 	<div class="p-kcard-top" data-card-id={c.id} data-board-card={c.column} data-queued={c.queued || undefined}>
 		{#if c.agent}<AgentMark {...c.agent} size="sm" title={c.agentLabel ?? c.agent.title} />{/if}
 		<span class="p-mono">{c.key}</span>
@@ -64,6 +66,13 @@
 		{#if c.person && !c.agent}<span class="p-ml-auto person" title={c.person}><Avatar name={c.person} size={20} /></span>{/if}
 	</div>
 	<div class="p-kcard-title" class:p-c2={c.column === "shipped"}>{c.title}</div>
+	<!-- The list row's marks: what its merge waits on, its labels, and its latest run. -->
+	{#if c.item.blockedBy?.length || c.item.labels?.length || run}
+		<div class="marks" data-board-card-marks>
+			<ItemMarks item={c.item} />
+			{#if run}<span class="p-c3 p-sm p-ell" data-board-card-run>{run}</span>{/if}
+		</div>
+	{/if}
 	{#if c.column === "planned"}
 		{#if cardStart || c.step}
 			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -212,6 +221,16 @@
 	}
 	.board :global(.p-col-body) {
 		overflow-y: auto;
+	}
+	.marks {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s1);
+		min-width: 0;
+	}
+	.marks :global(.wk-blocked) {
+		margin-left: 0;
 	}
 	.board :global(.wk-colsep) {
 		flex: none;

@@ -119,7 +119,7 @@ export class ChatTabs {
 		const query = this.containerId ? { container: this.containerId } : {};
 		try {
 			const [list, mine] = await Promise.all([
-				unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query } })),
+				unwrap(api.GET("/v1/projects/{ws}/chats", { params: { path: { ws }, query } })),
 				// The workspace itself has no chat of its own any more: only a project has one of this person's.
 				this.containerId ? unwrap(api.GET("/v1/workspaces/{ws}/chat", { params: { path: { ws }, query } })) : null,
 			]);
@@ -191,7 +191,7 @@ export class ChatTabs {
 		this.working = true;
 		try {
 			const ws = this.host.workspaceId();
-			this.add(await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
+			this.add(await unwrap(api.POST("/v1/projects/{ws}/chats", { params: { path: { ws }, query: this.containerId ? { container: this.containerId } : {} } })));
 			return true;
 		} catch (err) {
 			toasts.show(errorText(err), "error");

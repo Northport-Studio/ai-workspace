@@ -37,15 +37,17 @@ Done: Files' **Sync: any** chip and `sync:` words; **Keep on this Mac** (`machin
 runner pulls or evicts at once) and **Show in Finder** (`POST …/files/reveal`, `files.reveal`, desktop app only);
 Photos' source machine (`photo.source_machine_id`, from the sync version vector) and place (`apps/api/src/lib/places.ts`,
 offline, the nearest of ~330 towns within 60 km); **Wake** (`POST /v1/runners/{id}/wake`, Wake-on-LAN sent by
-another online machine on the same broadcast, with a refusal in words). Still open:
+another online machine on the same broadcast, with a refusal in words). Since 0.74.1: the web's **Keep downloaded
+on** picks one of the caller's computers; Wake's relay is any org machine or the caller's own, picked by network
+(same broadcast behind the same public address first, then another subnet behind it; `machine.last_public_ip`, set at
+connect behind `TRUST_PROXY`), with Wake on the org home's Machines card; the inbox run shows its files changed
+(`container.files_changed`). Still open:
 
-- **Keep from the web for another machine.** The web app shows every machine's Keeps but sets them only in the
-  desktop app's window, which knows its machine; a per-machine Keep list on Settings → Machines → one machine would
-  cover the rest.
 - **Places finer than a town.** The bundled list names the nearest larger town; a village or a park needs a bigger
   offline table (GeoNames cities1000, ~2 MB), which would go to the API's data, not the web bundle.
-- **Wake across networks.** Wake needs another of the caller's machines on the sleeping one's broadcast address;
-  waking through a router (directed broadcast, or a box on the same LAN) is not tried.
+- **Wake without a trusted proxy.** Without `TRUST_PROXY` the API knows no public address, so two homes on the same
+  router range (192.168.1.255) look like one network and a relay in the other home may be tried; the runner could
+  report its gateway's MAC to tell them apart.
 - **The desktop shell.** `open_web` sets `window.__YARD_DESKTOP__` only on a new "Yard" window; a window already open
   learns its machine on the next start.
 

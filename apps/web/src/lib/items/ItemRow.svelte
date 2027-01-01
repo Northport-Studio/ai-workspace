@@ -12,9 +12,10 @@
 	 */
 	import type { Snippet } from "svelte";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, LabelTag, Progress, setItemDrag } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, Progress, setItemDrag } from "@yard/shared/ui";
+	import ItemMarks from "./ItemMarks.svelte";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
-	import { agentBadge, itemEntity, labelColor, PRIORITY_MARKS, runLabel, shortAgo } from "./format.ts";
+	import { agentBadge, itemEntity, PRIORITY_MARKS, runLabel, shortAgo } from "./format.ts";
 	import type { RowWork } from "./row-work.ts";
 	import type { ItemTab } from "./tabs.ts";
 
@@ -88,11 +89,7 @@
 			{#if mark || assignee}<ItemStatusIcon status={item.status} />{/if}
 			<span class="key p-mono p-c3">{item.key}</span>
 			<span class="title p-ell" class:gone={!!item.deletedAt}>{item.title}</span>
-			{#if item.blockedBy?.length}
-				{@const keys = item.blockedBy.map((b) => b.key).join(", ")}
-				<span class="wk-blocked" title={`Merge waits on ${keys}`} data-item-row-blocked><Icon name="circle-slash" size={12} />{item.blockedBy[0]!.key}{#if item.blockedBy.length > 1}<span class="p-c3">+{item.blockedBy.length - 1}</span>{/if}</span>
-			{/if}
-			{#each item.labels ?? [] as l (l.id)}<LabelTag color={labelColor(l.color)} class="label">{l.name}</LabelTag>{/each}
+			<ItemMarks {item} />
 			{#if !multi && work?.note}<span class="note p-c3" data-item-row-note>{work.note}</span>
 			{:else if !multi && run}<span class="note p-c3" data-item-row-run>{run}</span>{/if}
 		</span>
@@ -180,7 +177,7 @@
 	}
 	@container items-list (max-width: 460px) {
 		.main :global(.label),
-		.wk-blocked {
+		.main :global(.wk-blocked) {
 			display: none;
 		}
 	}

@@ -91,11 +91,23 @@ Open a machine to see:
 ## Wake a sleeping computer {#wake}
 
 **Wake** sends a Wake-on-LAN signal to an offline computer. Yard cannot reach a
-sleeping machine itself, so another of your machines that is online on the
-same network sends it; the message says which ("Sent a wake signal through
-lee-mbp"). The computer must have Wake-on-LAN turned on in its settings, and
-it must have run Yard 0.74.0 or later while it was awake, so Yard knows its
-network address.
+sleeping machine itself, so a machine that is online on the same network sends
+it; the message says which ("Sent a wake signal through lee-mbp"). That can be
+any of the organization's machines, or one of your own personal ones; another
+person's personal machine never sends it for you. The computer must have
+Wake-on-LAN turned on in its settings, and it must have run Yard 0.74.0 or
+later while it was awake, so Yard knows its network address.
+
+Yard picks the nearest machine: one on the same local network first, then one
+on another part of the same network (the same internet address, another
+subnet; the signal arrives if the router passes it on). A machine that last
+connected from a different internet address is on another network, even when
+its local addresses look the same, and is never picked. Yard knows the
+internet address only when the server runs behind a trusted proxy
+(`TRUST_PROXY`); without it, the local network alone decides.
+
+**Wake** is on the Machines page, on a machine's own page, on the organization
+home's **Machines** card, and on a project whose machine is offline.
 
 Yard says why when it cannot wake one:
 
@@ -103,7 +115,10 @@ Yard says why when it cannot wake one:
 - a box (a remote machine) starts on its own when a run needs it;
 - it is already online;
 - Yard has no network address for it yet: start Yard on it once;
-- no other machine of yours is online on its network.
+- none of the machines you can use is online;
+- no machine on its network is online (it names the ones online elsewhere);
+- the machines on its network run a Yard too old to send it: update them to
+  0.74.0 or later.
 
 Personal computers are woken by their owner; the organization's by its admins.
 

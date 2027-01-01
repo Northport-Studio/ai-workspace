@@ -338,7 +338,8 @@
     "dot",
     "ticket",
     "window-maximize",
-    "window-restore"
+    "window-restore",
+    "tablet"
   ],
   "yard": {
     "close": "x",

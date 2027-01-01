@@ -154,7 +154,7 @@ export function frameApi(input: FrameApiInput): FrameApi {
 				.catch(() => []);
 			const changes = Promise.all(
 				project.repos.slice(0, 4).map((repo) =>
-					unwrap(api.GET("/v1/workspaces/{ws}/git/diff-files", { params: { path: { ws: input.workspaceId }, query: { scope: "worktree", container: project.slug, repo: repo.slug, target: `base:${repo.base}` } } }))
+					unwrap(api.GET("/v1/projects/{ws}/git/diff-files", { params: { path: { ws: input.workspaceId }, query: { scope: "worktree", container: project.slug, repo: repo.slug, target: `base:${repo.base}` } } }))
 						.then((r) => ({ repo: repo.slug, files: r.files }))
 						.catch(() => ({ repo: repo.slug, files: [] })),
 				),
@@ -167,7 +167,7 @@ export function frameApi(input: FrameApiInput): FrameApi {
 						})
 					: null,
 				// The pictures live in the project's directory; while its computer is away there are none to list.
-				unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: input.workspaceId }, query: { scope: "container", container: project.slug } } })).catch(() => null),
+				unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: input.workspaceId }, query: { scope: "container", container: project.slug } } })).catch(() => null),
 			]);
 			const state = project.closedAt ? "closed" : project.status === "ready" ? project.agentState : project.status;
 			return {

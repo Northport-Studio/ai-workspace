@@ -6,7 +6,7 @@ import type { OutputsApi } from "./outputs.svelte.ts";
 
 export function httpOutputs(): OutputsApi {
 	return {
-		files: async (ws, container) => (await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws }, query: { scope: "container", container } } }))).files,
+		files: async (ws, container) => (await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws }, query: { scope: "container", container } } }))).files,
 		report: async (id) => (await unwrap(api.GET("/v1/containers/{id}/report", { params: { path: { id } } }))).text ?? null,
 		capture: async (ws, body) => await unwrap(api.POST("/v1/workspaces/{ws}/screenshots", { params: { path: { ws } }, body: { ...body, addToCanvas: false } })),
 		record: async (ws, body) => await unwrap(api.POST("/v1/workspaces/{ws}/recordings", { params: { path: { ws } }, body })),

@@ -52,9 +52,9 @@ export default [
 		note: "the selected entry: preview, actions, properties, the machines with a copy, the last versions with Restore",
 		render: FilesBrowseStory,
 		frame: { width: 360 },
-		argTypes: { state: { control: "select", options: ["doc", "image", "confirm", "outdated", "none", "mod view", "desktop", "insert"] } },
+		argTypes: { state: { control: "select", options: ["doc", "image", "confirm", "outdated", "none", "mod view", "desktop", "web keep", "insert"] } },
 		args: { kind: "FileInspector", state: "doc" },
-		presets: { Doc: {}, Image: { state: "image" }, "Insert into a doc": { state: "insert" }, "Restore confirm": { state: "confirm" }, "Old runner": { state: "outdated" }, Nothing: { state: "none" }, "A mod's file view": { state: "mod view" }, "Desktop: Keep and Show in Finder": { state: "desktop" } },
+		presets: { Doc: {}, Image: { state: "image" }, "Insert into a doc": { state: "insert" }, "Restore confirm": { state: "confirm" }, "Old runner": { state: "outdated" }, Nothing: { state: "none" }, "A mod's file view": { state: "mod view" }, "Desktop: Keep and Show in Finder": { state: "desktop" }, "Web: Keep downloaded on a machine": { state: "web keep" } },
 	}),
 	defineStory({
 		component: "DocHistory",

@@ -34,7 +34,19 @@
 							{ type: "file", title: "retry.test.ts" },
 							{ type: "paragraph", title: "plan.md ¶ Docs" },
 						],
-						runs: [{ agent: agentMarkFor("claude"), title: "Fix the retry test", status: "running", sub: "3 tool calls" }],
+						runs: [
+							{
+								agent: agentMarkFor("claude"),
+								title: "Fix the retry test",
+								status: "running",
+								sub: "Run #14 · 2 research docs used",
+								href: "#run-14",
+								research: [
+									{ id: "res-1", title: "Retry with backoff", href: "#res-1", label: "Topic · v3" },
+									{ id: "res-2", title: "Flaky test triage", href: "#res-2", label: "Overview · v1" },
+								],
+							},
+						],
 						actions: [
 							{ label: "Make item", icon: "circle-dot", onclick: () => {} },
 							{ label: "Open diff", icon: "git-compare", primary: true, onclick: () => {} },

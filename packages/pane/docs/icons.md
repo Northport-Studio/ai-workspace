@@ -2,7 +2,7 @@
 
 ## The sprite
 
-- One file: `assets/icons/icons.svg`, 339 `<symbol>`s with ids `i-<name>`, Lucide shapes on a 24 x 24 viewBox,
+- One file: `assets/icons/icons.svg`, 340 `<symbol>`s with ids `i-<name>`, Lucide shapes on a 24 x 24 viewBox,
   `fill="none" stroke="currentColor"`, round caps and joins.
 - Every platform uses this sprite (see `platforms.md`); web pages reference it with `<use href>`.
 - The names are listed once each in `assets/icons/names.json` (`names`, export `@yard/pane/icons/names.json`).
@@ -97,7 +97,7 @@ both are not listed. `names.json` keeps this map as `yard`.
 | `feedback` | `message-square-text` | `trash` | `trash-2` |
 
 Added in 0.2 for Yard: `target`, `message-square-text`, `megaphone`, `rows-2`, `github`, `book-marked`, `sheet`,
-`dot`, `ticket` (Lucide, ISC) and `window-maximize`, `window-restore` (Yard's window buttons).
+`dot`, `ticket`, `tablet` (Lucide, ISC) and `window-maximize`, `window-restore` (Yard's window buttons).
 
 ## The `{i:name}` shorthand
 

@@ -151,6 +151,8 @@ export const projectMethods = {
 					branch: z.string().nullable(),
 					additions: z.number().int(),
 					deletions: z.number().int(),
+					/** Files the diff against the base touches (`N files changed`). Since 0.74.1; a runner from before sends none. */
+					files: z.number().int().default(0),
 					dirty: z.number().int(),
 					commits: z.number().int(),
 					pushed: z.boolean(),

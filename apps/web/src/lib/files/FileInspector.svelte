@@ -12,7 +12,7 @@
 	import type { TextPreview } from "./preview.svelte.ts";
 	import type { ProvenanceRef } from "./provenance.svelte.ts";
 	import { bundleType, iconOf, nameSplit } from "./row-look.ts";
-	import { MACHINE_ICON } from "./sync.ts";
+	import { type KeepChoice, MACHINE_ICON } from "./sync.ts";
 
 	/** The preview's first lines, numbered (`.p-codeblock`). */
 	const PREVIEW_LINES = 40;
@@ -57,6 +57,8 @@
 		onattach,
 		keep = null,
 		onkeep,
+		keepOn = null,
+		onkeepon,
 		keptOn = [],
 		reveal = null,
 		onreveal,
@@ -111,6 +113,9 @@
 		/** "Keep on this Mac" in the ⋯ menu: the desktop app's, null on the web. */
 		keep?: { label: string; on: boolean; busy: boolean } | null;
 		onkeep?: () => void;
+		/** "Keep downloaded on" in the ⋯ menu on the web, with no machine of its own: the caller's computers (`keepChoices`). */
+		keepOn?: { machines: KeepChoice[]; busy: boolean } | null;
+		onkeepon?: (machineId: string) => void;
 		/** The machines a Keep holds this entry on: "Kept" beside them under Copies. */
 		keptOn?: string[];
 		/** "Show in Finder": the desktop app's, null on the web. */
@@ -193,6 +198,16 @@
 					{#if keep && onkeep}
 						<MenuDivider />
 						<MenuItem icon="pin" checked={keep.on} toggle disabled={keep.busy} onselect={pick(onkeep)}>{keep.label}</MenuItem>
+					{:else if keepOn?.machines.length && onkeepon}
+						<MenuDivider />
+						<MenuItem icon="pin" submenuLabel="Machines">
+							Keep downloaded on
+							{#snippet submenu()}
+								{#each keepOn.machines as m (m.id)}
+									<MenuItem checked={m.on} toggle disabled={keepOn.busy} onselect={pick(() => onkeepon(m.id))}>{m.name}</MenuItem>
+								{/each}
+							{/snippet}
+						</MenuItem>
 					{/if}
 					{#if reveal && onreveal}<MenuItem icon="folder-open" onselect={pick(onreveal)}>{reveal}</MenuItem>{/if}
 					<MenuDivider />

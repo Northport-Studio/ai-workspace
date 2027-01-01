@@ -53,7 +53,7 @@ export class WorkspaceChats {
 
 	async load(): Promise<void> {
 		try {
-			this.all = (await unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws: this.workspaceId }, query: { doc: "none" } } }))).chats;
+			this.all = (await unwrap(api.GET("/v1/projects/{ws}/chats", { params: { path: { ws: this.workspaceId }, query: { doc: "none" } } }))).chats;
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
@@ -65,7 +65,7 @@ export class WorkspaceChats {
 	/** A new workspace chat, named from its first message: its id, or null (`error` says why). */
 	async create(text: string): Promise<string | null> {
 		try {
-			const made = await unwrap(api.POST("/v1/workspaces/{ws}/chats", { params: { path: { ws: this.workspaceId } }, body: { title: chatTitleOf(text) } }));
+			const made = await unwrap(api.POST("/v1/projects/{ws}/chats", { params: { path: { ws: this.workspaceId } }, body: { title: chatTitleOf(text) } }));
 			void this.load();
 			return made.id;
 		} catch (err) {

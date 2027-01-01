@@ -198,7 +198,7 @@ export class ItemDetailState {
 		this.raw = new ItemRaw(
 			{
 				read: async (ws, path) => {
-					const f = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws }, query: { scope: "workspace", path } } }));
+					const f = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws }, query: { scope: "workspace", path } } }));
 					return f.binary ? null : f.content;
 				},
 			},

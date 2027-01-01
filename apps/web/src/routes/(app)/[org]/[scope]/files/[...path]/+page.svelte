@@ -16,7 +16,9 @@
 	import { objectGroups, ProjectObjects } from "#lib/files/project-objects.svelte.ts";
 	import { FileProvenance } from "#lib/files/provenance.svelte.ts";
 	import { nameParts, renameHint } from "#lib/files/rename.ts";
-	import { folderSync, keptHere, pinHolds, rowSync, syncMachines, syncStatus } from "#lib/files/sync.ts";
+	import { folderSync, keepChoices, keptHere, pinHolds, rowSync, syncMachines, syncStatus } from "#lib/files/sync.ts";
+	import type { MachineRow } from "@yard/shared/contract";
+	import { api, unwrap } from "#lib/api.ts";
 	import { filesApi } from "#lib/files/client.ts";
 	import { keepLabel, revealLabel, thisMachine } from "#lib/desktop/this-machine.ts";
 	import { errorText } from "#lib/format/nav.ts";
@@ -135,6 +137,21 @@
 		const on = !keptHere(path, copies.pins, here.id);
 		const refused = await copies.keep(here.id, path, on);
 		notify(refused ?? (on ? `Keeping ${path.split("/").pop()} on this computer` : `${path.split("/").pop()} downloads when opened`), refused ? "error" : "default");
+	}
+	// On the web there is no "this Mac": Keep downloaded on picks one of the caller's computers (read once per org).
+	let myMachines = $state.raw<MachineRow[]>([]);
+	$effect(() => {
+		const id = org.org?.id;
+		if (here || !id) return;
+		void unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org: id } } }))
+			.then((r) => (myMachines = r.machines))
+			.catch(() => (myMachines = []));
+	});
+	async function toggleKeepOn(machineId: string, path: string) {
+		const on = !keptHere(path, copies.pins, machineId);
+		const name = myMachines.find((m) => m.id === machineId)?.name ?? "that machine";
+		const refused = await copies.keep(machineId, path, on);
+		notify(refused ?? (on ? `Keeping ${path.split("/").pop()} downloaded on ${name}` : `${path.split("/").pop()} downloads when opened on ${name}`), refused ? "error" : "default");
 	}
 	/** Show in Finder: this computer's runner opens its file manager on the entry. */
 	async function reveal(path: string) {
@@ -470,6 +487,8 @@
 		onattach={() => inspector.row && bulk.chooseItem([inspector.row.path])}
 		keep={here && inspector.row ? { label: keepLabel(here), on: keptHere(inspector.row.path, copies.pins, here.id), busy: copies.keeping === inspector.row.path } : null}
 		onkeep={() => inspector.row && void toggleKeep(inspector.row.path)}
+		keepOn={!here && inspector.row ? { machines: keepChoices(myMachines, inspector.row.path, copies.pins), busy: copies.keeping === inspector.row.path } : null}
+		onkeepon={(machineId) => inspector.row && void toggleKeepOn(machineId, inspector.row.path)}
 		keptOn={inspector.row ? copies.pins.filter((p) => pinHolds(p.path, inspector.row!.path)).map((p) => p.machineId) : []}
 		reveal={here ? revealLabel(here) : null}
 		onreveal={() => inspector.row && void reveal(inspector.row.path)}

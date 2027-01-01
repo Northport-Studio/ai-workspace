@@ -111,7 +111,7 @@ export class ExplorerState {
 	async loadFiles(): Promise<void> {
 		const { workspaceId, repo } = this.options;
 		try {
-			const list = await unwrap(api.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo } } }));
+			const list = await unwrap(api.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo } } }));
 			this.files = list.files;
 			this.truncated = list.truncated;
 			this.listError = null;
@@ -187,7 +187,7 @@ export class ExplorerState {
 				this.hasText = false;
 				return;
 			}
-			const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo, path } } }));
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws: workspaceId }, query: { scope: "repo", repo, path } } }));
 			if (request !== this.#request) return;
 			this.notice = file.binary ? "This is a binary file. There is no text to show." : file.truncated ? "This file is large: only its beginning is shown." : null;
 			this.text = file.binary ? "" : file.content;

@@ -328,7 +328,7 @@ export class ProjectContext {
 	}
 
 	async archive(): Promise<void> {
-		this.#apply(await unwrap(api.POST("/v1/workspaces/{ws}/archive", { params: { path: { ws: this.project!.id } } })));
+		this.#apply(await unwrap(api.POST("/v1/projects/{ws}/archive", { params: { path: { ws: this.project!.id } } })));
 	}
 
 	setView(view: string): void {

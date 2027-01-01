@@ -31,6 +31,12 @@ const PAGE = [
 	"---",
 	"",
 	"See [[doc:doc_abc123]](Other doc) and ![chart](uploads/c.png).",
+	"",
+	"Euler: $e^{i\\pi}+1=0$, and [a link with $x_1$](https://example.com/m).",
+	"",
+	"$$",
+	"\\sum_{i=1}^n \\frac{1}{i^2} = \\left( \\begin{matrix} a & b \\\\ c & d \\end{matrix} \\right)",
+	"$$",
 ].join("\n");
 
 const which = (tool: string) => Bun.which(tool);
@@ -61,15 +67,27 @@ describe("export to Word", () => {
 		expect(body).toContain("• ");
 		expect(body).toContain("1. ");
 		expect(body).toContain(`<w:hyperlink r:id="rId2">`);
-		expect(links).toEqual(["https://example.com/a?b=1&c=2"]);
+		expect(links).toEqual(["https://example.com/a?b=1&c=2", "https://example.com/m"]);
+		// Math in a link's text is an equation inside the link.
+		expect(body).toContain(`<w:hyperlink r:id="rId3"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">a link with </w:t></w:r><m:oMath><m:sSub>`);
 	});
 
-	test("math is written as its TeX in the code face; a price stays text", () => {
+	test("math is written as Word equations: inline in the paragraph, a block as its own; a price stays text", () => {
 		const { body } = markdownToWordBody(docMarkdown("M", "Euler: $e^{i\\pi}+1=0$ for $5 and $10.\n\n$$\n\\int_0^1 x\\,dx\n$$"));
-		expect(body).toContain(`<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr><w:t xml:space="preserve">e^{i\\pi}+1=0</w:t>`);
+		expect(body).toContain(`<w:t xml:space="preserve">Euler: </w:t></w:r><m:oMath><m:sSup><m:e>`);
 		expect(body).toContain("for $5 and $10.");
-		expect(body).toContain("\\int_0^1 x\\,dx");
+		expect(body).toContain(`<w:p><m:oMathPara><m:oMath><m:nary><m:naryPr><m:chr m:val="∫"/>`);
+		expect(body).not.toContain("Consolas");
+		expect(body).not.toContain("\\int");
 		expect(body).not.toContain("$$");
+	});
+
+	test("math Word equations cannot hold is written as its TeX in the code face", () => {
+		const { body } = markdownToWordBody(docMarkdown("M", "Struck $\\cancel{x}$ and broken $\\frac{1$.\n\n$$\n\\cancel{y}\n$$"));
+		expect(body).toContain(`<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr><w:t xml:space="preserve">\\cancel{x}</w:t>`);
+		expect(body).toContain(`<w:t xml:space="preserve">\\frac{1</w:t>`);
+		expect(body).toContain(`<w:pStyle w:val="Code"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/></w:rPr><w:t xml:space="preserve">\\cancel{y}</w:t>`);
+		expect(body).not.toContain("<m:oMath");
 	});
 
 	test("the same doc makes the same bytes, and the file is a zip whose parts are well-formed XML", async () => {
@@ -77,6 +95,11 @@ describe("export to Word", () => {
 		const b = markdownToDocx(docMarkdown("Q3 plan", PAGE), "Q3 plan");
 		expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
 		expect(Buffer.from(a).subarray(0, 4).toString("hex")).toBe("504b0304");
+		// Stored, not compressed: the equations are there in the bytes, under the math namespace.
+		const bytes = Buffer.from(a).toString("utf8");
+		expect(bytes).toContain(`xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`);
+		expect(bytes).toContain("<m:oMathPara>");
+		expect(bytes).toContain("<m:m><m:mPr>");
 		if (!which("unzip")) return;
 		const dir = mkdtempSync(join(tmpdir(), "docx-"));
 		try {

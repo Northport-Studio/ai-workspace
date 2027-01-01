@@ -63,7 +63,7 @@ class TestBaselines {
 
 	/** Takes a new baseline at the branch's head. Throws what the API said (no test config, an old runner). */
 	async refresh(workspaceId: string, repoId: string): Promise<TestBaselineView> {
-		const view = await unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws: workspaceId, id: repoId } } }));
+		const view = await unwrap(api.POST("/v1/projects/{ws}/repos/{id}/tests/baseline", { params: { path: { ws: workspaceId, id: repoId } } }));
 		this.#views.set(`${workspaceId}\n${repoId}`, view);
 		return view;
 	}
@@ -72,7 +72,7 @@ class TestBaselines {
 		if (onlySlug && this.#slugs.get(key) !== onlySlug) return;
 		const [ws, id] = key.split("\n") as [string, string];
 		try {
-			this.#views.set(key, await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })));
+			this.#views.set(key, await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/tests/baseline", { params: { path: { ws, id } } })));
 		} catch {
 			// Offline, or no access: the block simply shows no baseline line.
 		}

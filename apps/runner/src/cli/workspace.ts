@@ -149,7 +149,7 @@ function localPath(base: string, path: string): string | null {
 async function pull(s: Session, ws: Ws, path: string, to: string): Promise<number> {
 	const base = resolve(to);
 	const prefix = path.replace(/^\/+|\/+$/g, "");
-	const listed = (await unwrap(s.client.GET("/v1/workspaces/{ws}/fs/files", { params: { path: { ws: ws.id }, query: { scope: "workspace" } } }))).files;
+	const listed = (await unwrap(s.client.GET("/v1/projects/{ws}/fs/files", { params: { path: { ws: ws.id }, query: { scope: "workspace" } } }))).files;
 	const wanted = listed.filter((f) => !prefix || f === prefix || f.startsWith(`${prefix}/`));
 	if (!wanted.length) throw new Error(`nothing at ${prefix || "/"} in ${ws.slug}`);
 	let count = 0;
@@ -184,7 +184,7 @@ async function push(s: Session, ws: Ws, local: string | undefined, path: string 
 			fail(`skipped ${target}: binary files are uploaded on the canvas for now`);
 			continue;
 		}
-		await unwrap(s.client.PUT("/v1/workspaces/{ws}/fs/file", { params: { path: { ws: ws.id }, query: { scope: "workspace", path: target } }, body: { content: bytes.toString("utf8") } }));
+		await unwrap(s.client.PUT("/v1/projects/{ws}/fs/file", { params: { path: { ws: ws.id }, query: { scope: "workspace", path: target } }, body: { content: bytes.toString("utf8") } }));
 		count++;
 	}
 	say(`pushed ${count} ${count === 1 ? "file" : "files"} to ${ws.slug}`);

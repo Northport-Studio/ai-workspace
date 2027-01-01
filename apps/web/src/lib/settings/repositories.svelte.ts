@@ -23,7 +23,7 @@ export class WorkspaceRepositories {
 	async load(): Promise<void> {
 		try {
 			const [mounted, all] = await Promise.all([
-				unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.projectId } } })),
+				unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws: this.projectId } } })),
 				unwrap(api.GET("/v1/orgs/{org}/repos", { params: { path: { org: this.org } } })).catch(() => ({ repos: [] as Repo[] })),
 			]);
 			this.repos = mounted.repos;
@@ -41,7 +41,7 @@ export class WorkspaceRepositories {
 	async add(repoId: string): Promise<boolean> {
 		this.adding = repoId;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.projectId } }, body: { repoId } }));
+			await unwrap(api.POST("/v1/projects/{ws}/repos", { params: { path: { ws: this.projectId } }, body: { repoId } }));
 			await this.load();
 			return true;
 		} catch (err) {
@@ -59,7 +59,7 @@ export class WorkspaceRepositories {
 	async retry(entry: WorkspaceRepo): Promise<void> {
 		this.retrying = entry.repo.id;
 		try {
-			await unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/retry", { params: { path: { ws: this.projectId, id: entry.repo.id } } }));
+			await unwrap(api.POST("/v1/projects/{ws}/repos/{id}/retry", { params: { path: { ws: this.projectId, id: entry.repo.id } } }));
 			this.error = null;
 		} catch (err) {
 			this.error = errorText(err);
@@ -87,7 +87,7 @@ export class WorkspaceRepositories {
 		const current = entry.branch || entry.repo.defaultBranch;
 		this.branching = { entry, branches: null, picked: current, busy: false };
 		try {
-			const listed = await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/branches", { params: { path: { ws: this.projectId, id: entry.repo.id } } }));
+			const listed = await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/branches", { params: { path: { ws: this.projectId, id: entry.repo.id } } }));
 			if (this.branching?.entry.repo.id === entry.repo.id) this.branching = { ...this.branching, branches: [...new Set([current, ...listed.branches])] };
 		} catch (err) {
 			this.error = errorText(err);
@@ -101,7 +101,7 @@ export class WorkspaceRepositories {
 		if (!asked || asked.busy) return false;
 		this.branching = { ...asked, busy: true };
 		try {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/branch", { params: { path: { ws: this.projectId, id: asked.entry.repo.id } }, body: { branch: asked.picked } }));
+			await unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/branch", { params: { path: { ws: this.projectId, id: asked.entry.repo.id } }, body: { branch: asked.picked } }));
 			this.branching = null;
 			await this.load();
 			return true;
@@ -118,7 +118,7 @@ export class WorkspaceRepositories {
 		if (!asked || asked.busy) return false;
 		this.removing = { ...asked, busy: true };
 		try {
-			await unwrap(api.DELETE("/v1/workspaces/{ws}/repos/{id}", { params: { path: { ws: this.projectId, id: asked.entry.repo.id } } }));
+			await unwrap(api.DELETE("/v1/projects/{ws}/repos/{id}", { params: { path: { ws: this.projectId, id: asked.entry.repo.id } } }));
 			await this.load();
 			return true;
 		} catch (err) {

@@ -1,7 +1,7 @@
 /**
  * GitHub addresses of the workspace's repositories, shown as cards: which repositories the workspace has (read once
  * per workspace and again when they change), what a link to one of them is called, where a file of one opens in Yard,
- * and the hover card for pull requests, issues and commits (`GET /v1/workspaces/{ws}/github/peek`). Used by the chat
+ * and the hover card for pull requests, issues and commits (`GET /v1/projects/{ws}/github/peek`). Used by the chat
  * (`chat/markdown.ts`) and by the note and spec editors (`editor/github-links.svelte.ts`).
  */
 import { SvelteMap } from "svelte/reactivity";
@@ -74,7 +74,7 @@ export class GithubLinks {
 
 	async load(): Promise<void> {
 		try {
-			const { repos } = await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.workspaceId } } }));
+			const { repos } = await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws: this.workspaceId } } }));
 			this.repos = repos.map((r) => ({ id: r.repo.id, slug: r.repo.slug, fullName: r.repo.fullName, branch: r.branch, readOnly: r.readOnly }));
 		} catch {
 			// Offline or no access: links stay plain links.
@@ -197,7 +197,7 @@ export class GithubLinks {
 		if (this.#inFlight.has(url)) return;
 		this.#inFlight.add(url);
 		try {
-			const value = await unwrap(api.GET("/v1/workspaces/{ws}/github/peek", { params: { path: { ws: this.workspaceId }, query: { url } } }));
+			const value = await unwrap(api.GET("/v1/projects/{ws}/github/peek", { params: { path: { ws: this.workspaceId }, query: { url } } }));
 			this.#peeks.set(url, { at: Date.now(), value, error: null });
 		} catch (err) {
 			this.#peeks.set(url, { at: Date.now(), value: null, error: (err as Error)?.message || "Could not load it from GitHub." });

@@ -417,7 +417,7 @@ export class WorkspaceMonitors {
 		if (!repos.size || Date.now() - this.#fetchedAt < FETCH_EVERY_MS) return;
 		this.#fetchedAt = Date.now();
 		// Whatever goes wrong (the runner is away), the linked files just stay as they were last known.
-		for (const id of repos) void api.POST("/v1/workspaces/{ws}/repos/{id}/fetch", { params: { path: { ws: this.workspaceId, id } } }).catch(() => {});
+		for (const id of repos) void api.POST("/v1/projects/{ws}/repos/{id}/fetch", { params: { path: { ws: this.workspaceId, id } } }).catch(() => {});
 	}
 
 	// ── Changes ────────────────────────────────────────────────────────

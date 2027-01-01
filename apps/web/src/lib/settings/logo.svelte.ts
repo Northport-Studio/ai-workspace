@@ -38,7 +38,7 @@ export class WorkspaceLogo {
 
 	async loadRepos(): Promise<void> {
 		try {
-			const { repos } = await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws: this.projectId } } }));
+			const { repos } = await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws: this.projectId } } }));
 			this.repos = repos.map((r) => ({ id: r.repo.id, fullName: r.repo.fullName }));
 		} catch {
 			this.repos = [];
@@ -61,13 +61,13 @@ export class WorkspaceLogo {
 	}
 
 	fromGithub(repoId: string): Promise<boolean> {
-		return this.#run("github", () => unwrap(api.PUT("/v1/workspaces/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "github", repoId } })));
+		return this.#run("github", () => unwrap(api.PUT("/v1/projects/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "github", repoId } })));
 	}
 
 	upload(file: File): Promise<boolean> {
 		return this.#run("upload", async () => {
 			const dataUrl = await shrinkImage(file);
-			return unwrap(api.PUT("/v1/workspaces/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "upload", dataUrl, ref: file.name.slice(0, 200) } }));
+			return unwrap(api.PUT("/v1/projects/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "upload", dataUrl, ref: file.name.slice(0, 200) } }));
 		});
 	}
 
@@ -77,11 +77,11 @@ export class WorkspaceLogo {
 			const res = await fetch(url, { credentials: "include" });
 			if (!res.ok) throw new Error(`Could not read ${path.split("/").pop()} (${res.status}).`);
 			const dataUrl = await shrinkImage(await res.blob());
-			return unwrap(api.PUT("/v1/workspaces/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "file", dataUrl, ref: path } }));
+			return unwrap(api.PUT("/v1/projects/{ws}/logo", { params: { path: { ws: this.projectId } }, body: { source: "file", dataUrl, ref: path } }));
 		});
 	}
 
 	clear(): Promise<boolean> {
-		return this.#run("clear", () => unwrap(api.DELETE("/v1/workspaces/{ws}/logo", { params: { path: { ws: this.projectId } } })));
+		return this.#run("clear", () => unwrap(api.DELETE("/v1/projects/{ws}/logo", { params: { path: { ws: this.projectId } } })));
 	}
 }

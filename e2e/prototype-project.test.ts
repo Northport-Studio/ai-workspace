@@ -19,7 +19,7 @@ let item: { key: string };
 let canvasId = "";
 const T = { timeout: 20_000 };
 
-const put = (path: string, content: string) => e2e.api("alex", `/v1/workspaces/${project.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
+const put = (path: string, content: string) => e2e.api("alex", `/v1/projects/${project.id}/fs/file?scope=workspace&path=${encodeURIComponent(path)}`, { method: "PUT", json: { content } });
 
 /** A prototype with one round of one screen (its picture a stand-in: the fs API writes text) as a block of the project's canvas, and its folder. Returns its block's id. */
 async function seedCanvasPrototype(title: string, dir: string): Promise<string> {

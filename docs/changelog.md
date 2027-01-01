@@ -4,6 +4,42 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.75.0: Follow-ups to research and machines (2027-01-01)
+
+### Research
+
+- **Shader errors point at your line.** The shader playground maps the compiler's line numbers past three.js's
+  prelude and shows the line from the example's own shader, naming the vertex or fragment shader.
+- **Tablet width** in the web sandbox has its own icon (`i-tablet` in Pane's icon set).
+- **Research used.** The Ask panel's run card lists the research docs the run read, with their version, among the
+  ones the viewer may open.
+
+### Machines and Files
+
+- **Keep downloaded on** another machine from the web: the file inspector lists the computers you manage.
+- **Wake from another network.** Wake picks a relay on the sleeping machine's network (same subnet and public
+  address first), from org machines or your own; when none can reach it the refusal names the machines online
+  elsewhere, or says the relay needs an update (`waker_outdated`).
+- **Wake on the org home** machines card.
+
+### Items and Inbox
+
+- Board cards show labels, the blocked chip and the run, like list rows.
+- Run diffstats count files too ("+120 −14 · 6 files").
+
+### Docs and Files export
+
+- **Word equations.** Math in a doc exports to Word as real equations (OMML); TeX that can't be converted keeps the
+  code-font fallback.
+- The PDF of a note in Files draws its math.
+
+### Cleanup
+
+- **Clients call `/v1/projects`.** The web app and the `yard` CLI (`yard workspace pull|push`,
+  `yard agent run --new`) call a project's archive, logo, repositories, GitHub previews, files, git, code and chats at
+  `/v1/projects/{ws}/…`. The API still answers the same routes at `/v1/workspaces/{ws}/…` for older clients; other
+  project routes keep their workspace path for now (docs/public/api.md#base-address).
+
 ## 0.74.0: Mods are add-ons (2026-12-31)
 
 Mods are now only add-ons: integrations and custom additions anyone can make. The parts of Yard that used to be mods

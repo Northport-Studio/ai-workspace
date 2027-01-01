@@ -23,7 +23,7 @@ export async function loadAgentDms(projects: readonly ChatProject[], me: string,
 	const lists = await Promise.all(
 		projects.map(async (p) => {
 			try {
-				const { chats } = await unwrap(api.GET("/v1/workspaces/{ws}/chats", { params: { path: { ws: p.id }, query: { doc: "none" } } }));
+				const { chats } = await unwrap(api.GET("/v1/projects/{ws}/chats", { params: { path: { ws: p.id }, query: { doc: "none" } } }));
 				return agentDmsOf(chats, me, p, now);
 			} catch {
 				return [];

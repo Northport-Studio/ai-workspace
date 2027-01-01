@@ -72,9 +72,11 @@ describe("inbox list", () => {
 		expect(viaOf(thread({ source: "mention", sourceRef: "/acme/chat/#harbor" }))).toBe("in #harbor");
 	});
 	test("a run entry shows its number, machine and diff; progress and step only while it runs (w18 F2)", () => {
-		const run = { id: "run_9", number: 1192, status: "running", machine: "gpu-box", progress: 60, step: "Running tests · 3 of 5", additions: 120, deletions: 14 };
+		const run = { id: "run_9", number: 1192, status: "running", machine: "gpu-box", progress: 60, step: "Running tests · 3 of 5", additions: 120, deletions: 14, files: 6 };
 		const t = thread({ run, links: ["run:run_9", "item:itm_abc", "doc:doc_x"] });
-		expect(rowRun(t, "acme", "WEB")).toEqual({ number: 1192, machine: "gpu-box", href: "/acme/WEB/runs/run_9", additions: 120, deletions: 14, step: "Running tests · 3 of 5", progress: 60 });
+		expect(rowRun(t, "acme", "WEB")).toEqual({ number: 1192, machine: "gpu-box", href: "/acme/WEB/runs/run_9", additions: 120, deletions: 14, files: 6, step: "Running tests · 3 of 5", progress: 60 });
+		// A run measured by a runner before 0.74.1 has no file count: none is said.
+		expect(rowRun({ run: { ...run, files: 0 } }, "acme", null)?.files).toBe(0);
 		expect(rowRun({ run: { ...run, status: "succeeded" } }, "acme", null)).toMatchObject({ href: "/acme/all/runs/run_9", step: null, progress: null, additions: 120 });
 		expect(rowRun(thread(), "acme", null)).toBeNull();
 		expect(linkChips(t).map((c) => c.key)).toEqual(["item:itm_abc", "doc:doc_x"]);

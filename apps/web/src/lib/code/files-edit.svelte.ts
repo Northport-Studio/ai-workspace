@@ -66,21 +66,21 @@ export class FilesEditState {
 		this.error = null;
 		this.lines = null;
 		try {
-			const status = await unwrap(api.GET("/v1/workspaces/{ws}/git/status", { params: { path: { ws: input.workspaceId }, query: rootQuery(root) } })).catch(() => null);
+			const status = await unwrap(api.GET("/v1/projects/{ws}/git/status", { params: { path: { ws: input.workspaceId }, query: rootQuery(root) } })).catch(() => null);
 			if (request !== this.#request) return;
 			this.branch = status?.branch ?? null;
 			// At the branch checked out here, a project's file is read as it is on disk: it can be written.
 			const onDisk = !ref || (ref === this.branch && root.scope !== "repo" && input.canWrite);
 			let text: string;
 			if (onDisk) {
-				const file = await unwrap(api.GET("/v1/workspaces/{ws}/fs/file", { params: this.#params(path) }));
+				const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: this.#params(path) }));
 				if (request !== this.#request) return;
 				if (file.binary) return void (this.status = "binary");
 				text = file.content;
 				this.truncated = file.truncated;
 				this.sha = null;
 			} else {
-				const file = await unwrap(api.GET("/v1/workspaces/{ws}/git/show", { params: { path: { ws: input.workspaceId }, query: { ...rootQuery(root), ref, path } } }));
+				const file = await unwrap(api.GET("/v1/projects/{ws}/git/show", { params: { path: { ws: input.workspaceId }, query: { ...rootQuery(root), ref, path } } }));
 				if (request !== this.#request) return;
 				if (!file.exists) return void (this.status = "missing");
 				if (file.text === null) return void (this.status = "binary");
@@ -112,7 +112,7 @@ export class FilesEditState {
 		const text = this.draft;
 		this.saving = true;
 		try {
-			const result = await unwrap(api.PUT("/v1/workspaces/{ws}/fs/file", { params: this.#params(), body: { content: text, base: this.saved } }));
+			const result = await unwrap(api.PUT("/v1/projects/{ws}/fs/file", { params: this.#params(), body: { content: text, base: this.saved } }));
 			if (result.conflict) {
 				this.options.notify(`${this.name} changed while you edited it, on the same lines. Both versions are kept: see Conflicts.`, "error");
 				return false;

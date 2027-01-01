@@ -13,6 +13,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { askContext, type AskChip, type AskContextRegistry } from "./ask-context.svelte.ts";
+import { runConcerns } from "./ask-run-card.ts";
 
 export const ASK_CHANNEL = "ask";
 
@@ -26,6 +27,8 @@ export interface AskClient {
 	post(conversationId: string, body: string): Promise<ConversationMessageDto>;
 	/** New messages in the person's conversations; returns the unsubscribe. */
 	listen(userId: string, handler: (message: ConversationMessageDto) => void, onReady: () => void): () => void;
+	/** Runs of the org that started or ended (`run.started` / `run.ended`); returns the unsubscribe. */
+	runs?(orgId: string, handler: (runId: string) => void): () => void;
 }
 
 export const apiAskClient: AskClient = {
@@ -35,6 +38,7 @@ export const apiAskClient: AskClient = {
 	messages: async (id) => (await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id }, query: { limit: 50 } } }))).messages,
 	post: async (id, body) => unwrap(api.POST("/v1/conversations/{id}/messages", { params: { path: { id } }, body: { body, attachments: [], alsoInChannel: false } })),
 	listen: (userId, handler, onReady) => subscribeTopic("user", userId, ["conversation.message"], (event) => handler(event.payload as ConversationMessageDto), { onReady }),
+	runs: (orgId, handler) => subscribeTopic("org", orgId, ["run.started", "run.ended"], (event) => handler(event.payload.runId)),
 };
 
 /** The page's object, as a question quotes it. */
@@ -234,14 +238,24 @@ export class AskSession {
 		const me = this.#deps.userId();
 		if (!me) return () => {};
 		let joined = false;
-		return this.#client.listen(
+		const reload = () => {
+			if (this.conversation) void this.#client.messages(this.conversation.id).then((list) => (this.messages = list), () => {});
+		};
+		const off = this.#client.listen(
 			me,
 			(m) => this.received(m),
 			() => {
 				// A reconnect: replies sent meanwhile are only in the list.
-				if (joined && this.conversation) void this.#client.messages(this.conversation.id).then((list) => (this.messages = list), () => {});
+				if (joined) reload();
 				joined = true;
 			},
 		);
+		// The run cards: a run an answer shows started or ended (its status, the research it used).
+		const org = this.#deps.org();
+		const offRuns = org && this.#client.runs ? this.#client.runs(org, (runId) => runConcerns(this.messages, runId) && reload()) : () => {};
+		return () => {
+			off();
+			offRuns();
+		};
 	}
 }

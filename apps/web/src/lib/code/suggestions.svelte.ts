@@ -15,11 +15,11 @@ export interface SuggestionsIO {
 }
 
 export const httpSuggestionsIO: SuggestionsIO = {
-	list: async (ws, root) => (await unwrap(api.GET("/v1/workspaces/{ws}/code/suggestions", { params: { path: { ws }, query: rootQuery(root) } }))).suggestions,
+	list: async (ws, root) => (await unwrap(api.GET("/v1/projects/{ws}/code/suggestions", { params: { path: { ws }, query: rootQuery(root) } }))).suggestions,
 	decide: (ws, root, id, verdict) =>
 		verdict === "accept"
-			? unwrap(api.POST("/v1/workspaces/{ws}/code/suggestions/{id}/accept", { params: { path: { ws, id }, query: rootQuery(root) } }))
-			: unwrap(api.POST("/v1/workspaces/{ws}/code/suggestions/{id}/reject", { params: { path: { ws, id }, query: rootQuery(root) } })),
+			? unwrap(api.POST("/v1/projects/{ws}/code/suggestions/{id}/accept", { params: { path: { ws, id }, query: rootQuery(root) } }))
+			: unwrap(api.POST("/v1/projects/{ws}/code/suggestions/{id}/reject", { params: { path: { ws, id }, query: rootQuery(root) } })),
 };
 
 export interface SuggestionsDeps {

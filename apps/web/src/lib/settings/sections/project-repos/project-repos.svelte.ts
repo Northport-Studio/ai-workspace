@@ -169,7 +169,7 @@ export class ProjectReposSystem {
 	#settings(entry: WorkspaceRepo, body: components["schemas"]["SetProjectRepoBody"], done: string) {
 		const ws = this.project!.id;
 		return this.#run(entry.repo.id, async () => {
-			await unwrap(api.PUT("/v1/workspaces/{ws}/repos/{id}/settings", { params: { path: { ws, id: entry.repo.id } }, body }));
+			await unwrap(api.PUT("/v1/projects/{ws}/repos/{id}/settings", { params: { path: { ws, id: entry.repo.id } }, body }));
 			await this.list?.load();
 		}, done);
 	}
@@ -204,7 +204,7 @@ export class ProjectReposSystem {
 		const ws = this.project!.id;
 		return this.#run(fullName, async () => {
 			const repo = await unwrap(api.POST("/v1/orgs/{org}/repos", { params: { path: { org: this.org } }, body: { fullName } }));
-			await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id } }));
+			await unwrap(api.POST("/v1/projects/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id } }));
 			await this.load();
 		}, `Added ${fullName}`);
 	};
@@ -221,10 +221,10 @@ export class ProjectReposSystem {
 		const ws = this.project!.id;
 		const contribute = this.publicMode === "contribute";
 		const ok = await this.#run(fullName, async () => {
-			if (contribute) await unwrap(api.POST("/v1/workspaces/{ws}/repos/contribute", { params: { path: { ws } }, body: { fullName } }));
+			if (contribute) await unwrap(api.POST("/v1/projects/{ws}/repos/contribute", { params: { path: { ws } }, body: { fullName } }));
 			else {
 				const repo = await unwrap(api.POST("/v1/orgs/{org}/repos/public", { params: { path: { org: this.org } }, body: { fullName } }));
-				await unwrap(api.POST("/v1/workspaces/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id, mode: "read_only" } }));
+				await unwrap(api.POST("/v1/projects/{ws}/repos", { params: { path: { ws } }, body: { repoId: repo.id, mode: "read_only" } }));
 			}
 			await this.load();
 		}, contribute ? `Forked ${fullName} and added the fork` : `Added ${fullName}, read only`);
@@ -250,7 +250,7 @@ export class ProjectReposSystem {
 	askAccess = (entry: WorkspaceRepo) => {
 		const ws = this.project!.id;
 		return this.#run(entry.repo.id, async () => {
-			const made = await unwrap(api.POST("/v1/workspaces/{ws}/repos/{id}/access-request", { params: { path: { ws, id: entry.repo.id } } }));
+			const made = await unwrap(api.POST("/v1/projects/{ws}/repos/{id}/access-request", { params: { path: { ws, id: entry.repo.id } } }));
 			this.requests = [...this.requests.filter((r) => r.id !== made.id), made];
 		}, "The project's owners were asked");
 	};

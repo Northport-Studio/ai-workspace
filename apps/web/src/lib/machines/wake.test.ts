@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import { wakeable, wakeMachine } from "./wake.ts";
+import { canWake, wakeable, wakeMachine } from "./wake.ts";
 
 describe("Wake", () => {
 	test("shows only for an offline computer", () => {
@@ -8,6 +8,13 @@ describe("Wake", () => {
 		expect(wakeable({ online: true, kind: "computer" })).toBe(false);
 		expect(wakeable({ online: false, kind: "box" })).toBe(false);
 		expect(wakeable({ online: false, kind: "phone" })).toBe(false);
+	});
+
+	test("the org home's machines card shows it only to who may wake it", () => {
+		expect(canWake({ online: false, kind: "computer", canManage: true })).toBe(true);
+		expect(canWake({ online: false, kind: "computer", canManage: false })).toBe(false);
+		expect(canWake({ online: false, kind: "computer" })).toBe(false);
+		expect(canWake({ online: true, kind: "computer", canManage: true })).toBe(false);
 	});
 
 	test("toasts the API's words: which machine sent it, or why it could not", async () => {

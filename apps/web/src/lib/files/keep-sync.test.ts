@@ -4,7 +4,7 @@ import type { FileCopies, FileCopy, FilePin } from "@yard/shared/contract";
 import { keepLabel, revealLabel, thisMachine } from "#lib/desktop/this-machine.ts";
 import { parseFileFilter } from "./filters.ts";
 import { filterRows, toRow } from "./listing.ts";
-import { keptHere, pinHolds, rowSync } from "./sync.ts";
+import { keepChoices, keptHere, pinHolds, rowSync } from "./sync.ts";
 import { ProjectCopies } from "./sync.svelte.ts";
 import { chipsOf, withSearch, withSync } from "./toolbar.ts";
 
@@ -37,6 +37,23 @@ describe("Keep on this Mac in the Sync column", () => {
 		expect(keptHere("photos/2026", pins, "mbp")).toBe(true);
 		expect(keptHere("photos/2026/a.jpg", pins, "mbp")).toBe(false);
 		expect(keptHere("photos/2026", pins, null)).toBe(false);
+	});
+
+	test("on the web, Keep downloaded on offers the computers the caller may set up, each on or off (wave 19)", () => {
+		const machines = [
+			{ id: "mbp", name: "ana-mbp", kind: "computer", canManage: true },
+			{ id: "imac", name: "Office iMac", kind: "computer", canManage: true },
+			{ id: "lee", name: "lee-mbp", kind: "computer", canManage: false },
+			{ id: "box", name: "gpu-box", kind: "box", canManage: true },
+			{ id: "phone", name: "Ana's phone", kind: "phone", canManage: true },
+		];
+		expect(keepChoices(machines, "photos/2026", pins)).toEqual([
+			{ id: "mbp", name: "ana-mbp", on: true },
+			{ id: "imac", name: "Office iMac", on: false },
+		]);
+		// A Keep on the folder is not one on a file under it: the menu toggles exactly that path.
+		expect(keepChoices(machines, "photos/2026/a.jpg", pins).map((c) => c.on)).toEqual([false, false]);
+		expect(keepChoices([], "photos/2026", pins)).toEqual([]);
 	});
 });
 

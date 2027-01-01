@@ -118,7 +118,10 @@ cites) and its files.
   zoom, **Lit** or **Wire**, an A/B split to compare two variants with a
   divider you drag, and the parameters from `example.json` as controls.
 - **Web** examples run in a sandbox. Their scripts run, but they have no
-  network and no access to Yard or your session.
+  network and no access to Yard or your session. The phone, tablet and
+  desktop buttons set the width the page is shown at.
+- **Shader** examples show compile errors with your shader's own line
+  numbers and the line itself, not the lines Yard adds in front of it.
 
 ## Agents and `yard research` {#agents}
 
@@ -127,7 +130,9 @@ cites what it used, files new research with its sources, and builds examples
 for visual or technical work. It does all of this with `yard research` in its
 box. An agent sees its own project's research, plus shared and org research
 that **Agents can cite**. `show` and `cite` record a use with the agent's run,
-so the doc's **Used by** list shows where it went.
+so the doc's **Used by** list shows where it went. In the Ask panel, an
+answer's run card lists the research that run used under **Research used**,
+each with its depth and version. Select one to open it.
 
 ### search {#yard-research-search}
 

@@ -89,6 +89,7 @@ export async function containerStatus(deps: Pick<ContainerDeps, "boxes" | "git" 
 			branch: status.branch,
 			additions: Number(stat.match(/(\d+) insertion/)?.[1] ?? 0),
 			deletions: Number(stat.match(/(\d+) deletion/)?.[1] ?? 0),
+			files: Number(stat.match(/(\d+) files? changed/)?.[1] ?? 0),
 			dirty: status.dirty,
 			commits,
 			pushed,

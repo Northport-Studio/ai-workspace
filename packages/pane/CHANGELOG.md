@@ -86,6 +86,6 @@ published and not tagged.
 
 ### Icons
 
-- 11 symbols appended (339 total): `target`, `message-square-text`, `megaphone`, `rows-2`, `github`,
-  `book-marked`, `sheet`, `dot`, `ticket`, `window-maximize`, `window-restore`.
+- 12 symbols appended (340 total): `target`, `message-square-text`, `megaphone`, `rows-2`, `github`,
+  `book-marked`, `sheet`, `dot`, `ticket`, `window-maximize`, `window-restore`, `tablet`.
 - `assets/icons/names.json` lists every id once plus the Yard name map.

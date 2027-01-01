@@ -1,8 +1,8 @@
 /**
- * Wake a sleeping machine (Wake-on-LAN): `POST /v1/runners/{id}/wake`. Another machine of the caller's on the same
- * network sends the magic packet; the API refuses in words when none can (a phone, a box, no address known, nothing
- * online beside it). One call for every Wake button: Machines settings, the project home's "Machine offline", the
- * apps page's runner tiles.
+ * Wake a sleeping machine (Wake-on-LAN): `POST /v1/runners/{id}/wake`. A machine the caller may use on the same
+ * network (the org's, or their own) sends the magic packet; the API refuses in words when none can (a phone, a box, no
+ * address known, nothing online on its network, a relay too old). One call for every Wake button: Machines settings,
+ * the org home's machines card, the project home's "Machine offline", the apps page's runner tiles.
  */
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
@@ -31,3 +31,6 @@ export async function wakeMachine(id: string, org: string, deps: { client?: Wake
 
 /** Whether a machine shows a Wake button: offline, and a computer (a box starts on its own, a phone cannot be woken). */
 export const wakeable = (m: { online: boolean; kind: string }): boolean => !m.online && m.kind === "computer";
+
+/** Wakeable and the caller may wake it (`canManage`: an org admin for an org machine, its owner for a personal one). */
+export const canWake = (m: { online: boolean; kind: string; canManage?: boolean }): boolean => wakeable(m) && m.canManage === true;

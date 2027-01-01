@@ -49,7 +49,26 @@ export function rowSync(path: string, copies: readonly FileCopy[], pins: readonl
 /** Whether `path` is kept on `machine` by a Keep on exactly that path (what the menu's Keep toggles). */
 export const keptHere = (path: string, pins: readonly FilePin[], machine: string | null): boolean => !!machine && pins.some((pin) => pin.machineId === machine && pin.path === path);
 
-export const MACHINE_ICON: Record<FileCopy["role"], IconName> = { primary: "monitor", on_demand: "laptop", runner_only: "server" };
+/** One row of "Keep downloaded on" (the web, with no desktop machine of its own): a machine and whether it keeps `path`. */
+export interface KeepChoice {
+	id: string;
+	name: string;
+	on: boolean;
+}
+
+/**
+ * Where the web can pin `path` (wave 19): the computers the caller may set up (`canManage`, as the keep route allows:
+ * their own, or the org's as an admin), by name, so a row stays put when it is toggled. Phones and boxes keep nothing
+ * downloaded for a person.
+ */
+export function keepChoices(machines: readonly { id: string; name: string; kind: string; canManage: boolean }[], path: string, pins: readonly FilePin[]): KeepChoice[] {
+	return machines
+		.filter((m) => m.canManage && m.kind === "computer")
+		.map((m) => ({ id: m.id, name: m.name, on: keptHere(path, pins, m.id) }))
+		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export const MACHINE_ICON: Record<FileCopy["role"], IconName> ={ primary: "monitor", on_demand: "laptop", runner_only: "server" };
 
 /**
  * The open folder's state over all its copies: kept in full somewhere that is online is Synced; a full copy still

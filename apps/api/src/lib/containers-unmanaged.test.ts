@@ -60,6 +60,36 @@ test("a measure keeps stray checkouts as unmanaged, and drops them once they are
 	}
 });
 
+test("a measure stores how many files the diff touches, over every worktree (wave 19)", async () => {
+	const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
+	const [a] = await t.deps.db.insert(repo).values({ orgId: ws!.orgId, slug: "docks", fullName: "northport/docks", cloneUrl: "https://github.com/northport/docks.git", defaultBranch: "main" } as never).returning();
+	const [b] = await t.deps.db.insert(repo).values({ orgId: ws!.orgId, slug: "piers", fullName: "northport/piers", cloneUrl: "https://github.com/northport/piers.git", defaultBranch: "main" } as never).returning();
+	await t.deps.db.insert(workspaceRepo).values([{ workspaceId: wsId, repoId: a!.id }, { workspaceId: wsId, repoId: b!.id }] as never);
+	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "berths", title: "Berths", instructions: "x", status: "ready", startedBy: alex.id }).returning();
+	await t.deps.db.insert(containerRepo).values([
+		{ containerId: ctr!.id, repoId: a!.id, mode: "worktree", branch: "berths", base: "origin/main" },
+		{ containerId: ctr!.id, repoId: b!.id, mode: "worktree", branch: "berths", base: "origin/main" },
+	]);
+	const stat = (slug: string, additions: number, deletions: number, files: number) => ({ slug, branch: "berths", additions, deletions, files, dirty: 0, commits: 1, pushed: false, unpushed: 1, aheadBase: 1, behindBase: 0, upstreamBehind: 0, operation: null, head: "h", conflicted: [] });
+	const links = t.deps.links as unknown as { isOnline: (id: string) => boolean; call: (...args: unknown[]) => Promise<unknown> };
+	const { isOnline, call } = links;
+	links.isOnline = () => true;
+	links.call = async (_runner, method) => {
+		if (method === "container.worktrees") return { worktrees: [{ repo: "docks", dir: "docks", branch: "berths" }, { repo: "piers", dir: "piers", branch: "berths" }] };
+		if (method === "container.status") return { repos: [stat("docks", 40, 2, 3), stat("piers", 8, 1, 2)] };
+		if (method === "doc.load") return { state: Buffer.from(Y.encodeStateAsUpdate(new Y.Doc())).toString("base64") };
+		return call.call(links, _runner, method);
+	};
+	try {
+		const measured = await t.deps.containers.refresh(ctr!);
+		expect(measured).toMatchObject({ additions: 48, deletions: 3, filesChanged: 5 });
+		const stats = (await t.deps.db.select().from(containerRepo).where(eq(containerRepo.containerId, ctr!.id))).map((r) => r.stats?.files).sort();
+		expect(stats).toEqual([2, 3]);
+	} finally {
+		Object.assign(links, { isOnline, call });
+	}
+});
+
 test("an unmanaged checkout can be removed, and only one Yard listed", async () => {
 	const [ws] = await t.deps.db.select().from(workspace).where(eq(workspace.id, wsId));
 	const [r] = await t.deps.db.insert(repo).values({ orgId: ws!.orgId, slug: "beacon", fullName: "northport/beacon", cloneUrl: "https://github.com/northport/beacon.git", defaultBranch: "main" } as never).returning();

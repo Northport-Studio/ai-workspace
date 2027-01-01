@@ -16,6 +16,15 @@
 		time?: string;
 	}
 	export type TurnRunStatus = "running" | "done" | "failed" | "waiting";
+	/** A research doc the run read or cited (`yard research show` / `cite`). */
+	export interface TurnRunResearch {
+		id: string;
+		title: string;
+		/** Its page. */
+		href?: string;
+		/** "Topic", "v3". */
+		label?: string;
+	}
 </script>
 
 <script lang="ts">
@@ -41,6 +50,8 @@
 		max?: number;
 		tests?: { passed: number; failed: number; skipped?: number; command?: string } | null;
 		subagents?: TurnRunSubagent[];
+		/** The research the run read or cited, as chips linking to each doc. */
+		research?: TurnRunResearch[];
 		error?: string | null;
 		onmore?: () => void;
 		/** The run's own page. */
@@ -51,7 +62,7 @@
 		class?: string;
 	}
 
-	let { agent, title, status, sub, tools = [], max = 6, tests = null, subagents = [], error = null, onmore, href, actions, menu = null, class: klass = "" }: Props = $props();
+	let { agent, title, status, sub, tools = [], max = 6, tests = null, subagents = [], research = [], error = null, onmore, href, actions, menu = null, class: klass = "" }: Props = $props();
 
 	const STATUS: Record<TurnRunStatus, { icon: "loader-circle" | "circle-check" | "circle-x" | "circle-pause"; word: string }> = {
 		running: { icon: "loader-circle", word: "Running" },
@@ -109,6 +120,19 @@
 		</ol></div>
 	{/if}
 
+	{#if research.length}
+		<div class="p-run-section y-research" data-run-research>
+			<span class="p-c3">Research used</span>
+			<div class="p-chips">
+				{#each research as r (r.id)}
+					<svelte:element this={r.href ? "a" : "span"} class="p-chip" data-type="doc" href={r.href} title={r.label ? `${r.title} · ${r.label}` : r.title}>
+						<Icon name="book-open" /><span class="p-chip-title">{r.title}</span>{#if r.label}<span class="p-chip-id">{r.label}</span>{/if}
+					</svelte:element>
+				{/each}
+			</div>
+		</div>
+	{/if}
+
 	{#if error}<div class="p-run-section y-error">{error}</div>{/if}
 
 	{#if actions}<footer class="p-run-foot">{@render actions()}</footer>{/if}
@@ -119,6 +143,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	.y-research {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.y-research .p-chip-id {
+		margin-left: 4px;
 	}
 	.y-state {
 		display: inline-flex;

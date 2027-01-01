@@ -52,8 +52,8 @@ export interface ChatGit {
 }
 
 const HTTP_GIT: ChatGit = {
-	repos: async (ws) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => m.repo),
-	pulls: async (ws, id) => (await unwrap(api.GET("/v1/workspaces/{ws}/repos/{id}/pulls", { params: { path: { ws, id } } }))).pulls,
+	repos: async (ws) => (await unwrap(api.GET("/v1/projects/{ws}/repos", { params: { path: { ws } } }))).repos.map((m) => m.repo),
+	pulls: async (ws, id) => (await unwrap(api.GET("/v1/projects/{ws}/repos/{id}/pulls", { params: { path: { ws, id } } }))).pulls,
 };
 
 /** What the address opens besides a conversation. */

@@ -312,8 +312,8 @@ describe("the old workspace tabs, as project sections", () => {
 			};
 			let mounted = [cloning];
 			const removed: string[] = [];
-			const list = `**/v1/workspaces/${workspaceId}/repos`;
-			const one = `**/v1/workspaces/${workspaceId}/repos/*`;
+			const list = `**/v1/projects/${workspaceId}/repos`;
+			const one = `**/v1/projects/${workspaceId}/repos/*`;
 			await alex.route(list, (route) => (["GET", "OPTIONS"].includes(route.request().method()) ? answer(route, { repos: mounted }) : route.fallback()));
 			await alex.route(one, (route) => {
 				if (route.request().method() === "DELETE") {

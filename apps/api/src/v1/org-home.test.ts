@@ -63,6 +63,8 @@ describe("GET /orgs/{org}/home", () => {
 		expect(home.needsYou).toBe(1);
 		expect(home.shared?.people).toBe(3);
 		expect(home.machines).toHaveLength(1);
+		// Only an admin may wake or set up the org's own machine (wave 19: the card's Wake).
+		expect(home.machines[0]).toMatchObject({ name: "studio-mac", canManage: false });
 		expect(home.activity.map((a) => a.ref)).not.toContain("SEC-1");
 		// The fuller card counts, the people strip and the templates for New.
 		expect(card.counts).toMatchObject({ prototypes: 0, automations: 0, apps: 0, repos: 0 });
@@ -75,6 +77,7 @@ describe("GET /orgs/{org}/home", () => {
 		const home = await body<Home>(alex.get(`/v1/orgs/${orgId}/home`));
 		expect(home.projects.map((p) => p.key).sort()).toEqual(["SEC", "SHED", "SITE"]);
 		expect(home.needsYou).toBe(2);
+		expect(home.machines[0]).toMatchObject({ canManage: true });
 	});
 
 	test("a guest sees only the projects granted to them, and no org-wide tiles or machines", async () => {

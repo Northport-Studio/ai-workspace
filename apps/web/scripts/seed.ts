@@ -121,9 +121,9 @@ export async function seedWorkspace(seeded: Seeded, origin: string): Promise<{ i
 	// The repository from the design, mounted and on the canvas with one highlighted file pulled out.
 	const atlas = seeded.repos?.atlas;
 	if (atlas) {
-		await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { json: { repoId: atlas.id }, cookie: cookies.alex });
+		await call(apiUrl, origin, `/v1/projects/${created.id}/repos`, { json: { repoId: atlas.id }, cookie: cookies.alex });
 		for (let i = 0; i < 400; i++) {
-			const { repos } = (await (await call(apiUrl, origin, `/v1/workspaces/${created.id}/repos`, { cookie: cookies.alex })).json()) as { repos: { status: string; error: string | null }[] };
+			const { repos } = (await (await call(apiUrl, origin, `/v1/projects/${created.id}/repos`, { cookie: cookies.alex })).json()) as { repos: { status: string; error: string | null }[] };
 			if (repos[0]?.status === "ready") break;
 			if (repos[0]?.status === "error") throw new Error(`clone failed: ${repos[0].error}`);
 			await new Promise((r) => setTimeout(r, 50));
