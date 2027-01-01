@@ -88,7 +88,7 @@
 						<MenuItem onselect={() => void files.addToCanvas(source)}>Add to canvas</MenuItem>
 					{/if}
 					{#if isImagePath(node.path)}
-						<MenuItem onselect={() => void files.useAsLogo(root, node.path)}>Use as workspace logo</MenuItem>
+						<MenuItem onselect={() => void files.useAsLogo(root, node.path)}>Use as project logo</MenuItem>
 					{/if}
 					{#if ownCanvas !== null}
 						<MenuItem onselect={() => void files.addToCanvas(source, { canvas: null })}>Add to workspace canvas</MenuItem>

@@ -58,7 +58,8 @@ describe("feedback to the Yard team", () => {
 		const { sent, fetcher } = recorder();
 		const runner = { kind: "own", version: "1.2.3", driver: "docker", os: "linux", arch: "x64", gpu: false, useGpu: false } as never;
 		await forwardToYard(t.deps, { kind: "feature", title: "No ffmpeg", body: "Needed for video", area: "environment", context: { path: "/w/product", runner } }, fetcher);
-		await Bun.sleep(0);
+		expect(sent).toHaveLength(0); // delivery runs after the request returns
+		await retryFeedbackToYard(t.deps, fetcher);
 		expect(sent).toHaveLength(1);
 		expect(sent[0]!.url).toBe("https://feedback.example.com/v1/feedback-forms/yard");
 		expect(sent[0]!.body).toMatchObject({ kind: "feature", title: "[environment] No ffmpeg", page: "/w/product" });
@@ -74,6 +75,7 @@ describe("feedback to the Yard team", () => {
 		await expect(setFeedbackToYard(t.deps, { on: true }, (async () => new Response("", { status: 404 })) as unknown as typeof fetch)).rejects.toMatchObject({ code: "feedback_destination_unavailable" });
 		await setFeedbackToYard(t.deps, { on: true }, (async () => Response.json({ slug: "yard", email: "off" })) as unknown as typeof fetch);
 		await forwardToYard(t.deps, { kind: "bug", title: "Retain me", body: "Anonymous details" }, (async () => new Response("", { status: 503 })) as unknown as typeof fetch);
+		await retryFeedbackToYard(t.deps); // joins the delivery the forward started
 		expect((await feedbackToYard(t.deps)).delivery).toMatchObject({ pending: 1, error: "Error: HTTP 503" });
 		const { sent, fetcher } = recorder();
 		await retryFeedbackToYard(t.deps, fetcher);

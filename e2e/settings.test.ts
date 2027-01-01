@@ -112,7 +112,10 @@ describe("the old workspace tabs, as project sections", () => {
 		"Work settings: a switch is saved with Save, pull requests bring pushing with them, and a member can only look",
 		journey("settings-general", pages, async () => {
 			const general = await openAt(alex, "work");
-			expect(await general.locator("input[name='workspace-name']").inputValue()).toBe("Asset library");
+			// Project-scoped: name and logo live in General only, and nothing here says "workspace".
+			expect(await general.getByRole("textbox", { name: "Name" }).count()).toBe(0);
+			expect(await general.locator("[data-project-logo]").count()).toBe(0);
+			expect(await general.getByText(/workspace/i).count()).toBe(0);
 			// Nothing changed: no Save. A change brings it.
 			const save = general.getByRole("button", { name: "Save" });
 			expect(await save.count()).toBe(0);
@@ -138,9 +141,11 @@ describe("the old workspace tabs, as project sections", () => {
 
 			// A member reads the same section; nothing in it can be changed, and there is no Archive.
 			const hers = await openAt(hannah, "work");
-			expect(await hers.locator("input[name='workspace-name']").isDisabled()).toBe(true);
 			expect(await hers.getByRole("switch", { name: "Delete project worktrees when done" }).isDisabled()).toBe(true);
-			expect(await hers.getByText("Archive workspace").count()).toBe(0);
+			expect(await hers.getByText("Archive project").count()).toBe(0);
+
+			// General has the logo, next to name, key and colour.
+			expect(await (await openAt(alex, "general")).locator("[data-project-logo]").count()).toBe(1);
 		}),
 		90_000,
 	);
@@ -457,7 +462,7 @@ describe("the old workspace tabs, as project sections", () => {
 	);
 
 	test(
-		"Archive stops a workspace, after a confirm, and returns to the org",
+		"Archive stops a project, after a confirm, and returns to the org",
 		journey("settings-archive", pages, async () => {
 			const doomed = await e2e.api<{ id: string; slug: string }>("alex", `/v1/orgs/${e2e.seeded.org.id}/workspaces`, { json: { name: "Billing portal", runnerId: e2e.seeded.runners.online.id } });
 			await until("it is set up", () => e2e.api<{ status: string }>("alex", `/v1/workspaces/${doomed.id}`), (ws) => ws.status === "ready", 60_000);
@@ -471,7 +476,7 @@ describe("the old workspace tabs, as project sections", () => {
 			await confirm.getByRole("button", { name: "Cancel" }).click();
 			await confirm.waitFor({ state: "detached", ...T });
 			await general.getByRole("button", { name: "Archive", exact: true }).click();
-			await confirm.getByRole("button", { name: "Archive workspace" }).click();
+			await confirm.getByRole("button", { name: "Archive project" }).click();
 			await alex.waitForURL(new RegExp(`/${org}/all$`), T);
 			expect((await e2e.api<{ status: string }>("alex", `/v1/workspaces/${doomed.id}`)).status).toBe("archived");
 		}),

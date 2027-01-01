@@ -1,7 +1,8 @@
 <script lang="ts">
-	/* Project → General (O25): name, key and colour. Stateless: the system is `./project-general.svelte.ts`. */
+	/* Project → General (O25): name, key, colour and logo. Stateless: the system is `./project-general.svelte.ts`. */
 	import { onMount } from "svelte";
 	import { Alert, Select, Skeleton, TextField } from "@yard/shared/ui";
+	import ProjectLogo from "#lib/settings/ProjectLogo.svelte";
 	import type { ProjectColour } from "@yard/shared/contract";
 	import type { SectionContext } from "../../registry.ts";
 	import { COLOUR_OPTIONS, type ProjectGeneralSystem } from "./project-general.svelte.ts";
@@ -44,6 +45,7 @@
 						<Select size="sm" label="Colour" hideLabel value={form.draft.colour} options={COLOUR_OPTIONS} disabled={!system.canEdit} onchange={(v) => system.set("colour", v as ProjectColour)} />
 					</div>
 				</div>
+				{#if ctx.project}{#key ctx.project.id}<ProjectLogo projectId={ctx.project.id} canEdit={system.canEdit} />{/key}{/if}
 			</div>
 		</section>
 	{/if}

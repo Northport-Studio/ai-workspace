@@ -92,9 +92,11 @@ export class RemoteRuns {
 		installPromptOffers(this.deps);
 		this.deps.links.onStatus(async (runnerId, online) => {
 			if (!online) return;
-			const queued = await this.deps.db.select().from(remoteRun).where(and(eq(remoteRun.runnerId, runnerId), eq(remoteRun.state, "queued"), ne(remoteRun.needKey, SESSION_NEED_KEY)));
-			for (const row of queued) if (row.approval?.state === "approved") {
-				await this.serial(row.id, () => this.launch(row.id)).catch((error) => console.error(JSON.stringify({ tag: "remote_dispatch_recovery_failed", runId: row.id, error: String(error) })));
+			// Approved runs not sent yet, and runs sent whose end we never heard (either side restarted). Sending again is
+			// safe: the runner journals each run id, so it replays what it already did instead of running it twice.
+			const open = await this.deps.db.select().from(remoteRun).where(and(eq(remoteRun.runnerId, runnerId), inArray(remoteRun.state, ["queued", "running"]), ne(remoteRun.needKey, SESSION_NEED_KEY)));
+			for (const row of open) if (row.state === "running" || row.approval?.state === "approved") {
+				await this.serial(row.id, () => this.launch(row.id, { resend: true })).catch((error) => console.error(JSON.stringify({ tag: "remote_dispatch_recovery_failed", runId: row.id, error: String(error) })));
 			}
 		});
 		// Prompts left waiting by an earlier process still end at their time.
@@ -503,11 +505,15 @@ export class RemoteRuns {
 	/**
 	 * Sends an approved run to its computer: fresh signed URLs for what was packed and for its output, then `remote.run`
 	 * with who allowed it (the runner says so in the run's log). Nothing is signed before this.
+	 *
+	 * The run is claimed (`queued` → `running`) before it is sent, so only one process ever sends it; a failed send
+	 * gives the claim back. `resend` sends a claimed run again after a reconnect; the runner's journal dedupes it.
 	 */
-	private async launch(runId: string): Promise<RunRow> {
+	private async launch(runId: string, { resend = false } = {}): Promise<RunRow> {
 		const { db, links, storage } = this.deps;
 		const [row] = await db.select().from(remoteRun).where(eq(remoteRun.id, runId));
-		if (!row || row.state !== "queued" || !row.runnerId) throw new RequestError(409, "run_not_waiting", "This run is not waiting to start any more.");
+		const sendable = row?.state === "queued" || (resend && row?.state === "running");
+		if (!row || !sendable || !row.runnerId) throw new RequestError(409, "run_not_waiting", "This run is not waiting to start any more.");
 		const [ws] = await db.select().from(workspace).where(eq(workspace.id, row.workspaceId));
 		const [ctr] = await db.select().from(container).where(eq(container.id, row.containerId));
 		if (!ws || !ctr) throw new RequestError(409, "project_gone", "The project of this run is gone.");
@@ -525,14 +531,24 @@ export class RemoteRuns {
 		const a = row.approval;
 		const timeoutMinutes = a?.preview.timeoutMinutes ?? REMOTE_RUN_DEFAULT_MINUTES;
 		const allowed = a && a.choice && a.choice !== "deny" && a.via ? { approval: { by: a.by, choice: a.choice, via: a.via } } : {};
-		await links.call(
-			row.runnerId,
-			"remote.run",
-			{ runId, need: ctr.needs ?? { desktop: false, why: "" }, command: row.probe ? "" : row.command, timeoutMs: timeoutMinutes * 60_000, sources, outputUrl, maxOutputBytes: REMOTE_OUTPUT_MAX_BYTES, probe: row.probe, ...allowed },
-			{ timeoutMs: 60_000 },
-		);
-		const [started] = await db.update(remoteRun).set({ state: "running" }).where(and(eq(remoteRun.id, runId), eq(remoteRun.state, "queued"))).returning();
+		let started: RunRow | undefined;
+		if (row.state === "queued") {
+			[started] = await db.update(remoteRun).set({ state: "running" }).where(and(eq(remoteRun.id, runId), eq(remoteRun.state, "queued"))).returning();
+			if (!started) throw new RequestError(409, "run_not_waiting", "This run is not waiting to start any more.");
+		}
+		try {
+			await links.call(
+				row.runnerId,
+				"remote.run",
+				{ runId, need: ctr.needs ?? { desktop: false, why: "" }, command: row.probe ? "" : row.command, timeoutMs: timeoutMinutes * 60_000, sources, outputUrl, maxOutputBytes: REMOTE_OUTPUT_MAX_BYTES, probe: row.probe, ...allowed },
+				{ timeoutMs: 60_000 },
+			);
+		} catch (err) {
+			if (started) await db.update(remoteRun).set({ state: "queued" }).where(and(eq(remoteRun.id, runId), eq(remoteRun.state, "running")));
+			throw err;
+		}
 		if (started) this.publish(started);
+		clearTimeout(this.watchdogs.get(runId));
 		this.watch(runId, timeoutMinutes * 60_000 + WATCHDOG_GRACE_MS);
 		return started ?? row;
 	}

@@ -124,7 +124,7 @@ export class WorkspaceFiles {
 		return this.session.canEdit;
 	}
 
-	/** "Use as workspace logo" on a picture: made small in the browser and set as the workspace's logo. */
+	/** "Use as project logo" on a picture: made small in the browser and set as the project's logo. */
 	async useAsLogo(root: CodeRoot, path: string): Promise<void> {
 		const ws = this.#ws;
 		if (!ws) return;

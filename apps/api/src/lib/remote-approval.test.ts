@@ -37,7 +37,9 @@ function connect(runnerId: string, capabilities: RunnerCapabilities, record = fa
 		},
 	};
 	t.deps.links.attach(runnerId, socket, { capabilities, version: "0.99.0", instance: "fake", protocol: 3 });
+	return socket;
 }
+let pcSocket: ReturnType<typeof connect>;
 
 const start = async (who: TestUser) => (await body(await who.post(`/v1/containers/${ctrId}/remote-runs`, { command: "dotnet test\ndotnet run -- --screenshot" }))) as RemoteRunDto;
 const decide = (who: TestUser, runId: string, choice: string, org = orgA) => who.post(`/v1/orgs/${org}/remote-runs/${runId}/decision`, { choice });
@@ -59,7 +61,7 @@ beforeAll(async () => {
 	const home = (await body(await alex.post(`/v1/orgs/${orgA}/runners`, { name: "home" }))).runner.id as string;
 	pcId = (await body(await alex.post("/v1/me/runners", { name: "alex-pc" }))).runner.id as string;
 	connect(home, { ...WINDOWS, os: "linux", driver: "docker", docker: "27", display: false });
-	connect(pcId, WINDOWS, true);
+	pcSocket = connect(pcId, WINDOWS, true);
 	wsId = await t.addWorkspace(orgA, alex, { runnerId: home });
 	await t.deps.db.insert(workspaceMember).values({ workspaceId: wsId, userId: carl.id, role: "editor" }).onConflictDoNothing();
 	const [ctr] = await t.deps.db.insert(container).values({ workspaceId: wsId, slug: "win-app", title: "Windows app", instructions: "", status: "draft", createdBy: alex.id, needs: { desktop: true, os: "windows", why: "WinForms window" } }).returning();
@@ -85,6 +87,20 @@ describe("asking first", () => {
 			expect(sentTo("remote.run", run.id)).toHaveLength(decisions[0]!.choice === "deny" ? 0 : 1);
 			await cancel(run.id);
 		}
+	});
+
+	test("a sent run whose end was never heard is sent again when its computer comes back, and stays one run", async () => {
+		const run = await start(carl);
+		expect((await decide(alex, run.id, "once")).status).toBe(200);
+		expect(sentTo("remote.run", run.id)).toHaveLength(1);
+		// The link drops and comes back: the runner's journal turns the second send into a replay, never a second run.
+		pcSocket.close();
+		pcSocket = connect(pcId, WINDOWS, true);
+		for (let i = 0; i < 50 && sentTo("remote.run", run.id).length < 2; i++) await Bun.sleep(10);
+		expect(sentTo("remote.run", run.id)).toHaveLength(2);
+		const [row] = await t.deps.db.select().from(remoteRun).where(eq(remoteRun.id, run.id));
+		expect(row!.state).toBe("running");
+		await cancel(run.id);
 	});
 
 	test("a run waits for the computer's owner, with a preview of what would run, and nothing is sent before", async () => {

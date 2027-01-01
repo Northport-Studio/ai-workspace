@@ -1,7 +1,7 @@
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound, RequestError } from "@yard/shared";
 import { AdminClaimState, AdminRunner, AdminSystem, AdminUser, AuditEventDto, EmailEventDto, Feedback, InstanceSetting, InstanceSettings, Ok, UpdateAdminSignupBody, UpdateAdminUserBody, UpdateInstanceSettingBody } from "@yard/shared/contract";
-import { and, count, desc, eq, gt, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, ilike, isNotNull, isNull, notLike, or, sql } from "drizzle-orm";
 import type { App } from "../app.ts";
 import { accessChanged } from "../lib/access-changed.ts";
 import { adminClaim, apiKey, auditEvent, emailEvent, feedback, org, orgMember, runner, session, setting, user } from "../db/schema/index.ts";
@@ -9,6 +9,7 @@ import type { AppDeps } from "../deps.ts";
 import { AdminClaims, audit, claimMethod, hasAdmin } from "../lib/admin.ts";
 
 import { followFeedback } from "../lib/feedback-inbox.ts";
+import { PENDING_PREFIX } from "../lib/feedback-to-yard.ts";
 import { adminTestEmail, approvedEmail } from "../lib/emails.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 
@@ -196,7 +197,7 @@ export function registerAdminRoutes(v1: App, deps: AppDeps): void {
 			const result = (await db.execute(sql`select count(*)::int as n from drizzle.__drizzle_migrations`)) as unknown as { rows?: { n: number }[] } | { n: number }[];
 			migrations = Number((Array.isArray(result) ? result[0]?.n : result.rows?.[0]?.n) ?? 0);
 		} catch {}
-		const settings = (await db.select({ key: setting.key, value: setting.value, updatedAt: setting.updatedAt }).from(setting).orderBy(setting.key)).map((s) => {
+		const settings = (await db.select({ key: setting.key, value: setting.value, updatedAt: setting.updatedAt }).from(setting).where(notLike(setting.key, `${PENDING_PREFIX}%`)).orderBy(setting.key)).map((s) => {
 			const json = JSON.stringify(s.value) ?? "null";
 			return { key: s.key, value: json.length > 200 ? `${json.slice(0, 199)}…` : json, updatedAt: s.updatedAt.toISOString() };
 		});

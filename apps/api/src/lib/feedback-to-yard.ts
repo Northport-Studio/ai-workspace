@@ -14,7 +14,7 @@ import type { AppDeps } from "../deps.ts";
 
 /** The `setting` key: `{ on, submitUrl }`; absent means off, with the default address. */
 export const FEEDBACK_TO_YARD_KEY = "feedback.toYard";
-const PENDING_PREFIX = "feedback.toYard.pending.";
+export const PENDING_PREFIX = "feedback.toYard.pending.";
 
 /** The official Yard's feedback form, where forwarded feedback goes unless an admin names another. */
 export const OFFICIAL_FEEDBACK_SUBMIT_URL = "https://api.useyard.app/v1/feedback-forms/yard";
@@ -106,13 +106,14 @@ export function retryFeedbackToYard(deps: Deps, fetcher: typeof fetch = fetch): 
 	return work;
 }
 
-/** Store before sending; an unavailable destination cannot lose the forwarded entry. */
+/** Store before sending; an unavailable destination cannot lose the forwarded entry, and never slows the sender. */
 export async function forwardToYard(deps: Deps, input: Parameters<typeof forwardedEntry>[0], fetcher: typeof fetch = fetch): Promise<void> {
 	try {
 		const to = await feedbackToYard(deps);
 		if (!to.on) return;
 		await deps.db.insert(setting).values({ key: `${PENDING_PREFIX}${newId("fbk")}`, value: { entry: forwardedEntry(input), attempts: 0 } });
-		await retryFeedbackToYard(deps, fetcher);
+		// The row is stored; delivery runs on its own so the person's request doesn't wait on the destination.
+		void retryFeedbackToYard(deps, fetcher).catch((err) => console.error(JSON.stringify({ tag: "feedback_to_yard_failed", error: String(err) })));
 	} catch (err) {
 		console.error(JSON.stringify({ tag: "feedback_to_yard_failed", error: String(err) }));
 	}

@@ -45,7 +45,7 @@
 	{:else}
 		<svelte:boundary onerror={(error) => console.error("project settings:", error)}>
 			{#if system.tab === "general"}
-				<GeneralTab {session} {form} onsave={() => void system.save()} onarchived={() => void goto(`/${ctx.org}/all`)} />
+				<GeneralTab {session} {form} onarchived={() => void goto(`/${ctx.org}/all`)} />
 			{:else if system.tab === "agents"}
 				{#if system.crew}<AgentsSettingsTab {session} {form} crew={system.crew} />{/if}
 			{:else if system.tab === "repositories"}
