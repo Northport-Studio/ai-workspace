@@ -205,6 +205,7 @@ export const ItemCreate = z
 		kind: ItemKind.optional(),
 		parentId: z.string().nullable().optional(),
 		priority: ItemPriority.optional(),
+		/** Left out, a person signed in gets the item they make (an API key's stays unassigned); null is nobody. */
 		assigneeUserId: z.string().nullable().optional(),
 		assigneeAgentId: z.string().nullable().optional(),
 		milestoneId: z.string().nullable().optional(),

@@ -62,6 +62,7 @@ export * from "./inbox.ts";
 export * from "./ask.ts";
 export * from "./automations.ts";
 export * from "./agent-work.ts";
+export * from "./agent-chats.ts";
 export * from "./objects.ts";
 export * from "./photos.ts";
 export * from "./mentions.ts";

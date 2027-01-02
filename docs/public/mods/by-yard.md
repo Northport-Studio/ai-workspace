@@ -8,8 +8,7 @@ order: 2
 updated: 2027-01-02
 covers:
   - mods/*/mod.json
-  - mods/*/views/page.json
-  - mods/*/pages/**
+  - mods/*/actions/**
   - apps/api/src/lib/mods/routes.ts
   - apps/api/scripts/mod-routes.ts
   - packages/shared/src/mod/rebase.ts

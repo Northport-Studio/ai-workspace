@@ -72,6 +72,11 @@ Each app is on the rail, for one project or for all of them:
 pictures and videos, is off until you turn it on there. See [Features you
 can turn off](features/features.md).
 
+At the top of the window is one tab, in slanted text, that follows where you
+go. Double-click it, drag it or choose its pin to keep it open: the next page
+then gets a tab of its own. A page opened in a new tab is kept too. Any tab
+can be closed, and the pin lets a kept one go again.
+
 On a phone, Home, Inbox, Items and Chat are tabs at the bottom and the rest
 are under **More**. See [Yard on your phone](install/phone.md).
 

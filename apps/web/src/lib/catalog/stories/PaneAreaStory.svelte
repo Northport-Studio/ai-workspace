@@ -25,7 +25,8 @@
 			for (const [key, info] of TABS.slice(0, 3)) panes.open(key, info);
 			if (layout !== "one") panes.split("right");
 			if (layout === "three") panes.open(TABS[3]![0], TABS[3]![1], { split: "down" });
-			if (pinned) panes.togglePin(TABS[0]![0]);
+			// Opened tabs stay; the last one is its pane's current tab unless every tab is pinned.
+			if (!pinned) panes.togglePin();
 			if (zoom) {
 				panes.zoomStep(1);
 				panes.zoomStep(1);

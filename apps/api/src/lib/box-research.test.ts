@@ -4,7 +4,7 @@
  * example (the runner's `objects.create` / `objects.import` faked). The runner's doc rooms are in-memory documents.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { ResearchRequestResult } from "@yard/shared/contract";
+
 import { BoxCliOp, OBJECTS_FEATURE, OBJECTS_IMPORT_FEATURE } from "@yard/shared/protocol";
 import { eq } from "drizzle-orm";
 import * as Y from "yjs";
@@ -94,6 +94,13 @@ describe("yard research in a box", () => {
 		const [row] = await t.deps.db.select().from(research).where(eq(research.id, csm));
 		expect(row).toMatchObject({ homeProjectId: shop, scope: "project", madeBy: "agent", tags: ["shadows"] });
 
+		// A title and the text are enough; the category is one the library has, and an update can file it elsewhere.
+		const bare = await call({ op: "research.new", title: "Shadows on a budget", markdown: "Short." });
+		expect(bare.ok && bare.data.research).toMatchObject({ layer: "topic", category: "Rendering/Shadows" });
+		const moved = await call({ op: "research.update", ref: bare.ok ? bare.data.research.id : "", markdown: "Short.", category: "Performance" });
+		expect(moved.ok && moved.data.research).toMatchObject({ category: "Performance", version: 2 });
+		await t.deps.db.delete(research).where(eq(research.id, bare.ok ? bare.data.research.id : ""));
+
 		expect(codeOf(await call({ ...SHADOWS, title: "Nope" }, { who: hannah }))).toBe("forbidden");
 		expect(() => BoxCliOp.parse({ ...SHADOWS, layer: "shallow" })).toThrow();
 	});
@@ -155,11 +162,11 @@ describe("yard research in a box", () => {
 	});
 
 	test("cite: a use for an item of the org or a file of the project", async () => {
-		const asked = await json<ResearchRequestResult>(await alex.post(`/v1/projects/${shop}/research/requests`, { topic: "Shadow LOD", start: false }));
+		const asked = await json<{ id: string; key: string }>(await alex.post(`/v1/projects/${shop}/items`, { title: "Shadow LOD" }));
 		const forItem = await call({ op: "research.cite", ref: csm, item: asked.key });
 		expect(forItem.ok && forItem.data.research).toBe(csm);
 		const [obj] = await t.deps.db.select().from(object).where(eq(object.id, forItem.ok ? forItem.data.objectId : ""));
-		expect(obj).toMatchObject({ kind: "item", refId: asked.itemId });
+		expect(obj).toMatchObject({ kind: "item", refId: asked.id });
 		const [use] = await t.deps.db.select().from(researchUse).where(eq(researchUse.id, forItem.ok ? forItem.data.useId : ""));
 		expect(use).toMatchObject({ runId: "turn-1", version: 2, objectId: obj!.id });
 

@@ -1,6 +1,6 @@
 import type { AgentProvider, RemoteSessionCard } from "@yard/shared/contract";
 import type { ChatStepRun, ChatAction, ChatContextLink, ChatFromChat, ChatPlace, ChatContextDoc, ChatFiledAction, ContextEntity, PrototypePrefs } from "@yard/shared/contract";
-import type { ChatActivity, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice } from "@yard/shared/contract";
+import type { ChatActivity, ChatAttachment, ChatBackgroundProcess, ChatContextRef, ChatFollowUp, ChatGitEvent, ChatLoadNotice, ChatMemoryNotice, ChatProjectRef, ChatResourcesNotice, ChatSubagent, ChatTurnUsage, ChatUsageNotice } from "@yard/shared/contract";
 import type { ChatFinding, ChatQuestion } from "@yard/shared/chat";
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, boolean, index, integer, jsonb, pgTable, text, unique, uniqueIndex } from "drizzle-orm/pg-core";
@@ -28,8 +28,8 @@ export const chat = pgTable(
 			.notNull()
 			.references(() => workspace.id, { onDelete: "cascade" }),
 		containerId: text("container_id").references(() => container.id, { onDelete: "cascade" }),
-		/** The item this belongs to (plan D, DM10): set beside `container_id` while both are written; `container_id` goes in DM44. */
-		itemId: text("item_id").references(() => item.id, { onDelete: "cascade" }),
+		/** The item this belongs to: its box's (beside `container_id`), or the one a chat in the project's folder was last attached to (`lib/chat/attach.ts`), which outlives it. */
+		itemId: text("item_id").references(() => item.id, { onDelete: "set null" }),
 		/** Whose chat this is. Null only for chats from before chats had owners, until boot assigns them one, or when the person was deleted. */
 		userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
 		forkedFromId: text("forked_from_id").references((): AnyPgColumn => chat.id, { onDelete: "set null" }),
@@ -230,6 +230,8 @@ export interface ChatMessageMeta {
 	resources?: ChatResourcesNotice;
 	/** A system line linking to a follow-up project an agent created from this chat (`yard project create`). */
 	followUp?: ChatFollowUp;
+	/** A system line: the chat made, or was attached to, this item or automation. */
+	attached?: ChatAttachment & { verb: "made" | "attached" };
 	/** A user message another project's agent sent (`yard project message`): that project. */
 	fromProject?: ChatProjectRef;
 	/** A system line saying an agent of this chat sent a message to another project: which one. */

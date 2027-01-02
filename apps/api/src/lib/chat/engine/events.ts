@@ -7,15 +7,16 @@ import { chat, type ChatCliSession, workspace } from "../../../db/schema/index.t
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
 import { ChatEngineTerminal } from "./terminal.ts";
-import { type ChatRow, MAX_ACTIVITY, MAX_TOOL_TEXT, MAX_SUBAGENTS, TURN_RECONNECT_MS, YARD_PROMPT, MAX_AUTO_RESUMES, LOAD_NOTICE_MS, loadText, usageKey, commandText, LOST_CONNECTION, type LiveTurn, type TurnEnd, closingWords, withStatsLine, shownModel, agentKey } from "./helpers.ts";
+import { type ChatRow, MAX_ACTIVITY, MAX_TOOL_TEXT, MAX_SUBAGENTS, TURN_RECONNECT_MS, YARD_PROMPT, MAX_AUTO_RESUMES, LOAD_NOTICE_MS, loadText, usageKey, commandText, LOST_CONNECTION, type LiveTurn, type TurnEnd, closingWords, withoutNul, withStatsLine, shownModel, agentKey } from "./helpers.ts";
 
 /** A running turn: the runner's stream of events, and the turn's end. */
 export abstract class ChatEngineEvents extends ChatEngineTerminal {
 	/** Follows a turn's stream. A link that drops under it is waited out: the runner keeps the turn running meanwhile. */
 	protected wire(turn: LiveTurn, stream: RunnerStreamHandle): void {
 		stream.onData((chunk) => {
-			if (!turn.terminal) return void this.onEvent(turn, chunk as AgentEvent);
-			turn.events = (turn.events ?? Promise.resolve()).then(() => this.onEvent(turn, chunk as AgentEvent)).catch((err) => console.error(JSON.stringify({ tag: "chat_terminal_event_failed", chatId: turn.chat.id, error: String(err) })));
+			const event = withoutNul(chunk) as AgentEvent;
+			if (!turn.terminal) return void this.onEvent(turn, event);
+			turn.events = (turn.events ?? Promise.resolve()).then(() => this.onEvent(turn, event)).catch((err) => console.error(JSON.stringify({ tag: "chat_terminal_event_failed", chatId: turn.chat.id, error: String(err) })));
 		});
 		stream.onEnd((info) => {
 			if (turn.finished || turn.stream !== stream) return;
@@ -337,8 +338,11 @@ export abstract class ChatEngineEvents extends ChatEngineTerminal {
 			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false, ...this.turnRef(turn), background, provider: turn.agent?.provider, answer: closingWords(turn) };
 			for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 		} catch (err) {
-			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err) }));
+			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err).slice(0, 2000) }));
 			this.live.delete(row.id);
+			// The chat says so and can be tried again, instead of looking busy for good.
+			await this.post(row, { role: "agent", text: "", meta: { error: { message: "The agent finished, but its answer could not be saved.", auth: false }, mode: turn.mode, turnId: turn.turnId } }).catch(() => {});
+			await this.setStatus(row, "error").catch(() => {});
 		}
 		agents.endTurn(turn.turnId);
 		// Whatever was sent in the meantime runs next.

@@ -31,7 +31,7 @@
 <div class="terminals" data-item-terminals>
 	<BoxPanel {box} loaded={boxLoaded} />
 	{#if !terminals}
-		<EmptyState title="No box" icon="square-terminal">This item has no box of its own to open a terminal in.</EmptyState>
+		<EmptyState size="page" class="flex-1" title="No box" icon="square-terminal">This item has no box of its own to open a terminal in.</EmptyState>
 	{:else}
 		<TabBar items={terminals.tabs.map((t) => ({ value: t.key, label: t.title, icon: t.agent ? "bot" : "terminal" }))} value={terminals.active ?? ""} label="Terminals" onchange={(key) => (terminals.active = key)}>
 			{#snippet trailing()}

@@ -23,6 +23,8 @@
 		/** The route's content. */
 		page: Snippet;
 		goto: (href: string) => Promise<void>;
+		/** Where closing the last tab goes. */
+		home: string;
 		/** The shell's pane state (the org layout makes it, kept in localStorage). */
 		panes: PaneState;
 		/** Where to provide the `pane.*` commands. */
@@ -38,7 +40,7 @@
 		corner?: Snippet;
 	}
 
-	let { org, pathname, search = "", page, goto, panes, registry, lookup, relook, corner }: Props = $props();
+	let { org, pathname, search = "", page, goto, home, panes, registry, lookup, relook, corner }: Props = $props();
 
 	const key = $derived(pathname.replace(/\/$/, "") || "/");
 	/** The last address of each tab, with its query. */
@@ -80,19 +82,20 @@
 		// Files' own pages (`~items`, `~trash`) are named as its sidebar names them.
 		const files = at?.app === "files" && rest.length === 1 ? parseFilesPath(last ?? "").view : "folder";
 		const named = research ?? (files !== "folder" ? `${SIDE_TITLES[files]}${where}` : null) ?? (last === "new" && place ? `New · ${place.label}` : last);
+		const view = rest.length === 1 ? place?.views?.find((v) => v.path === rest[0]) : undefined;
+		if (view) return { title: `${view.label}${where}`, icon: view.icon ?? place?.icon, dirty: false };
 		const fallback = path.split("/").filter(Boolean).pop();
 		const title = named ?? (place ? `${place.label}${where}` : fallback ? fallback[0]!.toUpperCase() + fallback.slice(1) : "Home");
 		return { title, icon: place?.icon, dirty: false, loading: !!lookup && !!addressOf(path) };
 	}
 
-	/** The app a path belongs to (Items, Docs, Settings…): moving inside one stays in its tab. */
-	const appOf = (path: string): string => placeOfPath(path, org)?.app ?? pageOfPath(path, org)?.id ?? path;
+	const show = (path: string) => panes.navigate(path, panes.info[path] ?? describe(path));
 
-	// A new address shows in its app's tab of the focused pane; a tab already open keeps the title it has.
+	// A new address shows in the focused pane's current tab; one already open keeps its tab and its title.
 	$effect(() => {
 		const path = key;
 		hrefs.set(path, `${path}${tabSearch(search)}`);
-		untrack(() => panes.navigate(path, panes.info[path] ?? describe(path), (open) => appOf(open) === appOf(path)));
+		untrack(() => show(path));
 	});
 
 	/** How often each address was asked again after a `missing` answer, and the timers that will. */
@@ -130,9 +133,18 @@
 		if (!active || active === untrack(() => key)) return;
 		// Not gone there after all (unsaved changes kept the page): the strip shows the page that stayed.
 		const settle = () => {
-			if (panes.active === active && key !== active) panes.navigate(key, panes.info[key] ?? describe(key), () => false);
+			if (panes.active === active && key !== active) show(key);
 		};
 		goto(hrefs.get(active) ?? active).then(settle, settle);
+	});
+
+	// The last tab closed: Home, as a pane with nothing in it has no way back to the page it just closed.
+	$effect(() => {
+		if (panes.active || panes.panes.length > 1) return;
+		const settle = () => {
+			if (!panes.active) show(key);
+		};
+		untrack(() => void goto(home).then(settle, settle));
 	});
 </script>
 

@@ -50,10 +50,13 @@ export const DraftAutomationBody = z
 		prompt: z.string().min(1).max(4000),
 		automationId: z.string().nullable().optional(),
 		agentAccountId: z.string().nullable().optional(),
-		runOn: z.string().nullable().optional(),
 	})
 	.meta({ id: "DraftAutomationBody" });
 export type DraftAutomationBody = z.infer<typeof DraftAutomationBody>;
+
+/** The automation (an empty draft when it is new) and the chat that builds it, attached to it. */
+export const DraftAutomationResult = z.object({ automationId: z.string(), title: z.string(), chatId: z.string() }).meta({ id: "DraftAutomationResult" });
+export type DraftAutomationResult = z.infer<typeof DraftAutomationResult>;
 
 /** One file an agent changed in an automation's bundle, as a diff chip: "flow.yaml +6 −1". */
 export const AutomationFileChange = z

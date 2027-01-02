@@ -72,6 +72,22 @@ describe("shell", () => {
 			const panel = await panelTab(desk, "Ask");
 			await panel.waitFor(T);
 
+			// Tabs: all that went through one tab. Double-clicked it is kept, and the next page gets a tab of its own.
+			const strip = desk.locator(".p-doctab");
+			expect(await strip.count()).toBe(1);
+			await strip.first().dblclick();
+			await desk.locator(".p-doctab[data-pinned]").waitFor(T);
+			await rail.locator("a[data-tip='Items']").first().click();
+			await strip.nth(1).waitFor(T);
+			await rail.locator("a[data-tip='Files']").first().click();
+			await desk.waitForURL(/\/files/, T);
+			expect(await strip.count()).toBe(2);
+
+			// Send feedback, in the status bar.
+			await desk.locator("[data-status='feedback']").first().click();
+			await desk.getByRole("dialog", { name: "Send feedback" }).waitFor(T);
+			await desk.keyboard.press("Escape");
+
 			// Run location: the status bar names where new runs go, and its menu offers Manage machines.
 			const loc = desk.locator("[data-shell='run-location']").first();
 			await loc.waitFor(T);

@@ -105,6 +105,16 @@ describe("shell frame", () => {
 		expect(frame.hiddenRail).toEqual(["code"]);
 	});
 
+	test("a page that takes the whole room folds the sidebar into a flyout until it goes; the choice is kept", () => {
+		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => 1440 });
+		const off = frame.takeFullPage();
+		expect(frame.sidebarDocked).toBe(false);
+		frame.toggleSidebar();
+		expect([frame.flyout, frame.sidebarOpen]).toEqual([true, true]);
+		off();
+		expect([frame.flyout, frame.sidebarDocked]).toEqual([false, true]);
+	});
+
 	test("Mod+\\ folds the sidebar when wide and opens the flyout when narrow", () => {
 		let width = 1440;
 		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => width });

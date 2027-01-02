@@ -17,6 +17,12 @@ export function httpItemPlan(): ItemPlanDeps {
 		approve: async (id, note) => (await unwrap(api.POST("/v1/items/{id}/plan/approve", { params: { path: { id } }, body: note ? { note } : {} }))) as WorkResult,
 		requestChanges: async (id, note) => (await unwrap(api.POST("/v1/items/{id}/plan/request-changes", { params: { path: { id } }, body: { note } }))) as WorkResult,
 		skip: (id, text, reason) => unwrap(api.POST("/v1/containers/{id}/criteria/skip", { params: { path: { id } }, body: reason.trim() ? { text, reason: reason.trim() } : { text } })),
+		async spec(box) {
+			// A closed box's folder is in the project's archive.
+			const query = box.closedAt ? ({ scope: "workspace", path: `.archived/${box.slug}/spec.md` } as const) : ({ scope: "container", container: box.slug, path: "spec.md" } as const);
+			const file = await unwrap(api.GET("/v1/projects/{ws}/fs/file", { params: { path: { ws: box.workspaceId }, query } }));
+			return file.binary ? "" : file.content;
+		},
 		restore: (id, text) => unwrap(api.POST("/v1/containers/{id}/criteria/restore", { params: { path: { id } }, body: { text } })),
 	};
 }

@@ -1,11 +1,12 @@
 /**
  * Automations drafted by agents (A60). The composer under the list sends a sentence (`POST …/automations/draft`): an
- * agent writes a `.flow` bundle under the project's `.yard/automations/`, and nothing runs until someone turns it on.
+ * empty draft is on the list at once with a chat attached, in which an agent writes its `.flow` bundle under the
+ * project's `.yard/automations/`; nothing runs until someone turns it on.
  * What an agent changed in an automation's bundle shows on it as diff chips ("flow.yaml +6 −1", from
  * `GET /automations/{id}/changes`); Keep changes saves the flow the bundle holds as the next version.
  * Made by the Automations page; handed to `DraftComposer` and `AgentChanges`.
  */
-import type { AgentItemResult, AutomationChanges, FlowBundle } from "@yard/shared/contract";
+import type { AutomationChanges, DraftAutomationResult, FlowBundle } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 
@@ -13,7 +14,7 @@ import { errorText } from "#lib/format/nav.ts";
 export type DraftNotice = (text: string, tone?: "default" | "error", action?: { label: string; run: () => void }) => void;
 
 export interface DraftClient {
-	draft(project: string, prompt: string, automationId: string | null): Promise<AgentItemResult>;
+	draft(project: string, prompt: string, automationId: string | null): Promise<DraftAutomationResult>;
 	changes(id: string): Promise<AutomationChanges>;
 	keep(id: string, flow: FlowBundle, baseVersion: number): Promise<unknown>;
 }
@@ -30,8 +31,8 @@ export const chipText = (c: { path: string; added: number; removed: number }): s
 export interface DraftDeps {
 	client?: DraftClient;
 	notify: DraftNotice;
-	/** The item the agent works on, by `KEY-n` (the toast's Open). */
-	openItem?: (key: string) => void;
+	/** The agent started: the draft and its chat are there to show. */
+	ondrafted?: (made: DraftAutomationResult) => void;
 	/** After Keep changes: the list is read again. */
 	onkept?: (id: string) => void;
 }
@@ -39,8 +40,8 @@ export interface DraftDeps {
 export class AutomationDraftState {
 	prompt = $state("");
 	busy = $state(false);
-	/** The last draft asked for: its item, for "SHED-61 · Claude is drafting it". */
-	last = $state.raw<AgentItemResult | null>(null);
+	/** The last draft asked for. */
+	last = $state.raw<DraftAutomationResult | null>(null);
 	/** The selected automation's agent changes, by its id. */
 	changes = $state.raw<AutomationChanges | null>(null);
 	changesOf = $state<string | null>(null);
@@ -72,9 +73,8 @@ export class AutomationDraftState {
 			const made = await this.#client.draft(project, prompt, automationId);
 			this.last = made;
 			this.prompt = "";
-			const open = this.#deps.openItem ? { label: "Open", run: () => this.#deps.openItem?.(made.key) } : undefined;
-			if (made.notStarted) this.#deps.notify(`Made ${made.key}, but the agent did not start: ${made.notStarted.message}`, "default", open);
-			else this.#deps.notify(`Claude is drafting it in ${made.key}. Nothing runs until you turn it on`, "default", open);
+			this.#deps.notify(`An agent is drafting ${made.title}. Nothing runs until you turn it on`);
+			this.#deps.ondrafted?.(made);
 			return true;
 		} catch (err) {
 			this.#deps.notify(`The draft could not be started: ${errorText(err)}`, "error");

@@ -11,7 +11,7 @@
 	let tabs = $state<DocTab[]>([
 		{ id: "readme", title: "README.md", icon: "file-text", dirty: true },
 		{ id: "app", title: "app.ts", icon: "file-text", pinned: true },
-		{ id: "plan", title: "Rollout plan", icon: "file-text" },
+		{ id: "plan", title: "Rollout plan", icon: "file-text", preview: true },
 	]);
 	// ui-state: see above.
 	let active = $state("readme");
@@ -31,5 +31,5 @@
 	{closable}
 	onselect={(id) => (active = id)}
 	onclose={close}
-	onpin={(id) => (tabs = tabs.map((t) => (t.id === id ? { ...t, pinned: !t.pinned } : t)))}
+	onpin={(id) => (tabs = tabs.map((t) => (t.id === id ? { ...t, pinned: !t.pinned, preview: !!t.pinned } : t)))}
 />

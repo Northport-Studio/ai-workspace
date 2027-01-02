@@ -145,6 +145,7 @@ export class ShellState {
 		const search = new URLSearchParams(this.#deps.search());
 		return place.views.map((v) => {
 			const href = place.href(this.linkScope, this.slug);
+			if (v.path) return { id: v.id, label: v.label, icon: v.icon, href: `${href}/${v.path}`, count: 0, current: this.#deps.pathname() === `${href}/${v.path}` };
 			const withQuery = v.query ? `${href}${href.includes("?") ? "&" : "?"}${v.query.slice(1)}` : href;
 			return { id: v.id, label: v.label, icon: v.icon, href: withQuery, count: this.count(place.id, v.id), current: (search.get("view") ?? "") === v.id };
 		});

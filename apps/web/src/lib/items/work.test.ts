@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ItemRelationList, ItemSummary, WorkResult } from "@yard/shared/contract";
 import type { ItemContainer } from "./item.svelte.ts";
 import { ItemWork, planItText } from "./item-work.svelte.ts";
-import { criteriaGroups, criterionLines, ItemPlan, planPhases, readOnlyPlan } from "./plan.svelte.ts";
+import { criteriaGroups, filterPhases, ItemPlan, planPhases, readOnlyPlan, specBody } from "./plan.svelte.ts";
 import { barActions, blockedLine, gatingKeys, ItemPr } from "./pr.svelte.ts";
 import { ItemRaw, rawPaths } from "./raw.svelte.ts";
 
@@ -37,9 +37,29 @@ describe("Plan tab (W12)", () => {
 		expect(planPhases(box({ progress }))[0]).toMatchObject({ title: "Build", done: 0, total: 1 });
 	});
 
-	test("criteria tiles by priority; lines open (must first), then skipped, then met", () => {
+	test("the spec gives the criteria their order, area and tags; its criteria section is not shown twice", async () => {
+		const spec = "# Login\n\nPeople sign in.\n\n## Acceptance criteria\n\n### Form\n\n- [ ] (must) Shows errors #ui\n- [x] (must) Logs in\n\n## Notes\n\nKeep it small.";
+		let read = 0;
+		const plan = new ItemPlan({ spec: async () => (read++, spec) } as never, () => null, () => box());
+		plan.load();
+		plan.load();
+		await new Promise((r) => setTimeout(r, 0));
+		expect(read).toBe(1);
+		expect(plan.rows.map((r) => [r.text, r.state, r.area, r.tags])).toEqual([["Shows errors", "open", "Form", ["ui"]], ["Logs in", "met", "Form", []]]);
+		expect(specBody(spec, true)).toBe("# Login\n\nPeople sign in.\n\n## Notes\n\nKeep it small.");
+		expect(specBody(spec, false)).toBe(spec);
+	});
+
+	test("steps narrow by state and words", () => {
+		const phases = [{ title: "Build", done: 1, total: 2, steps: [{ text: "Form", status: "done" as const, note: null, commit: null }, { text: "Errors", status: "blocked" as const, note: "Which words?", commit: null }] }];
+		expect(filterPhases(phases, "needs", "")[0]?.steps.map((s) => s.text)).toEqual(["Errors"]);
+		expect(filterPhases(phases, "all", "words")[0]?.steps.map((s) => s.text)).toEqual(["Errors"]);
+		expect(filterPhases(phases, "done", "errors")).toEqual([]);
+	});
+
+	test("criteria tiles by priority; before the spec is read, what the box reports", () => {
 		expect(criteriaGroups(box().criteria).map((g) => [g.label, g.done, g.total])).toEqual([["Must", 1, 2], ["Nice to have", 0, 1]]);
-		expect(criterionLines(box().criteria).map((l) => [l.text, l.state])).toEqual([["Shows errors", "open"], ["Nice glow", "open"], ["Dark mode", "skipped"], ["Logs in", "met"]]);
+		expect(readOnlyPlan(box()).rows.map((l) => [l.text, l.state])).toEqual([["Logs in", "met"], ["Nice glow", "open"], ["Shows errors", "open"], ["Dark mode", "skipped"]]);
 		expect(readOnlyPlan(box()).refs).toEqual([{ kind: "doc", id: "d1", label: "Spec" }]);
 	});
 

@@ -7,13 +7,14 @@
  */
 import { canEditWorkspace, type OrgRole, type WorkspaceRole } from "@yard/shared";
 import { pageFragment } from "@yard/shared/canvas";
-import { isResearchStale, type Research, type ResearchCounts, type ResearchDetail, type ResearchExample, type ResearchListQuery, type ResearchProjectTag, type ResearchUse, type ResearchVia } from "@yard/shared/contract";
+import { isResearchStale, sourceParts, type Research, type ResearchCounts, type ResearchDetail, type ResearchExample, type ResearchListQuery, type ResearchProjectTag, type ResearchUse, type ResearchVia } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray, like } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { object, project, research, researchExample, researchShare, researchSource, researchUse, type ResearchRow } from "../../db/schema/index.ts";
+import { object, project, research, researchExample, researchShare, researchSource, researchUse, searchDocument, type ResearchRow } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import type { ApiKeyAuth } from "../api-keys.ts";
+import { likeContains } from "../search.ts";
 import { docHome } from "../sheets.ts";
 import { type WorkspaceScope, workspaceAccess } from "../workspace-scope.ts";
 
@@ -274,7 +275,7 @@ export const exampleDto = (row: ExampleRow): ResearchExample => ({
 
 export async function sourcesOf(db: Db, researchId: string) {
 	const rows = await db.select().from(researchSource).where(eq(researchSource.researchId, researchId)).orderBy(researchSource.n);
-	return rows.map((s) => ({ n: s.n, title: s.title, url: s.url, kind: s.kind, accessedAt: s.accessedAt?.toISOString() ?? null }));
+	return rows.map((s) => ({ n: s.n, ...sourceParts(s.title), url: s.url, kind: s.kind, accessedAt: s.accessedAt?.toISOString() ?? null }));
 }
 
 /** Uses, newest first, with what they informed. */
@@ -302,6 +303,41 @@ export async function usesOf(db: Db, researchId: string, limit = 20): Promise<Re
 	}));
 }
 
+/** The research a doc's text links to: `[[research:res_…]](Title)`, `[Title](res_…)` or its address. */
+export const linkedResearch = (markdown: string): string[] => [...new Set([...markdown.matchAll(/(?:\[\[research:|\]\(|\/docs\/)(res_[0-9A-Za-z]+)/g)].map((m) => m[1]!))];
+
+/** How many neighbours a doc lists by category or tag, beside those its text links to. */
+const NEAR_MAX = 5;
+
+/** A doc's neighbours the caller can see: research its text links to or that links to it, then the same category or a shared tag. */
+async function neighboursOf(db: Db, access: ResearchAccess, caller: ResearchCaller, markdown: string | null): Promise<ResearchDetail["related"]> {
+	const { row } = access;
+	const top = row.category.split("/")[0]!;
+	const rows = (await db.select().from(research).where(eq(research.orgId, row.orgId)).orderBy(desc(research.updatedAt))).filter((r) => r.id !== row.id);
+	const named = linkedResearch(markdown ?? "");
+	// Who links here: each doc's search entry holds the ids its text links to (`indexResearch`).
+	const back = new Set(
+		rows.length
+			? (await db.select({ key: searchDocument.entityKey }).from(searchDocument).where(and(inArray(searchDocument.entityKey, rows.map((r) => `research:${r.id}`)), like(searchDocument.body, likeContains(row.id))))).map((d) => d.key.slice("research:".length))
+			: [],
+	);
+	const linked = [...named.flatMap((id) => rows.find((r) => r.id === id) ?? []), ...rows.filter((r) => back.has(r.id) && !named.includes(r.id))];
+	const near = rows.filter((r) => !linked.includes(r) && (r.category.split("/")[0] === top || r.tags.some((t) => row.tags.includes(t))));
+	const seen = async (r: ResearchRow) => r.scope === "org" || r.homeProjectId === access.through.workspace.id || (await researchAccess(db, caller, r)) !== null;
+	const out: ResearchDetail["related"] = [];
+	const add = (r: ResearchRow, isLinked: boolean) => out.push({ id: r.id, title: r.title, summary: r.summary, docId: r.docId, homeProjectId: r.homeProjectId, layer: r.layer, category: r.category, version: r.version, stale: isResearchStale(r), linked: isLinked });
+	for (const r of linked) if (await seen(r)) add(r, true);
+	let found = 0;
+	for (const r of near) {
+		if (found >= NEAR_MAX) break;
+		if (await seen(r)) {
+			add(r, false);
+			found++;
+		}
+	}
+	return out;
+}
+
 /** One research row in full, as `access` sees it. */
 export async function researchDetail(deps: ResearchDeps, access: ResearchAccess, caller: ResearchCaller): Promise<ResearchDetail> {
 	const { db } = deps;
@@ -315,20 +351,10 @@ export async function researchDetail(deps: ResearchDeps, access: ResearchAccess,
 		shareRows.map((s) => s.projectId),
 	);
 	const examples = await db.select().from(researchExample).where(eq(researchExample.researchId, row.id)).orderBy(desc(researchExample.createdAt));
-	// Related: research of the org the caller can see that shares the category's top level or a tag.
-	const top = row.category.split("/")[0]!;
-	const candidates = (await db.select().from(research).where(eq(research.orgId, row.orgId)).orderBy(desc(research.updatedAt)).limit(200)).filter(
-		(r) => r.id !== row.id && (r.category.split("/")[0] === top || r.tags.some((t) => row.tags.includes(t))),
-	);
-	const related = [];
-	for (const r of candidates) {
-		if (related.length >= 5) break;
-		const ok = r.scope === "org" || r.homeProjectId === access.through.workspace.id || (await researchAccess(db, caller, r)) !== null;
-		if (ok) related.push({ id: r.id, title: r.title, layer: r.layer, category: r.category, version: r.version, stale: isResearchStale(r) });
-	}
+	const markdown = await readMarkdown(deps, row);
 	return {
 		...base,
-		markdown: await readMarkdown(deps, row),
+		markdown,
 		sources: await sourcesOf(db, row.id),
 		shares: shareRows.map((s) => ({
 			project: shareTags.get(s.projectId) ?? { id: s.projectId, key: null, name: "" },
@@ -339,7 +365,7 @@ export async function researchDetail(deps: ResearchDeps, access: ResearchAccess,
 		})),
 		recentUses: await usesOf(db, row.id, 10),
 		exampleList: examples.map(exampleDto),
-		related,
+		related: await neighboursOf(db, access, caller, markdown),
 	};
 }
 
@@ -352,12 +378,13 @@ export async function orgLibrary(db: Db, scope: { orgId: string; caller: Researc
 	const sharesOf = (id: string) => shares.filter((s) => s.researchId === id);
 	const orgRows = rows.filter((r) => r.scope === "org");
 	const sharedRows = rows.filter((r) => r.scope === "projects" && (scope.visible.has(r.homeProjectId) || sharesOf(r.id).some((s) => scope.visible.has(s.projectId))));
+	const ownRows = rows.filter((r) => r.scope === "project" && scope.visible.has(r.homeProjectId));
 	const roles = new Map<string, WorkspaceRole | null>();
 	const roleIn = async (projectId: string) => {
 		if (!roles.has(projectId)) roles.set(projectId, (await workspaceAccess(db, scope.caller.userId, projectId, scope.caller.apiKey))?.role ?? null);
 		return roles.get(projectId) ?? null;
 	};
-	const ctx = { ...(await dtoContext(db, [...orgRows, ...sharedRows], library?.id ?? null)), now };
+	const ctx = { ...(await dtoContext(db, [...orgRows, ...sharedRows, ...ownRows], library?.id ?? null)), now };
 	const dto = async (r: ResearchRow, via: ResearchVia) => {
 		const role = await roleIn(r.homeProjectId);
 		return researchDto(r, ctx, { via, canEdit: !!role && canEditWorkspace(role) });
@@ -371,6 +398,7 @@ export async function orgLibrary(db: Db, scope: { orgId: string; caller: Researc
 	return {
 		org: await Promise.all(orgRows.map((r) => dto(r, "org"))),
 		shared: await Promise.all(sharedRows.map((r) => dto(r, "shared"))),
+		own: await Promise.all(ownRows.map((r) => dto(r, "own"))),
 		projects: projectIds
 			.filter((id) => tags.has(id))
 			.map((id) => ({
@@ -380,7 +408,7 @@ export async function orgLibrary(db: Db, scope: { orgId: string; caller: Researc
 				uses: uses.get(id) ?? 0,
 			})),
 		sharedThisWeek: [...thisWeek].filter((id) => orgRows.some((r) => r.id === id) || sharedRows.some((r) => r.id === id)).length,
-		counts: countsOf([...orgRows.map((row) => ({ row, via: "org" as const })), ...sharedRows.map((row) => ({ row, via: "shared" as const }))], now),
+		counts: countsOf([...orgRows.map((row) => ({ row, via: "org" as const })), ...sharedRows.map((row) => ({ row, via: "shared" as const })), ...ownRows.map((row) => ({ row, via: "own" as const }))], now),
 		libraryProjectId: library?.id ?? null,
 	};
 }

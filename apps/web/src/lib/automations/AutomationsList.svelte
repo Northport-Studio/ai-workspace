@@ -178,7 +178,7 @@
 								<span class="acts">
 									{#if a.draft}
 										{#if !compact}<button type="button" class="p-btn sm ghost" onclick={(e) => (e.stopPropagation(), onselect?.(a.id))} data-automation-review>Review</button>{/if}
-										<button type="button" class="p-btn sm" disabled={busy === a.id || !!a.problems.length} title={a.problems.length ? "Its flow.yaml has a problem to fix first" : undefined} onclick={(e) => (e.stopPropagation(), ontoggle?.(a, true))} data-automation-turn-on>Turn on</button>
+										<button type="button" class="p-btn sm" disabled={busy === a.id || !!a.problems.length || !a.steps.length} title={a.problems.length ? "Its flow.yaml has a problem to fix first" : a.steps.length ? undefined : "Nothing is in it yet"} onclick={(e) => (e.stopPropagation(), ontoggle?.(a, true))} data-automation-turn-on>Turn on</button>
 									{:else}
 									<button type="button" class="p-ib xs" aria-label="Run {a.title} now" title="Run now" disabled={busy === a.id || !a.indexed} onclick={(e) => (e.stopPropagation(), onrun?.(a))} data-automation-run><Icon name="play" size="sm" /></button>
 									<button type="button" class="p-ib xs" aria-label="{a.enabled ? 'Pause' : 'Resume'} {a.title}" title={a.enabled ? "Pause" : "Resume"} disabled={busy === a.id || !a.indexed} onclick={(e) => (e.stopPropagation(), ontoggle?.(a, !a.enabled))} data-automation-toggle><Icon name={a.enabled ? "circle-pause" : "circle-play"} size="sm" /></button>
@@ -198,7 +198,7 @@
 	{@const item = itemHref?.(a)}
 	<Menu anchor={menu.el} point={menu.point} label="Actions for {a.title}" class="p-ctx" onclose={() => (menu = null)} data={{ "data-automation-menu": a.id }}>
 		{#if onrun && !a.draft}<MenuItem icon="play" disabled={!a.indexed} onselect={() => pick(onrun)}>{a.inputs.length ? "Run now…" : "Run now"}</MenuItem>{/if}
-		{#if ontoggle}<MenuItem icon={a.enabled ? "circle-pause" : "circle-play"} disabled={!a.indexed || (a.draft && !!a.problems.length)} onselect={() => pick((x) => ontoggle(x, !x.enabled))}>{a.enabled ? "Turn off" : "Turn on"}</MenuItem>{/if}
+		{#if ontoggle}<MenuItem icon={a.enabled ? "circle-pause" : "circle-play"} disabled={!a.indexed || (a.draft && (!!a.problems.length || !a.steps.length))} onselect={() => pick((x) => ontoggle(x, !x.enabled))}>{a.enabled ? "Turn off" : "Turn on"}</MenuItem>{/if}
 		{#if editHref}<MenuItem icon="pencil" disabled={!a.indexed} onselect={() => pick((x) => void goto(editHref(x)))}>Edit</MenuItem>{/if}
 		{#if item}<MenuItem icon="square-check" onselect={() => pick(() => void goto(item))}>Open {a.madeBy?.key}</MenuItem>{/if}
 		{#if oncopylink}<MenuItem icon="link" onselect={() => pick(oncopylink)}>Copy link</MenuItem>{/if}

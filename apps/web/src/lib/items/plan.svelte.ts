@@ -6,6 +6,9 @@
  */
 import type { components } from "@yard/shared/client";
 import type { Item, WorkResult } from "@yard/shared/contract";
+import { criteriaRows, specOutline, type CriterionRow } from "#lib/container/project-page.ts";
+import { openCriteria, statusCriteria } from "#lib/container/progress.ts";
+import { holdingWords } from "@yard/shared/ui/app/container-status.ts";
 import type { ItemContainer } from "./item.svelte.ts";
 
 export type StepStatus = "pending" | "in_progress" | "done" | "blocked";
@@ -36,15 +39,28 @@ export function planPhases(container: Pick<ItemContainer, "progress" | "plan"> |
 export type CriterionPriority = "must" | "should" | "nice";
 export const PRIORITY_LABELS: Record<CriterionPriority, string> = { must: "Must", should: "Should", nice: "Nice to have" };
 
-export interface CriterionLine {
-	text: string;
-	state: "met" | "open" | "skipped";
-	priority: CriterionPriority;
-	/** Open: why it is not met yet. Skipped: the note it was skipped with. */
-	reason: string | null;
-	/** Open and blocked by the base branch: it does not hold the merge. */
-	blocked: boolean;
-	by: string | null;
+/** The phases a filter and a search leave, without the empty ones; each keeps its own count. */
+export function filterPhases(phases: PlanPhase[], show: "all" | "open" | "needs" | "done", query: string): PlanPhase[] {
+	const words = query.trim().toLowerCase();
+	const keep = (s: PlanPhase["steps"][number]) =>
+		(show === "all" || (show === "done" ? s.status === "done" : show === "needs" ? s.status === "blocked" : s.status !== "done")) && (!words || `${s.text} ${s.note ?? ""}`.toLowerCase().includes(words));
+	return phases.map((p) => ({ ...p, steps: p.steps.filter(keep) })).filter((p) => p.steps.length);
+}
+
+/** The spec to read beside its criteria: without the Acceptance criteria section when the criteria are listed on their own. */
+export function specBody(markdown: string, listed: boolean): string {
+	if (!listed) return markdown.trim();
+	const out: string[] = [];
+	let level = 0;
+	let fenced = false;
+	for (const line of markdown.split("\n")) {
+		if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
+		const head = fenced ? null : /^(#{1,6})\s+(.*)$/.exec(line);
+		if (head && level && head[1]!.length <= level) level = 0;
+		if (head && !level && /^(acceptance|done) criteria\b/i.test(head[2]!)) level = head[1]!.length;
+		if (!level) out.push(line);
+	}
+	return out.join("\n").trim();
 }
 
 /** A tile of the criteria: one priority's count (a spec not ranked has one tile, "Done criteria"). */
@@ -66,17 +82,16 @@ export function criteriaGroups(criteria: Criteria | null | undefined): CriteriaG
 	return (["must", "should", "nice"] as const).map((priority) => ({ priority, label: PRIORITY_LABELS[priority], ...ranked[priority] })).filter((g) => g.total > 0);
 }
 
-/** Every criterion as a line: the open ones first (Must before Should before Nice), then the skipped, then the met. */
-export function criterionLines(criteria: Criteria | null | undefined): CriterionLine[] {
-	if (!criteria) return [];
-	const rank: Record<CriterionPriority, number> = { must: 0, should: 1, nice: 2 };
-	const open = criteria.open.map((c) => ({ text: c.text, state: "open" as const, priority: (c.priority ?? "must") as CriterionPriority, reason: c.reason, blocked: !!c.blocked, by: null }));
-	open.sort((a, b) => rank[a.priority] - rank[b.priority]);
-	return [
-		...open,
-		...criteria.skipped.map((c) => ({ text: c.text, state: "skipped" as const, priority: "must" as CriterionPriority, reason: c.reason, blocked: false, by: c.by?.name ?? null })),
-		...criteria.ticks.map((c) => ({ text: c.text, state: "met" as const, priority: "must" as CriterionPriority, reason: null, blocked: false, by: null })),
-	];
+/** What was asked for, by whom; null for a box without instructions. */
+export function planRequest(container: ItemContainer | null): { text: string; by: string | null; at: string } | null {
+	const text = container?.instructions?.trim();
+	return container && text ? { text, by: container.createdBy?.name ?? null, at: container.createdAt } : null;
+}
+
+/** "2 must-haves": what holds up the merge of finished work; null when nothing does. */
+export function holdingOf(container: ItemContainer | null): string | null {
+	const open = container ? openCriteria(container) : 0;
+	return container && open ? holdingWords(open, statusCriteria(container)) : null;
 }
 
 /** The spec's references: the docs, prototypes, files and projects it links. */
@@ -89,6 +104,8 @@ export interface ItemPlanDeps {
 	requestChanges(itemId: string, note: string): Promise<WorkResult>;
 	skip(containerId: string, text: string, reason: string): Promise<unknown>;
 	restore(containerId: string, text: string): Promise<unknown>;
+	/** The text of its `spec.md`; fails when it has none or its computer is away. */
+	spec?(container: Pick<ItemContainer, "workspaceId" | "slug" | "closedAt">): Promise<string>;
 }
 
 /** What the Plan tab draws and calls: an `ItemPlan`, or `readOnlyPlan` where nothing can be changed. */
@@ -96,8 +113,19 @@ export interface PlanView {
 	waiting: boolean;
 	phases: PlanPhase[];
 	criteria: CriteriaGroup[];
-	lines: CriterionLine[];
+	/** Every criterion, in the spec's order once it is read. */
+	rows: CriterionRow[];
 	refs: ReturnType<typeof specRefs>;
+	request: ReturnType<typeof planRequest>;
+	/** The spec's Markdown; null until read, or without one. */
+	spec: string | null;
+	holding: string | null;
+	check: Criteria["lastCheck"];
+	canEdit: boolean;
+	/** Reads the spec, and again when what it says has changed. */
+	load?(): void;
+	keepWorking(): unknown;
+	accept(): unknown;
 	busy: "approve" | "changes" | "skip" | "restore" | null;
 	error: string | null;
 	note: string | null;
@@ -118,8 +146,15 @@ export function readOnlyPlan(container: ItemContainer | null): PlanView {
 		waiting: false,
 		phases: planPhases(container),
 		criteria: criteriaGroups(container?.criteria),
-		lines: criterionLines(container?.criteria),
+		rows: container ? criteriaRows([], container.criteria) : [],
 		refs: specRefs(container),
+		request: planRequest(container),
+		spec: null,
+		holding: holdingOf(container),
+		check: container?.criteria.lastCheck ?? null,
+		canEdit: false,
+		keepWorking: none,
+		accept: none,
 		busy: null,
 		error: null,
 		note: null,
@@ -150,7 +185,61 @@ export class ItemPlan implements PlanView {
 		private readonly container: () => ItemContainer | null,
 		/** After an action: the page reads the item again. */
 		private readonly changed: () => void = () => {},
+		/** What the next step bar does for open criteria too. */
+		private readonly act: (id: "continue" | "accept") => unknown = () => {},
 	) {}
+
+	#spec = $state.raw<{ id: string; text: string } | null>(null);
+	#read: string | null = null;
+
+	get spec(): string | null {
+		const c = this.container();
+		return c && this.#spec?.id === c.id ? this.#spec.text : null;
+	}
+
+	readonly #outline = $derived.by(() => (this.spec ? specOutline(this.spec).criteria : []));
+
+	get rows(): CriterionRow[] {
+		const c = this.container();
+		return c ? criteriaRows(this.#outline, c.criteria) : [];
+	}
+
+	get request() {
+		return planRequest(this.container());
+	}
+
+	get holding(): string | null {
+		return holdingOf(this.container());
+	}
+
+	get check() {
+		return this.container()?.criteria.lastCheck ?? null;
+	}
+
+	get canEdit(): boolean {
+		return !!this.container() && !this.container()!.closedAt;
+	}
+
+	load(): void {
+		const c = this.container();
+		if (!c || !this.deps.spec) return;
+		const key = [c.id, c.status, c.agentState, c.criteria.done, c.criteria.total, c.closedAt].join(":");
+		if (key === this.#read) return;
+		this.#read = key;
+		// None yet, or its computer is away: the plan shows what the box reports.
+		this.deps.spec(c).then(
+			(text) => void (this.#read === key && (this.#spec = { id: c.id, text })),
+			() => void (this.#read === key && (this.#read = null)),
+		);
+	}
+
+	keepWorking(): unknown {
+		return this.act("continue");
+	}
+
+	accept(): unknown {
+		return this.act("accept");
+	}
 
 	/** The agent planned first and the plan waits for a person. */
 	get waiting(): boolean {
@@ -165,9 +254,6 @@ export class ItemPlan implements PlanView {
 		return criteriaGroups(this.container()?.criteria);
 	}
 
-	get lines(): CriterionLine[] {
-		return criterionLines(this.container()?.criteria);
-	}
 
 	get refs() {
 		return specRefs(this.container());

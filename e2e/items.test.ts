@@ -69,6 +69,24 @@ describe("items", () => {
 			await until("the detail's key", () => detail.locator("[data-item-key]").textContent(), (text) => text?.trim() === item.key, 20_000);
 			await keepShot(alex, "items-detail");
 
+			// The divider between them moves with the pointer and the arrows, is kept over a reload, and a double click resets it.
+			const divider = alex.getByRole("separator", { name: "Resize the open item" });
+			const width = async () => Math.round((await detail.boundingBox())!.width);
+			const start = await width();
+			const at = (await divider.boundingBox())!;
+			await alex.mouse.move(at.x + at.width, at.y + 200);
+			await alex.mouse.down();
+			await alex.mouse.move(at.x + at.width - 150, at.y + 200, { steps: 5 });
+			await alex.mouse.up();
+			await until("the wider detail", width, (w) => w === start + 150, 10_000);
+			await divider.press("ArrowRight");
+			await until("the arrow's step", width, (w) => w === start + 142, 10_000);
+			await alex.reload({ waitUntil: "domcontentloaded" });
+			await detail.waitFor(T);
+			await until("the width after a reload", width, (w) => w === start + 142, 10_000);
+			await divider.dblclick();
+			await until("the default width", width, (w) => w === start, 10_000);
+
 			// Its own page, with its tabs.
 			await detail.locator("[data-item-full]").click();
 			await alex.waitForURL(new RegExp(`/items/${item.key}(\\?|$)`), T);

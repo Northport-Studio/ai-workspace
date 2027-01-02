@@ -143,3 +143,19 @@ describe("items read/write (W2)", () => {
 		expect((await page()).description).toMatchObject({ body: "Restored", version: 5 });
 	});
 });
+
+describe("who a new item is for", () => {
+	test("the person who makes it, unless they name someone or nobody; an API key's stays unassigned", async () => {
+		const own = await t.addWorkspace(orgId, owner, { slug: "own", name: "Own", key: "OWN" });
+		const mine = await make(member, own, { title: "Mine" });
+		expect(mine.assigneeUserId).toBe(member.id);
+		expect((await make(member, own, { title: "Theirs", assigneeUserId: owner.id })).assigneeUserId).toBe(owner.id);
+		expect((await make(member, own, { title: "Anyone's", assigneeUserId: null })).assigneeUserId).toBeNull();
+		const { secret } = (await (await member.post("/v1/me/api-keys", { name: "script", scopes: ["read", "write"] })).json()) as { secret: string };
+		const res = await t.request(`/v1/projects/${own}/items`, { method: "POST", json: { title: "From a script" }, origin: null, headers: { authorization: `Bearer ${secret}` } });
+		expect(res.status).toBe(200);
+		expect(((await res.json()) as Item).assigneeUserId).toBeNull();
+		const list = (await (await member.get(`/v1/projects/${own}/items?q=assignee:me`)).json()) as ItemList;
+		expect(list.items.map((i) => i.key)).toEqual([mine.key]);
+	});
+});

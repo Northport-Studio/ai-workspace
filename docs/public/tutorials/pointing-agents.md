@@ -11,7 +11,7 @@ covers:
   - apps/web/src/lib/composer/Composer.svelte
   - apps/web/src/lib/composer/triggers.ts
   - apps/web/src/lib/shell/Pinned.svelte
-  - apps/web/src/lib/code/RepoExplorer.svelte
+  - apps/web/src/lib/code/explorer.svelte.ts
   - apps/web/src/lib/settings/sections/agent-context/**
   - apps/web/src/lib/format/default-context.ts
   - apps/web/src/lib/docs/demos/context-chips.svelte.ts

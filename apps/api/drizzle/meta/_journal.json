@@ -1303,6 +1303,13 @@
       "when": 1798788055884,
       "tag": "0185_kind_metal_master",
       "breakpoints": true
+    },
+    {
+      "idx": 186,
+      "version": "7",
+      "when": 1798890579434,
+      "tag": "0186_sturdy_shinobi_shaw",
+      "breakpoints": true
     }
   ]
 }

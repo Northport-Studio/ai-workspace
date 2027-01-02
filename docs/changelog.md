@@ -4,6 +4,45 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.79.0: Every agent run is a chat (2027-01-02)
+
+### Agent chats
+
+- **One chat everywhere.** Ask, Chat, an item and an automation show the same agent chat. It starts attached to
+  nothing; it can become an item's chat, or an automation's, from its menu or by asking the agent.
+- **An automation is a draft at once.** Asking for one puts an empty draft in the list with the agent's chat beside it,
+  and the agent writes into it. Its card in the chat asks for missing secrets and has Turn on, Run once and Open.
+- **Runs has Chats:** every agent chat, the ones at work first, with what each is attached to.
+- Research an agent files is attached to its chat the same way, and the chat goes on with the agent that answers in it,
+  not the one picked last elsewhere.
+- Fixed: an answer was lost, and its chat looked busy for good, when a tool had printed a binary file (a PDF).
+- **What is happening is always said:** waiting for a computer, getting the folder ready, starting, then each step.
+
+### Items
+
+- The Conversation tab is **Chat**, and **Details** has the description, what is attached and every field.
+- The **Plan** tab shows the request, progress, priorities, tags, the last check and the whole spec again, with filters.
+- `@` in a message to the team offers people.
+- An item you create is assigned to you. Drag the line between the list and the open item to resize it.
+
+### Research
+
+- Say what should be researched in one box. An agent starts in a chat, finds papers and primary sources, files the
+  result under a topic and links what is related. The old form is gone. Any agent in any chat can do the same, and
+  extends existing research instead of repeating it.
+- Research docs show related research, and their papers with authors, year and what each one shows.
+- `yard research new` needs only a title and a file; `yard research update` can move a doc to another category.
+
+### Getting around
+
+- One tab follows where you go. Pin it, double-click it or drag it to keep it open.
+- Send feedback is in the status bar. Right-click a thread in the Inbox for its actions.
+- A project's home and the organization's home show what they showed last at once, and refresh behind it.
+- A prototype opens at full width, with All prototypes to go back.
+- Fixed: the text cursor on tabs, resize handles that worked on one side only, arrow keys resizing right-hand panels the
+  wrong way, cramped empty states in Files and on an item's tabs, the Running row in the Runs sidebar that led nowhere,
+  and `yard research example add` on Windows.
+
 ## 0.78.0: Calmer navigation, and one way to do each thing (2027-01-02)
 
 ### Getting around

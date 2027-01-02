@@ -1,6 +1,6 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import type { AgentItemResult, AutomationChanges, AutomationRun } from "@yard/shared/contract";
+import type { DraftAutomationResult, AutomationChanges, AutomationRun } from "@yard/shared/contract";
 import { AutomationDraftState, chipText, type DraftClient } from "./draft.svelte.ts";
 import { elapsedText, testRunView, TestRunState, type TestRunClient } from "./test-run.svelte.ts";
 
@@ -48,7 +48,7 @@ describe("test run (A59)", () => {
 	});
 });
 
-const made: AgentItemResult = { itemId: "itm_1", key: "SHED-61", title: "Draft automation: check the site", work: null, notStarted: null };
+const made: DraftAutomationResult = { automationId: "aut_9", title: "Check the site", chatId: "chat_1" };
 const changes: AutomationChanges = { files: [{ path: "flow.yaml", added: 6, removed: 1 }], flowYaml: "steps: []\n", flow: { schema: "yard/flow@1", name: "site" } as unknown as AutomationChanges["flow"], problems: [], version: 3 };
 
 describe("drafted by agents (A60)", () => {
@@ -56,12 +56,14 @@ describe("drafted by agents (A60)", () => {
 		const sent: unknown[] = [];
 		const client: DraftClient = { draft: async (...a) => (sent.push(a), made), changes: async () => changes, keep: async () => ({}) };
 		const said: string[] = [];
-		const s = new AutomationDraftState(() => ({ project: "prj_shed" }), { client, notify: (t) => said.push(t) });
+		const shown: string[] = [];
+		const s = new AutomationDraftState(() => ({ project: "prj_shed" }), { client, notify: (t) => said.push(t), ondrafted: (m) => shown.push(m.automationId) });
 		s.setPrompt("  Check the site every hour ");
 		expect(await s.draft()).toBe(true);
 		expect(sent).toEqual([["prj_shed", "Check the site every hour", null]]);
 		expect(s.prompt).toBe("");
-		expect(s.last?.key).toBe("SHED-61");
+		expect(s.last?.automationId).toBe("aut_9");
+		expect(shown).toEqual(["aut_9"]);
 		expect(said[0]).toContain("Nothing runs until you turn it on");
 	});
 

@@ -1,8 +1,12 @@
 /**
  * The shell's split panes and document tabs (F42): the live state over the pure pane tree of
  * `#lib/workspace/layout.ts`. Each pane has its own strip of tabs; a tab is in one pane only. Split right or down,
- * close a tab (and reopen it), pin a tab (pinned tabs sit first and are not closed by ⌘W), zoom a pane, drag a tab
- * to another pane or to a pane's edge. Kept in this browser (`yard:panes`), so a reload finds the same panes.
+ * close a tab (and reopen it), zoom a pane, drag a tab to another pane or to a pane's edge. Kept in this browser
+ * (`yard:panes`), so a reload finds the same panes.
+ *
+ * A pane has at most one tab that is not pinned: its current tab, which every navigation reuses. A tab stays when it
+ * is pinned, by hand, by dragging it, or by asking for a tab of its own. Pinned is only that: it keeps its place in
+ * the strip and closes like any other.
  *
  * What a tab shows is the caller's: a tab is a key (an address, usually) with a title and an icon.
  */
@@ -41,7 +45,6 @@ export interface ClosedTab {
 	info: TabInfo;
 	/** The pane it was in (it reopens there while that pane is still there). */
 	pane: string;
-	pinned: boolean;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -96,15 +99,18 @@ export class PaneState {
 		return this.zoom[pane] ?? PANE_ZOOM.normal;
 	}
 
-	/** A pane's strip, pinned tabs first. */
+	/** A pane's strip: the pinned tabs and the current one (`preview`), in their order. */
 	tabsOf(pane: PaneLeaf): DocTab[] {
 		const pinned = new Set(this.pinned);
-		const order = [...pane.tabs.filter((k) => pinned.has(k)), ...pane.tabs.filter((k) => !pinned.has(k))];
-		return order.map((id) => ({ id, title: this.info[id]?.loading ? LOADING_TITLE : (this.info[id]?.title ?? id), icon: this.info[id]?.icon, dirty: this.info[id]?.dirty, pinned: pinned.has(id) }));
+		return pane.tabs.map((id) => ({ id, title: this.info[id]?.loading ? LOADING_TITLE : (this.info[id]?.title ?? id), icon: this.info[id]?.icon, dirty: this.info[id]?.dirty, pinned: pinned.has(id), preview: !pinned.has(id) }));
 	}
 
-	/** Opens `key` (or shows it where it is already open). `split` opens it in a new pane beside the focused one. */
+	/**
+	 * Opens `key` in a tab that stays (or shows it where it is already open, and keeps it). `split` opens it in a new
+	 * pane beside the focused one.
+	 */
 	open(key: string, info: TabInfo, opts: { pane?: string; split?: "right" | "down" } = {}): void {
+		this.#keep([key]);
 		this.info = { ...untrack(() => this.info), [key]: info };
 		const tree = untrack(() => this.tree);
 		const at = paneOfTab(tree, key);
@@ -118,39 +124,38 @@ export class PaneState {
 		}
 	}
 
-	/** The next address gets a tab of its own (or a pane of its own), whatever `navigate` would reuse. Asked for once. */
-	openNext(where: "tab" | "right" | null): void {
+	/** The next address gets a tab of its own (or a pane of its own) that stays. Asked for once. */
+	openNext(where: "tab" | "right"): void {
 		this.#next = where;
 	}
 
+	/** The page got where `openNext` was asked for. Still unused: it was the page already, so its tab stays. */
+	openedNext(): void {
+		if (this.#next) this.pin();
+		this.#next = null;
+	}
+
 	/**
-	 * The page went to `key`. Like a browser, moving around inside an app stays in its tab: the focused pane's tab for
-	 * which `sameApp` holds (the shown one first) becomes `key`. A pinned tab keeps its page; an address already open is
-	 * shown where it is; anything else gets a new tab.
+	 * The page went to `key`: the focused pane's current tab becomes it, whatever app it is in. An address already open
+	 * is shown where it is; a pane with only pinned tabs gets a current one at the end.
 	 */
-	navigate(key: string, info: TabInfo, sameApp: (open: string) => boolean): void {
+	navigate(key: string, info: TabInfo): void {
 		const next = this.#next;
 		this.#next = null;
 		const tree = untrack(() => this.tree);
-		if (next === "right" && !paneOfTab(tree, key)) return this.open(key, info, { split: "right" });
-		if (next || paneOfTab(tree, key)) return this.open(key, info);
-		const pane = untrack(() => this.focusedPane);
-		const pinned = untrack(() => this.pinned);
-		const reusable = (open: string) => !pinned.includes(open) && sameApp(open);
-		const from = pane.active && reusable(pane.active) ? pane.active : pane.tabs.find(reusable);
-		if (!from) return this.open(key, info);
-		const { [from]: _gone, ...rest } = untrack(() => this.info);
+		const at = paneOfTab(tree, key);
+		if (next) return this.open(key, info, next === "right" && !at ? { split: "right" } : {});
+		const pane = at ?? untrack(() => this.focusedPane);
+		const from = at ? key : this.#currentOf(pane);
+		const { [from ?? key]: _gone, ...rest } = untrack(() => this.info);
 		this.info = { ...rest, [key]: info };
-		this.#set(setActive(renameTab(tree, from, key), pane.id, key), pane.id);
+		this.#set(setActive(from ? renameTab(tree, from, key) : tree, pane.id, key), pane.id);
 	}
 
-	/** Closes the other unpinned tabs of `key`'s pane, or only those after it. */
+	/** Closes the other tabs of `key`'s pane, or only those after it. */
 	closeOthers(key: string, which: "others" | "after" = "others"): void {
-		const pane = paneOfTab(untrack(() => this.tree), key);
-		if (!pane) return;
-		const order = this.tabsOf(pane).map((t) => t.id);
-		const from = order.indexOf(key);
-		for (const id of order.filter((id, i) => (which === "after" ? i > from : id !== key))) this.closeTab(id);
+		const tabs = paneOfTab(untrack(() => this.tree), key)?.tabs ?? [];
+		for (const id of which === "after" ? tabs.slice(tabs.indexOf(key) + 1) : tabs.filter((k) => k !== key)) this.closeTab(id);
 	}
 
 	/** Updates a tab's title, icon or unsaved mark. */
@@ -171,14 +176,12 @@ export class PaneState {
 		this.#save();
 	}
 
-	/** Closes a tab (the focused pane's, by default). A pinned tab stays unless `force`. False when nothing closed. */
-	closeTab(key: string | null = untrack(() => this.active), opts: { force?: boolean } = {}): boolean {
+	/** Closes a tab (the focused pane's, by default). False when nothing closed. */
+	closeTab(key: string | null = untrack(() => this.active)): boolean {
 		const tree = untrack(() => this.tree);
 		if (!key) return false;
 		const pane = paneOfTab(tree, key);
 		if (!pane) return false;
-		const pinned = untrack(() => this.pinned).includes(key);
-		if (pinned && !opts.force) return false;
 		this.#remember([key], pane.id);
 		const keys = panesOf(tree).flatMap((p) => p.tabs).filter((k) => k !== key);
 		this.#forget([key]);
@@ -186,15 +189,13 @@ export class PaneState {
 		return true;
 	}
 
-	/** Reopens the last closed tab, where it was. */
+	/** Reopens the last closed tab where it was, to stay. */
 	reopen(): string | null {
 		const [last, ...rest] = untrack(() => this.closed);
 		if (!last) return null;
 		this.closed = rest;
 		const pane = paneById(untrack(() => this.tree), last.pane) ? last.pane : undefined;
 		this.open(last.key, last.info, { pane });
-		if (last.pinned) this.pinned = [...untrack(() => this.pinned), last.key];
-		this.#save();
 		return last.key;
 	}
 
@@ -222,11 +223,22 @@ export class PaneState {
 		return true;
 	}
 
-	togglePin(key: string | null = untrack(() => this.active)): void {
+	/** Keeps a tab open: the next navigation opens a current tab beside it. */
+	pin(key: string | null = untrack(() => this.active)): void {
 		if (!key || !paneOfTab(untrack(() => this.tree), key)) return;
-		const now = untrack(() => this.pinned);
-		this.pinned = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
+		this.#keep([key]);
 		this.#save();
+	}
+
+	/** Pins a tab, or lets it go: it is its pane's current tab then, shown, in place of the one that was (closed). */
+	togglePin(key: string | null = untrack(() => this.active)): void {
+		if (!key || !untrack(() => this.pinned).includes(key)) return this.pin(key);
+		const pane = paneOfTab(untrack(() => this.tree), key);
+		if (!pane) return;
+		const was = this.#currentOf(pane);
+		this.pinned = untrack(() => this.pinned).filter((k) => k !== key);
+		this.select(pane.id, key);
+		if (was) this.closeTab(was);
 	}
 
 	/** ⌘= / ⌘- / ⌘0 on a pane. */
@@ -237,16 +249,21 @@ export class PaneState {
 		this.#save();
 	}
 
-	/** A tab dragged to another pane (before `before`), or to a pane's edge (a new pane there). */
+	/** A tab dragged into a strip (before `before`, else at its end), or to a pane's edge (a new pane there): it stays. */
 	drop(key: string, pane: string, where: { before?: string | null; side?: PaneSide } = {}): void {
 		const tree = untrack(() => this.tree);
-		if (!paneOfTab(tree, key) || !paneById(tree, pane)) return;
+		const into = paneById(tree, pane);
+		if (!paneOfTab(tree, key) || !into) return;
+		this.#keep([key]);
 		if (where.side && this.canSplit) {
 			const { tree: next, id } = splitPane(tree, pane, where.side, [key]);
 			this.#set(next, id);
-			return;
+		} else if (where.before || !into.tabs.includes(key)) this.#set(moveTab(tree, key, pane, where.before), pane);
+		else {
+			// The end of its own strip: every other tab goes before it.
+			const order = into.tabs.filter((k) => k !== key);
+			this.#set(setActive(order.reduce((t, k) => moveTab(t, k, pane, key), tree), pane, key), pane);
 		}
-		this.#set(moveTab(tree, key, pane, where.before), pane);
 	}
 
 	resize(splitId: string, index: number, fraction: number): void {
@@ -254,18 +271,29 @@ export class PaneState {
 		this.#save();
 	}
 
-	/** One pane with every tab again. */
+	/** One pane with every tab again; the focused pane's current tab is the one pane's, the others' stay. */
 	reset(): void {
 		const tree = untrack(() => this.tree);
-		const next = resetLayout(tree, untrack(() => this.focused));
+		const focused = untrack(() => this.focusedPane).id;
+		this.#keep(panesOf(tree).filter((p) => p.id !== focused).flatMap((p) => p.tabs));
+		const next = resetLayout(tree, focused);
 		this.zoom = {};
 		this.#set(next, next.id);
 	}
 
+	/** The pane's one tab that is not pinned. */
+	#currentOf(pane: PaneLeaf): string | undefined {
+		const pinned = untrack(() => this.pinned);
+		return pane.tabs.find((k) => !pinned.includes(k));
+	}
+
+	#keep(keys: string[]): void {
+		this.pinned = [...new Set([...untrack(() => this.pinned), ...keys])];
+	}
+
 	#remember(keys: string[], pane: string): void {
 		const info = untrack(() => this.info);
-		const pinned = untrack(() => this.pinned);
-		const add = keys.toReversed().map((key) => ({ key, info: info[key] ?? { title: key }, pane, pinned: pinned.includes(key) }));
+		const add = keys.toReversed().map((key) => ({ key, info: info[key] ?? { title: key }, pane }));
 		this.closed = [...add, ...untrack(() => this.closed).filter((c) => !keys.includes(c.key))].slice(0, CLOSED_MAX);
 	}
 
@@ -295,7 +323,14 @@ export class PaneState {
 		const layout = readLayout(raw);
 		if (!layout) return;
 		const value = JSON.parse(raw!) as { info?: unknown; pinned?: unknown };
-		const keys = new Set(panesOf(layout.tree).flatMap((p) => p.tabs));
+		const pinned = new Set(Array.isArray(value.pinned) ? value.pinned.filter((k) => typeof k === "string") : []);
+		// State from before there was one current tab: a pane's pile of tabs nobody pinned is the one it shows, else its last.
+		const kept = panesOf(layout.tree).flatMap((p) => {
+			const loose = p.tabs.filter((k) => !pinned.has(k));
+			const current = p.active && loose.includes(p.active) ? p.active : loose.at(-1);
+			return p.tabs.filter((k) => pinned.has(k) || k === current);
+		});
+		const keys = new Set(kept);
 		const info: Record<string, TabInfo> = {};
 		if (value.info && typeof value.info === "object") {
 			for (const [key, v] of Object.entries(value.info as Record<string, unknown>)) {
@@ -303,11 +338,11 @@ export class PaneState {
 				if (keys.has(key) && typeof title === "string") info[key] = { title: title.slice(0, 200), icon: (v as { icon?: IconName }).icon };
 			}
 		}
-		this.tree = layout.tree;
+		this.tree = syncTabs(layout.tree, kept, layout.focused);
 		this.focused = layout.focused;
 		this.zoom = layout.zoom ?? {};
 		this.info = info;
-		this.pinned = Array.isArray(value.pinned) ? value.pinned.filter((k): k is string => typeof k === "string" && keys.has(k)) : [];
+		this.pinned = kept.filter((k) => pinned.has(k));
 	}
 
 	#save(): void {

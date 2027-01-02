@@ -69,7 +69,7 @@ describe("the merge queue", () => {
 		"Runs › Merge queue is the project's queue: the tab is current and the queue is read",
 		journey("merge-queue-runs", () => [alex], async () => {
 			await alex.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/${project.key}/runs/merge-queue`, { waitUntil: "domcontentloaded" });
-			await alex.locator("nav[aria-label='Runs'] a[aria-current='page']", { hasText: "Merge queue" }).waitFor(T);
+			await alex.locator("nav[aria-label='Runs'] a.p-tab[aria-current='page']", { hasText: "Merge queue" }).waitFor(T);
 			// The queue merged everything already, or still shows it: either way the page reads the queue.
 			await alex.locator("[data-merge-queue]").or(alex.getByText("Nothing is queued to merge")).first().waitFor(T);
 		}),

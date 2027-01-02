@@ -23,7 +23,7 @@
 
 <div class="preview" data-item-preview>
 	{#if !apps && !previews}
-		<EmptyState title="No box" icon="app-window">This item has no box of its own, so there is nothing to preview.</EmptyState>
+		<EmptyState size="page" class="flex-1" title="No box" icon="app-window">This item has no box of its own, so there is nothing to preview.</EmptyState>
 	{:else}
 		{#if apps}
 			<section class="apps"><AppsPanel view={apps} {repos} {readOnly} /></section>

@@ -150,6 +150,7 @@
 					key: "runs",
 					label: "Runs",
 					rows: [
+						{ key: "chats", label: "Agent chats", icon: "message-square", href: `${base}/chats` },
 						{ key: "agent", label: "Agent runs", icon: "activity", href: at({ kind: "agent" }), count: agentsLive ? `${agentsLive} live` : total("agent"), current: only === "agent" },
 						{ key: "tests", label: "Tests", icon: "flask-conical", href: `${base}/tests${range ? `?range=${encodeURIComponent(range)}` : ""}`, status: failing.total ? "danger" : undefined },
 						{ key: "deploy", label: "Deploys", icon: "rocket", href: at({ kind: "deploy" }), count: total("deploy") || undefined, current: only === "deploy" },

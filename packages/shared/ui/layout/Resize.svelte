@@ -4,7 +4,7 @@
 	interface Props {
 		/** `vertical` sits between columns (moves left and right), `horizontal` between rows. */
 		orientation?: ResizeOrientation;
-		/** The size of the pane before the separator, in px. */
+		/** The size in px of the pane it sizes: the one before the separator, or after it with `dir` -1. */
 		value: number;
 		min?: number;
 		max?: number;
@@ -23,10 +23,13 @@
 
 	let { orientation = "vertical", value, min = 0, max = 10000, step = 8, bigStep = 40, label, dir = 1, onChange, onReset, class: klass = "" }: Props = $props();
 
+	const TURNED: Record<string, string> = { ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft", ArrowUp: "ArrowDown", ArrowDown: "ArrowUp" };
+
 	let drag = $state<{ from: number; start: number } | null>(null); // ui-state: pointer drag in progress
 
 	function keydown(e: KeyboardEvent) {
-		const act = resizeKey(e.key, e.shiftKey, orientation, { value, min, max, step, bigStep });
+		// An arrow moves the separator its way: with `dir` -1 (the pane is after it), towards the start grows the pane.
+		const act = resizeKey(dir === 1 ? e.key : (TURNED[e.key] ?? e.key), e.shiftKey, orientation, { value, min, max, step, bigStep });
 		if (!act) return;
 		e.preventDefault();
 		if (act.kind === "reset") onReset?.();

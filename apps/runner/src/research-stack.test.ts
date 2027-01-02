@@ -86,7 +86,7 @@ describe("yard research in a box, against the real API and runner", () => {
 		const r = await yard(shopBox, ["research", "new", "Cascaded shadow maps", "--layer", "topic", "--category", "Rendering/Shadows", "--file", "notes.md", "--source", "GPU Gems 3 https://developer.nvidia.com/gpugems/gpugems3", "--tag", "shadows"]);
 		expect(r.err).toBe("");
 		expect(r.code).toBe(0);
-		csm = r.out.match(/^Filed (res_\w+)\s+Cascaded shadow maps \(this project\)$/m)?.[1] ?? "";
+		csm = r.out.match(/^Filed (res_\w+)\s+Cascaded shadow maps under Rendering\/Shadows \(this project\)$/m)?.[1] ?? "";
 		expect(csm).toMatch(/^res_/);
 		// The doc is in the project's files (the runner's rooms), read back through the API.
 		const shown = await alex.json<{ markdown: string | null }>(`/v1/research/${csm}`);

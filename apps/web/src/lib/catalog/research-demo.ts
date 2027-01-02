@@ -1,8 +1,8 @@
 /**
  * Fixtures of the research library (wave 17) for the catalog: Northport's projects Lantern, Driftwood and Tidepool,
- * their research by layer and category, one research doc in full, and the org's view.
+ * their research by topic, what agents are researching, and one research doc in full.
  */
-import type { OrgResearch, ResearchCounts, ResearchDetail, ResearchProjectTag } from "@yard/shared/contract";
+import type { ResearchAsked, ResearchDetail, ResearchProjectTag } from "@yard/shared/contract";
 import type { ResearchIO } from "#lib/research/research.svelte.ts";
 import type { ResearchRow } from "#lib/research/research.ts";
 
@@ -69,15 +69,7 @@ export const ROWS: ResearchRow[] = [
 	r({ title: "Animation compression with ACL", layer: "deep", category: "Animation", ...org, sourceCount: 10, lastCheckedAt: ago(70), uses: 1 }),
 ];
 
-export const COUNTS: ResearchCounts = {
-	total: 38,
-	stale: 3,
-	layers: { foundation: 9, topic: 18, deep: 11 },
-	categories: { "Rendering pipeline": 9, "Lighting & GI": 5, "Lighting & GI/Shadows": 2, Shaders: 6, "Performance & profiling": 6, Memory: 3, Animation: 3, "Visual style": 3, Tools: 1 },
-	via: { own: 27, shared: 11, org: 16 },
-};
-
-const MD = `Deferred shading renders surface data once into a G-buffer, then lights each pixel from that buffer. Forward+ keeps a single forward pass but first sorts lights into screen tiles or clusters, so each pixel only evaluates the lights that touch it [1, 2].
+const MD = `Deferred shading renders surface data once into a G-buffer, then lights each pixel from that buffer. Forward+ keeps a single forward pass but first sorts lights into screen tiles or clusters, so each pixel only evaluates the lights that touch it [1, 2]. How big those clusters can be on a phone is its own question: [[research:res_9]](Clustered light culling on mobile GPUs).
 
 ## Details
 
@@ -109,12 +101,12 @@ export const DETAIL: ResearchDetail = {
 	updatedAt: ago(4),
 	markdown: MD,
 	sources: [
-		{ n: 1, title: "Real-Time Rendering, 4th edition, ch. 20", url: "https://www.realtimerendering.com/", kind: "paper", accessedAt: ago(4) },
-		{ n: 2, title: "Olsson et al., Clustered deferred and forward shading", url: "https://www.cse.chalmers.se/~uffe/clustered_shading_preprint.pdf", kind: "paper", accessedAt: ago(4) },
-		{ n: 3, title: "Doom (2016) graphics study", url: "https://www.adriancourreges.com/blog/2016/09/09/doom-2016-graphics-study/", kind: "web", accessedAt: ago(4) },
-		{ n: 4, title: "Arm Mali best practices: G-buffer size", url: "https://developer.arm.com/documentation/101897/latest/", kind: "doc", accessedAt: ago(4) },
-		{ n: 5, title: "lantern-engine: cluster builder", url: null, kind: "repo", accessedAt: ago(4) },
-		{ n: 6, title: "Profiling run #2291, harbour scene", url: null, kind: "file", accessedAt: ago(5) },
+		{ n: 1, title: "Real-Time Rendering, 4th edition, ch. 20", by: "Akenine-Möller, Haines, Hoffman, 2018", note: "The reference comparison of deferred, tiled and clustered shading", url: "https://www.realtimerendering.com/", kind: "paper", accessedAt: ago(4) },
+		{ n: 2, title: "Clustered Deferred and Forward Shading", by: "Olsson, Billeter, Assarsson, 2012", note: "Sorting lights into clusters keeps the cost per pixel flat as lights are added", url: "https://www.cse.chalmers.se/~uffe/clustered_shading_preprint.pdf", kind: "paper", accessedAt: ago(4) },
+		{ n: 3, title: "Doom (2016) graphics study", by: "Courrèges, 2016", note: "How a shipped game uses clustered forward for thousands of lights", url: "https://www.adriancourreges.com/blog/2016/09/09/doom-2016-graphics-study/", kind: "web", accessedAt: ago(4) },
+		{ n: 4, title: "Arm Mali best practices: G-buffer size", by: "Arm", note: "What a wide G-buffer costs on tile-based GPUs", url: "https://developer.arm.com/documentation/101897/latest/", kind: "doc", accessedAt: ago(4) },
+		{ n: 5, title: "lantern-engine: cluster builder", by: null, note: null, url: null, kind: "repo", accessedAt: ago(4) },
+		{ n: 6, title: "Profiling run #2291, harbour scene", by: null, note: null, url: null, kind: "file", accessedAt: ago(5) },
 	],
 	shares: [
 		{ project: DRW, versionMode: "latest", pinnedVersion: null, canEdit: false, addedAt: ago(3) },
@@ -132,33 +124,22 @@ export const DETAIL: ResearchDetail = {
 		{ id: "exm_bench", researchId: "rsr_5", objectId: null, projectId: LTN.id, kind: "test", title: "Frame times", path: ".yard/research/examples/frame-times.yexample", status: "building", madeBy: "claude", createdAt: ago(4) },
 	],
 	related: [
-		{ id: "rsr_9", title: "Clustered light culling on mobile GPUs", layer: "deep", category: "Rendering pipeline", version: 2, stale: false },
-		{ id: "rsr_1", title: "How a frame is rendered", layer: "foundation", category: "Rendering pipeline", version: 1, stale: false },
-		{ id: "rsr_11", title: "G-buffer layouts and bandwidth cost", layer: "deep", category: "Performance & profiling", version: 1, stale: true },
+		{ id: "res_9", docId: "doc_r9", homeProjectId: LTN.id, title: "Clustered light culling on mobile GPUs", summary: "How big the clusters can be before the light lists stop fitting in cache.", layer: "deep", category: "Rendering pipeline", version: 2, stale: false, linked: true },
+		{ id: "res_11", docId: "doc_r11", homeProjectId: DRW.id, title: "G-buffer layouts and bandwidth cost", summary: "Driftwood's measurements of four G-buffer layouts.", layer: "deep", category: "Performance & profiling", version: 1, stale: true, linked: true },
+		{ id: "res_1", docId: "doc_r1", homeProjectId: LIBRARY, title: "How a frame is rendered", summary: null, layer: "foundation", category: "Rendering pipeline", version: 1, stale: false, linked: false },
 	],
 };
 
 export const NAMES: Record<string, string> = { usr_mira: "Mira Okafor", claude: "Claude" };
 
-/** Northport's view of its research. */
-export const ORG: OrgResearch = {
-	org: ROWS.filter((x) => x.scope === "org").map((x) => ({ ...x, madeIn: null })),
-	shared: ([
-		{ ...ROWS[4]!, updatedAt: ago(3) },
-		{ ...ROWS[1]!, sharedWith: [{ project: LTN, versionMode: "latest", pinnedVersion: null }, { project: TDP, versionMode: "latest", pinnedVersion: null }] },
-		{ ...ROWS[10]!, updatedAt: ago(5), sharedWith: [{ project: LTN, versionMode: "pinned", pinnedVersion: 2 }] },
-		{ ...ROWS[8]! },
-	] as ResearchRow[]).map((x) => ({ ...x, sharedWith: x.sharedWith.length ? x.sharedWith : [{ project: DRW, versionMode: "latest" as const, pinnedVersion: null }] })),
-	projects: [
-		{ project: LTN, made: 27, shared: 9, uses: 11 },
-		{ project: DRW, made: 9, shared: 5, uses: 25 },
-		{ project: TDP, made: 4, shared: 2, uses: 17 },
-	],
-	sharedThisWeek: 6,
-	counts: { total: 54, stale: 4, layers: { foundation: 14, topic: 26, deep: 14 }, categories: { "Rendering pipeline": 12, "Lighting & GI": 10, Shaders: 9, "Performance & profiling": 9, Memory: 6, Animation: 6, "Visual style": 6, Tools: 4 }, via: { own: 0, shared: 40, org: 14 } },
-	libraryProjectId: LIBRARY,
-};
-
 const never = <T>(): Promise<T> => new Promise<T>(() => {});
 /** An API that never answers: the dialogs stay as they are drawn. */
-export const STILL_IO: ResearchIO = { list: never, org: never, get: never, patch: never, share: never, moveToOrg: never, request: never, refresh: never };
+export const STILL_IO: ResearchIO = { list: never, org: never, get: never, patch: never, share: never, moveToOrg: never, ask: never, refresh: never };
+
+/** What agents are researching: one starting, one reading, one with a question, one answered. */
+export const ASKED: ResearchAsked[] = [
+	{ chatId: "", projectId: LTN.id, topic: "Order-independent transparency for the paper lanterns", by: { id: "usr_alex", name: "Alex Kim" }, status: "working", step: null, askedAt: ago(0) },
+	{ chatId: "cht_1", projectId: LTN.id, topic: "How other studios stream audio on consoles", by: { id: "usr_alex", name: "Alex Kim" }, status: "working", step: "Reading developer.sony.com/audio-streaming", askedAt: ago(0) },
+	{ chatId: "cht_2", projectId: LTN.id, topic: "Water", by: { id: "usr_mira", name: "Mira Okafor" }, status: "asks", step: null, askedAt: ago(0) },
+	{ chatId: "cht_3", projectId: LTN.id, topic: "Is ASTC 6x6 good enough for normal maps?", by: { id: "usr_alex", name: "Alex Kim" }, status: "done", step: null, askedAt: ago(0) },
+];

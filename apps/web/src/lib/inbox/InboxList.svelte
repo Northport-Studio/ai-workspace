@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { BulkBar, Button, Checkbox, EmptyState, GroupHead, Icon, IconButton, InboxRow, Menu, MenuItem, Segmented, Spinner, TextField, type InboxRowAct } from "@yard/shared/ui";
+	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
 	import { setItemDrag } from "@yard/shared/ui/dnd/item.ts";
 	import type { InboxThread } from "@yard/shared/contract";
 	import { agentOf, badgeOf, dayGroups, fromOf, linkChips, openOffers, rowRun, rowTime, SHOW_ITEMS, SORT_ITEMS, SOURCE_ICON, unread, viaOf, viewById, type DayGroup, type InboxShow, type InboxSort } from "./inbox-model.ts";
 	import type { InboxSystem } from "./inbox.svelte.ts";
+	import InboxMenu from "./InboxMenu.svelte";
 
 	/**
 	 * The Inbox's list column (`inbox.html`): the head (the view's name and count, All / Unread / Agents / Mentions,
@@ -20,9 +22,21 @@
 		onfolders?: () => void;
 		/** A folder picked (the page puts it in the address). */
 		onfolder?: (id: string | null) => void;
+		/** Opens a page in a tab of its own (a thread's item, from its right-click menu). */
+		onopentab?: (href: string) => void;
+		oncopylink: (thread: InboxThread) => void;
 	}
 
-	let { inbox, rulesHref, phone = false, onnew, onfolders, onfolder }: Props = $props();
+	let { inbox, rulesHref, phone = false, onnew, onfolders, onfolder, onopentab, oncopylink }: Props = $props();
+
+	// ui-state: the row whose right-click menu is open
+	let menu = $state<{ thread: InboxThread; anchor: HTMLElement; point?: MenuPoint } | null>(null);
+
+	function openMenu(event: MouseEvent, thread: InboxThread) {
+		const anchor = event.currentTarget as HTMLElement;
+		const at = contextMenuAt(event);
+		if (at) menu = { thread, anchor, point: at.point };
+	}
 
 	// ui-state: the anchor of the toolbar's sort menu while it is open
 	let sortAt = $state<HTMLElement | null>(null);
@@ -150,6 +164,7 @@
 					onopen={() => void inbox.open(t.id)}
 					oncheck={() => inbox.toggle(t.id)}
 					onact={(id) => act(t, id)}
+					onmenu={(e) => openMenu(e, t)}
 					ondragstart={(e) => dragstart(t, e)}
 				/>
 			{/each}
@@ -164,6 +179,11 @@
 		<BulkBar count={inbox.selected.size} actions={BULK} onaction={(id) => void inbox.bulkAction(id as "read")} onclear={() => inbox.clearSelection()} />
 	{/if}
 </section>
+
+{#if menu}
+	{@const at = menu}
+	<InboxMenu {inbox} thread={at.thread} acts={acts(at.thread)} anchor={at.anchor} point={at.point} onact={(id) => act(at.thread, id)} {onopentab} {oncopylink} onclose={() => (menu = null)} />
+{/if}
 
 {#if sortAt}
 	<Menu anchor={sortAt} placement="bottom-start" label="Sort" onclose={() => (sortAt = null)}>

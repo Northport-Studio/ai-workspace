@@ -24,11 +24,11 @@ Open **Items** from the rail, or press `G T`. Under a project (`/<org>/AL/items`
 
 The sidebar has the views: **All items**, **My items**, **Active** (someone or some agent is on it), **Planned** (nobody has started), **Cycles** and **Ready to ship**, then the views you saved. The switch above the list is only **List** or **Board**. **⋯** beside it has **Import**, the **Work table** (each item with its agent, branch, diff and checks) and **Conflicts**.
 
-- **List** groups the items by status. Every row has the same columns: key, title, its state in words, who works on it, the diff, what you can do now (**Review**, **Answer**, **Approve**), priority and when it changed. Click a row to open it beside the list; **Open full page** opens its page. Tick rows to change several at once.
+- **List** groups the items by status. Every row has the same columns: key, title, its state in words, who works on it, the diff, what you can do now (**Review**, **Answer**, **Approve**), priority and when it changed. Click a row to open it beside the list; **Open full page** opens its page. Drag the line between the two to give either more room (a double click puts it back); this browser remembers it. Tick rows to change several at once.
 - **Board** shows the same items as cards in four columns: **Planned** (nobody has started on it), **Agents working** (an agent is on it, or it waits for one), **Needs you** (a person reviews, answers or approves) and **Done**. On a narrow screen the columns scroll sideways.
 - **Filter** (`/`) narrows the list: `status:planned priority:high`, `assignee:me`, or words from the title. Views you save show in the sidebar under **Saved views**.
 
-**New item** adds a row at the top of the list: type a title and press Enter.
+**New item** adds a row at the top of the list: type a title and press Enter. An item you make is yours: it is assigned to you, so it shows in **My items**, until you give it to someone else or to nobody.
 
 Rows stay where they are while you look at the list. When an item changes, its row is brought up to date in place; when some would move to another group, appear or go, **3 items moved · Update order** shows at the bottom, and a click puts them in their places. Opening another view does the same.
 
@@ -54,8 +54,9 @@ An item's page (`/<org>/AL/items/AL-12`) has its title with the one thing to do 
 
 | Tab | What is in it |
 | --- | --- |
-| **Conversation** | The chat with the agent on the item: what it did, its questions, your replies. |
-| **Plan** | The plan the agent wrote and its done criteria. **Approve plan and run** lets the agent build it; **Request changes** sends a note and the agent plans again. |
+| **Chat** | The chat with the agent on the item: what it does now, what it did, its questions, your replies. |
+| **Details** | The description, what is attached (automations, docs, chats) and the item's fields: status, who it is assigned to, priority, due date, labels, repositories. |
+| **Plan** | The request, the steps and the done criteria with how far each is, the last check and the whole spec. Narrow it by state, priority or `#tag`. **Approve plan and run** lets the agent build it; **Request changes** sends a note and the agent plans again. When criteria hold the item, **Continue working** sends the agent back to them and **Accept as is** lets it pass. |
 | **Changes** | The files the work changed, as a diff. **Make item** starts a new item from the branch, or from its pull request once there is one. |
 | **Outputs**, **Preview** | What the work made, and the app it runs when there is one. |
 | **Terminals** | The item's terminals. Its runs are under [Runs](runs.md). |
@@ -71,9 +72,15 @@ An item needs no description: write in the message box and the agent starts on t
 
 Agents read the description too. When you ask about an item from its page, the agent gets its description with your question, and in a box `yard item show AL-12` prints it and `yard item describe AL-12 --file notes.md` saves a new version (`--base <version>` refuses the save if someone changed it since).
 
-### The conversation
+### The chat
 
-Write to an item nobody works on yet and the agent starts with your words. Right-click a message to copy its text or its link.
+Write to an item nobody works on yet and the agent starts with your words. From then on a line under the last message says what is happening: waiting for a computer, getting the folder ready, starting the agent, then the step it is on. Right-click a message to copy its text or its link.
+
+The box writes **To the agent** or **To the team**. In both, `@` offers people and agents: a person you mention is told in their Inbox, and a message to the team starts no agent.
+
+What the agent makes shows as a card in the chat. An automation's card asks for the secrets it still needs and has **Turn on**, **Run once** and **Open**.
+
+An item's chat is an ordinary [agent chat](chat.md#workspace-chat). One that began under **Ask** or in Chat can become an item's: use **⋯ › Make a task from this chat**, or ask the agent to. All of them are listed under [Runs › Chats](runs.md).
 
 The conversation draws messages the way Chat does: pictures and videos the agent names show inline, a ```` ```view ```` the agent drafts is drawn as its view, references show as chips with a preview on hover, and attached pictures show as previews. While the agent works, its turn shows the run card as it goes, with the step it is on now (reading a file, running the tests, editing a file).
 

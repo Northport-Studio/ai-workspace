@@ -240,7 +240,7 @@
 		projects: () => shell.projects.map((p) => ({ id: p.id, key: p.key ?? null, name: p.name, hue: hueOf(p.colour) })),
 		projectId: () => shell.project?.id ?? null,
 		context: () => (panel.object ? { ref: panel.object.ref, title: panel.object.title } : null),
-		choice: () => model.choice,
+		choice: (agent) => model.choiceFor(agent),
 		chat: (deps) => new AgentDmSystem(deps),
 		goto: (href) => void goto(href),
 		notify: (text, tone) => void toasts.show(text, tone),
@@ -381,7 +381,7 @@
 	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
 	const openPage = setOpenPage((href, where) => {
 		if (where !== "here") paneState.openNext(where);
-		void goto(href);
+		void goto(href).then(() => paneState.openedNext());
 	});
 	setNameTab((title) => paneState.describe(page.url.pathname.replace(/\/$/, "") || "/", { title }));
 	// Chat tabs are named by their conversation; the rest by the object registry.
@@ -483,7 +483,7 @@
 				<FeedbackNavCard rows={feedbackCard.rows} loading={feedbackCard.loading} noProject={feedbackCard.noProject} href={(entry) => `${shell.hrefOf("feedback")}?entry=${encodeURIComponent(entry)}`} listHref={(state) => `${shell.hrefOf("feedback")}?source=feedback&state=${state}`} />
 			{/if}
 		{/snippet}
-		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => goto(href)} lookup={tabTitle} relook={tabRelook} corner={actions} />{/snippet}
+		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => goto(href)} home={shell.hrefOf("home")} lookup={tabTitle} relook={tabRelook} corner={actions} />{/snippet}
 		{#snippet bottom()}<BottomHost frame={shell.frame} view={bottomView} {output} {problems} registry={commands} />{/snippet}
 		{#snippet top()}
 			{#if panel.menuBar(desktop)}<MenuBar registry={commands} />{/if}
@@ -508,6 +508,7 @@
 				slotItems={slots.items}
 				helpKeys={commands.keysOf("shortcuts")}
 				onhelp={() => commands.run("shortcuts")}
+				onfeedback={() => commands.run("help.feedback")}
 				sidebarDocked={shell.frame.sidebarDocked}
 				ontogglesidebar={() => shell.frame.toggleSidebar()}
 				sidebar={true}

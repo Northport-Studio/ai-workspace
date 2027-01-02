@@ -57,6 +57,8 @@
 		filesHref?: string | null;
 		/** The item's conversation (W10, `ItemConversation`), made by the page. */
 		conversation?: Snippet;
+		/** The Details tab (`DetailsTab`), made by the page. */
+		details?: Snippet;
 		/** The Plan tab's system (W12, `ItemPlan`); without it the plan is read-only. */
 		plan?: PlanView | null;
 		/** What the item asks for now (`item-detail.svelte.ts`): the head's one action, on every tab. */
@@ -97,7 +99,7 @@
 		onstopagent?: () => void;
 	}
 
-	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, next = null, ondescription, described = false, screens, raw, rawOpen = false, onanswer, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
+	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, details, plan = null, next = null, ondescription, described = false, screens, raw, rawOpen = false, onanswer, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -320,10 +322,12 @@
 				{#if conversation}{@render conversation()}{:else}
 					<EmptyState title="The conversation is on its way" icon="message-square">The item's thread with its agents and people opens here in a coming release. Use Start work to begin.</EmptyState>
 				{/if}
+			{:else if page.tab === "details"}
+				{@render details?.()}
 			{:else if page.tab === "plan"}
-				<PlanTab plan={planView} {onanswer} />
+				<PlanTab plan={planView} {fileHref} {onanswer} />
 			{:else if page.tab === "changes"}
-				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} {onmakeitem} focusConflict={appPage.url.searchParams.get("conflict")} />{:else}<EmptyState title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
+				{#if page.changes}<ChangesTab changes={page.changes} canEdit={!page.deleted} {phone} {onmakeitem} focusConflict={appPage.url.searchParams.get("conflict")} />{:else}<EmptyState size="page" class="flex-1" title="No worktree" icon="git-compare">This item has no box with a repository, so there are no changes to show.</EmptyState>{/if}
 			{:else if page.tab === "outputs"}
 				<OutputsTab outputs={page.detail?.outputs ?? null} {fileHref} view={outputs} {tests} canEdit={!page.deleted} {onfollowup} />
 			{:else if page.tab === "preview" && !previewOn}

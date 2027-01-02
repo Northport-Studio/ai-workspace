@@ -22,11 +22,11 @@
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
-	import ResearchRequestDialog from "#lib/research/ResearchRequestDialog.svelte";
+	import { hub } from "#lib/realtime/hub.ts";
 	import ShareResearchDialog from "#lib/research/ShareResearchDialog.svelte";
-	import { OrgResearchState, RequestFlow, ResearchLibrary, setResearchApp, ShareFlow } from "#lib/research/research.svelte.ts";
-	import { researchHref, type ResearchRow } from "#lib/research/research.ts";
-	import { orgRows, orgSide, projectSide, readQuery, sideActive } from "#lib/research/views.ts";
+	import { OrgResearchState, ResearchAskState, ResearchLibrary, researchMoved, setResearchApp, ShareFlow } from "#lib/research/research.svelte.ts";
+	import { categoryPath, researchHref, type ResearchRow } from "#lib/research/research.ts";
+	import { orgRows, researchSide } from "#lib/research/views.ts";
 	import type { ResearchSide } from "#lib/research/ResearchSideSection.svelte";
 	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
 
@@ -157,12 +157,15 @@
 	const library = new ResearchLibrary(() => project?.id ?? null);
 	const orgResearch = new OrgResearchState(() => org.org?.id);
 	const share = new ShareFlow();
-	// The org view files requests in the org's research library project.
-	const request = new RequestFlow(() => project?.id ?? orgResearch.data?.libraryProjectId ?? null);
+	/** At All projects the agent works in one of them: the one chosen, else the first. */
+	const askIn = $derived(project ? [] : scopes.projects.map((p) => ({ value: p.id, label: p.name })));
+	const ask: ResearchAskState = new ResearchAskState(
+		() => project?.id ?? ask.project ?? askIn[0]?.value ?? null,
+		() => (auth.user ? { id: auth.user.id, name: auth.user.name } : null),
+	);
 	const keyOf = (id: string) => scopes.projects.find((p) => p.id === id)?.key ?? null;
 	const researchDocHref = (r: Pick<ResearchRow, "docId" | "homeProjectId">) => researchHref(r, { org: slug, scope, projectId: project?.id ?? null, keyOf });
 	const pageHref = (query = "") => `${base}/research${query}`;
-	const projectHue = (id: string) => hueOf(scopes.projects.find((p) => p.id === id)?.colour) ?? 1;
 
 	setResearchApp({
 		get library() {
@@ -170,7 +173,13 @@
 		},
 		org: orgResearch,
 		share,
-		request,
+		ask,
+		get canAsk() {
+			return canEdit && (!!project || askIn.length > 0);
+		},
+		get askIn() {
+			return askIn;
+		},
 		get project() {
 			return project;
 		},
@@ -179,7 +188,7 @@
 		},
 		href: researchDocHref,
 		pageHref,
-		projectHue,
+		chatHref: (chatId) => `/${slug}/chat/agent/${encodeURIComponent(chatId)}`,
 	});
 
 	$effect(() => {
@@ -190,34 +199,43 @@
 		if (researchOff || project !== null || !org.org?.id) return;
 		untrack(() => void orgResearch.load());
 	});
+	const loadResearch = () => void (project ? library.load() : orgResearch.load());
+	// What agents research moves on by itself: read again when research is filed or a listed chat changes, at most every
+	// second (a working agent's chat changes often).
+	const researching = $derived(ask.shown((project ? library.asked : orgResearch.data?.asked) ?? [], projectId));
+	$effect(() => {
+		if (researchOff || !listed) return;
+		let waiting: ReturnType<typeof setTimeout> | undefined;
+		const hear = (event: { name: string; payload?: unknown }) => {
+			if (waiting || !researchMoved(event, researching)) return;
+			waiting = setTimeout(() => {
+				waiting = undefined;
+				loadResearch();
+			}, 1000);
+		};
+		const offs = listed.split(",").map((id) => hub.subscribe(`ws:${id}`, hear));
+		return () => {
+			clearTimeout(waiting);
+			for (const off of offs) off();
+		};
+	});
 
 	/** Every research row this scope knows, to find the open doc's. */
 	const researchRows = $derived(project ? library.rows : orgRows(orgResearch.data));
 	const openResearch = $derived(page.params.doc ? researchRows.find((r) => r.docId === page.params.doc) : undefined);
 	const research = $derived.by((): ResearchSide | null => {
 		if (researchOff || project === undefined) return null;
-		const q = onResearch ? readQuery(page.url.searchParams) : null;
-		const active = q ? sideActive(q, null) : openResearch ? sideActive(null, openResearch.docId) : null;
-		const openCategory = q?.category ?? openResearch?.category.split("/").map((p) => p.trim()).join("/") ?? null;
-		const onrequest = () => request.show();
-		if (project) return projectSide({ rows: library.rows, counts: library.counts, projectName: project.name, orgName, pageHref, docHref: researchDocHref, active, openCategory, onrequest });
-		return orgSide({ data: orgResearch.data, orgName, pageHref, docHref: researchDocHref, active, openCategory, hueOf: (p) => projectHue(p.id), onrequest });
+		const category = onResearch ? page.url.searchParams.get("category") : null;
+		const active = onResearch ? (category ? `cat:${category}` : "library") : openResearch ? `doc:${openResearch.docId}` : null;
+		const openCategory = category ?? (openResearch ? categoryPath(openResearch.category) : null);
+		return researchSide({ rows: researchRows, pageHref, docHref: researchDocHref, active, openCategory });
 	});
-
-	async function sendRequest() {
-		const topic = request.topic.trim();
-		const result = await request.send();
-		if (!result) return;
-		if (result.error) toasts.show(`The research could not be started: ${result.error}`, "error");
-		else toasts.show(result.outcome === "queued" ? `Research queued: ${topic}` : `Research started: ${topic}`);
-		void (project ? library.load() : orgResearch.load());
-	}
 
 	async function saveShare() {
 		const detail = await share.save();
 		if (!detail) return;
 		toasts.show(`Sharing saved for ${detail.title}`);
-		void (project ? library.load() : orgResearch.load());
+		loadResearch();
 	}
 
 	const shareProjects = $derived(
@@ -297,9 +315,7 @@
 	<ConfirmDialog title="Move to the Trash?" body="“{actions.trashing.title}” leaves the docs. It can be restored from the Trash." confirmLabel="Move to Trash" tone="danger" busy={actions.busy} onconfirm={() => void actions.trash()} oncancel={() => (actions.trashing = null)} />
 {/if}
 
-{#if request.open}
-	<ResearchRequestDialog flow={request} projectName={project?.name ?? `${orgName} research`} {orgName} onsend={() => void sendRequest()} />
-{/if}
+
 {#if share.open && share.target}
 	<ShareResearchDialog flow={share} home={share.target.madeIn?.name ?? `${orgName} research`} {orgName} projects={shareProjects} onsave={() => void saveShare()} oncopylink={() => void navigator.clipboard?.writeText(new URL(researchDocHref(share.target!), page.url.href).href).then(() => toasts.show("Link copied"))} />
 {/if}

@@ -1147,6 +1147,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/projects/{project}/queue/reorder": { policy: "ws.edit" },
 	// The runs index (plan W, W40): org members see the runs of the projects they can open.
 	"GET /v1/orgs/{org}/runs": { policy: "org.member" },
+	"GET /v1/orgs/{org}/agent-chats": { policy: "org.member" },
 	"GET /v1/orgs/{org}/runs/kpis": { policy: "org.member" },
 	"GET /v1/orgs/{org}/runs/export": { policy: "org.member" },
 	"GET /v1/runs/{id}": { policy: "ws.view" },
@@ -1234,8 +1235,8 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/research/{id}/examples": { policy: "ws.edit", body: { kind: "scene", title: "Cascades" } },
 	"GET /v1/research/examples/{id}": { policy: "ws.view" },
 	"GET /v1/research/examples/{id}/file": { policy: "ws.view", query: "path=example.json" },
-	"POST /v1/research/{id}/refresh": { policy: "ws.edit", body: { start: false } },
-	"POST /v1/projects/{project}/research/requests": { policy: "ws.edit", body: { topic: "Cascaded shadow maps", start: false } },
+	"POST /v1/research/{id}/refresh": { policy: "ws.edit", body: {} },
+	"POST /v1/projects/{project}/research/ask": { policy: "ws.edit", body: { topic: "Cascaded shadow maps" } },
 	// A32: a doc turned into an item and its work, or an issue from a selection.
 	"POST /v1/projects/{project}/docs/{doc}/start-work": { policy: "ws.edit", body: { kind: "plan" } },
 	"POST /v1/projects/{project}/docs/{doc}/issue-from-selection": { policy: "ws.edit", body: { quote: "Record in stereo" } },
@@ -1251,6 +1252,9 @@ const ROUTES: Record<string, Route> = {
 	// Automations (A54, DM20): the project's index, read with the project.
 	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
 	"GET /v1/projects/{project}/agent-work": { policy: "ws.view" },
+	"POST /v1/chats/{id}/attach": { policy: "ws.edit", body: { item: "SHED-1" }, skipAllowed: true },
+	"DELETE /v1/chats/{id}/attach/{object}": { policy: "ws.edit", skipAllowed: true },
+	"POST /v1/chats/{id}/item": { policy: "ws.edit", body: {}, skipAllowed: true },
 	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
 	"GET /v1/automations/{id}": { policy: "ws.view" },
 	// A58: the flow editor makes automations and saves their flows with edit access.
@@ -1304,7 +1308,7 @@ const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_fou
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
-const ids: Record<string, string> = {};
+const ids: Record<string, string> = { object: "obj_nope" };
 
 beforeAll(async () => {
 	// Nothing here may reach the real GitHub.

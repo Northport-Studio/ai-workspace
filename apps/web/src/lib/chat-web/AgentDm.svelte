@@ -6,8 +6,11 @@
 	 * the context meter and the ⌘↵ switch. Its system is the page's `AgentDmSystem`.
 	 */
 	import { tick, type Snippet } from "svelte";
-	import { AgentMark, agentMarkFor, agentName, AttachmentCard, Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, platformKeys, TextArea } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, AttachmentCard, Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, platformKeys, Spinner, TextArea, TextField } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import AttachedCard from "#lib/chat/AttachedCard.svelte";
+	import { ATTACHED } from "#lib/chat/attached.svelte.ts";
+	import { cardsLast } from "#lib/chat/stage.ts";
 	import { replyChips } from "#lib/chat/message-mentions.ts";
 	import { turnImages } from "#lib/chat/turn-images.ts";
 	import { getShellState } from "#lib/shell/shell.svelte.ts";
@@ -24,6 +27,8 @@
 		onback?: () => void;
 		/** In the right panel (Ask): a narrow head, the avatars small, no chat needed before the first message. */
 		panel?: boolean;
+		/** Inside another thing's page (an automation's): no head of its own, and no card for that thing. */
+		within?: string | null;
 		/** What the empty chat says under its title. */
 		intro?: string;
 		/** More buttons of the head. */
@@ -32,7 +37,7 @@
 		above?: Snippet;
 	}
 
-	let { dm, onback, panel = false, intro, actions: more, above }: Props = $props();
+	let { dm, onback, panel = false, within = null, intro, actions: more, above }: Props = $props();
 
 	let log = $state<HTMLElement | null>(null); // ui-state: the message log, to keep it at the bottom
 	let historyAt = $state<HTMLElement | null>(null); // ui-state: the History menu's anchor
@@ -46,12 +51,13 @@
 	const messages = $derived(c?.messages ?? []);
 	const live = $derived(c?.live ?? null);
 	/** Who the running turn is: the agent picked for this chat. */
-	const answering = $derived(messages.findLast((m) => m.agent)?.agent?.provider ?? composerModel().choice?.agent ?? null);
+	const answering = $derived(messages.findLast((m) => m.agent)?.agent?.provider ?? dm.choice?.agent ?? null);
 	/** A person's line breaks stay: Markdown would join the lines. */
 	const textOf = (m: { role: string; text: string }) => (m.role === "user" ? m.text.replace(/(?<!\n)\n(?!\n)/g, "  \n") : m.text);
 	const queue = $derived(c?.queue ?? []);
 	const background = $derived((c?.background ?? []).filter((b) => b.state === "running"));
 	const questions = $derived(dm.questions);
+	const attached = $derived(dm.attached.filter((a) => a.objectId !== within));
 	const context = $derived(c?.usage?.context && c.usage.context.window ? Math.min(100, Math.round((c.usage.context.tokens / c.usage.context.window) * 100)) : null);
 	const placeholder = $derived(dm.modEnter ? `Message the agent · ${platformKeys("⌘↵")} to send · / for commands` : "Message the agent · / for commands");
 
@@ -79,6 +85,7 @@
 {/snippet}
 
 <section class={["p-chat p-ld-main dm", { panel }]} aria-label={dm.title} data-agent-dm={dm.chatId}>
+	{#if !within}
 	<ChannelHead title={dm.title} kind="agent" description={dm.project ? `in ${dm.project.name}` : null} {onback}>
 		{#snippet actions()}
 			<button type="button" class="p-btn ghost sm" aria-haspopup="menu" onclick={(e) => ((historyAt = e.currentTarget), void dm.loadHistory())} data-agent-history><Icon name="history" size={14} /><span class="lbl">History</span></button>
@@ -87,13 +94,26 @@
 			{@render more?.()}
 		{/snippet}
 	</ChannelHead>
+	{/if}
+	{#if attached.length}
+		<div class="attached" aria-label="What this chat works on" data-chat-attached>
+			<span class="p-c3 p-sm">Chat of</span>
+			{#each attached as a (a.objectId)}
+				{@const v = dm.things.view(a)}
+				<span class="p-chip" data-type={ATTACHED[a.kind].chip}>
+					<a class="to" href={v.href}><Icon name={ATTACHED[a.kind].icon} size={12} /><span class="p-ell">{a.key ?? v.title}</span></a>
+					<button type="button" class="off" aria-label="Take the chat off {a.key ?? v.title}" title="Take the chat off it" disabled={dm.busy === "attach"} onclick={() => void dm.detach(a)}><Icon name="x" size={12} /></button>
+				</span>
+			{/each}
+		</div>
+	{/if}
 
 	<div class={["p-chat-log", !messages.length && !live && "top"]} bind:this={log} onscroll={scrolled} role="log" aria-live="polite" aria-label="Messages">
 		{#if dm.error}
 			<div class="p-alert danger note" role="alert">{dm.error}</div>
 		{:else if dm.chatId && !c?.loaded}
 			<p class="p-c3 note">Loading…</p>
-		{:else if !messages.length && !live}
+		{:else if !messages.length && !live && !dm.stage}
 			<div class="intro" data-chat-intro>
 				<span class="intro-icon" aria-hidden="true"><Icon name="bot" size={20} /></span>
 				<h2 class="intro-title">Ask the agent</h2>
@@ -101,8 +121,10 @@
 			</div>
 		{:else}
 			{#if c?.hasMore}<button type="button" class="p-btn ghost sm older" onclick={() => void c.loadOlder()}>Load older messages</button>{/if}
-			{#each messages as m (m.id)}
-				{#if m.role === "system"}
+			{#each cardsLast(messages) as m (m.id)}
+				{#if m.attached}
+					{#if m.attached.objectId !== within}<div class="made"><AttachedCard attachment={m.attached} verb={m.attached.verb} things={dm.things} /></div>{/if}
+				{:else if m.role === "system"}
 					<div class="p-daysep" role="separator">{m.text}</div>
 				{:else}
 					<div class="p-msg line" data-agent-message={m.role}>
@@ -121,12 +143,13 @@
 					</div>
 				{/if}
 			{/each}
-			{#if live && (live.text || live.activity.length)}
+			{#if dm.stage}
 				<div class="p-msg line" data-agent-live>
 					{@render mark(answering)}
 					<div class="p-msg-body">
-						<div class="p-msg-meta"><b>{answering ? agentName(answering) : "Agent"}</b><span class="p-c3">{live.activity.findLast((a) => !a.parent)?.label ?? "Working…"}</span></div>
-						{#if live.text}<AgentReply {...chips} text={live.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} streaming />{/if}
+						<div class="p-msg-meta"><b>{answering ? agentName(answering) : "Agent"}</b></div>
+						{#if live?.text}<AgentReply {...chips} text={live.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} streaming />{/if}
+						<div class="p-livestep" role="status" data-agent-stage><Spinner size="sm" /><span class="p-livestep-text">{dm.stage}</span></div>
 					</div>
 				</div>
 			{/if}
@@ -182,7 +205,7 @@
 
 	{@render above?.()}
 	<div class="send">
-		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload", "link"]} objects={composerLinks(dm.composer).props} model={composerModel().props} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={send}>
+		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload", "link"]} objects={composerLinks(dm.composer).props} model={composerModel().propsOf(dm.choice, (to) => dm.pick(to))} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={send}>
 			{#snippet tools()}
 				{#if dm.dictation.supported}<IconButton label={dm.dictation.listening ? "Stop dictation" : "Dictate"} active={dm.dictation.listening} onclick={() => dm.dictate()}><Icon name="mic" size={16} /></IconButton>{/if}
 				{#if dm.canCapture}<IconButton label="Attach a screenshot" onclick={() => void dm.capture()}><Icon name="monitor" size={16} /></IconButton>{/if}
@@ -209,6 +232,9 @@
 
 {#if moreAt}
 	<Menu anchor={moreAt} placement="bottom-end" width={240} label="Agent DM menu" onclose={() => (moreAt = null)}>
+		<MenuItem icon="circle-dot" disabled={!messages.length} onselect={() => void dm.toTask()}>Make a task from this chat</MenuItem>
+		<MenuItem icon="link" onselect={() => (dm.attaching = "")}>Make it the chat of a task…</MenuItem>
+		<MenuDivider />
 		<MenuItem icon="git-fork" onselect={() => void dm.fork()}>Fork into a new DM</MenuItem>
 		<MenuItem icon="bot" onselect={() => (dm.opinion = "")}>Second opinion…</MenuItem>
 		<MenuItem icon="keyboard" onselect={() => dm.setModEnter(!dm.modEnter)}>{dm.modEnter ? "Send with Enter" : platformKeys("Send with ⌘↵")}</MenuItem>
@@ -216,6 +242,18 @@
 		<MenuItem icon="rotate-ccw" onselect={() => void dm.clear()}>Clear conversation</MenuItem>
 		<MenuItem icon="x" tone="danger" onselect={() => void dm.close()}>Close DM</MenuItem>
 	</Menu>
+{/if}
+
+{#if dm.attaching !== null}
+	<Modal label="Make it the chat of a task" width={420} onclose={() => (dm.attaching = null)}>
+		<DialogHeader title="Make it the chat of a task" />
+		<p class="p-c2">The task shows this chat, and its agent keeps working from what was said here.</p>
+		<TextField label="Task" placeholder="{dm.project?.key ?? 'SHED'}-12" value={dm.attaching} autofocus oninput={(v: string) => (dm.attaching = v)} onenter={() => void dm.attachTo()} />
+		<DialogFooter>
+			<Button variant="ghost" onclick={() => (dm.attaching = null)}>Cancel</Button>
+			<Button variant="primary" disabled={!dm.attaching.trim()} loading={dm.busy === "attach"} onclick={() => void dm.attachTo()} data-chat-attach-confirm>Attach</Button>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if dm.opinion !== null}
@@ -251,6 +289,40 @@
 		flex-direction: column;
 		gap: 4px;
 		padding: 16px 20px 12px;
+	}
+	.attached {
+		display: flex;
+		flex: none;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		padding: 6px 16px;
+		border-bottom: 1px solid var(--line);
+	}
+	.attached .to {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-width: 0;
+		max-width: 220px;
+		color: inherit;
+		text-decoration: none;
+	}
+	.attached .off {
+		display: inline-grid;
+		place-items: center;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text-3);
+		cursor: pointer;
+	}
+	/* In line with what was said, past the faces. */
+	.made {
+		padding: 6px 16px 6px 52px;
+	}
+	.dm.panel .made {
+		padding-left: 16px;
 	}
 	.intro-icon,
 	.bot {

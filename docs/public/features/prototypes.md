@@ -45,6 +45,8 @@ Each is kept in the project as its own bundle (`.yard/prototypes/<name>.yproto`)
 
 ## Look at a round
 
+A prototype takes the whole width beside the rail. **All prototypes** at the top goes back to the list; `⌘\` shows the sidebar over the page.
+
 Click a card to open the prototype (`/<org>/AL/prototypes/<name>`) on its newest round. With more than one round, pick another at the top: you stay on the same screen, at the same place, so the two are easy to compare.
 
 The screens of the round are in the strip at the foot. Click one to see it, or press ← and →. A recording plays with its own controls.

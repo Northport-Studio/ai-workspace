@@ -176,6 +176,18 @@ describe("ProjectHomeState", () => {
 		expect(s.runningLocally).toBe(false);
 	});
 
+	test("opened again, it shows what it showed last while it reads again", async () => {
+		const { c } = client(home());
+		const first = new ProjectHomeState("p1", c);
+		await first.load();
+		const again = new ProjectHomeState("p1", { ...c, home: () => new Promise(() => {}) });
+		void again.load();
+		expect(again.home?.project.name).toBe("Shed");
+		// Another project never shows this one's.
+		again.use("p9");
+		expect(again.home).toBeNull();
+	});
+
 	test("a target that cannot run says why and calls nothing", async () => {
 		const { c, calls } = client(home({ run: { local: null, box, app } }));
 		const s = new ProjectHomeState("p1", c);

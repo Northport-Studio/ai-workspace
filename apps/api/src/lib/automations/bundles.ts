@@ -34,7 +34,8 @@ export function bundleWriteOf(row: AutomationRow, actionSlugs: ReadonlyMap<strin
 /** Writes a project's pending bundles; how many were written. Leaves rows pending when the runner cannot. */
 export async function writePendingBundles(deps: Deps, projectId: string): Promise<{ written: number; pending: number }> {
 	const [ws] = await deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, projectId));
-	const rows = await pendingBundles(deps.db, projectId);
+	// An empty draft is its agent's to write (`draft.ts`).
+	const rows = (await pendingBundles(deps.db, projectId)).filter((r) => r.spec.steps.length > 0);
 	if (!ws?.runnerId || rows.length === 0) return { written: 0, pending: rows.length };
 	const actionIds = rows.flatMap((r) => r.legacyIds.filter((id) => id.startsWith("act_")));
 	const actionSlugs = new Map(actionIds.length ? (await deps.db.select({ id: action.id, slug: action.slug }).from(action).where(inArray(action.id, actionIds))).map((a) => [a.id, a.slug] as const) : []);

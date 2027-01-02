@@ -25,16 +25,19 @@ export interface AgentItemInput {
 
 const TITLE_MAX = 200;
 
-/** A title of one line, at most 200 characters. */
-export function titleOf(text: string, fallback = "Untitled"): string {
+/** A title of one line, at most 200 characters (or `max`), cut after a whole word. */
+export function titleOf(text: string, fallback = "Untitled", max = TITLE_MAX): string {
 	const line = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
 	const clean = line.replace(/^[#>*\-\s]+/, "").trim() || fallback;
-	return clean.length > TITLE_MAX ? `${clean.slice(0, TITLE_MAX - 1)}…` : clean;
+	if (clean.length <= max) return clean;
+	const cut = clean.slice(0, max - 1);
+	const word = cut.lastIndexOf(" ");
+	return `${(word > max / 2 && clean[max - 1] !== " " ? cut.slice(0, word) : cut).trimEnd()}…`;
 }
 
 export async function agentItem(deps: AgentItemDeps, scope: { orgId: string; projectId: string }, actor: { id: string; name: string; email: string }, input: AgentItemInput): Promise<AgentItemResult> {
 	const title = titleOf(input.title);
-	const { row, key } = await createItem(deps, scope, { title, body: input.body, instructions: input.body, ...(input.makes ? { agentPref: makesPref(input.makes) } : {}), docId: input.docId ?? null, createdBy: actor.id });
+	const { row, key } = await createItem(deps, scope, { title, body: input.body, instructions: input.body, ...(input.makes ? { agentPref: makesPref(input.makes) } : {}), docId: input.docId ?? null, createdBy: actor.id, assigneeUserId: actor.id });
 	if (!input.start) return { itemId: row.id, key, title, work: null, notStarted: null };
 	try {
 		return { itemId: row.id, key, title, work: await startWork(deps, row, actor, input.start), notStarted: null };
@@ -113,18 +116,19 @@ const flowFormat = (): string[] => [
 	"A script step starts in the `.flow` folder. A script's last output line, when it is a JSON object (`{\"status\": \"ok\"}`), is what later steps read as `{{steps.<id>.status}}`.",
 ];
 
-/** The instructions for drafting an automation, new or changed. */
-export function draftAutomationInstructions(prompt: string, target: { slug: string; path: string } | null, folder: string): string {
+/** What the agent of a chat attached to an automation is told of it: where it is written, and the whole format. */
+export function draftAutomationInstructions(target: { title: string; slug: string; path: string; empty: boolean }): string {
 	return [
-		target ? `Change the automation \`${target.path}\`: ${prompt}` : `Draft an automation: ${prompt}`,
+		`This chat is attached to the automation "${target.title}". Its folder is \`~/workspace/${target.path}/\`.`,
 		"",
-		target
-			? `Edit \`flow.yaml\` of that automation in the project's home folder (and its \`scripts/\` when a step needs one), not a copy in this item's folder. Keep its name.`
-			: `Write it as a new bundle \`${folder}/<slug>.flow/\` in your working folder, with a \`flow.yaml\` that starts with \`# yard/flow@1\` and the scripts its steps run in \`scripts/\`. Yard brings it into the project and lists it under Automations as a draft.`,
+		target.empty
+			? `It is an empty draft, already listed under Automations. When the person asks for it to be built, write \`flow.yaml\` in exactly that folder (starting with \`# yard/flow@1\`, with \`name: ${target.slug}\`) and the scripts its steps run in \`scripts/\`. Do not choose another folder, and do not make a second automation for it.`
+			: `When the person asks for a change, edit \`flow.yaml\` there (and its \`scripts/\` when a step needs one). Keep its name and folder.`,
+		"When the person only asks a question, answer it and change nothing.",
 		"",
 		...flowFormat(),
 		"",
 		"Use secret names only (uppercase, `WEBHOOK_URL`), never secret values. There is no command to check the file: Yard checks it when your turn ends and shows what is wrong with it under Automations.",
-		"Leave it off: nothing runs until a person turns it on. You may try a script by hand with a stand-in for its secrets, but post nothing for real. Say in your last message what it does and what it needs.",
+		"Leave it off: nothing runs until a person turns it on. You may try a script by hand with a stand-in for its secrets, but post nothing for real. Say in your last message, in a few sentences, what it does and what it needs: the chat shows the automation as a card with buttons to turn it on, run it once and open it, so do not explain how to do those.",
 	].join("\n");
 }

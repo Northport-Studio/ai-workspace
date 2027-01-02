@@ -113,7 +113,10 @@ describe("render", () => {
 		expect(out.match(/tabindex="0"/g)?.length).toBe(1);
 		// The close and unpin controls are for the pointer, and not controls inside the tab (nested-interactive).
 		expect(out).not.toContain("<button");
-		expect(out.match(/<span class="p-ib[^"]*" aria-hidden="true"/g)?.length).toBe(3);
+		// Three to close and the pin.
+		expect(out.match(/<span class="p-ib[^"]*" aria-hidden="true"/g)?.length).toBe(4);
+		expect(out).toContain('title="Close app.ts"');
+		expect(out).toContain('aria-label="app.ts, pinned"');
 	});
 
 	test("StatusBar and StatusItem", async () => {

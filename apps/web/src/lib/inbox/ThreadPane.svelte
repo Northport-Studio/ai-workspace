@@ -14,7 +14,7 @@
 	import { agentBadge, statusMark } from "#lib/items/format.ts";
 	import RefHover from "#lib/shell/chip/RefHover.svelte";
 	import { plainBody } from "#lib/ask/ask-panel.svelte.ts";
-	import { agentName, badgeOf, linkChip, positionText, rowTime, SOURCE_ICON, SOURCE_LABEL, STATUS_ITEMS } from "./inbox-model.ts";
+	import { aboutItemOf, agentName, badgeOf, linkChip, positionText, rowTime, SOURCE_ICON, SOURCE_LABEL, STATUS_ITEMS } from "./inbox-model.ts";
 	import type { InboxSystem } from "./inbox.svelte.ts";
 
 	/**
@@ -55,7 +55,7 @@
 	 * About an item (an agent's question, a review, failed tests): what it says, its answers and the way to the item,
 	 * where the conversation is. The thread's status, fields, links and a chat of its own stay under Details.
 	 */
-	const aboutItem = $derived(t && !isMail ? (t.links.find((l) => l.startsWith("item:")) ?? (t.aboutItemId ? `item:${t.aboutItemId}` : null)) : null);
+	const aboutItem = $derived(t && !isMail ? aboutItemOf(t) : null);
 	// ui-state: the thread whose details are open
 	let detailed = $state<string | null>(null);
 	const brief = $derived(!!aboutItem && detailed !== t?.id);

@@ -21,7 +21,7 @@ import type { AppDeps } from "../deps.ts";
 import { agentItem, titleOf } from "../lib/agent-items.ts";
 import { addComment, announceThread } from "../lib/comments.ts";
 import { projectKeys } from "../lib/items/query.ts";
-import { createItem } from "../lib/items/write.ts";
+import { assigneeOfNew, createItem } from "../lib/items/write.ts";
 import { ensureObject } from "../lib/objects.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireWorkspace } from "../lib/workspace-scope.ts";
@@ -164,7 +164,7 @@ export function registerPrototypeRoutes(v1: App, deps: AppDeps): void {
 			const place = placeOf(thread.anchor as CommentAnchor);
 			const title = titleOf(text, `Prototype comment at ${place}`);
 			const body = [`From a comment on the prototype \`${row.path}\` (${place}):`, "", ...text.split("\n").map((l) => `> ${l}`), "", fromThread(id)].join("\n");
-			const { row: created, key } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { title, body, docId: null, createdBy: scope.auth.user.id });
+			const { row: created, key } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { title, body, docId: null, createdBy: scope.auth.user.id, ...assigneeOfNew(scope.auth) });
 			await db.insert(objectLink).values({ orgId: scope.org.id, fromObjectId: await itemObjectOf(created.id, title), toObjectId: row.id, relation: "started_from", originObjectId: row.id, createdBy: scope.auth.user.id }).onConflictDoNothing();
 			await announceThread(deps, await addComment(deps, thread, { userId: scope.auth.user.id }, `Made ${key}: ${title}`));
 			out.push({ threadId: id, itemId: created.id, key, title, existing: false });

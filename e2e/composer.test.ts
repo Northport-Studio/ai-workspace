@@ -81,7 +81,7 @@ describe("the composer", () => {
 			await gotoScope(e2e, alex, project.key, `/items/${item.key}`);
 			await alex.locator(`[data-item-page='${item.key}']`).waitFor(T);
 			const tabs = alex.locator("[data-item-tabs]");
-			if (!(await alex.locator("[data-item-tab='conversation']").count())) await tabs.getByRole("tab", { name: /^Conversation/ }).click();
+			if (!(await alex.locator("[data-item-tab='conversation']").count())) await tabs.getByRole("tab", { name: /^Chat/ }).click();
 			const conv = alex.locator("[data-item-conversation]");
 			await until("the conversation has loaded", () => conv.getAttribute("data-item-conversation"), (s) => s === "ready", 20_000);
 
@@ -127,7 +127,7 @@ describe("the composer", () => {
 			// The brief is the first message of the item's conversation.
 			await gotoScope(e2e, alex, project.key, `/items/${item.key}`);
 			await alex.locator(`[data-item-page='${item.key}']`).waitFor(T);
-			if (!(await alex.locator("[data-item-tab='conversation']").count())) await alex.locator("[data-item-tabs]").getByRole("tab", { name: /^Conversation/ }).click();
+			if (!(await alex.locator("[data-item-tab='conversation']").count())) await alex.locator("[data-item-tabs]").getByRole("tab", { name: /^Chat/ }).click();
 			await alex.locator("[data-item-conversation] [data-conv-entry='message']", { hasText: brief }).waitFor(T);
 		}),
 		90_000,

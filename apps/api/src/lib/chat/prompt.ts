@@ -9,6 +9,7 @@ import { environmentSection, type PromptEnvironment } from "./prompt-environment
 import {
 	ACTIONS_TEXT,
 	APPS_ACTION,
+	ATTACH_CHAT,
 	BUILD_TO_VISUALS,
 	CANVAS,
 	DATA_MODELS,
@@ -33,6 +34,7 @@ import {
 	tools,
 	VIEWS,
 	RESEARCH,
+	RESEARCH_HOW,
 	WORKTREES,
 } from "./prompt-guides.ts";
 import { investigateSection, type PromptInvestigation } from "./prompt-investigate.ts";
@@ -107,6 +109,8 @@ export interface PromptInput {
 	family?: { parent: PromptFamilyMember | null; siblings: PromptFamilyMember[]; children: PromptFamilyMember[] };
 	sender: string;
 	message: string;
+	/** The chat is attached to an automation: where it is written and how (`lib/automations/draft.ts`). */
+	automation?: string;
 	/** What this chat is scoped to, when it is not a project's: it reads that item only, and hands anything else over (`yard chat message`). */
 	scope?: { kind: "doc" | "prototype" | "investigation"; title?: string };
 	/** The message was sent by another chat's agent (`yard chat message`), on the sender's behalf. */
@@ -675,6 +679,10 @@ Keep it running
 Run \`yard-canvas --help\`, \`yard flow --help\` or \`yard insight --help\` before a command you have not used. Do one step when asked for one, not all ten.`;
 }
 
+/** Somebody in the chat speaks of research (in English or German): then the agent gets the whole of `RESEARCH_HOW`. */
+const RESEARCH_WORDS = /\bresearch|\brecherch|\berforsch|\bstate of the art\b|\bliteratur|\b(?:academic|scientific|research) papers?\b/i;
+export const asksForResearch = (texts: readonly string[]): boolean => texts.some((text) => RESEARCH_WORDS.test(text));
+
 /** The full prompt for one turn. The first line tells tooling (and the scripted test agent) which kind of turn it is. */
 export function buildPrompt(input: PromptInput): string {
 	const head = `<!-- yard:mode=${input.mode} -->`;
@@ -704,11 +712,14 @@ export function buildPrompt(input: PromptInput): string {
 	// On the docs there is no canvas: the agent is told how to file things instead. A project's canvas keeps the canvas tools.
 	const canvas = !input.container && input.where?.library ? [filingSection(input.where.library)] : [CANVAS];
 	const monitors = [MONITORS_ACTION];
+	// Every agent knows the research library; how to research is told in full once somebody asks for it in this chat.
+	const researchHow = asksForResearch([input.message, ...input.history.map((h) => h.text)]) ? on("research", RESEARCH_HOW) : [];
 	const declined = modSuggestSection(input.modSuggest);
 	const ACTIONS = declined ? `${ACTIONS_TEXT}\n\n${declined}` : ACTIONS_TEXT;
 	const parts: string[] = input.container
-		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, DOCS, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), ...on("research", RESEARCH), environment, ...crew]
-		: [head, layout, tools(false), DOCS, ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
+		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, DOCS, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), ...on("research", RESEARCH), ...researchHow, environment, ...crew]
+		: [head, layout, tools(false), DOCS, ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, ...on("research", RESEARCH), ...researchHow, environment, ATTACH_CHAT, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
+	if (input.automation) parts.push(`# The automation this chat builds\n\n${input.automation}`);
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.

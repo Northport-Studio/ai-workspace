@@ -30,6 +30,8 @@ export interface PlaceView {
 	icon?: IconName;
 	/** The view's address under the app: a query (`?view=mine`). */
 	query?: string;
+	/** Or a page of the app under its own (`running`). */
+	path?: string;
 }
 
 export interface Place {
@@ -112,7 +114,7 @@ export const PLACES: readonly Place[] = [
 	{ id: "files", label: "Files", icon: "folder", level: "scope", href: at("files"), phone: "more", keys: "g f", built: true },
 	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: true, feature: "photos" },
 	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), phone: "more", built: true },
-	{ id: "runs", label: "Runs", icon: "play", level: "scope", href: at("runs"), count: true, phone: "more", keys: "g r", built: true, views: [{ id: "running", label: "Running", icon: "loader-circle", query: "?view=running" }] },
+	{ id: "runs", label: "Runs", icon: "play", level: "scope", href: at("runs"), count: true, phone: "more", keys: "g r", built: true, views: [{ id: "chats", label: "Chats", icon: "message-square", path: "chats" }, { id: "running", label: "Running", icon: "loader-circle", path: "running" }, { id: "tests", label: "Tests", icon: "flask-conical", path: "tests" }, { id: "merge-queue", label: "Merge queue", icon: "git-merge", path: "merge-queue" }] },
 	{ id: "automations", label: "Automations", icon: "workflow", level: "scope", href: at("automations"), phone: "more", built: true },
 	{ id: "apps", label: "Apps", icon: "app-window", level: "scope", href: at("apps"), phone: "more", built: true },
 	// Off the rail (spec §2): reached from Home's sidebar, ⌘K, an object's link, or the rail's menu ("More apps").

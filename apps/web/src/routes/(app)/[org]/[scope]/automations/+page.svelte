@@ -19,6 +19,9 @@
 	import RunInputsForm from "#lib/automations/RunInputsForm.svelte";
 	import TestRunBanner from "#lib/automations/TestRunBanner.svelte";
 	import AgentChanges from "#lib/automations/AgentChanges.svelte";
+	import { AutomationChat } from "#lib/automations/automation-chat.svelte.ts";
+	import AgentDm from "#lib/chat-web/AgentDm.svelte";
+	import { composerModel } from "#lib/composer/sources.svelte.ts";
 	import DraftComposer from "#lib/automations/DraftComposer.svelte";
 	import { AutomationDraftState } from "#lib/automations/draft.svelte.ts";
 	import { TestRunState } from "#lib/automations/test-run.svelte.ts";
@@ -74,13 +77,35 @@
 		return p ? scopeOf(p) : scope;
 	};
 	$effect(() => () => testRun.destroy());
-	const itemHref = (key: string) => `/${page.params.org}/${scope}/items/${key}`;
+
 	// A60: the draft composer under the list, and an agent's edits to the selected automation as diff chips.
 	const drafts = new AutomationDraftState(() => ({ project: home?.id ?? null }), {
 		notify: (text, tone = "default", action) => toasts.show(text, tone, action),
-		openItem: (key) => void goto(itemHref(key)),
+		ondrafted: (made) => void showDraft(made.automationId),
 		onkept: () => void autos.load(),
 	});
+	/** A draft just asked for: on the list, selected, with its agent's chat open. */
+	async function showDraft(id: string) {
+		autos.clearFilters();
+		await autos.load();
+		autos.select(id);
+		talk.open = true;
+	}
+	// The chat with the agent that wrote, or writes, the selected automation.
+	const talk = new AutomationChat({
+		org: () => (org.org ? { id: org.org.id, slug: org.org.slug } : null),
+		me: () => (auth.user ? { id: auth.user.id, name: auth.user.name } : null),
+		projects: () => scopes.projects.map((p) => ({ id: p.id, key: scopeOf(p), name: p.name, hue: hueOf(p.colour) })),
+		goto: (href) => void goto(href),
+		notify,
+		choice: (agent) => composerModel().choiceFor(agent),
+	});
+	$effect(() => {
+		const a = autos.selectedAutomation;
+		const ref = a?.indexed ? { id: a.id, empty: a.draft && !a.steps.length } : null;
+		untrack(() => void talk.show(ref));
+	});
+	$effect(() => () => talk.dispose());
 	const health = new AutomationHealthState(() => project?.id ?? null);
 	// ui-state: which filter menu is open, and its button
 	let filterMenu = $state<{ which: "trigger" | "owner" | "group" | "more"; anchor: HTMLElement } | null>(null);
@@ -381,7 +406,7 @@
 						value={drafts.prompt}
 						folder={`${home.slug ?? home.name}/.yard/automations/`}
 						busy={drafts.busy}
-						last={drafts.last ? { key: drafts.last.key, href: itemHref(drafts.last.key) } : null}
+						last={drafts.last ? { title: drafts.last.title, onopen: () => void showDraft(drafts.last!.automationId) } : null}
 						oninput={(t) => drafts.setPrompt(t)}
 						ondraft={() => void drafts.draft()}
 					/>
@@ -430,6 +455,9 @@
 			onremove={() => void autos.remove(selected)}
 			onclose={() => autos.select(null)}
 			runHref={(run) => `/${page.params.org}/${s}/automations/${selected.id}/runs/${run}`}
+			chat={talk.of === selected.id && talk.within ? conversation : undefined}
+			showChat={talk.open}
+			onshowchat={(on) => (talk.open = on)}
 		>
 			{#snippet needs()}
 				{#if selected.needs.length}<SecretsNeeded names={selected.needs} busy={autos.busy === selected.id} onsave={(name, value) => autos.saveSecret(selected, name, value)} />{/if}
@@ -441,6 +469,8 @@
 			{/snippet}
 		</AutomationInspector>
 {/snippet}
+
+{#snippet conversation()}<AgentDm dm={talk.dm} panel within={talk.within} />{/snippet}
 
 {#if autos.running}
 	<RunInputsForm automation={autos.running} values={autos.values} test={autos.test} error={autos.formError} busy={autos.busy === autos.running.id} onvalue={(n, v) => autos.setValue(n, v)} ontest={(on) => autos.setTest(on)} onsubmit={() => void autos.submitRun()} onclose={() => autos.closeRun()} />

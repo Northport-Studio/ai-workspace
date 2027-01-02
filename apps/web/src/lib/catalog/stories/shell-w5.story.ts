@@ -40,10 +40,10 @@ export default [
 		title: "PaneArea",
 		section: "layout",
 		render: PaneAreaStory,
-		note: "the shell's main area: split right or down (up to four panes), tabs dragged between panes or to an edge, pinned tabs first, zoom per pane (Mod+= Mod+- Mod+0)",
+		note: "the shell's main area: split right or down (up to four panes), tabs dragged between panes or to an edge, one current tab per pane that the next page reuses and pinned tabs that stay, zoom per pane (Mod+= Mod+- Mod+0)",
 		argTypes: {
 			layout: { control: "select", options: ["one", "two", "three"], label: "Panes" },
-			pinned: { control: "boolean", label: "A pinned tab" },
+			pinned: { control: "boolean", label: "Every tab pinned" },
 			zoom: { control: "boolean", label: "Zoomed" },
 		},
 		args: { kind: "PaneArea", layout: "two", pinned: false, zoom: false },

@@ -463,6 +463,24 @@ export const RemoteSessionCard = z
 	.meta({ id: "RemoteSessionCard" });
 export type RemoteSessionCard = z.infer<typeof RemoteSessionCard>;
 
+/**
+ * Something a chat is attached to: it is that item's, automation's or research's chat too. `state`: the item's status;
+ * an automation's `draft`, `on` or `off`; the category research is filed under.
+ */
+export const ChatAttachment = z
+	.object({
+		kind: z.enum(["item", "automation", "research"]),
+		objectId: z.string(),
+		/** The item's id, or the automation's; the doc's for research. */
+		id: z.string(),
+		/** `SHED-41`; null for anything else. */
+		key: z.string().nullable(),
+		title: z.string(),
+		state: z.string().nullable(),
+	})
+	.meta({ id: "ChatAttachment" });
+export type ChatAttachment = z.infer<typeof ChatAttachment>;
+
 export const ChatMessage = z
 	.object({
 		id: z.string(),
@@ -550,6 +568,8 @@ export const ChatMessage = z
 		resources: ChatResourcesNotice.nullable().default(null),
 		/** A system line saying an agent created a follow-up project from this chat (`yard project create`): where it is. */
 		followUp: ChatFollowUp.optional(),
+		/** A system line: the chat made, or was attached to, this. Shown as a live card. */
+		attached: ChatAttachment.extend({ verb: z.enum(["made", "attached"]) }).optional(),
 		/** A user message another project's agent sent with `yard project message`: that project. */
 		fromProject: ChatProjectRef.optional(),
 		/** A user message another chat's agent sent with `yard chat message`: that chat. */

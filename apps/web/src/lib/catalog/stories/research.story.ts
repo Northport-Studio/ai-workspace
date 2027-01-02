@@ -4,27 +4,28 @@ import ResearchStory from "./ResearchStory.svelte";
 // W17: the Research library's screens (step 60).
 const section = "data";
 const argTypes = {
-	screen: { control: "select", options: ["home", "doc", "share", "request", "org", "phone"], label: "Screen" },
+	screen: { control: "select", options: ["home", "doc", "share", "phone"], label: "Screen" },
 	empty: { control: "boolean", label: "Empty library" },
+	failed: { control: "boolean", label: "Could not start" },
 } satisfies Record<string, ArgType>;
 
 const stories: Story[] = [
 	defineStory({
-		component: "ResearchLibraryView",
-		title: "ResearchLibraryView (Research)",
+		component: "ResearchHome",
+		title: "ResearchHome (Research)",
 		section,
-		note: "a project's research library beside the Docs column's Research section: the head line, the scope switch, category filters, the docs by layer with depth, sources, last checked (stale in red), relevance and the scope chip; empty, it asks for a first topic",
+		note: "the Research page beside the Docs column's Research section: one box to say what should be researched, what agents are researching now (each opens its chat), and the research there is by topic, with a search",
 		render: ResearchStory,
 		frame: { width: 1440, height: 900 },
 		argTypes,
-		args: { screen: "home", empty: false },
-		presets: { Library: {}, Empty: { empty: true }, Phone: { screen: "phone" } },
+		args: { screen: "home", empty: false, failed: false },
+		presets: { Library: {}, Empty: { empty: true }, "Could not start": { failed: true }, Phone: { screen: "phone" } },
 	}),
 	defineStory({
 		component: "ResearchReader",
 		title: "ResearchReader (Research)",
 		section,
-		note: "a research doc: its crumbs, Refresh research, the summary, the Overview / Details / In depth switch over its layered sections with numbered citations and the sources list; the Research tab beside it (trust, examples, sharing, used by agents, informed, related)",
+		note: "a research doc: its topic, the summary, the text with numbered citations, related research as links, and the papers and sources with who wrote each and what it shows; the Research tab beside it (trust, examples, sharing, used by agents, informed)",
 		render: ResearchStory,
 		frame: { width: 1440, height: 900 },
 		argTypes,
@@ -42,28 +43,7 @@ const stories: Story[] = [
 		args: { screen: "share", empty: false },
 		presets: { Share: {} },
 	}),
-	defineStory({
-		component: "ResearchRequestDialog",
-		title: "ResearchRequestDialog (Research)",
-		section,
-		note: "Research a topic: topic, what for, depth with a time estimate, who can use it, allowed sources, the filing the agent picked (Change), keep fresh and build examples",
-		render: ResearchStory,
-		frame: { width: 1440, height: 900 },
-		argTypes,
-		args: { screen: "request", empty: false },
-		presets: { Request: {} },
-	}),
-	defineStory({
-		component: "OrgResearchView",
-		title: "OrgResearchView (Research)",
-		section,
-		note: "the org's research: made in the org and shared by projects, a card per project (uses, made, shares), Shared this week, and every doc with the projects using it and its version state",
-		render: ResearchStory,
-		frame: { width: 1440, height: 900 },
-		argTypes,
-		args: { screen: "org", empty: false },
-		presets: { Org: {} },
-	}),
+
 ];
 
 export default stories;

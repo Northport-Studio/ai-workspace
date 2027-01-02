@@ -764,9 +764,12 @@
 			{#snippet action()}<Button size="sm" icon="upload" onclick={() => uploadInput?.click()}>Upload files</Button>{/snippet}
 		</EmptyState>
 	{:else if folder.hidden > 0}
-		<EmptyState title="Nothing shown here" icon="eye-off">{plural(folder.hidden, "entry is", "entries are")} behind {hiddenLabel}.</EmptyState>
+		<EmptyState size="page" title="Nothing shown here" icon="eye-off">{plural(folder.hidden, "entry is", "entries are")} behind {hiddenLabel}.</EmptyState>
 	{:else}
-		<EmptyState title="Nothing here yet" icon="folder-open">Files an agent writes here, and files you upload, show in this folder.</EmptyState>
+		<EmptyState size="page" title="This folder is empty" icon="folder-open">
+			Drop files here or upload them. What an agent writes into this folder shows here too.
+			{#snippet action()}<Button size="sm" icon="upload" onclick={() => uploadInput?.click()}>Upload files</Button>{/snippet}
+		</EmptyState>
 	{/if}
 {/snippet}
 

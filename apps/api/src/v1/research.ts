@@ -1,9 +1,9 @@
 /**
  * The research library (wave 17, `.yard/sources/research/design.md`): a project's library (its own research, what is
  * shared with it, the org's), the org's research page, filing and revising research, sharing it, moving it to the
- * org's research library project, uses, sources, examples, and "Research a topic" (an item with the research brief,
- * then Start work). Reads and writes are in `lib/research/`; a row is reached through its home project or a project
- * it is shared with, anything else is a 404.
+ * org's research library project, uses, sources, examples, and asking an agent for research or to check a doc again
+ * (a chat of the person who asks). Reads and writes are in `lib/research/`; a row is reached through its home project
+ * or a project it is shared with, anything else is a 404.
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { canEditWorkspace, notFound, RequestError } from "@yard/shared";
@@ -14,6 +14,8 @@ import {
 	ObjectFileQuery,
 	OrgResearch,
 	Research,
+	ResearchAsk,
+	ResearchAskResult,
 	ResearchCreate,
 	ResearchDetail,
 	ResearchExample,
@@ -23,8 +25,7 @@ import {
 	ResearchListQuery,
 	ResearchPatch,
 	ResearchRefresh,
-	ResearchRequest,
-	ResearchRequestResult,
+
 	ResearchShareBody,
 	ResearchSourcesBody,
 	ResearchUseBody,
@@ -40,7 +41,8 @@ import { visibleProjects } from "../lib/object-search.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { runnerCall } from "./objects.ts";
 import { dtoContext, exampleDto, libraryProjectOf, orgLibrary, projectLibrary, type ResearchAccess, researchAccess, researchDetail, researchDto, viaOf } from "../lib/research/library.ts";
-import { addExample, createResearch, moveToOrg, patchResearch, recordUse, refreshResearch, replaceSources, requestResearch, shareResearch } from "../lib/research/write.ts";
+import { askedIn, askResearch, askText, askTitle, refreshText } from "../lib/research/ask.ts";
+import { addExample, createResearch, moveToOrg, patchResearch, recordUse, replaceSources, shareResearch } from "../lib/research/write.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { requireWorkspace, workspaceAccess } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -63,9 +65,8 @@ const sources = createRoute({ method: "put", path: "/research/{id}/sources", tag
 const addEx = createRoute({ method: "post", path: "/research/{id}/examples", tags, summary: "Add an example: a `.yexample` bundle the runner writes, files copied from a folder", request: { params: idParam, body: jsonBody(ResearchExampleCreate) }, responses: { 200: jsonRes(ResearchExample), ...errorResponses } });
 const exFile = createRoute({ method: "get", path: "/research/examples/{id}/file", tags, summary: "One file of an example, for anyone who can open its research", request: { params: idParam, query: ObjectFileQuery }, responses: { 200: jsonRes(ObjectFileContent), ...errorResponses } });
 const getEx = createRoute({ method: "get", path: "/research/examples/{id}", tags, summary: "An example: its manifest and file URLs", request: { params: idParam }, responses: { 200: jsonRes(ResearchExampleDetail), ...errorResponses } });
-const request = createRoute({ method: "post", path: "/projects/{project}/research/requests", tags, summary: "Research a topic: an item with the research brief, and work started on it", request: { params: projectParam, body: jsonBody(ResearchRequest) }, responses: { 200: jsonRes(ResearchRequestResult), ...errorResponses } });
-
-const refresh = createRoute({ method: "post", path: "/research/{id}/refresh", tags, summary: "Refresh research: an item that has an agent re-check it and update the same doc as a new version", request: { params: idParam, body: jsonBody(ResearchRefresh) }, responses: { 200: jsonRes(ResearchRequestResult), ...errorResponses } });
+const ask = createRoute({ method: "post", path: "/projects/{project}/research/ask", tags, summary: "Ask an agent to research a topic, a question or a direction: starts a chat of your own with it, which files what it finds", request: { params: projectParam, body: jsonBody(ResearchAsk) }, responses: { 200: jsonRes(ResearchAskResult), ...errorResponses } });
+const refresh = createRoute({ method: "post", path: "/research/{id}/refresh", tags, summary: "Refresh research: a chat of your own in which an agent re-checks it and updates the same doc as a new version", request: { params: idParam, body: jsonBody(ResearchRefresh) }, responses: { 200: jsonRes(ResearchAskResult), ...errorResponses } });
 
 const viewOnly = () => new RequestError(403, "forbidden", "You can read this research but not change it.");
 
@@ -108,13 +109,14 @@ export function registerResearchRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
 		const out = await projectLibrary(db, { projectId: scope.workspace.id, orgId: scope.org.id, role: scope.role, caller: { userId: scope.auth.user.id, apiKey: scope.auth.apiKey } }, c.req.valid("query"));
-		return c.json({ research: out.research, counts: out.counts, libraryProjectId: out.libraryProjectId }, 200);
+		return c.json({ research: out.research, asked: await askedIn(deps, [scope.workspace.id]), counts: out.counts, libraryProjectId: out.libraryProjectId }, 200);
 	});
 
 	v1.openapi(orgList, async (c) => {
 		const scope = await requireOrgMember(c, c.req.valid("param").org);
 		const visible = await visibleProjects(db, { orgId: scope.org.id, userId: scope.auth.user.id, orgRole: scope.role });
-		return c.json(await orgLibrary(db, { orgId: scope.org.id, caller: { userId: scope.auth.user.id, apiKey: scope.auth.apiKey }, orgRole: scope.role, visible }), 200);
+		const library = await orgLibrary(db, { orgId: scope.org.id, caller: { userId: scope.auth.user.id, apiKey: scope.auth.apiKey }, orgRole: scope.role, visible });
+		return c.json({ ...library, asked: await askedIn(deps, [...visible.keys()]) }, 200);
 	});
 
 	v1.openapi(create, async (c) => {
@@ -223,14 +225,15 @@ export function registerResearchRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(refresh, async (c) => {
 		const { auth, access } = await researchFor(c, c.req.valid("param").id, "edit");
-		const body = c.req.valid("json");
-		// The work runs in a project the caller may change that sees the research (default: the one it is reached through).
-		const where = await projectSeeing(auth, access, body.projectId);
-		return c.json(await refreshResearch(deps, where.workspace, access.row, body, author(auth)), 200);
+		const { purpose, projectId, ...choice } = c.req.valid("json");
+		// The agent works in a project the caller may change that sees the research (default: the one it is reached through).
+		const where = await projectSeeing(auth, access, projectId);
+		return c.json(await askResearch(deps, where.workspace, auth.user, { title: askTitle(access.row.title), text: refreshText(access.row, purpose), choice }), 200);
 	});
 
-	v1.openapi(request, async (c) => {
+	v1.openapi(ask, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
-		return c.json(await requestResearch(deps, scope.workspace, c.req.valid("json"), author(scope.auth)), 200);
+		const { topic, ...choice } = c.req.valid("json");
+		return c.json(await askResearch(deps, scope.workspace, scope.auth.user, { title: askTitle(topic), text: askText(topic), choice }), 200);
 	});
 }

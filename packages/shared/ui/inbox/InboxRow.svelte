@@ -75,11 +75,13 @@
 		onopen?: () => void;
 		oncheck?: (on: boolean) => void;
 		onact?: (id: string) => void;
+		/** A right-click, or the ContextMenu key: the caller opens the row's menu. */
+		onmenu?: (event: MouseEvent) => void;
 		/** Given, the row drags (onto a link zone, a folder): it sets the drag's data. */
 		ondragstart?: (event: DragEvent) => void;
 	}
 
-	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], run = null, acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact, ondragstart }: Props = $props();
+	let { id, from, kind, agent = "claude", icon = "bell", tone = "neutral", badge = null, via = null, project = null, time, subject, preview = null, chips = [], run = null, acts = [], unread = false, selected = false, checked = false, focused = false, onopen, oncheck, onact, onmenu, ondragstart }: Props = $props();
 
 	function key(e: KeyboardEvent) {
 		if (e.target !== e.currentTarget) return;
@@ -100,6 +102,7 @@
 	draggable={ondragstart ? "true" : undefined}
 	{ondragstart}
 	onclick={onopen}
+	oncontextmenu={onmenu}
 	onkeydown={key}
 >
 	<span class="p-unread" aria-label={unread ? "Unread" : undefined}></span>

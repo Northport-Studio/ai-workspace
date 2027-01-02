@@ -14,6 +14,8 @@
 
 	interface Props {
 		description: ItemDescriptionState;
+		/** Shown in full, with no line to fold it into (the Details tab). */
+		open?: boolean;
 		fileHref?: (path: string) => string | null;
 		/** Where a code span or a link in the text leads, when it names a file that exists; default: as `fileHref`. */
 		textHref?: (text: string) => string | null;
@@ -25,13 +27,14 @@
 		place?: ObjectChipPlace | null;
 	}
 
-	let { description: d, fileHref, textHref, fileSrc, place = null, user = { name: "You", color: "var(--accent)" } }: Props = $props();
+	let { description: d, open = false, fileHref, textHref, fileSrc, place = null, user = { name: "You", color: "var(--accent)" } }: Props = $props();
 
 	let root = $state<HTMLElement | null>(null); // ui-state: the block, brought into view when its editor opens
 	$effect(() => {
 		if (d.editing) root?.scrollIntoView({ block: "nearest" });
 	});
 
+	const folded = $derived(!open && d.folded);
 	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	const files = (p: string) => fileHref?.(p) ?? null;
 	const html = $derived(
@@ -55,6 +58,11 @@
 				<span class="grow"></span>
 				<Button size="sm" variant="ghost" onclick={d.cancel} disabled={d.saving} data-item-description-cancel>Cancel</Button>
 				<Button size="sm" variant="primary" loading={d.saving} onclick={() => void d.save()} data-item-description-save>{d.conflict ? "Save again" : "Save"}</Button>
+			{:else if open}
+				<b class="title">Description</b>
+				{#if meta}<span class="p-c3 lead">{meta}</span>{/if}
+				<span class="grow"></span>
+				{#if d.canEdit}<Button size="sm" variant="ghost" icon="pencil" onclick={d.edit} data-item-description-edit>Edit</Button>{/if}
 			{:else}
 				<button type="button" class="open" aria-expanded={!d.folded} onclick={d.toggle} data-item-description-more>
 					<Icon name={d.folded ? "chevron-right" : "chevron-down"} size={14} /><b>Description</b>
@@ -72,7 +80,7 @@
 			{/if}
 		</div>
 	{:else if d.text}
-		{#if !d.folded}<div class="body md p-prose" data-item-description-body>{@html html}</div>{/if}
+		{#if !folded}<div class="body md p-prose" class:full={open} data-item-description-body>{@html html}</div>{/if}
 	{:else if d.canEdit}
 		<button type="button" class="empty p-c3" onclick={d.edit} data-item-description-add><Icon name="plus" size={13} />Add description</button>
 	{/if}
@@ -129,6 +137,13 @@
 		max-height: 50vh;
 		overflow: auto;
 		overflow-wrap: anywhere;
+	}
+	.body.full {
+		max-height: none;
+	}
+	.title {
+		font-size: var(--text-md);
+		font-weight: 500;
 	}
 	.body :global(img) {
 		max-width: 100%;

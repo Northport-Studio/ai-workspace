@@ -306,6 +306,14 @@ export function docsLibrary(doc: Y.Doc, prefix: string, workspaceRules?: string,
 	};
 }
 
+/** What a tool prints can hold NUL (a PDF read as text); Postgres keeps it in neither text nor JSON. */
+export function withoutNul<T>(value: T): T {
+	if (typeof value === "string") return (value.includes("\0") ? value.replaceAll("\0", "") : value) as T;
+	if (Array.isArray(value)) return value.map(withoutNul) as T;
+	if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutNul(v)])) as T;
+	return value;
+}
+
 /**
  * The reply as it is kept: a turn that was given stats ends with the line that says what it was given and what was
  * left out. The API writes it, whatever the model wrote; a turn that was sent to no model (it never started) gets none.

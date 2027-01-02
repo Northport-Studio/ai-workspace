@@ -5,7 +5,7 @@ description: Channels for the org and for each project, direct messages, threads
 section: How-to
 group: Run a project
 order: 8
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/\[org\]/(shell)/chat/**
   - apps/web/src/lib/chat-web/**
@@ -15,6 +15,7 @@ covers:
   - apps/web/src/lib/shell/panel/RightPanel.svelte
   - packages/shared/ui/chat/MessageHoverBar.svelte
   - apps/api/src/v1/chats.ts
+  - apps/api/src/v1/agent-chats.ts
   - apps/api/src/v1/conversations-org.ts
   - apps/api/src/lib/conversation-agents.ts
 ---
@@ -90,6 +91,16 @@ An agent never changes anything from a conversation by itself. It posts a card w
 Under **Agents**, open an agent, or **New agent DM** (**+**). An agent DM is your own chat with the agent in a project (`/<org>/chat/agent/<chat>`): it runs with the project's tools, answers, and makes items, docs or runs when the work needs one.
 
 Its head has **History** (your other agent DMs, with the ones still working), **New** for another one, and **⋯**: **Fork into a new DM**, **Second opinion…** (another agent reads the conversation and answers beside this one), **Send with ⌘↵** or **Send with Enter**, **Clear conversation** and **Close DM**.
+
+### Attach a chat to work {#attach}
+
+A chat starts attached to nothing: ask, think aloud, plan. When it turns into work, attach it:
+
+- **⋯ › Make a task from this chat** makes an item with the chat as its conversation.
+- **⋯ › Make it the chat of a task…** gives it to an item you already have.
+- Or say so: "make a task of this", "attach this to AL-12". The agent does the same.
+
+Ask for an automation and the agent makes an empty draft, attaches the chat to it and writes the steps into it. What a chat is attached to shows as chips under its head; the × on a chip lets go of it. What it made shows as cards in the chat.
 
 The box also has **Dictate**, **Attach a screenshot** and a ring that shows how much of the model's context the conversation uses.
 

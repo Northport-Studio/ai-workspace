@@ -1,26 +1,22 @@
 /**
  * The research library's systems (wave 17): a project's library (own, shared with it, the org's), the org's research,
- * one research doc's detail, and the Share research and Research a topic flows. The Docs layout makes them and shares
- * them by context; the components get what they show as props.
+ * asking an agent for research and following it, one research doc's detail, and sharing. The Docs layout makes them and
+ * shares them by context; the components get what they show as props.
  */
 import { getContext, setContext } from "svelte";
-import type { OrgResearch, Project, ResearchCounts, ResearchDetail, ResearchRequest, ResearchRequestResult, ResearchShareBody, ShareVersionMode } from "@yard/shared/contract";
+import type { OrgResearch, Project, ResearchAsked, ResearchDetail, ResearchShareBody, ShareVersionMode } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
 import { researchApi } from "./research-api.ts";
-import { REQUEST_DEPTHS, SCOPE_QUERY, type ReadDepth, type ResearchRow, type ScopeMode } from "./research.ts";
+import type { ResearchRow } from "./research.ts";
 
-export type ResearchIO = Pick<typeof researchApi, "list" | "org" | "get" | "patch" | "share" | "moveToOrg" | "request" | "refresh">;
+export type ResearchIO = Pick<typeof researchApi, "list" | "org" | "get" | "patch" | "share" | "moveToOrg" | "ask" | "refresh">;
 
-/** A project's library: what the scope switch asks for, the rows and counts the API sends. */
+/** A project's library: its own research, what is shared with it and the org's, and what is being researched in it. */
 export class ResearchLibrary {
 	rows = $state.raw<ResearchRow[]>([]);
-	counts = $state.raw<ResearchCounts | null>(null);
-	libraryProjectId = $state<string | null>(null);
+	asked = $state.raw<ResearchAsked[]>([]);
 	loaded = $state(false);
 	error = $state<string | null>(null);
-	mode = $state<ScopeMode>("withShared");
-	/** Research ids with a refresh asked for in this visit. */
-	refreshing = $state.raw<ReadonlySet<string>>(new Set());
 	#seq = 0;
 
 	constructor(
@@ -28,22 +24,16 @@ export class ResearchLibrary {
 		private readonly io: ResearchIO = researchApi,
 	) {}
 
-	/** The rows, with the ones being refreshed marked. */
-	get shown(): ResearchRow[] {
-		const busy = this.refreshing;
-		return busy.size ? this.rows.map((r) => (busy.has(r.id) ? { ...r, refreshing: true } : r)) : this.rows;
-	}
 
 	async load(): Promise<void> {
 		const project = this.projectId();
 		if (!project) return;
 		const seq = ++this.#seq;
 		try {
-			const list = await this.io.list(project, { scope: SCOPE_QUERY[this.mode], limit: 500 });
+			const list = await this.io.list(project, { limit: 500 });
 			if (seq !== this.#seq) return;
 			this.rows = list.research;
-			this.counts = list.counts;
-			this.libraryProjectId = list.libraryProjectId;
+			this.asked = list.asked;
 			this.error = null;
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);
@@ -52,40 +42,79 @@ export class ResearchLibrary {
 		}
 	}
 
-	setMode(mode: ScopeMode): void {
-		if (mode === this.mode) return;
-		this.mode = mode;
-		void this.load();
-	}
-
 	byDoc(docId: string): ResearchRow | undefined {
 		return this.rows.find((r) => r.docId === docId);
 	}
+}
 
-	/** Refresh research: an agent re-checks it and updates the same doc as a new version, working in this project. */
-	async refresh(rows: readonly Pick<ResearchRow, "id">[]): Promise<{ started: number; failed: string | null }> {
-		const project = this.projectId();
-		if (!project || !rows.length) return { started: 0, failed: null };
-		this.refreshing = new Set([...this.refreshing, ...rows.map((r) => r.id)]);
-		let started = 0;
-		let failed: string | null = null;
-		for (const r of rows) {
-			try {
-				await this.io.refresh(r.id, { projectId: project });
-				started++;
-			} catch (err) {
-				failed = errorText(err);
-				const next = new Set(this.refreshing);
-				next.delete(r.id);
-				this.refreshing = next;
-			}
+/** Asking an agent for research: the box's text, what was just asked until the lists know it, and what went wrong. */
+export class ResearchAskState {
+	topic = $state("");
+	/** The project the agent works in, when the page is not of one. */
+	project = $state<string | null>(null);
+	sending = $state(false);
+	error = $state<string | null>(null);
+	/** Research ids with a re-check asked for in this visit. */
+	refreshing = $state.raw<ReadonlySet<string>>(new Set());
+	#sent = $state.raw<ResearchAsked[]>([]);
+
+	constructor(
+		private readonly projectId: () => string | null,
+		private readonly me: () => { id: string; name: string } | null,
+		private readonly io: ResearchIO = researchApi,
+	) {}
+
+	/** What is being researched: the list's, and before them what this person just asked that the list does not have yet. */
+	shown(listed: readonly ResearchAsked[], project: string | null = null): ResearchAsked[] {
+		const known = new Set(listed.map((a) => a.chatId));
+		return [...this.#sent.filter((a) => !known.has(a.chatId) && (!project || a.projectId === project)), ...listed];
+	}
+
+	/** Starts an agent on the topic. It shows as being researched at once; the box keeps the words if it could not start. */
+	async send(): Promise<string | null> {
+		const topic = this.topic.trim();
+		const projectId = this.projectId();
+		if (!topic || !projectId || this.sending) return null;
+		const row: ResearchAsked = { chatId: "", projectId, topic: topic.split("\n")[0]!, by: this.me(), status: "working", step: null, askedAt: new Date().toISOString() };
+		this.sending = true;
+		this.error = null;
+		this.topic = "";
+		this.#sent = [row, ...this.#sent];
+		try {
+			const { chatId } = await this.io.ask(projectId, { topic });
+			this.#sent = this.#sent.map((a) => (a === row ? { ...row, chatId } : a));
+			return chatId;
+		} catch (err) {
+			this.#sent = this.#sent.filter((a) => a !== row);
+			this.topic ||= topic;
+			this.error = errorText(err);
+			return null;
+		} finally {
+			this.sending = false;
 		}
-		return { started, failed };
+	}
+
+	/** An agent re-checks one doc and updates it as a new version, working in `projectId`. */
+	async refresh(id: string, projectId: string | null): Promise<{ chatId: string } | { error: string }> {
+		this.refreshing = new Set([...this.refreshing, id]);
+		try {
+			return await this.io.refresh(id, projectId ? { projectId } : {});
+		} catch (err) {
+			this.refreshing = new Set([...this.refreshing].filter((x) => x !== id));
+			return { error: errorText(err) };
+		}
 	}
 }
 
+/** What the page reads again for, of a project's events: research filed or revised, and a listed chat that moved on. */
+export function researchMoved(event: { name: string; payload?: unknown }, listed: readonly Pick<ResearchAsked, "chatId">[]): boolean {
+	if (event.name === "research.changed" || event.name === "chat.created") return true;
+	if (!event.name.startsWith("chat.")) return false;
+	const chatId = (event.payload as { chatId?: string } | null | undefined)?.chatId;
+	return !!chatId && listed.some((a) => a.chatId === chatId);
+}
 
-/** The org's research: made at org level, shared by projects, and each project's part. */
+/** The org's research: made at org level, shared by projects, and what the person's projects keep. */
 export class OrgResearchState {
 	data = $state.raw<OrgResearch | null>(null);
 	loaded = $state(false);
@@ -219,90 +248,17 @@ export class ShareFlow {
 	}
 }
 
-export type RequestWho = "project" | "chosen" | "org";
-
-/** The Research a topic dialog: the brief an agent researches from. */
-export class RequestFlow {
-	open = $state(false);
-	topic = $state("");
-	purpose = $state("");
-	depth = $state<ReadDepth>("details");
-	who = $state<RequestWho>("project");
-	sources = $state.raw<string[]>(["Web", "Papers and talks", "Our repos"]);
-	/** Where the agent files it ("Rendering / Shadows"); the person may change it. */
-	filing = $state("");
-	keepFresh = $state(true);
-	examples = $state(false);
-	sending = $state(false);
-	error = $state<string | null>(null);
-
-	constructor(
-		private readonly projectId: () => string | null,
-		private readonly io: ResearchIO = researchApi,
-	) {}
-
-	show(topic = "", filing = ""): void {
-		this.topic = topic;
-		this.filing = filing;
-		this.purpose = "";
-		this.error = null;
-		this.open = true;
-	}
-
-	close(): void {
-		this.open = false;
-	}
-
-	toggleSource(source: string, on: boolean): void {
-		this.sources = on ? [...new Set([...this.sources, source])] : this.sources.filter((s) => s !== source);
-	}
-
-	get ready(): boolean {
-		return this.topic.trim().length > 0 && !!this.projectId();
-	}
-
-	body(): ResearchRequest {
-		const depth = REQUEST_DEPTHS.find((d) => d.value === this.depth)!;
-		const purpose = [this.purpose.trim(), this.who === "chosen" ? "Share it with the projects chosen when it is filed." : ""].filter(Boolean).join("\n\n");
-		return {
-			topic: this.topic.trim(),
-			...(purpose ? { purpose } : {}),
-			depth: this.depth,
-			layer: depth.layer,
-			scope: this.who === "org" ? "org" : "project",
-			sources: this.sources,
-			...(this.filing.trim() ? { filing: this.filing.trim() } : {}),
-			...(this.keepFresh ? { refreshDays: 90 } : {}),
-			examples: this.examples,
-			start: true,
-		};
-	}
-
-	async send(): Promise<ResearchRequestResult | null> {
-		const project = this.projectId();
-		if (!project || !this.ready || this.sending) return null;
-		this.sending = true;
-		this.error = null;
-		try {
-			const result = await this.io.request(project, this.body());
-			this.open = false;
-			return result;
-		} catch (err) {
-			this.error = errorText(err);
-			return null;
-		} finally {
-			this.sending = false;
-		}
-	}
-}
-
 /** What the Docs layout shares with the research pages and the doc page. */
 export interface ResearchApp {
 	/** Null in the `all` scope. */
 	library: ResearchLibrary | null;
 	org: OrgResearchState;
 	share: ShareFlow;
-	request: RequestFlow;
+	ask: ResearchAskState;
+	/** The person may ask for research here. */
+	readonly canAsk: boolean;
+	/** The projects an agent can research in, when the page is not of one. */
+	readonly askIn: { value: string; label: string }[];
 	/** The project of the scope (null for `all`). */
 	readonly project: Project | null | undefined;
 	readonly orgName: string;
@@ -310,8 +266,8 @@ export interface ResearchApp {
 	href(r: Pick<ResearchRow, "docId" | "homeProjectId">): string;
 	/** The research page of this scope, with an address query. */
 	pageHref(query?: string): string;
-	/** A project's label colour (1–10), from its colour. */
-	projectHue(projectId: string): number;
+	/** An agent's chat. */
+	chatHref(chatId: string): string;
 }
 
 const RESEARCH_APP = Symbol("research-app");

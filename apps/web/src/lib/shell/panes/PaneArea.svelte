@@ -61,7 +61,7 @@
 			{ id: "others", label: "Close others" },
 			{ id: "after", label: "Close to the right" },
 			{ id: "sep", separator: true },
-			{ id: "pin", label: pinned ? "Unpin" : "Pin", icon: "pin" },
+			{ id: "pin", label: pinned ? "Unpin" : "Keep open (pin)", icon: "pin", shortcut: registry?.keysOf("pane.pin") },
 			{ id: "right", label: "Move to a split", icon: "columns-2", disabled: !panes.canSplit },
 			...(panes.closed.length ? [{ id: "sep2", separator: true }, { id: "reopen", label: "Reopen closed tab", icon: "undo-2" as const, shortcut: registry?.keysOf("pane.reopen") }] : []),
 		];
@@ -69,7 +69,7 @@
 	function tabAction(id: string, pane: string) {
 		const key = aimed;
 		if (!key) return;
-		if (id === "close" && panes.closeTab(key, { force: true })) onclosed?.(key);
+		if (id === "close" && panes.closeTab(key)) onclosed?.(key);
 		else if (id === "others" || id === "after") panes.closeOthers(key, id);
 		else if (id === "pin") panes.togglePin(key);
 		else if (id === "right") panes.drop(key, pane, { side: "right" });
@@ -86,7 +86,13 @@
 		if (!pane) return null;
 		const id = pane.dataset.paneId!;
 		const strip = el?.closest("[data-pane-strip]");
-		if (strip) return { pane: id, side: "strip", before: el?.closest<HTMLElement>("[data-doc-tab]")?.dataset.docTab ?? null };
+		if (strip) {
+			// Over a tab's first half: before it. Its second half: before the next one.
+			const tab = el?.closest<HTMLElement>("[data-doc-tab]");
+			const box = tab?.getBoundingClientRect();
+			const at = box && x > box.left + box.width / 2 ? (tab?.nextElementSibling as HTMLElement | null) : tab;
+			return { pane: id, side: "strip", before: at?.dataset.docTab ?? null };
+		}
 		const body = pane.querySelector<HTMLElement>("[data-pane-body]");
 		if (!body) return null;
 		const zone = zoneAt(body.getBoundingClientRect(), x, y);
@@ -114,8 +120,10 @@
 		over = null;
 		if (!was?.moved) return;
 		const at = target(event.clientX, event.clientY);
-		if (!at || at.before === was.key) return;
-		if (at.side === "strip") panes.drop(was.key, at.pane, { before: at.before });
+		if (!at) return;
+		// Let go where it was: it stays there, and it stays open like any dragged tab.
+		if (at.before === was.key) panes.pin(was.key);
+		else if (at.side === "strip") panes.drop(was.key, at.pane, { before: at.before });
 		else if (at.side === "middle") {
 			if (at.pane !== was.from) panes.drop(was.key, at.pane);
 		} else panes.drop(was.key, at.pane, { side: at.side });
@@ -143,7 +151,7 @@
 				active={pane.active ?? ""}
 				onselect={(id) => panes.select(pane.id, id)}
 				onclose={(id) => {
-					if (panes.closeTab(id, { force: true })) onclosed?.(id);
+					if (panes.closeTab(id)) onclosed?.(id);
 				}}
 				onpin={(id) => panes.togglePin(id)}
 			>
@@ -194,7 +202,9 @@
 </div>
 
 <style>
-	.pane-area.is-dragging {
+	/* While a tab is dragged, and only then: over what it passes too. */
+	.pane-area.is-dragging,
+	.pane-area.is-dragging :global(*) {
 		cursor: grabbing;
 		user-select: none;
 	}

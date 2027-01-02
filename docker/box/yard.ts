@@ -53,7 +53,7 @@
  */
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 
@@ -97,6 +97,12 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard task comment <T-42> "<text>"              comment on a task (people see it on the Plan page)
   yard item show <KEY-n>                         an item: its status and its description (the markdown people see at
                                                  the top of the item page), with the version it is at
+  yard item create "<title>" [--file <md>|-] [--start]
+                                                 a new task in this project with the file as its description; this
+                                                 chat is attached to it. --start: an agent starts on it at once
+  yard item attach <KEY-n>                       make this chat the chat of that task too
+  yard automation create "<title>"               an empty draft automation, off, attached to this chat; prints the
+                                                 folder to write it in and the format
   yard item describe <KEY-n> (--file <md>|-) [--base <version>]
                                                  save a new version of the item's description; with --base, refused
                                                  when someone saved a newer one since (read it again first)
@@ -108,11 +114,13 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard research show <res_…|title> [--depth overview|details|deep]
                                                  one research doc: overview is its headings, details the doc and
                                                  sources, deep adds related research. Recorded as used by this run
-  yard research new "<title>" --layer <layer> --category <A/B> (--file <md>|-) [--source "<title> [<url>]"]…
-                    [--tag <tag>]… [--summary "<text>"] [--scope project|org] [--refresh-days <n>]
+  yard research new "<title>" (--file <md>|-) [--category <A/B>] [--summary "<text>"] [--tag <tag>]…
+                    [--source "<title> | <authors, year> | <what it shows> <url>"]…
+                    [--layer foundation|topic|deep] [--scope project|org] [--refresh-days <n>]
                                                  file new research in this project (--scope org: in the org's research
-                                                 library, made in this project). Give its sources
-  yard research update <res_…|title> (--file <md>|-) [--source "<title> [<url>]"]… [--summary "<text>"]
+                                                 library, made in this project). Only the title and the text are needed;
+                                                 give the sources it rests on (the title and link alone will do)
+  yard research update <res_…|title> (--file <md>|-) [--source …]… [--summary "<text>"] [--category <A/B>]
                                                  a new version of the doc; --source replaces its sources
   yard research cite <res_…|title> [--item <T-42>|--file <path>]
                                                  record that this work used it, for an item or a file it went into
@@ -1681,7 +1689,7 @@ if (group === "task" || group === "tasks") {
 }
 
 if (group === "item" || group === "items") {
-	const usage = "usage: yard item show <KEY-n> | describe <KEY-n> (--file <md>|-) [--base <version>]";
+	const usage = 'usage: yard item show <KEY-n> | create "<title>" [--file <md>|-] [--start] | attach <KEY-n> | describe <KEY-n> (--file <md>|-) [--base <version>]';
 	const print = (d: any) => {
 		console.log(`${d.key}  ${d.title}`);
 		console.log(`  ${d.status} · description ${d.version ? `v${d.version}` : "not saved yet"}${d.updatedBy ? ` by ${d.updatedBy}` : ""}${d.updatedAt ? `, ${ago(d.updatedAt)}` : ""}${d.changed === false ? " (the same text: nothing saved)" : ""}`);
@@ -1690,6 +1698,16 @@ if (group === "item" || group === "items") {
 	};
 	if (!target) fail(usage);
 	if (command === "show") done(await ask({ op: "item.show", item: target }), print);
+	if (command === "attach") done(await ask({ op: "item.attach", item: target }), (d) => console.log(`This chat is now the chat of ${d.key}  ${d.title}\n  ${d.url}`));
+	if (command === "create") {
+		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
+		const markdown = !from ? "" : from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+		const start = own.includes("--start");
+		done(await ask({ op: "item.create", title: target, markdown, start }), (d) => {
+			console.log(`Made ${d.key}  ${d.title}${d.attached ? "; this chat is attached to it" : ""}\n  ${d.url}`);
+			if (start) console.log(d.notStarted ? `  No agent started on it: ${d.notStarted}` : "  An agent starts on it now.");
+		});
+	}
 	if (command === "describe") {
 		const from = flag("--file") ?? (own.includes("-") ? "-" : undefined);
 		const base = flag("--base");
@@ -1701,8 +1719,13 @@ if (group === "item" || group === "items") {
 	fail(usage);
 }
 
+if (group === "automation" || group === "automations") {
+	if (command !== "create" || !target) fail('usage: yard automation create "<title>"');
+	done(await ask({ op: "automation.create", title: target }), (d) => console.log(`Made the empty draft "${d.title}"\n  folder: ~/workspace/${d.path}/\n  ${d.url}\n\n${d.instructions}`));
+}
+
 if (group === "research") {
-	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" --layer <layer> --category <A/B> (--file <md>|-) | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder> [--entry <file>] [--viewer auto|three|web|files|<mod>/<view>]';
+	const usage = 'usage: yard research search "<words>" | list [--scope mine|shared|org] | show <ref> [--depth overview|details|deep] | new "<title>" (--file <md>|-) [--category <A/B>] [--source "<title> | <authors, year> | <what it shows> <url>"]… | update <ref> (--file <md>|-) | cite <ref> [--item <T-42>|--file <path>] | share <ref> --scope project|projects [--to <project>]… [--pinned] | example add <ref> --kind <kind> --title "<title>" --dir <folder> [--entry <file>] [--viewer auto|three|web|files|<mod>/<view>]';
 	const pick = (name: string) => (flag(name) ? { [name.slice(2).replace(/-(\w)/g, (_, c: string) => c.toUpperCase())]: flag(name) } : {});
 	const row = (r: any) => [r.id, `v${r.version}${r.stale ? " stale" : ""}`, r.layer, r.via ?? "-", r.category, r.title];
 	const list = (d: any) => (d.research.length ? table([["ID", "VERSION", "LAYER", "VIA", "CATEGORY", "TITLE"], ...d.research.map(row)]) : console.log("No research found. File what you learn with yard research new."));
@@ -1728,7 +1751,8 @@ if (group === "research") {
 		if (d.markdown !== undefined) console.log(`\n${d.markdown ?? "(the doc cannot be read now: its computer is offline)"}`);
 		if (d.sources?.length) {
 			console.log("\nSources");
-			d.sources.forEach((s: any, i: number) => console.log(`  [${i + 1}] ${s.title}${s.url ? ` ${s.url}` : ""}`));
+			// As `--source` takes them, so an update can give them back.
+			d.sources.forEach((s: any, i: number) => console.log(`  [${i + 1}] ${s.title}${s.by || s.note ? ` | ${s.by ?? ""}` : ""}${s.note ? ` | ${s.note}` : ""}${s.url ? ` ${s.url}` : ""}`));
 		}
 		if (d.examples?.length) {
 			console.log("\nExamples");
@@ -1736,7 +1760,7 @@ if (group === "research") {
 		}
 		if (d.related?.length) {
 			console.log("\nRelated");
-			for (const x of d.related) console.log(`  ${x.id}  ${x.title}`);
+			for (const x of d.related) console.log(`  ${x.id}  ${x.title}${x.linked ? " (linked)" : ""}`);
 		}
 	};
 	if ((command ?? "list") === "list") done(await ask({ op: "research.list", ...pick("--layer"), ...pick("--category"), ...pick("--scope") }), list);
@@ -1750,8 +1774,8 @@ if (group === "research") {
 		if (target !== "add" || !ref || !flag("--kind") || !flag("--title") || !flag("--dir")) fail(usage);
 		const work = join(homedir(), "workspace");
 		const full = resolve(flag("--dir")!);
-		if (full !== work && !full.startsWith(`${work}/`)) fail(`--dir must be a folder in ${work}.`);
-		const dir = full.slice(work.length + 1);
+		if (full !== work && !full.startsWith(`${work}${sep}`)) fail(`--dir must be a folder in ${work}.`);
+		const dir = full.slice(work.length + 1).replaceAll(sep, "/");
 		if (!dir) fail("--dir must be a folder in the project, not the whole of it.");
 		const manifest = existsSync(join(full, "example.json")) ? (JSON.parse(readFileSync(join(full, "example.json"), "utf8")) as Record<string, unknown>) : {};
 		const from = (key: string) => (manifest[key] !== undefined ? { [key]: manifest[key] } : {});
@@ -1763,21 +1787,18 @@ if (group === "research") {
 	if (!target) fail(usage);
 	if (command === "show") done(await ask({ op: "research.show", ref: target, ...pick("--depth") }), showOne);
 	if (command === "new") {
-		const layer = flag("--layer");
-		const category = flag("--category");
-		if (!layer || !category) fail(usage);
 		const days = flag("--refresh-days");
 		const markdown = await markdownIn();
 		const tags = flags("--tag");
 		done(
-			await ask({ op: "research.new", title: target, layer, category, markdown, sources: sources(), ...(tags.length ? { tags } : {}), ...pick("--summary"), ...pick("--scope"), ...(days ? { refreshDays: Number(days) } : {}) }),
-			(d) => console.log(`Filed ${d.research.id}  ${d.research.title} (${d.research.via === "org" ? "org library" : "this project"})`),
+			await ask({ op: "research.new", title: target, ...pick("--layer"), ...pick("--category"), markdown, sources: sources(), ...(tags.length ? { tags } : {}), ...pick("--summary"), ...pick("--scope"), ...(days ? { refreshDays: Number(days) } : {}) }),
+			(d) => console.log(`Filed ${d.research.id}  ${d.research.title} under ${d.research.category} (${d.research.via === "org" ? "org library" : "this project"})`),
 		);
 	}
 	if (command === "update") {
 		const markdown = await markdownIn();
 		const list = sources();
-		done(await ask({ op: "research.update", ref: target, markdown, ...(list.length ? { sources: list } : {}), ...pick("--summary") }), (d) => console.log(`${d.research.id} is now v${d.research.version}`));
+		done(await ask({ op: "research.update", ref: target, markdown, ...(list.length ? { sources: list } : {}), ...pick("--summary"), ...pick("--category") }), (d) => console.log(`${d.research.id} is now v${d.research.version}`));
 	}
 	if (command === "cite") {
 		if (flag("--item") && flag("--file")) fail(usage);

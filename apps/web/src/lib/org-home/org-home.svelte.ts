@@ -8,6 +8,7 @@ import type { OrgHome, OrgHomeProject } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 import { uploadFile } from "#lib/uploads.ts";
 import type { ProjectDto } from "#lib/project/project-context.svelte.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { RecoverFlow, unarchiveWorkspace } from "#lib/workspace/recover.svelte.ts";
 
@@ -50,6 +51,8 @@ export class OrgHomeState {
 	constructor(org: string, deps: OrgHomeDeps = {}) {
 		this.#org = org;
 		this.#deps = deps;
+		// What it showed last, read again behind it (`load`).
+		this.home = recall<OrgHome>(`org-home.${org}`) ?? null;
 		this.recover = new RecoverFlow(
 			() => this.home?.org.id,
 			() => void this.#refresh(),
@@ -99,7 +102,7 @@ export class OrgHomeState {
 		this.error = null;
 		try {
 			const home = await unwrap(api.GET("/v1/orgs/{org}/home", { params: { path: { org: this.#org } } }));
-			if (seq === this.#seq) this.home = home;
+			if (seq === this.#seq) this.home = remember(`org-home.${this.#org}`, home);
 			if (seq === this.#seq && !home.guest) void this.#loadFacts(home.org.id, seq);
 		} catch (e) {
 			if (seq === this.#seq) this.error = message(e, "The org home did not load");

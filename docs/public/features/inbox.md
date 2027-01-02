@@ -5,7 +5,7 @@ description: One Inbox for what wants you, in threads: mentions, review requests
 section: How-to
 group: Work together
 order: 14
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/\[org\]/(shell)/inbox/**
   - apps/web/src/lib/inbox/**
@@ -61,6 +61,10 @@ Pick a thread to open it beside the list. Its toolbar has **Reply**,
 **Archive**, **Snooze**, **Move to** (a folder), **Create item** (or **Open
 item** once there is one), **Link to…** (an item, a run or another object),
 and "2 of 31" with previous and next.
+
+Right-click a thread in the list for the same actions, plus **Done**, **Mark
+read**, **Copy link** and **Delete thread**. For a thread about an item, **Open
+its item in a new tab** is there too.
 
 Under the subject, the thread's offers are buttons: approve a change, answer
 a question, retry a failed run, confirm a proposal. Once someone takes one,

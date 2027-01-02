@@ -26,6 +26,15 @@ export async function projectKeyOf(db: Db, projectId: string): Promise<string | 
 	return p?.key ?? null;
 }
 
+/**
+ * Who a new item is for when its maker named nobody: a person making it themself (signed in, not through an API key)
+ * gets it. An assignee they did name is kept, `null` (nobody) included.
+ */
+export function assigneeOfNew(auth: { user: { id: string }; apiKey?: unknown }, named: { assigneeUserId?: string | null; assigneeAgentId?: string | null } = {}): { assigneeUserId?: string | null } {
+	if (named.assigneeUserId !== undefined) return { assigneeUserId: named.assigneeUserId };
+	return auth.apiKey || named.assigneeAgentId ? {} : { assigneeUserId: auth.user.id };
+}
+
 export async function createItem(deps: ItemWriteDeps, scope: { orgId: string; projectId: string }, values: NewItem, toDto: (row: ItemRow, key: string) => unknown = (row) => ({ id: row.id })): Promise<{ row: ItemRow; key: string }> {
 	const { db } = deps;
 	const number = await allocateItemNumber(db, scope.projectId);

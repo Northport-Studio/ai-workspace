@@ -1,34 +1,14 @@
 /**
- * The research library's pure helpers (wave 17, `.yard/sources/research/design.md`): layer and depth names, how fresh
- * a doc is, the scope chip a row shows from where it is seen, how relevant it is, the rows grouped by layer or by
- * category, the category tree the sidebar folds, and the layered sections of a research doc's Markdown.
+ * The research library's pure helpers (wave 17, `.yard/sources/research/design.md`): how fresh a doc is, the chip that
+ * says where it comes from, the category tree the sidebar folds, where a doc opens, and the numbered citations of its
+ * text.
  */
-import { isResearchStale, RESEARCH_LAYERS, type Research, type ResearchCounts, type ResearchLayer, type ResearchProjectTag, type ResearchShare } from "@yard/shared/contract";
+import { isResearchStale, type Research, type ResearchProjectTag } from "@yard/shared/contract";
 import type { Project } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 
-export { RESEARCH_LAYERS };
-
 /** A row of a list as the web reads it. */
-export type ResearchRow = Research & {
-	/** A refresh is running for it. */
-	refreshing?: boolean;
-};
-
-export const LAYER_LABEL: Record<ResearchLayer, string> = { foundation: "Foundations", topic: "Topics", deep: "Deep dives" };
-/** One doc's depth badge. */
-export const DEPTH_LABEL: Record<ResearchLayer, string> = { foundation: "Overview", topic: "Topic", deep: "Deep dive" };
-export const LAYER_ICON: Record<ResearchLayer, IconName> = { foundation: "book-open", topic: "layers", deep: "flask-conical" };
-/** What a layer holds, under its head on the library page (`{project}`: the project's name). */
-export const LAYER_NOTE: Record<ResearchLayer, string> = {
-	foundation: "Start here: what each area is and why it matters for {project}",
-	topic: "Choices and techniques, compared for our engine and targets",
-	deep: "Measured, in-depth work: papers, profiles and prototypes",
-};
-/** The bars of a depth badge, of three. */
-export const DEPTH_BARS: Record<ResearchLayer, number> = { foundation: 1, topic: 2, deep: 3 };
-/** "6 more foundations". */
-export const LAYER_NOUN: Record<ResearchLayer, [string, string]> = { foundation: ["foundation", "foundations"], topic: ["topic", "topics"], deep: ["deep dive", "deep dives"] };
+export type ResearchRow = Research;
 
 const DAY = 86_400_000;
 
@@ -45,9 +25,6 @@ export function agoText(iso: string | null, now = Date.now()): string {
 	const years = Math.round(days / 365);
 	return years === 1 ? "1 year ago" : `${years} years ago`;
 }
-
-/** "4 days", "3 weeks": the phone's short form, without "ago". */
-export const agoShort = (iso: string | null, now = Date.now()): string => agoText(iso, now).replace(/ ago$/, "");
 
 export type FreshTone = "ok" | "warn" | "danger";
 
@@ -91,85 +68,41 @@ export interface ScopeChip {
 /** Where the viewer stands: the project the library is of (null in the org's view), and the org's name. */
 export interface Viewer {
 	projectId: string | null;
-	projectName: string;
 	orgName: string;
 }
 
 /**
- * The scope chip of a row, from where it is seen: "Northport" (org research), "From Driftwood" (shared with this
- * project), "Shared · 2 projects" / "Shared · Tidepool" (this project's, shared out), "Lantern only".
+ * Where a row comes from, when that is not simply "here": "Northport" (org research), "From Driftwood" (shared with
+ * this project), "Shared · 2 projects" / "Shared · Tidepool" (this project's, shared out). In the org's view, the
+ * project it is from. Research a project keeps to itself says nothing there.
  */
-export function scopeChip(r: ResearchRow, viewer: Viewer): ScopeChip {
+export function scopeChip(r: ResearchRow, viewer: Viewer): ScopeChip | null {
 	if (r.scope === "org") return { label: viewer.orgName, icon: "building-2", tone: "org" };
-	const own = viewer.projectId ? r.homeProjectId === viewer.projectId && r.via !== "shared" : false;
 	const maker = r.madeIn?.name ?? "another project";
-	if (!viewer.projectId) return r.scope === "projects" ? { label: maker, icon: "link", tone: "neutral" } : { label: `${maker} only`, icon: "lock", tone: "neutral" };
-	if (!own) return { label: `From ${maker}`, icon: "link", tone: "neutral" };
-	if (r.scope === "projects") {
-		const shares = r.sharedWith ?? [];
-		const label = shares.length === 1 ? `Shared · ${shares[0]!.project.name}` : shares.length > 1 ? `Shared · ${shares.length} projects` : "Shared";
-		return { label, icon: "share-2", tone: "neutral" };
-	}
-	return { label: `${viewer.projectName} only`, icon: "lock", tone: "neutral" };
+	if (!viewer.projectId) return { label: maker, icon: "folder", tone: "neutral" };
+	if (r.homeProjectId !== viewer.projectId || r.via === "shared") return { label: `From ${maker}`, icon: "link", tone: "neutral" };
+	if (r.scope !== "projects") return null;
+	const shares = r.sharedWith ?? [];
+	const label = shares.length === 1 ? `Shared · ${shares[0]!.project.name}` : shares.length > 1 ? `Shared · ${shares.length} projects` : "Shared";
+	return { label, icon: "share-2", tone: "neutral" };
 }
 
-export interface Relevance {
-	/** Of five. */
-	level: number;
-	label: "Core" | "High" | "Medium" | "Low";
-}
-
-/**
- * How relevant it is to the project, from what it is used for: its own research and research used often rank higher.
- * The contract has no relevance field; this reads `uses` and `via` (noted in the wave report).
- */
-export function relevance(r: Pick<Research, "uses" | "via" | "layer">): Relevance {
-	let level = r.uses >= 6 ? 5 : r.uses >= 3 ? 4 : r.uses >= 1 ? 3 : 2;
-	if (r.via === "own" && level < 5 && r.uses >= 1) level += 1;
-	if (r.layer === "foundation" && level < 4) level += 1;
-	level = Math.min(5, level);
-	return { level, label: level >= 5 ? "Core" : level === 4 ? "High" : level === 3 ? "Medium" : "Low" };
-}
-
-/** Confidence as a five-step meter. */
-export const CONFIDENCE_LEVEL: Record<"low" | "medium" | "high", number> = { low: 2, medium: 3, high: 4 };
+/** Confidence in words. */
 export const CONFIDENCE_LABEL: Record<"low" | "medium" | "high", string> = { low: "Low", medium: "Medium", high: "High" };
+
+/** A category's parts, however it was typed: "Rendering / Shadows" is `["Rendering", "Shadows"]`. */
+export const partsOf = (category: string): string[] => category.split("/").map((p) => p.trim()).filter(Boolean);
+/** A category as the sidebar and the address write it: `Rendering/Shadows`. */
+export const categoryPath = (category: string): string => partsOf(category).join("/");
 
 /** The row is in a category or under it. */
 export function inCategory(category: string, filter: string | null): boolean {
 	if (!filter) return true;
-	return category === filter || category.startsWith(`${filter}/`);
+	const path = categoryPath(category);
+	return path === filter || path.startsWith(`${filter}/`);
 }
 
-export const topOf = (category: string): string => category.split("/")[0]!.trim();
-
-export interface LayerGroup<T> {
-	layer: ResearchLayer;
-	rows: T[];
-}
-
-/** The rows by layer, Foundations first; a layer with no rows is left out. */
-export function groupByLayer<T extends Pick<Research, "layer" | "title">>(rows: readonly T[]): LayerGroup<T>[] {
-	return RESEARCH_LAYERS.map((layer) => ({ layer, rows: rows.filter((r) => r.layer === layer).sort((a, b) => a.title.localeCompare(b.title)) })).filter((g) => g.rows.length > 0);
-}
-
-export interface CategoryGroup<T> {
-	category: string;
-	rows: T[];
-}
-
-/** The rows by their top category, the biggest first; inside one, Foundations before Topics before Deep dives. */
-export function groupByCategory<T extends Pick<Research, "layer" | "title" | "category">>(rows: readonly T[]): CategoryGroup<T>[] {
-	const by = new Map<string, T[]>();
-	for (const r of rows) {
-		const top = topOf(r.category);
-		by.set(top, [...(by.get(top) ?? []), r]);
-	}
-	const order = (l: ResearchLayer) => RESEARCH_LAYERS.indexOf(l);
-	return [...by]
-		.map(([category, list]) => ({ category, rows: list.sort((a, b) => order(a.layer) - order(b.layer) || a.title.localeCompare(b.title)) }))
-		.sort((a, b) => b.rows.length - a.rows.length || a.category.localeCompare(b.category));
-}
+export const topOf = (category: string): string => partsOf(category)[0] ?? category;
 
 export interface CategoryNode {
 	name: string;
@@ -180,12 +113,12 @@ export interface CategoryNode {
 	children: CategoryNode[];
 }
 
-/** The category tree of `counts.categories` (per full path; a parent's count is summed here), biggest first. */
+/** The category tree of `counts.categories` (per full path; a parent's count is summed here), by name. */
 export function categoryTree(categories: Readonly<Record<string, number>>): CategoryNode[] {
 	const root: CategoryNode = { name: "", path: "", count: 0, children: [] };
 	for (const [path, n] of Object.entries(categories)) {
 		let at = root;
-		const parts = path.split("/").map((p) => p.trim()).filter(Boolean);
+		const parts = partsOf(path);
 		parts.forEach((name, i) => {
 			const full = parts.slice(0, i + 1).join("/");
 			let node = at.children.find((c) => c.path === full);
@@ -197,40 +130,8 @@ export function categoryTree(categories: Readonly<Record<string, number>>): Cate
 			at = node;
 		});
 	}
-	const sort = (nodes: CategoryNode[]): CategoryNode[] => nodes.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).map((n) => ({ ...n, children: sort(n.children) }));
+	const sort = (nodes: CategoryNode[]): CategoryNode[] => nodes.sort((a, b) => a.name.localeCompare(b.name)).map((n) => ({ ...n, children: sort(n.children) }));
 	return sort(root.children);
-}
-
-/** The counts a library's head line shows. */
-export function headCounts(rows: readonly ResearchRow[], counts: ResearchCounts | null): { docs: number; categories: number; sources: number | null; own: number; shared: number; stale: number } {
-	const sources = rows.some((r) => typeof r.sourceCount === "number") ? rows.reduce((n, r) => n + (r.sourceCount ?? 0), 0) : null;
-	return {
-		docs: counts?.total ?? rows.length,
-		categories: new Set(Object.keys(counts?.categories ?? {}).map(topOf)).size || new Set(rows.map((r) => topOf(r.category))).size,
-		sources,
-		own: counts?.via.own ?? rows.filter((r) => r.via === "own").length,
-		shared: counts?.via.shared ?? rows.filter((r) => r.via === "shared").length,
-		stale: counts?.stale ?? rows.filter((r) => r.stale).length,
-	};
-}
-
-export interface VersionState {
-	label: string;
-	icon: IconName;
-	tone: "ok" | "accent" | "neutral";
-}
-
-/**
- * A doc's version state across the projects that use it: "All on latest", "DRW on v2, v3 out" (pinned behind),
- * "DRW pinned at v1", "Refresh running".
- */
-export function versionState(r: ResearchRow, keyOf: (p: ResearchProjectTag) => string = (p) => p.key ?? p.name): VersionState {
-	if (r.refreshing) return { label: "Refresh running", icon: "loader-circle", tone: "neutral" };
-	const pinned = (r.sharedWith ?? []).filter((s) => s.versionMode === "pinned");
-	const behind = pinned.find((s) => (s.pinnedVersion ?? r.version) < r.version);
-	if (behind) return { label: `${keyOf(behind.project)} on v${behind.pinnedVersion}, v${r.version} out`, icon: "refresh-cw", tone: "accent" };
-	if (pinned[0]) return { label: `${keyOf(pinned[0].project)} pinned at v${pinned[0].pinnedVersion ?? r.version}`, icon: "pin", tone: "neutral" };
-	return { label: "All on latest", icon: "check", tone: "ok" };
 }
 
 /** Where a research doc opens from a scope: its own project's docs, its home project's, or `?home=` for the org library's. */
@@ -247,65 +148,25 @@ export function libraryProject(id: string, orgId: string, orgName: string): Proj
 	return { id, orgId, slug: "research", name: `${orgName} research`, key: null, colour: "grey", itemSeq: 0, migrationState: "live", createdAt: "" };
 }
 
-// ── The layered sections of a research doc ──
+// ── A research doc's text ──
 
-export type ReadDepth = "overview" | "details" | "deep";
-export const READ_DEPTHS: readonly ReadDepth[] = ["overview", "details", "deep"];
-export const READ_DEPTH_LABEL: Record<ReadDepth, string> = { overview: "Overview", details: "Details", deep: "In depth" };
-/** The layer badge a section shows. */
-export const SECTION_BADGE: Record<ReadDepth, ResearchLayer> = { overview: "foundation", details: "topic", deep: "deep" };
-
-export interface ResearchSection {
-	depth: ReadDepth;
-	/** The `##` heading's text; "" for text before the first heading. */
-	heading: string;
-	/** The section's Markdown, without its heading. */
-	body: string;
-}
-
-const MARKERS: [RegExp, ReadDepth][] = [
-	[/^overview\b/i, "overview"],
-	[/^details?\b/i, "details"],
-	[/^(in depth|in-depth|deep dive|deep)\b/i, "deep"],
-];
-const SOURCES = /^(sources|references)\s*$/i;
+const SOURCES = /^##\s+(sources|references|papers and sources)\s*#*\s*$/i;
 
 /**
- * A research doc's Markdown in its layers (design.md "Markdown shape"): a `## Overview`, `## Details` or
- * `## In depth` heading opens that layer, and the `##` sections after it stay in it until the next marker. Text
- * before the first heading is the overview. `## Sources` is dropped: the sources list comes from the API's rows.
- * Fenced code is never read as a heading.
+ * The text without a `## Sources` section of its own: the reader lists the sources from the API's rows. Fenced code is
+ * never read as a heading.
  */
-export function layerSections(markdown: string): ResearchSection[] {
-	const out: ResearchSection[] = [];
-	let current: ResearchSection = { depth: "overview", heading: "", body: "" };
+export function withoutSources(markdown: string): string {
+	const out: string[] = [];
 	let fence: string | null = null;
 	let dropping = false;
-	const push = () => {
-		if (!dropping && (current.heading || current.body.trim())) out.push({ ...current, body: current.body.trim() });
-	};
 	for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
 		const f = /^\s*(```+|~~~+)/.exec(line);
 		if (f) fence = fence === null ? f[1]! : line.trim().startsWith(fence) ? null : fence;
-		const h = fence === null && !f ? /^##\s+(.+?)\s*#*\s*$/.exec(line) : null;
-		if (h) {
-			push();
-			const heading = h[1]!.trim();
-			const marker = MARKERS.find(([re]) => re.test(heading));
-			dropping = SOURCES.test(heading);
-			current = { depth: marker ? marker[1] : current.depth, heading, body: "" };
-			continue;
-		}
-		current.body += `${line}\n`;
+		if (fence === null && !f && /^##?\s/.test(line)) dropping = SOURCES.test(line);
+		if (!dropping) out.push(line);
 	}
-	push();
-	return out;
-}
-
-/** The sections a depth shows: each layer adds detail, so Details is Overview and Details. */
-export function sectionsAt(sections: readonly ResearchSection[], depth: ReadDepth): ResearchSection[] {
-	const max = READ_DEPTHS.indexOf(depth);
-	return sections.filter((s) => READ_DEPTHS.indexOf(s.depth) <= max);
+	return out.join("\n").trimEnd();
 }
 
 /** A citation and the space before it, so the number sits on the word it backs. */
@@ -330,41 +191,15 @@ export function citeHtml(html: string, sources: number, anchor = "src"): string 
 		.join("");
 }
 
-/** The depth of a request in the Research a topic dialog: its badge, what it gives, and how long it takes. */
-export const REQUEST_DEPTHS: { value: ReadDepth; layer: ResearchLayer; label: string; text: string; time: string }[] = [
-	{ value: "overview", layer: "foundation", label: "Overview", text: "What it is and why it matters.", time: "About 5 minutes." },
-	{ value: "details", layer: "topic", label: "Topic", text: "Compares techniques for our engine.", time: "About 20 minutes." },
-	{ value: "deep", layer: "deep", label: "Deep dive", text: "Papers, measurements and a test run.", time: "About 1 hour." },
-];
-
-/** The kinds of source a request may use. */
-export const REQUEST_SOURCES = ["Web", "Papers and talks", "Our repos", "Profiling runs"] as const;
-
-/** The filters of a library page, from its address. */
-export interface LibraryFilter {
-	layer?: ResearchLayer | null;
-	category?: string | null;
-	via?: "own" | "shared" | "org" | null;
-	q?: string;
-	stale?: boolean;
+/** The rows a search and a category leave. Every word must be somewhere in the title, the summary, the topic or the tags. */
+export function shownRows<T extends ResearchRow>(rows: readonly T[], f: { category?: string | null; q?: string }): T[] {
+	const words = (f.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+	return rows.filter((r) => {
+		if (!inCategory(r.category, f.category ?? null)) return false;
+		const text = [r.title, r.summary ?? "", r.category, ...r.tags].join("\n").toLowerCase();
+		return words.every((w) => text.includes(w));
+	});
 }
-
-/** The rows a library page shows under its filters. */
-export function shownRows<T extends ResearchRow>(rows: readonly T[], f: LibraryFilter): T[] {
-	const q = (f.q ?? "").trim().toLowerCase();
-	return rows.filter(
-		(r) =>
-			(!f.layer || r.layer === f.layer) &&
-			inCategory(r.category, f.category ?? null) &&
-			(!f.via || (r.via ?? (r.scope === "org" ? "org" : "own")) === f.via) &&
-			(!f.stale || r.stale) &&
-			(!q || [r.title, r.summary ?? "", r.category, ...r.tags].some((t) => t.toLowerCase().includes(q))),
-	);
-}
-
-/** The scope switch of a library page and the list query each asks. */
-export type ScopeMode = "withShared" | "mine" | "all";
-export const SCOPE_QUERY: Record<ScopeMode, "mine" | "all" | undefined> = { withShared: undefined, mine: "mine", all: "all" };
 
 /** A category's colour (1–9 of Pane's labels), the same for every doc under its top category. */
 export function categoryHue(category: string): number {
@@ -373,3 +208,6 @@ export function categoryHue(category: string): number {
 	for (const ch of top) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
 	return (h % 9) + 1;
 }
+
+/** What people call a project in one word: its key, else its name. */
+export const projectTag = (p: ResearchProjectTag): string => p.key ?? p.name;

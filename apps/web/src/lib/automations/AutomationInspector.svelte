@@ -11,7 +11,7 @@
 	import { automationToolName } from "@yard/shared/contract";
 	import { formatBytes, plural, timeAgo } from "@yard/shared";
 	import { goto } from "$app/navigation";
-	import { Alert, Button, Icon, KeyValue, Menu, MenuDivider, MenuItem, Skeleton, type KeyValueRow } from "@yard/shared/ui";
+	import { Alert, Button, Icon, KeyValue, Menu, MenuDivider, MenuItem, Segmented, Skeleton, type KeyValueRow } from "@yard/shared/ui";
 	import { HEALTH_LOOK, timeUntil } from "./health.ts";
 	import { durationText, KIND_ICON, KIND_WORDS, runSeconds, triggerIcon, triggerText, type BundleFile, type RunBar } from "./automations.svelte.ts";
 
@@ -43,6 +43,10 @@
 		ontoggle: (enabled: boolean) => void;
 		onmove: () => void;
 		onclose: () => void;
+		/** The chat with the agent that writes it, in place of its overview while `showChat`. */
+		chat?: Snippet;
+		showChat?: boolean;
+		onshowchat?: (on: boolean) => void;
 		/** An agent's edits to it, as diff chips (A60). */
 		changes?: Snippet;
 		/** The secrets its steps still need, to give them a value. */
@@ -107,9 +111,21 @@
 		{#if a.health}<span class="p-c3 sub"><span class="p-dot-c" style:--c={HEALTH_LOOK[a.health].color} aria-hidden="true"></span>{HEALTH_LOOK[a.health].label}</span>{/if}
 		<span class="close"><button type="button" class="p-ib" aria-label="Close" onclick={p.onclose}><Icon name="x" size="sm" /></button></span>
 	</div>
+	{#if p.chat}
+		<div class="switch"><Segmented size="sm" label="Show" items={[{ value: "about", label: "Overview" }, { value: "chat", label: "Chat" }]} value={p.showChat ? "chat" : "about"} onchange={(v) => p.onshowchat?.(v === "chat")} /></div>
+	{/if}
+	{#if p.chat && p.showChat}
+		{#if a.steps.length && a.draft}
+			<div class="ready" data-automation-ready>
+				<span class="p-c2">{a.problems.length ? "flow.yaml has a problem" : a.needs.length ? `It needs ${a.needs.join(", ")} before it can run` : "Read it, then turn it on"}</span>
+				<Button size="sm" onclick={() => p.onshowchat?.(false)}>Review the draft</Button>
+			</div>
+		{/if}
+		<div class="chat" data-automation-chat>{@render p.chat()}</div>
+	{:else}
 	<div class="p-deploy-body body">
 		<div class="p-chips">
-			<a class="p-chip" data-type="automation" href={p.filesHref ?? undefined} title={a.path}><Icon name="workflow" size="sm" /><span class="p-chip-id">{a.slug}.flow</span></a>
+			<a class="p-chip" data-type="automation" href={p.filesHref ?? undefined} title={a.path}><Icon name="workflow" size="sm" /><span class="p-mono p-ell">{a.slug}.flow</span></a>
 			{#if a.draft}<span class="p-badge outline">Draft · off</span>{:else}<span class="p-badge {a.enabled ? 'success' : ''}">{a.enabled ? "On" : "Paused"}</span>{/if}
 		</div>
 		{#if a.description}<p class="p-c2 desc">{a.description}</p>{/if}
@@ -122,12 +138,15 @@
 				<ul class="problems" data-automation-problems>{#each a.problems as problem (problem)}<li>{problem}</li>{/each}</ul>
 			</Alert>
 		{/if}
+		{#if a.draft && !a.steps.length && !a.problems.length}
+			<Alert tone="info" title="Nothing in it yet">{p.chat ? "An agent is writing it: its chat says how far it is." : "Ask an agent to write it, or open the flow and add steps."}</Alert>
+		{/if}
 		{#if p.needs}{@render p.needs()}{/if}
 		{#if a.lastError && !a.draft}<Alert tone="danger" title="Its last run failed">{a.lastError}</Alert>{/if}
 
 		<div class="p-hstack gap-2 wrap" data-automation-actions>
 			{#if a.draft}
-				<Button variant="primary" size="sm" icon="circle-play" disabled={p.busy || !!a.problems.length} onclick={() => p.ontoggle(true)} data-automation-turn-on>Turn on</Button>
+				<Button variant="primary" size="sm" icon="circle-play" disabled={p.busy || !!a.problems.length || !a.steps.length} onclick={() => p.ontoggle(true)} data-automation-turn-on>Turn on</Button>
 			{:else}
 				<Button variant="primary" size="sm" icon="play" disabled={p.busy || !a.indexed} onclick={p.onrun} data-automation-run-now>{a.inputs.length ? "Run now…" : "Run now"}</Button>
 				<Button variant="ghost" size="sm" icon="flask-conical" disabled={p.busy || !a.indexed} onclick={p.ontest} title="Notify steps post only to you">Test run</Button>
@@ -233,6 +252,7 @@
 			{/if}
 		</section>
 	</div>
+	{/if}
 </aside>
 
 <style>
@@ -242,6 +262,23 @@
 	}
 	.run-link:hover {
 		text-decoration: underline;
+	}
+	.switch {
+		padding: 8px 12px 0;
+	}
+	.ready {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--line);
+	}
+	.chat {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		min-height: 320px;
 	}
 	.body {
 		display: flex;

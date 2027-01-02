@@ -22,7 +22,9 @@ The Feedback button sends a note to the people who run your Yard: on useyard.app
 
 ## Where to find it
 
-Press `⌘K` and run **Send feedback**, from any page of your organization.
+Choose **Send feedback** at the right of the status bar, along the bottom of
+the window, or press `⌘K` and run **Send feedback**, from any page of your
+organization.
 In Yard Desktop it is also in the **Help** menu. It opens the **Send
 feedback** dialog.
 

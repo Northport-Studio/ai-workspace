@@ -1,19 +1,17 @@
 <script lang="ts">
 	/*
-	 * A research doc read in its layers (wave 17, design.md "Markdown shape"): the title with its depth, category and
-	 * sources, who updated and reviewed it, the summary, then Overview / Details / In depth, each adding sections, with
-	 * the numbered citations linked to the sources list at the foot. Stateless: the page hands in the detail.
+	 * A research doc to read: the title with its topic, who updated and reviewed it, the summary, the whole text with its
+	 * numbered citations linked to the list below it, the neighbouring concepts as links, and the papers and sources:
+	 * who wrote each, and what it shows. Stateless: the page hands in the detail.
 	 */
-	import type { ResearchLayer, ResearchSource } from "@yard/shared/contract";
-	import { Icon, Segmented } from "@yard/shared/ui";
+	import type { ResearchSource } from "@yard/shared/contract";
+	import { Icon } from "@yard/shared/ui";
 	import CategoryChip from "./CategoryChip.svelte";
-	import DepthBadge from "./DepthBadge.svelte";
-	import { sectionHtml } from "./render.ts";
-	import { layerSections, READ_DEPTH_LABEL, READ_DEPTHS, SECTION_BADGE, sectionsAt, type ReadDepth } from "./research.ts";
+	import { researchHtml } from "./render.ts";
+	import type { NeighbourView } from "./views.ts";
 
 	interface Props {
 		title: string;
-		layer: ResearchLayer;
 		category: string;
 		/** "Updated 4 days ago by Claude, reviewed by Mira Okafor". */
 		byline: string;
@@ -21,17 +19,18 @@
 		/** Null when the runner is offline. */
 		markdown: string | null;
 		sources: ResearchSource[];
-		depth: ReadDepth;
-		ondepth: (depth: ReadDepth) => void;
+		/** The detail is not read yet: no text is not "offline". */
+		loading?: boolean;
+		/** Research the text links to or that links here, and what else is near. */
+		linked?: NeighbourView[];
+		near?: NeighbourView[];
 		/** The category's link in the library. */
 		categoryHref?: string;
 	}
 
-	let { title, layer, category, byline, summary, markdown, sources, depth, ondepth, categoryHref }: Props = $props();
+	let { title, category, byline, summary, markdown, sources, loading = false, linked = [], near = [], categoryHref }: Props = $props();
 
-	const sections = $derived(layerSections(markdown ?? ""));
-	const shown = $derived(sectionsAt(sections, depth));
-	const has = $derived(new Set(sections.map((s) => s.depth)));
+	const html = $derived(researchHtml(markdown ?? "", sources.length, (id) => linked.find((r) => r.id === id)?.href));
 	const KIND_ICON = { web: "globe", paper: "file-text", doc: "book-open", repo: "git-branch", file: "file", other: "link" } as const;
 	const host = (url: string | null) => {
 		if (!url) return "";
@@ -43,46 +42,47 @@
 	};
 </script>
 
-<div class="reader" data-research-reader={depth}>
+{#snippet links(rows: NeighbourView[])}
+	<ul>
+		{#each rows as r (r.id)}
+			<li><a href={r.href}>{r.title}</a>{#if r.summary}<span class="p-sm p-c2 what">{r.summary}</span>{/if}</li>
+		{/each}
+	</ul>
+{/snippet}
+
+<div class="reader" data-research-reader>
 	<h1 class="title">{title}</h1>
 	<div class="chips">
-		<DepthBadge {layer} />
-		<CategoryChip {category} href={categoryHref} />
-		<span class="p-sm p-c2 n"><Icon name="link" size={13} />{sources.length} {sources.length === 1 ? "source" : "sources"}</span>
+		<CategoryChip {category} full href={categoryHref} />
+		<span class="p-sm p-c2">{byline}</span>
 	</div>
-	<p class="p-sm p-c2 by">{byline}</p>
 	{#if summary}
 		<div class="summary" data-research-summary><Icon name="bot" class="p-i" /><p><b>Summary.</b> {summary}</p></div>
 	{/if}
-	<div class="switch">
-		<Segmented size="sm" role="tabs" label="Depth" items={READ_DEPTHS.map((d) => ({ value: d, label: READ_DEPTH_LABEL[d] }))} value={depth} onchange={(d) => ondepth(d as ReadDepth)} data-research-depth />
-		<span class="p-sm p-c3">Each layer adds detail. Agents read the layer they need.</span>
-	</div>
-	{#if markdown === null}
+	{#if markdown === null && !loading}
 		<div class="p-empty"><div class="p-empty-text">The doc's text is on its project's computer, which is offline. The summary and sources are here.</div></div>
 	{/if}
-	{#each shown as s, i (i)}
-		<section class="layer {s.depth}" data-research-section={s.depth}>
-			{#if !s.heading && s.depth === "overview"}
-				<h2 class="shead">Overview<DepthBadge layer={SECTION_BADGE.overview} /></h2>
-			{:else if s.heading}
-				<h2 class="shead">{s.heading}{#if READ_DEPTH_LABEL[s.depth] === s.heading || (s.depth === "deep" && /^in.depth/i.test(s.heading))}<DepthBadge layer={SECTION_BADGE[s.depth]} />{/if}</h2>
+	<div class="p-doc-text">{@html html}</div>
+	{#if linked.length || near.length}
+		<section class="near" data-research-neighbours>
+			<h2 class="shead">Related research</h2>
+			{@render links(linked.length ? linked : near)}
+			{#if linked.length && near.length}
+				<h3 class="p-sm p-c2">Also on this topic</h3>
+				{@render links(near)}
 			{/if}
-			<div class="p-doc-text">{@html sectionHtml(s.body, sources.length)}</div>
 		</section>
-	{/each}
-	{#if markdown !== null && READ_DEPTHS.indexOf(depth) < 2 && (has.has("details") || has.has("deep")) && depth !== "deep"}
-		<button type="button" class="deeper p-sm" onclick={() => ondepth(READ_DEPTHS[READ_DEPTHS.indexOf(depth) + 1]!)}><Icon name="chevron-down" size={14} />Read {READ_DEPTH_LABEL[READ_DEPTHS[READ_DEPTHS.indexOf(depth) + 1]!]}</button>
 	{/if}
 	{#if sources.length}
 		<section class="sources" data-research-sources>
-			<h2 class="shead">Sources</h2>
+			<h2 class="shead">Papers and sources</h2>
 			<ol>
 				{#each sources as src (src.n)}
 					<li id="src-{src.n}" value={src.n}>
 						<Icon name={KIND_ICON[src.kind] ?? "link"} size={13} />
 						{#if src.url}<a href={src.url} target="_blank" rel="noopener noreferrer">{src.title}</a>{:else}<span>{src.title}</span>{/if}
-						<span class="p-sm p-c3">{host(src.url)}{#if src.accessedAt} · read {src.accessedAt.slice(0, 10)}{/if}</span>
+						{#if src.note}<span class="note">{src.note}</span>{/if}
+						<span class="p-sm p-c3 meta">{[src.by, host(src.url), src.accessedAt ? `read ${src.accessedAt.slice(0, 10)}` : ""].filter(Boolean).join(" · ")}</span>
 					</li>
 				{/each}
 			</ol>
@@ -110,14 +110,6 @@
 		gap: var(--s2);
 		flex-wrap: wrap;
 	}
-	.n {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-	}
-	.by {
-		margin: 0;
-	}
 	.summary {
 		display: flex;
 		gap: var(--s2);
@@ -134,24 +126,8 @@
 	.summary p {
 		margin: 0;
 	}
-	.switch {
-		display: flex;
-		align-items: center;
-		gap: var(--s3);
-		flex-wrap: wrap;
-	}
-	.layer {
-		padding-left: var(--s3);
-		border-left: 2px solid var(--line);
-	}
-	.layer.overview {
-		border-left-color: var(--accent);
-	}
 	.shead {
-		display: flex;
-		align-items: center;
-		gap: var(--s2);
-		margin: 0 0 6px;
+		margin: 0 0 var(--s2);
 		font-size: var(--text-lg);
 		font-weight: 600;
 	}
@@ -160,6 +136,31 @@
 	}
 	.p-doc-text :global(p) {
 		margin: 0 0 var(--s2);
+	}
+	.p-doc-text :global(:is(h1, h2)) {
+		margin: var(--s5) 0 var(--s2);
+		font-size: var(--text-lg);
+		font-weight: 600;
+	}
+	.p-doc-text :global(:is(h3, h4)) {
+		margin: var(--s4) 0 var(--s1);
+		font-size: var(--text-md);
+		font-weight: 600;
+	}
+	.p-doc-text > :global(:first-child) {
+		margin-top: 0;
+	}
+	.p-doc-text :global(ul),
+	.p-doc-text :global(ol) {
+		margin: 0 0 var(--s2);
+		padding-left: var(--s5);
+		list-style: disc;
+	}
+	.p-doc-text :global(ol) {
+		list-style: decimal;
+	}
+	.p-doc-text :global(a) {
+		color: var(--accent-text);
 	}
 	.p-doc-text :global(table) {
 		width: 100%;
@@ -190,23 +191,46 @@
 		text-decoration: none;
 		padding: 0 1px;
 	}
-	.deeper {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		align-self: flex-start;
-		border: 0;
-		background: none;
-		color: var(--accent-text);
-		cursor: pointer;
+	.near,
+	.sources {
+		padding-top: var(--s4);
+		border-top: 1px solid var(--line);
+	}
+	.near h3 {
+		margin: var(--s3) 0 var(--s2);
+		font-weight: 600;
+	}
+	.near ul {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+		margin: 0;
 		padding: 0;
+		list-style: none;
+	}
+	.what {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+	}
+	.note,
+	.meta {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.near a,
+	.sources a {
+		color: var(--accent-text);
 	}
 	.sources ol {
+		list-style: decimal;
 		margin: 0;
 		padding-left: var(--s5);
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		gap: var(--s3);
 	}
 	.sources li {
 		scroll-margin-top: 80px;
