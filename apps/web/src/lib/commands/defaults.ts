@@ -116,7 +116,7 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "pane.close", title: "Close pane", group: "Panes", menu: "Window", icon: "x" },
 	{ id: "pane.closeTab", title: "Close tab", group: "Panes", menu: "Window", icon: "x" },
 	{ id: "pane.reopen", title: "Reopen closed tab", group: "Panes", menu: "Window", icon: "history" },
-	{ id: "pane.pin", title: "Pin tab", group: "Panes", keys: ["Mod+Alt+P"], menu: "Window", icon: "pin" },
+	{ id: "pane.pin", title: "Keep tab open (pin)", group: "Panes", keys: ["Mod+Alt+P"], menu: "Window", icon: "pin" },
 	{ id: "pane.zoomIn", title: "Zoom in", group: "Panes", keys: ["Mod+="], menu: "View", icon: "zoom-in" },
 	{ id: "pane.zoomOut", title: "Zoom out", group: "Panes", keys: ["Mod+-"], menu: "View", icon: "minus" },
 	{ id: "pane.zoomReset", title: "Actual size", group: "Panes", keys: ["Mod+Alt+Digit0"], menu: "View", icon: "maximize-2" },

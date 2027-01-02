@@ -1,6 +1,7 @@
 /**
- * Automations drafted by agents (A60): a sentence becomes an item an agent works on, writing a new `.flow` bundle (or
- * changing one) under the project's `.yard/automations/`. What the agent wrote is on disk, not saved: the changes
+ * Automations drafted by agents (A60): a sentence becomes an empty draft in the list at once, and a chat attached to
+ * it in which an agent writes its `.flow` bundle (or changes one) under the project's `.yard/automations/`
+ * (`lib/automations/draft.ts`). What the agent wrote is on disk, not saved: the changes
  * route compares the bundle's `flow.yaml` with the saved version as diff chips ("flow.yaml +6 −1") and the flow it
  * holds, which Keep changes saves (`PUT /automations/{id}/flow`). Nothing runs until a person turns it on.
  * Drafting needs edit access to the project; reading the changes view access; an automation the caller cannot open
@@ -8,24 +9,22 @@
  */
 import { createRoute, z } from "@hono/zod-openapi";
 import { notFound } from "@yard/shared";
-import { AgentItemResult, AutomationChanges, DraftAutomationBody, FlowBundle } from "@yard/shared/contract";
+import { AutomationChanges, DraftAutomationBody, DraftAutomationResult, FlowBundle } from "@yard/shared/contract";
 import { diffLines } from "@yard/shared/merge";
 import { OBJECTS_FEATURE } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
-import { objectLink } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
-import { ensureObject } from "../lib/objects.ts";
-import { agentItem, draftAutomationInstructions, titleOf } from "../lib/agent-items.ts";
 import { flowYamlOf } from "../lib/automations/bundles.ts";
+import { draftInChat } from "../lib/automations/draft.ts";
 import { latestVersion } from "../lib/automations/edit.ts";
 import { automationById } from "../lib/automations/index.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
-import { requireWorkspace } from "../lib/workspace-scope.ts";
+import { LIMITS } from "../lib/rate-limit.ts";
+import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { liveRunnerWith, runnerCall } from "./objects.ts";
 
 const tags = ["automations"];
-const AUTOMATIONS_FOLDER = ".yard/automations";
 
 const draft = createRoute({
 	method: "post",
@@ -33,7 +32,7 @@ const draft = createRoute({
 	tags,
 	summary: "Ask an agent to draft an automation (or changes to one); it stays off until someone turns it on",
 	request: { params: z.object({ project: z.string() }), body: jsonBody(DraftAutomationBody) },
-	responses: { 200: jsonRes(AgentItemResult), ...errorResponses },
+	responses: { 200: jsonRes(DraftAutomationResult), ...errorResponses },
 });
 const changes = createRoute({
 	method: "get",
@@ -71,31 +70,20 @@ export function parseFlowYaml(text: string, name: string): { flow: FlowBundle | 
 }
 
 export function registerAutomationDraftRoutes(v1: App, deps: AppDeps): void {
-	const { db, links } = deps;
+	const { db, links, agents, limiter } = deps;
 
 	v1.openapi(draft, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
 		const body = c.req.valid("json");
-		let target: { id: string; slug: string; path: string; title: string } | null = null;
-		if (body.automationId) {
-			const row = await automationById(db, body.automationId);
-			// Another project's automation answers like one that does not exist.
-			if (!row || row.projectId !== scope.workspace.id) throw notFound("automation_not_found");
-			target = { id: row.objectId, slug: row.slug, path: row.path, title: row.spec.title ?? row.slug };
-		}
-		const start = { agentAccountId: body.agentAccountId ?? null, planFirst: false, mode: "work" as const, runOn: body.runOn ?? null };
-		const result = await agentItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, scope.auth.user, {
-			makes: "automation",
-			title: target ? `Change ${target.title}: ${titleOf(body.prompt)}` : `Draft automation: ${titleOf(body.prompt)}`,
-			body: draftAutomationInstructions(body.prompt, target, AUTOMATIONS_FOLDER),
-			start,
-		});
-		if (target) {
-			// "Changing <it>" in Automations, and the item among the automation's links.
-			const itemObject = await ensureObject(db, { kind: "item", refId: result.itemId, orgId: scope.org.id, projectId: scope.workspace.id, title: result.title });
-			await db.insert(objectLink).values({ orgId: scope.org.id, fromObjectId: itemObject, toObjectId: target.id, relation: "started_from", originObjectId: itemObject, createdBy: scope.auth.user.id }).onConflictDoNothing();
-		}
-		return c.json(result, 200);
+		const target = body.automationId ? await automationById(db, body.automationId) : null;
+		// Another project's automation answers like one that does not exist.
+		if (body.automationId && target?.projectId !== scope.workspace.id) throw notFound("automation_not_found");
+		// Said before anything is made: a computer that is off, or no agent account to run on.
+		requireLive(scope, (id) => links.isOnline(id));
+		await agents.resolve(scope.auth.user.id, body.agentAccountId ? { accountId: body.agentAccountId } : {}, await agents.defaultsFor(scope.workspace, null));
+		await limiter.hit(`chat:${scope.auth.user.id}`, LIMITS.chatSend);
+		const { row, chat } = await draftInChat(deps, scope.workspace.id, scope.auth.user, { prompt: body.prompt, target, accountId: body.agentAccountId });
+		return c.json({ automationId: row.objectId, title: row.spec.title ?? row.slug, chatId: chat.id }, 200);
 	});
 
 	v1.openapi(changes, async (c) => {

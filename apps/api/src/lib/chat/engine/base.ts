@@ -204,6 +204,7 @@ export abstract class ChatEngineBase {
 			...(meta.turnLimit !== undefined ? { turnLimit: meta.turnLimit } : {}),
 			git: meta.git ?? null,
 			...(meta.followUp ? { followUp: meta.followUp } : {}),
+			...(meta.attached ? { attached: meta.attached } : {}),
 			...(meta.fromProject ? { fromProject: meta.fromProject } : {}),
 			...(meta.fromChat ? { fromChat: meta.fromChat } : {}),
 			...(meta.sentTo ? { sentTo: meta.sentTo } : {}),

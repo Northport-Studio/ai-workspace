@@ -29,6 +29,7 @@ import { requestedBy } from "../../requested-by.ts";
 import { agentSlug } from "../../crew.ts";
 import { relationOf } from "../../sub-projects.ts";
 import { ChatEngineEvents } from "./events.ts";
+import { automationNotes } from "../../automations/draft.ts";
 import { reportTurnRun } from "../../runs/chat-turns.ts";
 import { runLocation } from "../../runs/move.ts";
 import { type ChatRow, type QueueRow, HISTORY_MESSAGES, HISTORY_CHARS, TURN_TERMINAL_SIZE, loadPolicyOf, usageKey, runningBackground, CARRY_ON_MARK, RESUME_LINES, RESUME_MESSAGE, USAGE_CARRY_ON_MARK, USAGE_RESUME_LINE, type LiveTurn, filedFolders, docsLibrary, isSheetChat, agentKey, handoffText, cliSessionParams } from "./helpers.ts";
@@ -350,6 +351,7 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 				actionTools: await this.actionToolsPrompt(ws.id, ctr?.id ?? null, row.id),
 				mods: await this.modsPrompt({ orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }),
 				modSuggest: await this.modSuggestPrompt(sender.id),
+				...((notes) => (notes ? { automation: notes } : {}))(await automationNotes(this.deps.db, row.id)),
 				featuresOff: await featuresOff(this.deps.db, { orgId: ws.orgId, workspaceId: ws.id, userId: sender.id, projectId: ctr?.id ?? null }).catch(() => []),
 				// What the project's agent stops and asks about: the workspace's "Ask before".
 				...(ctr ? { askBefore: joinAsks(ws.askBefore) } : {}),

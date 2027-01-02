@@ -1,8 +1,19 @@
 import { defineStory } from "../story.ts";
+import AttachedCardStory from "./AttachedCardStory.svelte";
 import ChatWebStory from "./ChatWebStory.svelte";
 
 /* W37/W38: the org's Chat with agent DMs, and Chat on a phone (44px rows, back to the list). */
 export default [
+	defineStory({
+		component: "AttachedCard",
+		title: "AttachedCard",
+		section: "app",
+		note: "what a chat made or is attached to, as a card in the chat: an automation with its trigger, the secrets it needs, Turn on and Run once, or a task with its status. It follows the thing while it shows",
+		render: AttachedCardStory,
+		argTypes: { view: { control: "select", options: ["empty", "needs", "ready", "on", "item", "gone"], label: "State" } },
+		args: { view: "needs" },
+		presets: { "Being written": { view: "empty" }, "Needs a secret": {}, "Ready to turn on": { view: "ready" }, On: { view: "on" }, "A task": { view: "item" }, Deleted: { view: "gone" } },
+	}),
 	defineStory({
 		component: "AgentDm",
 		title: "Chat",

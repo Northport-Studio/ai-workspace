@@ -121,7 +121,7 @@
 	// A chat run card's Playtest (`?playtest=<run>`): once the home is read, the sheet opens on the live app, starting
 	// it on the box when it is not running; the address drops the parameter so a reload does not start it again.
 	$effect(() => {
-		if (!page.url.searchParams.has("playtest") || !home?.home || home.home.project.id !== project?.id) return;
+		if (!page.url.searchParams.has("playtest") || !home?.home || home.loading || home.home.project.id !== project?.id) return;
 		untrack(() => {
 			void home?.openPlaytest();
 			const url = new URL(page.url.href);

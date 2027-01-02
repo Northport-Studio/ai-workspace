@@ -19,7 +19,7 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { agentName, BottomSheet, Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Segmented, StartWorkSheet, ViewsSheet } from "@yard/shared/ui";
+	import { agentName, BottomSheet, Button, EmptyState, Icon, IconButton, ItemsTable, Menu, MenuItem, PageShell, Resize, Segmented, StartWorkSheet, ViewsSheet } from "@yard/shared/ui";
 	import ReadyToShipView from "#lib/items/views/ReadyToShipView.svelte";
 	import ConflictsView from "#lib/items/views/ConflictsView.svelte";
 	import { itemConflicts } from "#lib/items/views/conflicts.ts";
@@ -49,7 +49,9 @@
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
 	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
 	import { queueOrder, rowWork } from "#lib/items/row-work.ts";
+	import { DetailWidth } from "#lib/items/detail-width.svelte.ts";
 	import type { ItemMenuAct } from "#lib/items/item-menu.ts";
+	import { getOpenPage } from "#lib/shell/panes/open-page.ts";
 	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import type { ItemTab } from "#lib/items/tabs.ts";
 	import { scopeOf } from "#lib/files/scope.ts";
@@ -70,6 +72,7 @@
 	import { undo } from "#lib/undo/undo.svelte.ts";
 
 	const org = getOrgState();
+	const openInTab = getOpenPage();
 	const panel = getPanelState();
 	const slug = $derived(page.params.org ?? "");
 	const scope = $derived(page.params.scope ?? "all");
@@ -87,6 +90,7 @@
 		org: () => slug,
 		scope: () => scope,
 		projects: () => scopes.projects,
+		people: () => org.members.map((m) => ({ id: m.userId, name: m.name })),
 		ontab: (value) => detail.setTab(value),
 		onmoved: (moved) => {
 			// It left this project's list; in every project's board it is still here, by its new key.
@@ -135,6 +139,8 @@
 	let newOpen = $state(false); // ui-state: the project picker is open
 	let sheetRow = $state<ItemSummary | null>(null); // ui-state: the phone's Start work sheet is for this row
 	let pageWidth = $state(0); // ui-state: measured size
+	/** The open item's width beside the list. */
+	const detailWidth = new DetailWidth();
 	/** A tablet or a narrow window: the view switch is its icons, so the title and New item fit beside it. */
 	const narrowBar = $derived(pageWidth > 0 && pageWidth < 900);
 
@@ -318,7 +324,7 @@
 		const href = itemHref(slug, scope, item.key);
 		if (act === "open") setOpen(item.key);
 		else if (act === "page") openPage(item.key);
-		else if (act === "tab") window.open(href, "_blank", "noopener");
+		else if (act === "tab") openInTab?.(href, "tab");
 		else if (act === "copy-link") void copyText(new URL(href, location.origin).href).then(() => toast("Link copied"));
 		else if (act === "copy-key") void copyText(item.key).then(() => toast(`Copied ${item.key}`));
 		else if (act === "start") void work.start(item, start.planFirst);
@@ -452,16 +458,16 @@
 		{/snippet}
 
 		{#if scopes.error}
-			<EmptyState title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
+			<EmptyState size="page" title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
 		{:else if scopes.loaded && project === undefined}
-			<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
+			<EmptyState size="page" title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
 		{:else if workView === "projects"}
 			<div class="body">
 				<div class="main" data-items-view="projects">
 					{#if projectsWork.error}
-						<EmptyState title="The projects could not be read" icon="triangle-alert">{projectsWork.error}</EmptyState>
+						<EmptyState size="page" title="The projects could not be read" icon="triangle-alert">{projectsWork.error}</EmptyState>
 					{:else if projectsWork.loaded && !projectsWork.groups.length}
-						<EmptyState title="No item has work yet" icon="table">Start work on an item and its agent, branch, diff, pull request and checks show here.</EmptyState>
+						<EmptyState size="page" title="No item has work yet" icon="table">Start work on an item and its agent, branch, diff, pull request and checks show here.</EmptyState>
 					{:else}
 						<ItemsTable groups={projectsWork.groups} {folded} label={project ? `Projects of ${project.name}` : "Projects"} onopen={openWork} onfold={(id) => (folded = folded.includes(id) ? folded.filter((g) => g !== id) : [...folded, id])} />
 					{/if}
@@ -471,7 +477,7 @@
 			<div class="body">
 				<div class="main" data-items-view="ready">
 					{#if projectsWork.error || queues.error}
-						<EmptyState title="Ready to ship could not be read" icon="triangle-alert">{projectsWork.error ?? queues.error}</EmptyState>
+						<EmptyState size="page" title="Ready to ship could not be read" icon="triangle-alert">{projectsWork.error ?? queues.error}</EmptyState>
 					{:else}
 						{#if scopeConflicts.loaded && conflictRows.length}<ConflictsView rows={conflictRows} titled={!project} {phone} />{/if}
 						<ReadyToShipView
@@ -600,7 +606,8 @@
 					{/if}
 				</div>
 				{#if openKey && !phone}
-					<aside class="detail" aria-label="Item" data-items-detail={openKey}>
+					<Resize value={detailWidth.at(pageWidth)} min={detailWidth.min(pageWidth)} max={detailWidth.max(pageWidth)} dir={-1} label="Resize the open item" onChange={(px) => detailWidth.set(px)} onReset={() => detailWidth.reset()} />
+					<aside class="detail" style:width={`${detailWidth.at(pageWidth)}px`} aria-label="Item" data-items-detail={openKey}>
 						<ItemDetail
 							detail={detailView}
 							org={slug}
@@ -800,9 +807,6 @@
 	.detail {
 		display: flex;
 		flex: none;
-		width: 460px;
-		max-width: 50%;
-		border-left: 1px solid var(--line);
 		background: var(--panel);
 		overflow: hidden;
 	}

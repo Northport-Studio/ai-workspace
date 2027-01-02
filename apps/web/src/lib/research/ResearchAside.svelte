@@ -1,8 +1,7 @@
 <script lang="ts" module>
-	import type { ResearchLayer } from "@yard/shared/contract";
-
 	export interface ResearchAsideView {
-		confidence: { level: number; label: string } | null;
+		/** "High". */
+		confidence: string | null;
 		fresh: import("./research.ts").Freshness;
 		refresh: string;
 		reviewer: string | null;
@@ -15,7 +14,6 @@
 		theyGet: string;
 		uses: { id: string; text: string; when: string; href?: string }[];
 		informed: { id: string; label: string; key?: string; href?: string }[];
-		related: { id: string; title: string; layer: ResearchLayer; stale: boolean; href: string }[];
 	}
 </script>
 
@@ -23,12 +21,10 @@
 	/*
 	 * The doc aside's Research tab (wave 17): trust (confidence, last checked, refresh cadence, reviewer), the
 	 * examples built in a sandbox with Open examples, sharing (home, shared with, what they get, Share…), the runs
-	 * that read it, the items and files it informed, and related research. Stateless.
+	 * that read it, and the items and files it informed. Its neighbours and sources are in the doc. Stateless.
 	 */
 	import { Button, Icon } from "@yard/shared/ui";
-	import DepthBadge from "./DepthBadge.svelte";
 	import FreshDot from "./FreshDot.svelte";
-	import LevelMeter from "./LevelMeter.svelte";
 
 	let { view, onshare }: { view: ResearchAsideView; onshare?: () => void } = $props();
 
@@ -40,7 +36,7 @@
 		<h3 class="p-sm">Trust</h3>
 		<dl class="p-kv">
 			<dt>Confidence</dt>
-			<dd>{#if view.confidence}<LevelMeter level={view.confidence.level} label={view.confidence.label} tone="success" />{:else}<span class="p-c3">Not rated</span>{/if}</dd>
+			<dd>{#if view.confidence}{view.confidence}{:else}<span class="p-c3">Not rated</span>{/if}</dd>
 			<dt>Checked</dt>
 			<dd><FreshDot fresh={view.fresh} /></dd>
 			<dt>Refresh</dt>
@@ -99,14 +95,7 @@
 			</div>
 		</section>
 	{/if}
-	{#if view.related.length}
-		<section>
-			<h3 class="p-sm">Related research</h3>
-			{#each view.related as r (r.id)}
-				<a class="rel" href={r.href}><Icon name="book-open" size={14} /><span class="rtitle">{r.title}</span><DepthBadge layer={r.layer} />{#if r.stale}<span class="p-badge danger">Stale</span>{/if}</a>
-			{/each}
-		</section>
-	{/if}
+
 </div>
 
 <style>
@@ -202,20 +191,5 @@
 		flex-wrap: wrap;
 		gap: 6px;
 	}
-	.rel {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		align-self: stretch;
-		color: var(--text);
-		text-decoration: none;
-		min-width: 0;
-	}
-	.rtitle {
-		flex: 1;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
+
 </style>

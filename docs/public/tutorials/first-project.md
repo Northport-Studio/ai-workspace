@@ -62,7 +62,7 @@ A criterion that does not matter this time can be skipped with a note.
 ## 3. Work
 
 The agent works through its plan in its own container, in a worktree of each
-repository on a branch of its own. The **Conversation** tab shows each step
+repository on a branch of its own. The **Chat** tab shows each step
 as it runs, its questions and your replies; the criteria tick off as each one
 is verified. **Changes** shows the diff so far, and **Runs** every run of the
 agent and its tests.

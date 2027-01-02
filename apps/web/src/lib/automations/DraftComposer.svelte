@@ -11,8 +11,8 @@
 		/** Where the flow is written: "shed/.yard/automations/". */
 		folder: string;
 		busy?: boolean;
-		/** The item of the last draft ("SHED-61"), with its page. */
-		last?: { key: string; href: string } | null;
+		/** The last draft, to show it again. */
+		last?: { title: string; onopen: () => void } | null;
 		oninput: (text: string) => void;
 		ondraft: () => void;
 	}
@@ -38,10 +38,10 @@
 	>
 		{#snippet tools()}
 			<span class="p-c3 p-sm p-ell where">writes to <span class="p-mono">{folder}</span></span>
-			{#if last}<a class="p-chip" data-type="issue" href={last.href} title="The last draft"><span class="p-chip-id">{last.key}</span></a>{/if}
+			{#if last}<button type="button" class="p-chip last" data-type="automation" onclick={last.onopen} title="The last draft"><span class="p-ell">{last.title}</span></button>{/if}
 		{/snippet}
 	</Composer>
-	<div class="p-c3 p-sm note">The agent writes flow.yaml and its scripts into the project folder. Nothing runs until you turn it on.</div>
+	<div class="p-c3 p-sm note">The draft shows in the list at once, with the agent's chat beside it. Nothing runs until you turn it on.</div>
 </div>
 
 <style>
@@ -53,6 +53,10 @@
 		margin: 0;
 	}
 	.where {
+		min-width: 0;
+	}
+	.last {
+		flex: 0 1 180px;
 		min-width: 0;
 	}
 	.note {

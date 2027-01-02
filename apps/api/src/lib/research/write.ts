@@ -1,27 +1,26 @@
 /**
  * Changing the research library: filing research (a doc in the home project plus its row, sources, object and search
- * entry), revising it, sharing it, moving it to the org's research library project, recording uses, adding examples
- * (bundles the runner writes) and asking for research (an item with the research brief, then Start work).
+ * entry), revising it, sharing it, moving it to the org's research library project, recording uses and adding examples
+ * (bundles the runner writes). Asking an agent for research is in `ask.ts`.
  * Nothing here touches files: docs go through the doc rooms, bundles through `objects.create` / `objects.import`.
  */
 import { newId, RequestError } from "@yard/shared";
 import { archiveMovedDoc, docIds, pageFragment, renameDoc } from "@yard/shared/canvas";
-import { ExampleManifest, ResearchCreate, ResearchExampleCreate, ResearchPatch, ResearchRefresh, ResearchRequest, ResearchShareBody, ResearchSourceInput, ResearchUseBody, StartWork } from "@yard/shared/contract";
+import { ExampleManifest, ResearchCreate, ResearchExampleCreate, ResearchPatch, ResearchShareBody, ResearchSourceInput, ResearchUseBody, sourceKindOf } from "@yard/shared/contract";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import { OBJECTS_FEATURE, OBJECTS_IMPORT_FEATURE } from "@yard/shared/protocol";
-import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or } from "drizzle-orm";
 import type { z } from "zod";
-import { item, object, project, research, researchExample, researchShare, researchSource, researchUse, type ResearchRow } from "../../db/schema/index.ts";
+import { object, project, research, researchExample, researchShare, researchSource, researchUse, type ResearchRow } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
-import { agentItem } from "../agent-items.ts";
-import { startWork } from "../items/work.ts";
+
 import { ensureObject } from "../objects.ts";
 import { makeDoc as makeDocIn } from "../make-doc.ts";
 import { assignKey } from "../project-key.ts";
 import { indexEntry, unindex } from "../search.ts";
 import { docHome } from "../sheets.ts";
 import { requireLive, type WorkspaceRow } from "../workspace-scope.ts";
-import { type ExampleRow, libraryProjectOf, readMarkdown, versionSeen } from "./library.ts";
+import { type ExampleRow, libraryProjectOf, linkedResearch, readMarkdown, versionSeen } from "./library.ts";
 
 export type ResearchWriteDeps = Pick<AppDeps, "db" | "rooms" | "links" | "workspaces" | "broker" | "containers" | "chats">;
 export interface Author {
@@ -85,7 +84,8 @@ export async function indexResearch(deps: Pick<AppDeps, "db">, row: ResearchRow,
 		key: searchKey(row.id),
 		kind: "research",
 		title: row.title,
-		body: [row.summary ?? "", `${row.layer} · ${row.category}`, row.tags.join(" "), markdown ?? ""].filter(Boolean).join("\n\n"),
+		// The ids its text links to go in too: that is how a doc knows which others link to it (`neighboursOf`).
+		body: [row.summary ?? "", row.category, row.tags.join(" "), linkedResearch(markdown ?? "").join(" "), markdown ?? ""].filter(Boolean).join("\n\n"),
 		by: by ?? null,
 	});
 }
@@ -94,7 +94,7 @@ async function writeSources(deps: Pick<AppDeps, "db">, row: ResearchRow, sources
 	await deps.db.delete(researchSource).where(eq(researchSource.researchId, row.id));
 	if (!sources.length) return;
 	await deps.db.insert(researchSource).values(
-		sources.map((s, i) => ({ researchId: row.id, orgId: row.orgId, n: i + 1, title: s.title, url: s.url ?? null, kind: s.kind, accessedAt: s.accessedAt ? new Date(s.accessedAt) : null })),
+		sources.map((s, i) => ({ researchId: row.id, orgId: row.orgId, n: i + 1, title: s.title, url: s.url ?? null, kind: s.kind ?? sourceKindOf(s.url), accessedAt: s.accessedAt ? new Date(s.accessedAt) : null })),
 	);
 }
 
@@ -103,12 +103,42 @@ async function makeDoc(deps: ResearchWriteDeps, home: WorkspaceRow, title: strin
 	return makeDocIn(deps, { workspaceId: home.id, runnerId: liveWith(deps, home), title, markdown, by });
 }
 
+/** Where research is filed when nobody says and no category of the library fits. */
+export const DEFAULT_CATEGORY = "General";
+
+/**
+ * The category research is filed under when none was given: of those the library has, the one whose name the research
+ * names (its last part, else its top one; the longest name wins), else `General`.
+ */
+export function pickCategory(existing: readonly string[], text: string): string {
+	const words = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+	const named = (name: string) => {
+		const plain = name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+		return plain.length > 2 && words.includes(` ${plain} `) ? plain.length : 0;
+	};
+	let best = { category: DEFAULT_CATEGORY, score: 0 };
+	for (const category of new Set(existing)) {
+		const parts = category.split("/");
+		const leaf = named(parts.at(-1)!);
+		const score = leaf ? leaf + 100 : named(parts[0]!);
+		if (score > best.score) best = { category: leaf ? category : parts[0]!, score };
+	}
+	return best.category;
+}
+
 /** Files research from project `from`: into it, or (scope `org`) into the org's research library project. */
 export async function createResearch(deps: ResearchWriteDeps, from: WorkspaceRow, body: z.output<typeof ResearchCreate>, by: Author, madeBy?: string): Promise<ResearchRow> {
 	const { db } = deps;
 	// Checked before a library project is made for it.
 	liveWith(deps, from);
 	const home = body.scope === "org" ? await ensureLibraryProject(deps, from.orgId, from.runnerId, by.id) : from;
+	// Only categories this project sees are offered: another project's are its own.
+	const category =
+		body.category ??
+		pickCategory(
+			(await db.select({ category: research.category }).from(research).where(and(eq(research.orgId, from.orgId), or(eq(research.homeProjectId, from.id), eq(research.scope, "org"))))).map((r) => r.category),
+			[body.title, body.summary ?? "", ...body.tags].join(" "),
+		);
 	const markdown = body.markdown.trim() ? body.markdown : `${body.summary ?? ""}`;
 	const docId = await makeDoc(deps, home, body.title, markdown, by);
 	const [row] = await db
@@ -121,7 +151,7 @@ export async function createResearch(deps: ResearchWriteDeps, from: WorkspaceRow
 			title: body.title,
 			summary: body.summary ?? null,
 			layer: body.layer,
-			category: body.category,
+			category,
 			tags: [...new Set(body.tags)],
 			scope: body.scope === "org" ? "org" : "project",
 			confidence: body.confidence ?? null,
@@ -136,6 +166,7 @@ export async function createResearch(deps: ResearchWriteDeps, from: WorkspaceRow
 	const objectId = await ensureObject(db, { kind: "research", refId: row!.id, orgId: row!.orgId, projectId: home.id, title: row!.title });
 	const [done] = await db.update(research).set({ objectId }).where(eq(research.id, row!.id)).returning();
 	await indexResearch(deps, done!, markdown, by.name);
+	deps.broker.publish(`ws:${from.id}`, "research.changed", { projectId: from.id, researchId: done!.id });
 	return done!;
 }
 
@@ -169,6 +200,7 @@ export async function patchResearch(deps: ResearchWriteDeps, row: ResearchRow, b
 	if (next!.objectId && next!.title !== row.title) await ensureObject(db, { kind: "research", refId: row.id, orgId: row.orgId, projectId: row.homeProjectId, title: next!.title });
 	if (next!.title !== row.title) await ensureObject(db, { kind: "doc", refId: row.docId, orgId: row.orgId, projectId: row.homeProjectId, title: next!.title });
 	await indexResearch(deps, next!, body.markdown ?? (await readMarkdown(deps, next!)), by.name);
+	deps.broker.publish(`ws:${row.homeProjectId}`, "research.changed", { projectId: row.homeProjectId, researchId: row.id });
 	return next!;
 }
 
@@ -305,80 +337,5 @@ export async function addExample(
 	}
 	const [done] = await db.update(researchExample).set({ status: "ready" }).where(eq(researchExample.id, made!.id)).returning();
 	return done!;
-}
-
-/** The research brief: the item's body, and so the agent's instructions. */
-export function researchBrief(body: z.output<typeof ResearchRequest>): string {
-	const depth = { overview: "an overview: the main ideas and the trade-offs, short", details: "the details: how it works, the options and how they compare", deep: "in depth: measurements, edge cases and the performance and visual detail" }[body.depth];
-	const lines = [
-		`Research: ${body.topic}`,
-		"",
-		body.purpose ? `What it is for: ${body.purpose}` : null,
-		`Depth: ${depth}.`,
-		body.layer ? `Layer: ${body.layer}.` : null,
-		body.category ? `File it under: ${body.category}.` : null,
-		body.filing ? `Filing: ${body.filing}` : null,
-		`Scope: ${body.scope === "org" ? "the whole org (file it with --scope org)" : "this project"}.`,
-		body.sources.length ? `Sources to use: ${body.sources.join("; ")}.` : null,
-		body.refreshDays ? `Keep it fresh: it is re-checked every ${body.refreshDays} days.` : null,
-		"",
-		"How:",
-		"1. Run `yard research search` for the topic first; build on what the library has and cite it (`yard research cite`).",
-		"2. Research it from the sources, and keep each source's title and URL.",
-		`3. File it with \`yard research new "<title>" --layer … --category … --file <md> --source "<title> <url>"\`${body.scope === "org" ? " --scope org" : ""}; number the sources [1], [2] in the Markdown in the order you pass them.`,
-		body.examples ? "4. Build examples for what is visual or technical (a scene, a shader, a web demo, a test), then `yard research example add <id> --kind … --title … --dir <folder>`." : null,
-		"",
-		"Say in the item what you filed, with the research id.",
-	];
-	return lines.filter((l): l is string => l !== null).join("\n");
-}
-
-const DEPTH_OF_LAYER = { foundation: "overview", topic: "details", deep: "deep" } as const;
-
-/** The brief of a refresh: re-check research `row` and update the same doc as a new version. */
-export function refreshBrief(row: Pick<ResearchRow, "id" | "title" | "layer" | "category" | "version">, body: z.output<typeof ResearchRefresh>): string {
-	const depth = body.depth ?? DEPTH_OF_LAYER[row.layer];
-	const lines = [
-		`Refresh research ${row.id}: ${row.title}`,
-		"",
-		`It is v${row.version}, a ${row.layer} doc under ${row.category}. Update this doc; do not file new research.`,
-		body.purpose ? `What to look at again: ${body.purpose}` : null,
-		`Depth: ${depth}.`,
-		"",
-		"How:",
-		`1. Read it with \`yard research show ${row.id} --depth deep\`.`,
-		"2. Re-check each source: is it still right, is there newer work? Replace what is out of date and add new sources.",
-		`3. Write the whole doc again and run \`yard research update ${row.id} --file <md> --source "<title> <url>"\`… with every source, numbered [1], [2] in the order you pass them. That makes it the next version and marks it checked.`,
-		"",
-		"Say in the item what changed in the new version.",
-	];
-	return lines.filter((l): l is string => l !== null).join("\n");
-}
-
-/** Refresh research: an item with the refresh brief in project `ws`, then Start work (like `requestResearch`). */
-export async function refreshResearch(deps: ResearchWriteDeps, ws: WorkspaceRow, row: ResearchRow, body: z.output<typeof ResearchRefresh>, actor: Author) {
-	return startResearchItem(deps, ws, actor, { title: `Refresh research: ${row.title}`, body: refreshBrief(row, body) }, body);
-}
-
-/** "Research a topic": the item, then Start work in research mode (a 409 or 412 leaves the item to start later). */
-export async function requestResearch(deps: ResearchWriteDeps, ws: WorkspaceRow, body: z.output<typeof ResearchRequest>, actor: Author) {
-	return startResearchItem(deps, ws, actor, { title: `Research: ${body.topic}`, body: researchBrief(body) }, body);
-}
-
-async function startResearchItem(deps: ResearchWriteDeps, ws: WorkspaceRow, actor: Author, what: { title: string; body: string }, body: { start: boolean; agentAccountId?: string; workspaceAgentId?: string }) {
-	const start = body.start ? StartWork.parse({ mode: "research", planFirst: false, agentAccountId: body.agentAccountId ?? null, workspaceAgentId: body.workspaceAgentId ?? null }) : null;
-	const made = await agentItem(deps, { orgId: ws.orgId, projectId: ws.id }, actor, { title: what.title, body: what.body, start: null });
-	const result = { itemId: made.itemId, key: made.key, outcome: null, containerId: null, error: null } as { itemId: string; key: string; outcome: "started" | "queued" | "planning" | null; containerId: string | null; error: string | null };
-	if (!start) return result;
-	// The item is made either way: when work cannot start (the computer offline, no agent account signed in) the
-	// caller hears why and starts it later from the item.
-	const [row] = await deps.db.select().from(item).where(eq(item.id, made.itemId));
-	try {
-		const work = await startWork(deps, row!, actor, start);
-		return { ...result, outcome: work.outcome !== "stopped" ? work.outcome : null, containerId: work.containerId ?? null };
-	} catch (err) {
-		if (err instanceof RequestError && (err.status === 409 || err.status === 412)) return { ...result, error: err.message };
-		throw err;
-	}
 }
 

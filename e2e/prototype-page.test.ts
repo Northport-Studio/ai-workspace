@@ -41,6 +41,13 @@ describe("prototype page", () => {
 			await PAGE().locator("[data-proto-comments]").waitFor(T);
 			await PAGE().locator("[data-proto-agent] [data-proto-refine]").waitFor(T);
 			await PAGE().locator("[data-proto-agent] [data-proto-implement]").waitFor(T);
+			// The viewer has the room beside the rail; All prototypes goes back to the list, where the sidebar is again.
+			await alex.locator(".p-sidebar").waitFor({ state: "detached", ...T });
+			await alex.locator("[data-object-back]").click();
+			await card.waitFor(T);
+			await alex.locator(".p-sidebar").waitFor(T);
+			await card.click();
+			await drawn("home").waitFor(T);
 			await keepShot(alex, "prototype-page");
 		}),
 		90_000,

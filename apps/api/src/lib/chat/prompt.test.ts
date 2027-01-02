@@ -364,6 +364,23 @@ describe("prompts", () => {
 	});
 });
 
+describe("research, asked of any agent", () => {
+	const ask = (message: string, over: Partial<Input> = {}) => prompt({ message, ...over });
+
+	test("every chat knows the library; how to research comes once somebody asks for it", () => {
+		for (const at of [undefined, { ...container, spec: "" }]) {
+			const plain = ask("Fix the header.", { container: at });
+			expect(plain).toContain("yard research search");
+			expect(plain).not.toContain("# How to research a topic");
+			for (const said of ["Research caching strategies", "Recherchiere bitte Caching"]) expect(ask(said, { container: at })).toContain("# How to research a topic");
+		}
+		// The answer to a proposal still gets it: research was asked for earlier in the chat.
+		expect(ask("Yes, the first two.", { history: [{ who: "Alex", text: "Research: caching" }] })).toContain("# How to research a topic");
+		const off = ask("Research caching", { featuresOff: ["research"] });
+		expect(off).not.toContain("yard research");
+	});
+});
+
 describe("Draft monitors", () => {
 	test("the chat shows one sentence: what was asked, where it goes, and the person's own line", () => {
 		expect(draftMonitorsMessage({ repos: ["atlas", "tokens", "atlas"], kinds: ["environment", "flow", "cron"], where: "the project Atlas" })).toBe("Draft monitors for atlas and tokens: flows, cron monitors and environments, in the project Atlas.");

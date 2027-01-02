@@ -11,6 +11,7 @@ import { api, unwrap } from "#lib/api.ts";
 import { hostingApi } from "#lib/apps/hosted-client.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { dataUrl, mimeOf, prototypesApi } from "#lib/prototypes/client.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import { runningOn, targetProblem, type RunChoice } from "./project-home.ts";
 
 export interface ProjectHomeClient {
@@ -43,6 +44,10 @@ export const projectHomeApi: ProjectHomeClient = {
 /** The run card's app from what the hosting routes answer. */
 const asHomeApp = (a: HostedApp): ProjectHomeApp => ({ id: a.id, title: a.title, subdomain: a.subdomain, url: a.url, status: a.status, runsOn: a.runsOn, uptime: a.uptime.days });
 
+/** What a project's home showed last, for the next time it is opened. */
+const homeKey = (project: string) => `project-home.${project}`;
+const postersKey = (project: string) => `project-home.posters.${project}`;
+
 export class ProjectHomeState {
 	home = $state.raw<ProjectHome | null>(null);
 	loading = $state(true);
@@ -65,19 +70,24 @@ export class ProjectHomeState {
 	constructor(project: string, client: ProjectHomeClient = projectHomeApi) {
 		this.#project = project;
 		this.#client = client;
+		this.#recall();
 	}
 
 	get project(): string {
 		return this.#project;
 	}
 
-	/** Another project: forget this one's home and read that one's. */
+	/** Another project: what its home showed last, if it was open before, and read again behind it. */
 	use(project: string): void {
 		if (project === this.#project) return;
 		this.#project = project;
-		this.home = null;
-		this.posters = {};
+		this.#recall();
 		void this.load();
+	}
+
+	#recall(): void {
+		this.home = recall<ProjectHome>(homeKey(this.#project)) ?? null;
+		this.posters = recall<Record<string, string>>(postersKey(this.#project)) ?? {};
 	}
 
 	async load(): Promise<void> {
@@ -87,7 +97,7 @@ export class ProjectHomeState {
 		try {
 			const home = await this.#client.home(this.#project);
 			if (seq === this.#seq) {
-				this.home = home;
+				this.home = remember(homeKey(this.#project), home);
 				void this.#posters(seq, home);
 			}
 		} catch (e) {
@@ -174,12 +184,12 @@ export class ProjectHomeState {
 	async #posters(seq: number, home: ProjectHome): Promise<void> {
 		const read = await Promise.all(home.prototypes.rows.map(async (p) => [p.id, await this.#client.poster(p.id).catch(() => null)] as const));
 		if (seq !== this.#seq) return;
-		this.posters = Object.fromEntries(read.filter((r): r is readonly [string, string] => !!r[1]));
+		this.posters = remember(postersKey(home.project.id), Object.fromEntries(read.filter((r): r is readonly [string, string] => !!r[1])));
 	}
 
 	#setApp(app: ProjectHomeApp): void {
 		const home = this.home;
 		if (!home) return;
-		this.home = { ...home, apps: home.apps.map((a) => (a.id === app.id ? app : a)), run: { ...home.run, app } };
+		this.home = remember(homeKey(home.project.id), { ...home, apps: home.apps.map((a) => (a.id === app.id ? app : a)), run: { ...home.run, app } });
 	}
 }

@@ -75,7 +75,7 @@ describe("runs", () => {
 				["Merge queue", "/runs/merge-queue"],
 			] as const) {
 				await gotoScope(e2e, desk, "all", path);
-				await desk.locator(`nav[aria-label='Runs'] a[aria-current='page']`, { hasText: label }).waitFor(T);
+				await desk.locator(`nav[aria-label='Runs'] a.p-tab[aria-current='page']`, { hasText: label }).waitFor(T);
 				await keepShot(desk, `runs-${label.toLowerCase().replace(" ", "-")}`);
 			}
 			await gotoScope(e2e, desk, project.key, "/runs");

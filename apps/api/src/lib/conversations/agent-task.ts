@@ -73,7 +73,7 @@ export async function messageToTask(deps: AgentTaskDeps, conv: ConversationRow, 
 	let target = await linkedItem(deps, conv, row, writer.id);
 	if (!target) {
 		const files = row.attachments.length ? `\n\nAttached:\n${row.attachments.map((p) => `- [[upload:${p}]](${p.split("/").at(-1) ?? p})`).join("\n")}` : "";
-		const made = await createItem(deps, { orgId: conv.orgId, projectId: conv.workspaceId }, { title: titleOf(row.body), body: `${row.body}${files}`, createdBy: writer.id });
+		const made = await createItem(deps, { orgId: conv.orgId, projectId: conv.workspaceId }, { title: titleOf(row.body), body: `${row.body}${files}`, createdBy: writer.id, assigneeUserId: writer.id });
 		target = made.row;
 	}
 	await db.update(conversationMessage).set({ taskItemId: target.id }).where(eq(conversationMessage.id, row.id));

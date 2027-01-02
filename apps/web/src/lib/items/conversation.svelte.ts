@@ -4,7 +4,7 @@
  * handover line wherever the stream changes hands. The composer at its foot sends "To the agent" (a turn in my chat
  * of the item's box) or "To the team" (a message in the conversation). The route page hands in the systems.
  */
-import { messageUploadDir, type ChatSummaryDto, type ConversationDto, type ConversationMessageDto } from "@yard/shared/contract";
+import { type ChatAttachment, messageUploadDir, type ChatSummaryDto, type ConversationDto, type ConversationMessageDto } from "@yard/shared/contract";
 import { agentName as nameOfAgent } from "@yard/shared/ui/objects/agent-mark.ts";
 import type { ChatMessageDto } from "#lib/chat/chat-model.ts";
 import { turnImages } from "#lib/chat/turn-images.ts";
@@ -23,12 +23,12 @@ export interface StreamPerson {
 export type StreamEntry =
 	| { kind: "turn"; id: string; at: string; role: "user" | "agent"; author: StreamPerson | null; text: string; attachments: string[]; chatId: string; steps: number; card: RunCardView | null; images?: string[]; /** The agent that wrote it, or that answered a person's turn (`claude`); null: not known yet. */ provider?: string | null }
 	| { kind: "message"; id: string; at: string; author: StreamPerson; text: string; attachments: string[]; agent: string | null }
-	| { kind: "handover"; id: string; at: string; text: string }
+	| { kind: "handover"; id: string; at: string; text: string; /** What a chat made or was attached to, shown as its card. */ attached?: ChatAttachment & { verb: "made" | "attached" } }
 	| { kind: "summary"; id: string; at: string; author: StreamPerson; text: string; mine: boolean; chatId: string };
 
 export interface StreamInput {
 	/** The agent chat's messages, each with the chat it is in. */
-	turns: (Pick<ChatMessageDto, "id" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: { kind: string; detail?: string }[]; subagents?: unknown; error?: unknown; cancelled?: unknown; agent?: unknown })[];
+	turns: (Pick<ChatMessageDto, "id" | "role" | "author" | "text" | "attachments" | "createdAt"> & { chatId: string; activity?: { kind: string; detail?: string }[]; subagents?: unknown; error?: unknown; cancelled?: unknown; agent?: unknown; attached?: ChatAttachment & { verb: "made" | "attached" } })[];
 	messages: Pick<ConversationMessageDto, "id" | "author" | "body" | "attachments" | "createdAt" | "deletedAt" | "agent" | "threadRootId">[];
 	summaries?: ChatSummaryDto[];
 	/** "Claude": how the agent is named in the lines. */
@@ -59,7 +59,9 @@ export function conversationStream(input: StreamInput): StreamEntry[] {
 	};
 	for (const [i, t] of input.turns.entries()) {
 		if (t.role === "system") {
-			if (t.text.trim()) rows.push({ kind: "handover", id: `sys:${t.id}`, at: t.createdAt, text: t.text.trim() });
+			// A card goes under the answer of the turn that made it.
+			const answer = t.attached && input.turns.slice(i + 1).find((n) => n.role === "agent" && n.chatId === t.chatId);
+			if (t.text.trim()) rows.push({ kind: "handover", id: `sys:${t.id}`, at: answer ? answer.createdAt : t.createdAt, text: t.text.trim(), ...(t.attached ? { attached: t.attached } : {}) });
 			continue;
 		}
 		rows.push({ kind: "turn", id: t.id, at: t.createdAt, role: t.role, author: t.author ?? null, text: t.text, attachments: t.attachments, chatId: t.chatId, steps: t.activity?.length ?? 0, card: t.role === "agent" ? runCard(t) : null, images: t.role === "agent" ? turnImages(t.text, t.activity) : [], provider: providerOf(i) });
@@ -73,10 +75,12 @@ export function conversationStream(input: StreamInput): StreamEntry[] {
 	const out: StreamEntry[] = [];
 	let side: Audience | null = null;
 	let chat: string | null = null;
+	let owner: string | null = null;
 	for (const row of rows) {
 		if (row.kind === "turn") {
 			if (side === "team" && row.role === "user") out.push({ kind: "handover", id: `to-agent:${row.id}`, at: row.at, text: `${row.author ? first(row.author.name) : "Someone"} asked ${row.provider ? nameOfAgent(row.provider) : agent}` });
-			else if (chat && row.chatId !== chat && row.role === "user" && row.author) out.push({ kind: "handover", id: `chat:${row.id}`, at: row.at, text: `${first(row.author.name)}'s agent took over` });
+			else if (chat && row.chatId !== chat && row.role === "user" && row.author) out.push({ kind: "handover", id: `chat:${row.id}`, at: row.at, text: owner === row.author.id ? "The work went on in its own folder" : `${first(row.author.name)}'s agent took over` });
+			if (row.author) owner = row.author.id;
 			side = "agent";
 			chat = row.chatId;
 		} else if (row.kind === "message") {

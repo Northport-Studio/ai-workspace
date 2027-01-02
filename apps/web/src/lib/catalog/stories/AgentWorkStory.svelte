@@ -54,7 +54,7 @@
 	</section>
 	<section>
 		<h3 class="p-c3">Draft composer</h3>
-		<DraftComposer value={prompt} folder="shed/.yard/automations/" last={{ key: "SHED-61", href: "#" }} oninput={(t) => (prompt = t)} ondraft={() => {}} />
+		<DraftComposer value={prompt} folder="shed/.yard/automations/" last={{ title: "Friday feedback", onopen: () => {} }} oninput={(t) => (prompt = t)} ondraft={() => {}} />
 	</section>
 	<section>
 		<h3 class="p-c3">Agent changes</h3>

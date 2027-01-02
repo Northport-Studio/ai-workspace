@@ -1,5 +1,5 @@
 /** The research routes (`.yard/sources/research/design.md` API), through the generated client. */
-import type { ResearchListQuery, ResearchPatch, ResearchRefresh, ResearchRequest, ResearchShareBody } from "@yard/shared/contract";
+import type { ResearchAsk, ResearchListQuery, ResearchPatch, ResearchRefresh, ResearchShareBody } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
 
 type ListQuery = { [K in keyof ResearchListQuery]?: K extends "stale" ? boolean : ResearchListQuery[K] };
@@ -39,13 +39,7 @@ export const researchApi = {
 	patch: (id: string, body: ResearchPatch) => unwrap(api.PATCH("/v1/research/{id}", { params: { path: { id } }, body })),
 	share: (id: string, body: ResearchShareBody) => unwrap(api.PUT("/v1/research/{id}/share", { params: { path: { id } }, body: { ...body, projects: (body.projects ?? []).map((p) => ({ versionMode: "latest" as const, canEdit: false, ...p })) } })),
 	moveToOrg: (id: string) => unwrap(api.POST("/v1/research/{id}/move-to-org", { params: { path: { id } } })),
-	refresh: (id: string, body: ResearchRefresh = {}) => unwrap(api.POST("/v1/research/{id}/refresh", { params: { path: { id } }, body: { start: true, ...body } })),
+	refresh: (id: string, body: ResearchRefresh = {}) => unwrap(api.POST("/v1/research/{id}/refresh", { params: { path: { id } }, body })),
 	example: (id: string) => unwrap(api.GET("/v1/research/examples/{id}", { params: { path: { id } } })),
-	request: (projectId: string, body: ResearchRequest) =>
-		unwrap(
-			api.POST("/v1/projects/{project}/research/requests", {
-				params: { path: { project: projectId } },
-				body: { depth: "details", scope: "project", sources: [], examples: false, start: true, ...body },
-			}),
-		),
+	ask: (projectId: string, body: ResearchAsk) => unwrap(api.POST("/v1/projects/{project}/research/ask", { params: { path: { project: projectId } }, body })),
 };

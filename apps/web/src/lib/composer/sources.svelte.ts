@@ -98,12 +98,31 @@ export class ComposerModel {
 		}
 	}
 
+	/** What a chat that `agent` already answers in goes on with: that agent, on the picked account when it is its. */
+	choiceFor(agent: string | null): StartChoice | null {
+		const own = this.choice;
+		return (agent && own?.agent !== agent && this.choices.find((c) => !c.expired && c.agent === agent)) || own;
+	}
+
 	/** The composer's `model` prop: none until an account can run. */
 	get props(): ComposerModelProps | null {
-		const choice = this.choice;
+		return this.propsOf(this.choice);
+	}
+
+	/** The same with `choice` shown, and a pick told to `picked` when it is one chat's own. */
+	propsOf(choice: StartChoice | null, picked?: (choice: StartChoice) => void): ComposerModelProps | null {
 		if (!choice) return null;
 		const accounts = menuChoices(this.choices);
-		return { value: { agent: choice.agent, account: choice.account, owner: choice.owner }, accounts, showAccount: new Set(accounts.map((a) => a.account)).size > 1, onchange: (v) => this.pick(v) };
+		return {
+			value: { agent: choice.agent, account: choice.account, owner: choice.owner },
+			accounts,
+			showAccount: new Set(accounts.map((a) => a.account)).size > 1,
+			onchange: (v) => {
+				this.pick(v);
+				const to = this.choices.find((c) => !c.expired && c.agent === v.agent && c.account === v.account);
+				if (to) picked?.(to);
+			},
+		};
 	}
 }
 

@@ -6,7 +6,7 @@
 	 * Ask stay in the top bar. On a phone the crumbs go to a row of their own under the head.
 	 */
 	import type { Snippet } from "svelte";
-	import { AvatarStack, Breadcrumbs, Icon, IconButton, ViewRawToggle, type Crumb } from "@yard/shared/ui";
+	import { AvatarStack, Breadcrumbs, Button, Icon, IconButton, ViewRawToggle, type Crumb } from "@yard/shared/ui";
 	import ObjectMenu from "./ObjectMenu.svelte";
 	import RawView from "./RawView.svelte";
 	import { rawCrumbs, saveLabel, type ObjectMenuId, type ObjectSaveState } from "./object-page.svelte.ts";
@@ -14,6 +14,8 @@
 
 	interface Props {
 		crumbs: Crumb[];
+		/** Back to the list it is one of, before the crumbs (a page with no list of its own beside it). Not on a phone: its top bar has Back. */
+		back?: { label: string; href: string } | null;
 		/** View / Raw; none for an object without files of its own. */
 		raw?: RawEditState | null;
 		/** The bundle's folder name, for Raw's head (`recorder-spec.ydoc`). */
@@ -37,7 +39,7 @@
 		children: Snippet;
 	}
 
-	let { crumbs, raw = null, bundleName = "", viewAs, save = null, saveTip, people = [], comments = null, actions, menu = [], menuLabel, onmenu, aside, asideLabel = "Comments", children }: Props = $props();
+	let { crumbs, back = null, raw = null, bundleName = "", viewAs, save = null, saveTip, people = [], comments = null, actions, menu = [], menuLabel, onmenu, aside, asideLabel = "Comments", children }: Props = $props();
 
 	// In Raw the crumbs go on to the open file in the bundle.
 	const shownCrumbs = $derived(raw?.raw ? rawCrumbs(crumbs, raw.path) : crumbs);
@@ -48,6 +50,7 @@
 
 <div class="object-page" data-object-page={isRaw ? "raw" : "view"}>
 	<div class="p-main-head head">
+		{#if back}<span class="back"><Button size="sm" variant="ghost" icon="arrow-left" href={back.href} data-object-back>{back.label}</Button></span>{/if}
 		<div class="where"><Breadcrumbs items={shownCrumbs} label="Location" /></div>
 		{#if raw}
 			<ViewRawToggle class="sm" raw={raw.raw} keys="⌥R" disabled={!raw.objectId} onchange={(on) => void raw.toggle(on)} />
@@ -164,7 +167,11 @@
 		border-left: 1px solid var(--line);
 		background: var(--panel);
 	}
+	.back {
+		flex: none;
+	}
 	@media (max-width: 640px) {
+		.back,
 		.where,
 		.saved {
 			display: none;

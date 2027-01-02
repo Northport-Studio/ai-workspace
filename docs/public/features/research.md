@@ -17,47 +17,81 @@ covers:
 ## What it is {#what-it-is}
 
 The research library keeps what you and your agents found out: how a rendering
-technique works, which library to pick, what was measured. A research doc is
-an ordinary [doc](docs.md) of its project, with a little more on top: a layer,
-a category, tags, numbered sources, how much it can be trusted, who it is
-shared with, and the runs and items that used it.
+technique works, which library to pick, what the papers on a topic show. A
+research doc is an ordinary [doc](docs.md) of its project, filed under a topic,
+with its papers and sources, links to related research, and a record of the
+work that used it.
 
-Open it from **Docs** in the rail: the **Research** section of the Docs column
-lists the library with a count, its layers and a **By category** tree. A
-research doc opens like any other doc, with a research header, an
-Overview / Details / In depth switch, and a **Research** tab in the right
-column (trust, sharing, where it was used, related research and examples).
+Open it with **Research** in the Docs column. The column lists the topics under
+it, and the docs of the topic that is open.
 
-To ask for new research, pick **Research a topic**: give the topic, what it is
-for, the depth, who may use it, the sources allowed and whether to keep it
-fresh. Yard makes an item called "Research: <topic>" with the brief and starts
-an agent on it. If no agent can start now, the item stays for you to start
-later.
+## Ask for research {#ask}
 
-## Layers and categories {#layers}
+Write what should be researched in the box at the top of the **Research** page:
+a topic, a question or a direction. Press Enter. That is all there is to fill
+in.
 
-Every research doc has one **layer**:
+An agent starts on it in a chat of yours, and the topic shows under **Being
+researched** with what the agent is doing. Select it to open the chat: to
+follow along, answer a question or change the direction. Everyone who can see
+the project sees what is being researched in it.
 
-| Layer | For |
-| --- | --- |
-| `foundation` | The basics a field rests on, such as rendering pipelines. |
-| `topic` | One subject, such as cascaded shadow maps. |
-| `deep` | An in-depth study, with measurements, edge cases and visual detail. |
+The agent:
 
-A **category** is a path such as `Rendering/Shadows` or `Lighting & GI`.
-Filtering by `Rendering` also shows everything under it. **Tags** are free
-text. Research also keeps the project it was made in, even after it moves to
-the org.
+1. looks at the research there is, and extends a doc that covers the topic
+   instead of writing a second one;
+2. picks the topic to file it under, one the library already uses when it fits;
+3. finds the neighbouring concepts and says how they relate;
+4. opens papers and primary sources for each part of the topic. What it could
+   not open or confirm is listed under **Not verified**, not cited;
+5. files an overview, and a doc of its own for a neighbouring concept when there
+   is enough to say about it. The docs link to each other.
 
-A doc reads in three depths. Text before the first `##` heading, and an
-`## Overview` section, is the overview. `## Details` and `## In depth` (or
-`## Deep dive`) open the deeper layers. Each depth shows its own layer and the
-ones above it. Write citations as `[1]`, `[1, 2]` or `[^1]`. They link to the
-numbered sources, which Yard keeps for you, so a `## Sources` section in the
-text is left out.
+When a topic is broad, the agent first lists the docs it would write and asks
+which ones you want.
 
-Research is **stale** when it has not been checked within its keep-fresh
-period. **Refresh** asks an agent to check it again.
+You can ask the same way in any chat with an agent: in Ask Yard, in a task's
+chat or in a direct message. "Research how others do offline sync" is enough.
+Nothing becomes a task unless you ask for one. Only what you ask for on the
+Research page is listed under **Being researched**; what an agent files from
+another chat shows in the library when it is done.
+
+An agent that runs without access to the web says so instead of writing from
+memory.
+
+## Read a research doc {#reading}
+
+A research doc opens to read: its topic, a summary, the text, then:
+
+- **Related research**: the docs its text links to, the docs that link to it,
+  and others on the same topic.
+- **Papers and sources**: each with its link, who wrote it and when, and what it
+  shows. Numbers such as `[1]` in the text lead to them.
+
+The **Research** tab beside it has how sure the doc is, when it was last
+checked, its examples, who it is shared with and where it was used.
+
+**Edit** opens the text in the editor. A `## Sources` section in the text is
+left out when reading, because Yard keeps the sources itself.
+
+Research that has a keep-fresh period and was not checked within it is **due
+for a check**. **Refresh research** has an agent check any doc again, in a chat
+of yours, and save what changed as a new version.
+
+On the org-wide **Research** page you see org research and the research of every
+project you can open. Asking there also lets you choose the project the agent
+works in.
+
+## Topics, tags and layers {#layers}
+
+A topic is a **category**: a path such as `Rendering/Shadows`. Showing
+`Rendering` also shows everything under it. **Tags** are free text that the
+search finds. Research also keeps the project it was made in, even after it
+moves to the org.
+
+Agents may also give a doc a **layer**: `foundation` (the basics of a field),
+`topic` (one subject, the default) or `deep` (an in-depth study). It is there
+for `yard research list --layer`; the pages do not ask for it or show it.
 
 ## Sharing across projects {#sharing}
 
@@ -74,8 +108,8 @@ choices:
 **Agents can cite it** controls whether agents of other projects see it. An
 agent in its own project always does.
 
-The library's scope switch shows "<project> + shared" (the default), "Only
-<project>", or "All <org>".
+A project's Research page shows its own research, what is shared with it and org
+research. A chip says where a doc comes from when it is not the project's own.
 
 ## Org research {#org-research}
 
@@ -87,9 +121,7 @@ Every member of the org can read it, and members who can edit may add to it.
 When you move research to the org, it moves to the library and keeps its
 "Made in <project>" tag. Its project shares are dropped, because the whole org
 now sees it. Org research stays org research: you cannot narrow it back to one
-project. The org's research page (Docs › Research in the org-wide scope) lists org
-research, research shared between projects, and what each project made, shared
-and used.
+project.
 
 ## Versions: latest or pinned {#versions}
 
@@ -144,10 +176,9 @@ or a mod view as `<mod>/<view>`.
 
 ## Agents and `yard research` {#agents}
 
-Before an agent plans work, it searches the library for the task's topics. It
-cites what it used, files new research with its sources, and builds examples
-for visual or technical work. It does all of this with `yard research` in its
-box. An agent sees its own project's research, plus shared and org research
+Every agent knows the library, in whatever chat it works. Before it plans work it
+searches the library for the task's topics, and it cites what it used. It does
+this with `yard research` in its box. An agent sees its own project's research, plus shared and org research
 that **Agents can cite**. `show` and `cite` record a use with the agent's run,
 so the doc's **Used by** list shows where it went. In the Ask panel, an
 answer's run card lists the research that run used under **Research used**,
@@ -185,19 +216,33 @@ yard research show "cascaded shadow" --depth details
 ### new {#yard-research-new}
 
 Files new research in this project, or with `--scope org` in the org's library
-as made in this project. The Markdown comes from `--file`, or from standard
-input with `--file -`, up to 60,000 characters. Give each source with
-`--source "<title> <url>"`, in the order the doc numbers them.
+as made in this project. Only the title and the Markdown are needed. The Markdown
+comes from `--file`, or from standard input with `--file -`, up to 60,000
+characters.
 
 ```sh
-yard research new "Cascaded shadow maps" --layer topic --category "Rendering/Shadows" \
-  --file notes.md --source "GPU Gems 3, ch. 10 https://developer.nvidia.com/gpugems" \
+yard research new "Cascaded shadow maps" --file notes.md
+```
+
+With no `--category`, Yard files it under a category of the library that its
+title, summary or tags name, else under `General`, and prints which. Give each source in the order
+the doc numbers them: its title, who wrote it and when, what it shows, and the
+link, with `|` between them. The title and the link alone will do.
+
+```sh
+yard research new "Cascaded shadow maps" --file notes.md --category "Rendering/Shadows" \
+  --summary "Four cascades cover a city block at 2 ms." \
+  --source "GPU Gems 3, ch. 10 | Dimitrov, 2007 | Splitting the view keeps near shadows sharp https://developer.nvidia.com/gpugems" \
   --tag shadows --refresh-days 90
 ```
 
+Link another research doc in the text with `[[research:<res_…>]](<title>)`. The
+link shows under **Related research** on both docs.
+
 ### update {#yard-research-update}
 
-Saves a new version of the doc. `--source` replaces the sources.
+Saves a new version of the doc. `--source` replaces the sources, and
+`--category` files it elsewhere.
 
 ```sh
 yard research update res_8k2… --file notes.md --summary "Adds PCF measurements"

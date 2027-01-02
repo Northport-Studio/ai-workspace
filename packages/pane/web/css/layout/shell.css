@@ -160,7 +160,8 @@ button.p-status-item:hover, a.p-status-item:hover { background: var(--hover); co
 
 /* resize handle - role="separator" aria-orientation aria-valuenow tabindex="0"; 1px line, 7px hit area.
    keys: arrows step 8px, Shift+arrows 40px, Home/End min/max, Enter resets; double click resets */
-.p-resize { position: relative; flex: none; width: 1px; background: var(--line); cursor: col-resize; outline: none; touch-action: none; }
+/* z-index: the pane after it is drawn over it otherwise, and only half of the handle's width could be caught. */
+.p-resize { position: relative; z-index: 1; flex: none; width: 1px; background: var(--line); cursor: col-resize; outline: none; touch-action: none; }
 .p-resize::before { content: ""; position: absolute; inset: 0 -3px; }
 .p-resize:hover, .p-resize.is-hover, .p-resize.is-dragging { background: var(--accent); }
 .p-resize:focus-visible, .p-resize.is-focus { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

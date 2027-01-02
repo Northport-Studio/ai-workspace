@@ -254,6 +254,11 @@ export function inboxKey(event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey
 	return KEYS[event.key] ?? null;
 }
 
+/** The item a thread is about, as an entity key (`item:SHED-41`), or null. */
+export function aboutItemOf(t: Pick<InboxThread, "links" | "aboutItemId">): string | null {
+	return t.links.find((l) => l.startsWith("item:")) ?? (t.aboutItemId ? `item:${t.aboutItemId}` : null);
+}
+
 /** The thread `by` from `current` (the first when none is open); null past either end. */
 export function stepThread<T extends { id: string }>(list: readonly T[], current: string | null, by: 1 | -1): T | null {
 	if (!list.length) return null;

@@ -438,8 +438,12 @@ export class InboxSystem {
 	}
 
 	async unarchive(id: string): Promise<void> {
-		await this.client.entry(id, "unarchive");
-		void this.load(true);
+		try {
+			await this.client.entry(id, "unarchive");
+			void this.load(true);
+		} catch (err) {
+			this.deps.notify(`Could not move it back: ${errorText(err)}`, "error");
+		}
 	}
 
 	/** The thread to open after `id` leaves the list: the next one, else the previous; undefined when `id` is not open. */
@@ -458,10 +462,19 @@ export class InboxSystem {
 		try {
 			await this.client.snooze(id, choice.until ? { until: choice.until } : { condition: choice.condition! });
 			this.threads = this.threads.filter((t) => t.id !== id || this.query.view === "snoozed" || this.query.view === "all");
-			this.deps.notify(`Snoozed: ${choice.label.toLowerCase()}`, "default", () => void this.client.entry(id, "unsnooze").then(() => this.load(true)));
+			this.deps.notify(`Snoozed: ${choice.label.toLowerCase()}`, "default", () => void this.unsnooze(id));
 			if (next !== undefined) void this.open(next);
 		} catch (err) {
 			this.deps.notify(`Could not snooze: ${errorText(err)}`, "error");
+		}
+	}
+
+	async unsnooze(id: string): Promise<void> {
+		try {
+			await this.client.entry(id, "unsnooze");
+			void this.load(true);
+		} catch (err) {
+			this.deps.notify(`Could not wake it: ${errorText(err)}`, "error");
 		}
 	}
 

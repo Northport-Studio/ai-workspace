@@ -108,6 +108,8 @@ export class ShellFrame {
 	sidebarWidth = $state<number>(SIDEBAR.width);
 	/** The sidebar over the main area in a narrow window, or the phone's drawer: open now, not remembered. */
 	flyout = $state(false);
+	/** The page on screen takes the room beside the rail (a prototype's viewer): the sidebar folds, as in a narrow window, and comes back with the next page. */
+	fullPage = $state(false);
 	bottomOpen = $state(false);
 	bottomHeight = $state<number>(BOTTOM.height);
 	statusBar = $state(true);
@@ -139,14 +141,29 @@ export class ShellFrame {
 		return shellMode(this.#deps.width());
 	}
 
+	/** The window and the page have room for the sidebar beside the main area. */
+	get #docks(): boolean {
+		return this.mode === "wide" && !this.fullPage;
+	}
+
 	/** Whether the sidebar is drawn beside the main area (not folded into the rail). */
 	get sidebarDocked(): boolean {
-		return this.mode === "wide" && this.sidebarOpen;
+		return this.#docks && this.sidebarOpen;
 	}
 
 	/** Whether the sidebar shows at all: docked, or as the flyout or drawer. */
 	get sidebarShown(): boolean {
-		return this.sidebarDocked || (this.mode !== "wide" && this.flyout);
+		return this.sidebarDocked || (!this.#docks && this.flyout);
+	}
+
+	/** A page that takes the whole room is on screen; returns what ends it. */
+	takeFullPage(): () => void {
+		this.fullPage = true;
+		this.flyout = false;
+		return () => {
+			this.fullPage = false;
+			this.flyout = false;
+		};
 	}
 
 	constructor(deps: FrameDeps) {
@@ -207,9 +224,9 @@ export class ShellFrame {
 		this.#deps.prefs.update({ shell: { ...this.#deps.prefs.value.shell, ...change } });
 	}
 
-	/** Mod+\: the sidebar in a wide window, the flyout in a narrow one. */
+	/** Mod+\: the sidebar in a wide window, the flyout in a narrow one or over a page that takes the whole room. */
 	toggleSidebar(): void {
-		if (this.mode === "wide") this.setSidebarOpen(!this.sidebarOpen);
+		if (this.#docks) this.setSidebarOpen(!this.sidebarOpen);
 		else this.flyout = !this.flyout;
 	}
 

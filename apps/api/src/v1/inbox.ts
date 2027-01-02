@@ -35,7 +35,7 @@ import { changeEntry, type EntryAction, type EntryChange } from "../lib/inbox/en
 import { reply } from "../lib/inbox/mail/send.ts";
 import { takeOffer } from "../lib/inbox/offers.ts";
 import { listInbox, messageDto, threadDto, threadMessages, type ThreadRow, visibleThread } from "../lib/inbox/query.ts";
-import { createItem } from "../lib/items/write.ts";
+import { assigneeOfNew, createItem } from "../lib/items/write.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { workspaceAccess } from "../lib/workspace-scope.ts";
@@ -196,7 +196,7 @@ export function registerInboxRoutes(v1: App, deps: AppDeps): void {
 		if (access.role === "viewer" || v.orgRole === "viewer") throw new RequestError(403, "forbidden");
 		const messages = await threadMessages(db, v.thread.id);
 		const first = messages.find((m) => m.kind === "mail_in") ?? messages[0];
-		const { row, key } = await createItem(deps, { orgId: v.thread.orgId, projectId }, { title: body.title ?? v.thread.subject.slice(0, 300), body: first?.bodyText.slice(0, 20_000) ?? v.thread.preview, createdBy: who.userId });
+		const { row, key } = await createItem(deps, { orgId: v.thread.orgId, projectId }, { title: body.title ?? v.thread.subject.slice(0, 300), body: first?.bodyText.slice(0, 20_000) ?? v.thread.preview, createdBy: who.userId, ...assigneeOfNew(requireAuth(c)) });
 		const [next] = await db
 			.update(inboxThread)
 			.set({ aboutItemId: row.id, projectId, links: [...new Set([...v.thread.links, `item:${row.id}`])], updatedAt: new Date() })

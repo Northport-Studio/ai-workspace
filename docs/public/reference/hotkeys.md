@@ -52,7 +52,7 @@ Inside a terminal, `Ctrl+K`, `Ctrl+P` and `Ctrl+O` stay the terminal's.
 | `⌥⌘B` or `⇧⌘B` | Show or hide the right panel. |
 | `` Ctrl+` `` | Show or hide the bottom panel (terminal, output, problems). Also while typing. |
 | `⌥I` | Inspect: which mod fills each part of the page. |
-| `⌥⌘P` | Pin the tab on screen, or unpin it. |
+| `⌥⌘P` | Keep the tab on screen open (pin it), or unpin it. |
 | `⌘=` / `⌘-` / `⌘0` | Zoom the focused pane in, out, or back to 100 % (not the browser's zoom). |
 
 ## Go to {#go-to}

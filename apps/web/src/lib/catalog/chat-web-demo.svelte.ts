@@ -154,6 +154,7 @@ export function demoAgentDm(working = false): AgentDmSystem {
 		live: working ? { text: "Making 4 items under **Build**…", activity: [], subagents: [] } : null,
 		queue: [],
 		background: [],
+		status: working ? "running" : "idle",
 		usage: { context: { tokens: 18000, window: 200000 } },
 		openQuestions: null,
 		loaded: true,

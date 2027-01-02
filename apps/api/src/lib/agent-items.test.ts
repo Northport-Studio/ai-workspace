@@ -4,7 +4,7 @@ import { FlowBundleStep, FlowTrigger } from "@yard/shared/contract";
 import { parseFlowYaml } from "../v1/automation-drafts.ts";
 import { draftAutomationInstructions } from "./agent-items.ts";
 
-const text = draftAutomationInstructions("Post the weather", null, ".yard/automations");
+const text = draftAutomationInstructions({ title: "Post the weather", slug: "weather", path: ".yard/automations/weather.flow", empty: true });
 const example = /```yaml\n([\s\S]*?)\n```/.exec(text)![1]!;
 
 test("the example in the instructions is a valid flow with a schedule, an input and a secret by name", () => {

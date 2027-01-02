@@ -49,6 +49,7 @@
 		org: () => slug,
 		scope: () => scope,
 		projects: () => scopes.projects,
+		people: () => org.members.map((m) => ({ id: m.userId, name: m.name })),
 		ontab: (value) => setTab(value),
 		onmoved: (moved, to) => void goto(itemHref(slug, scope === "all" ? "all" : scopeOf(to), moved.key), { replace: true, reset: false }),
 	});

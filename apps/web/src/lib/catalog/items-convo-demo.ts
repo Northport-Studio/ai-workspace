@@ -74,10 +74,12 @@ export function demoComposer(text = "Here is the sketch and the spec. Keep the b
 	return c;
 }
 
+const DEMO_SPEC = "# Bulk select in the users table\n\nPeople pick rows with checkboxes, shift-click and ⌘A, then Assign, Archive or Delete them at once.\n\n## Approach\n\n`UsersTable.svelte` keeps the picked ids; the bar in the footer shows once one is picked.\n\n## Acceptance criteria\n\n### Picking rows\n\n- [x] (must) Every row has a checkbox #table\n- [x] (must) The header checkbox selects the page #table\n- [ ] (must) Shift-click selects a range of rows #keyboard\n- [ ] (should) ⌘A selects every row on the page #keyboard\n\n### The bar\n\n- [ ] (must) The bulk bar shows Assign, Archive and Delete #bar\n\n## Out of scope\n\nPicking rows across pages.\n";
+
 /** The Plan tab, waiting for approval, on the demo box. */
 export function demoPlan(container: () => ItemContainer | null): ItemPlan {
 	const wait = async () => ({ itemId: "i-demo", outcome: "started", containerId: "c-demo", queueEntry: null }) as never;
-	return new ItemPlan({ approve: wait, requestChanges: wait, skip: async () => {}, restore: async () => {} }, () => ({ id: "i-demo", statusReason: "plan_approval" }), container);
+	return new ItemPlan({ approve: wait, requestChanges: wait, skip: async () => {}, restore: async () => {}, spec: async () => DEMO_SPEC }, () => ({ id: "i-demo", statusReason: "plan_approval" }), container);
 }
 
 /** The next step bar on a reviewed box whose merge waits for an item in another project. */

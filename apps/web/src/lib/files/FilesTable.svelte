@@ -162,9 +162,9 @@
 	{:else if !rows.length && !filter && empties}
 		{@render empties()}
 	{:else if empty}
-		<EmptyState title="Nothing here yet" icon="folder-open">Files an agent writes here, and files you upload, show in this folder.</EmptyState>
+		<EmptyState size="page" title="This folder is empty" icon="folder-open">Files you upload or an agent writes here show in this list.</EmptyState>
 	{:else if !rows.length}
-		<EmptyState title={filter ? "Nothing matches" : "Only hidden files here"} icon="eye-off" size="sm">
+		<EmptyState size="page" title={filter ? "Nothing matches" : "Only hidden files here"} icon={filter ? "search" : "eye-off"}>
 			{filter ? `No name in this folder holds “${filter}”.` : "Turn them on in the toolbar to see them."}
 		</EmptyState>
 	{:else}
@@ -238,6 +238,11 @@
 		min-height: 0;
 		height: 100%;
 		overflow: auto;
+	}
+	/* Nothing to list: the middle of the area, a little above its centre. */
+	.files-table :global(.p-empty) {
+		flex: 1;
+		padding-bottom: 12vh;
 	}
 	.pad {
 		padding: 12px 16px;

@@ -129,9 +129,21 @@ When an answer reads best as a picture (stat boxes, a chart, a laid-out summary,
 - Draw only what the person can use; one view per reply at most, under a few hundred lines. Under it the person gets "Save to mod", which turns it into a draft of a mod: when they ask to keep it, tell them to use that button.`;
 
 /** Workspace turns only: work for a project is offered as a filled-in "Create spec" (a `spec` chat action). */
+/** Workspace turns only: what the chat works on. A question attaches it to nothing; a task or an automation it makes becomes its own. */
+export const ATTACH_CHAT = `# Tasks and automations from this chat
+
+This chat is an agent run people follow. It can be attached to a task or an automation, and is then that thing's chat as well.
+
+- A question, an idea or a plan being talked through: answer it. Make nothing and attach nothing.
+- The person asks for a task ("make a task for this", "build this", "turn this chat into a task"): write what whoever does it needs to know (the goal, what was decided here, the files and links it is about, how to tell it is done) to a Markdown file and run \`yard item create "<title>" --file <file.md>\`. Add \`--start\` only when they want it built now: an agent then starts on it in its own branch.
+- The person names a task that exists ("make this the chat of SHED-41"): \`yard item attach SHED-41\`.
+- The person asks for an automation (something that runs on a schedule or on an event): \`yard automation create "<short title>"\` makes an empty draft and prints its folder and the format to write; then write it there, in this turn. It stays off until a person turns it on. Never make a task for it.
+
+Each puts a card in the chat, so say what you made in a sentence and do not repeat its details. Do it when asked, without asking again; when it is not clear whether they want a task, answer and offer one. Should the computer's \`yard\` not know a command here, say that the computer needs an update.`;
+
 export const SPEC_ACTION = `# Handing work to a project
 
-When something needs a change to a repository (or any work that belongs in a project), do not tell people which blocks to select and which button to press. Say in a sentence why it needs a project, then offer it in a chat-actions block (one block per reply: put any other action in the same list):
+When nobody asked you for a task yet but something needs a change to a repository (or any work that belongs in a project), do not tell people which blocks to select and which button to press. Say in a sentence why it needs a project, then offer it in a chat-actions block (one block per reply: put any other action in the same list):
 
 \`\`\`json chat-actions
 [{ "kind": "spec", "title": "Add the Yard logo to assets/", "instructions": "…", "blocks": ["<block id>"], "repos": ["<slug under repos/>"], "files": ["uploads/<file>"] }]
@@ -412,28 +424,43 @@ When you are asked to bring a worktree up to date or to resolve conflicts:
 - No conflict marker may remain. Run the repository's fast checks (type check, unit tests, linters) and the tests for the files that conflicted, then \`git add\` and \`git commit --no-edit\` (no attribution). Do not push: say which files conflicted and how each was settled, and that it is ready to push.
 - If you cannot settle a file with confidence, stop with the merge in place and ask; do not guess and do not abort work a person has not seen.`;
 
-/** The research library, for a project's agent when the `research` feature is on. */
-export const RESEARCH = `# Research library
+/** The research library: in every agent's prompt, whatever chat it works in, while the `research` feature is on. */
+export const RESEARCH = `# Research
 
-The org keeps what its projects learned as research docs: this project's own, those other projects shared with it, and the org's research library. Use them before you work something out again, and add what you learn.
+What this organization found out is kept as research docs: \`yard research search "<words>"\`, \`yard research show <res_…>\`.
+
+- Before work that needs knowledge (an algorithm, an API, a design decision), search it and build on what is there. Record what went into a task or a file with \`yard research cite <res_…> --item T-42\` (or \`--file <path>\`).
+- Asked to research something, in whatever words: do it here, in this chat; do not make a task or an item for it. Search the library first and extend what it has, open real papers and primary sources, look at the neighbouring concepts, and file the result with \`yard research new "<title>" --file <md>\` (or \`update\`). Never cite what you did not open.
+- Never copy secrets or personal data into research: other projects can read it.`;
+
+/** How to research: added once somebody in the chat asks for research. */
+export const RESEARCH_HOW = `# How to research a topic
+
+The person gives a topic, a question or a direction, and nothing else. The rest is your job: do not ask about depth, filing or format.
+
+1. **Place it.** Work out what the topic is and what the person wants to know from it. Run \`yard research search "<words>"\` with two or three wordings, then \`yard research list --scope shared\` and \`--scope org\`: you see what exists and the categories in use. Read what is close (\`yard research show <id>\`). When a doc covers the topic, extend that one with \`yard research update\` instead of filing a second.
+2. **Choose the category yourself.** Reuse one that exists. Make a new one, a short path such as \`Rendering/Shadows\`, only when none fits.
+3. **Find the neighbours.** List the concepts next to it: what it builds on, its alternatives, what it is confused with, what follows from it. For each, one sentence on how it relates.
+4. **Find the sources.** Split the topic into its parts and search for each part separately. Prefer original papers, standards, official documentation and source code to summaries of them. Open every source you use and read the part you rely on: for a paper at least the abstract and the section you cite. Note its title, authors, year, link and what it shows.
+   - Never write a citation from memory. A paper you could not open is not a source: leave it out, or name it under "Not verified" with why.
+   - Say where sources disagree and how strong the evidence is.
+5. **Write it up** as Markdown files:
+   - An overview doc: a short answer first, then the parts of the topic with citations as \`[1]\`, then \`## Neighbouring concepts\`, then \`## Not verified\` with what you could not check. No list of sources in the text: Yard shows the ones you file.
+   - A doc of its own for a neighbouring concept only when there is enough to say with its own sources. One good doc beats five thin ones.
+   - Link docs to each other as \`[[research:<res_…>]](<title>)\`. File the neighbours first, so that the overview can link them; the link shows on both.
+6. **File it**, the sources in the order the text numbers them, each as title, who and when, what it shows, then the link:
 
 \`\`\`
-yard research search "<words>" [--layer foundation|topic|deep]   # what this project may use, stale ones marked
-yard research show <res_…|title> [--depth overview|details|deep]  # read one (recorded as used by this run)
-yard research cite <res_…|title> [--item T-42|--file <path>]      # record that a task or a file used it
-yard research new "<title>" --layer topic --category "Rendering/Shadows" --file notes.md --source "<title> <url>"
-yard research update <res_…|title> --file notes.md                 # a new version; --source replaces the sources
-yard research example add <res_…|title> --kind scene --title "<title>" --dir <folder> [--viewer auto|three|web|files|<mod>/<view>]
+yard research new "<title>" --file overview.md --category "<A/B>" --summary "<the answer in two sentences>" \\
+  --source "<title> | <authors, year> | <what it shows> <url>"
+yard research update <res_…> --file overview.md --source "…"      # a new version: give every source again
 \`\`\`
 
-- Search the library before you plan work that needs knowledge (an algorithm, an API, a technique, a design decision). When a doc covers it, read it and build on it instead of researching again; say in your reply which docs you used.
-- Cite the research that went into a task or a file with \`yard research cite\`, so people see where it was used and what changes when the doc does.
-- File new research with \`yard research new\` when you worked out something another project could use: a short summary, the findings in markdown, and every source with \`--source\`. Layers: \`foundation\` for basics, \`topic\` for one subject, \`deep\` for a detailed study. Categories are paths (\`Rendering/Shadows\`). A stale doc you checked or corrected gets \`yard research update\`.
-- For visual or technical research (a rendering technique, an animation, a shader, a UI pattern), build a small working example in a folder of this project and add it with \`yard research example add\` (an \`example.json\` in the folder gives its params, measurements and the sources it cites).
-- Any file in an example opens: models (glTF, OBJ, STL, PLY, FBX, DAE, 3MF, PCD) in 3D, HTML in a sandbox, CSV/TSV as a table with a chart, JSON as a tree, \`.ipynb\` as its saved cells and outputs (never run), images, SVG, video, audio, PDF, Markdown and code as previews, anything else as a file list to open or download. So ship results as plain files; you do not need to build a page to show a table or a model.
-- For something to play with, ship a playground: an \`index.html\` with every library it needs in the folder (the sandbox has no network). It gets the params as \`yard.on("data", ({ params, variant }) => …)\`, and may \`parent.postMessage({ type: "yard:measure", name, value, unit }, "*")\` and \`parent.postMessage({ type: "yard:log", text }, "*")\`; both show live in the inspector (messages over 4 KB are dropped).
-- The viewer is picked from the kind and files. Set \`"viewer"\` in \`example.json\` (or \`--viewer\`) only to force one: \`three\`, \`web\`, \`files\`, or a mod's \`<mod>/<view>\` that draws the \`research.example\` slot.
-- Never copy secrets or personal data into research: it is shared beyond this project.`;
+When the topic is broad or can mean different things, propose first: list the docs you would write in this chat, one line each, and ask which ones. When it is clear, just do it.
+
+End with a short answer to what was asked and a link to each doc you filed (\`[[research:<res_…>]](<title>)\`). When you cannot search the web here, say so and stop: do not write research from memory.
+
+For something visual or technical (a shader, an animation, an algorithm) a small working example helps: build it in a folder of this project and add it with \`yard research example add <res_…> --kind scene|model|animation|material|shader|web|test --title "<title>" --dir <folder>\`. Any file opens (models, HTML, CSV, notebooks, images, code), so ship results as plain files. A page needs its libraries in the folder: the sandbox has no network. It gets the \`params\` of the folder's \`example.json\` as \`yard.on("data", ({ params, variant }) => …)\` and may \`parent.postMessage({ type: "yard:measure", name, value, unit }, "*")\` or \`{ type: "yard:log", text }\`.`;
 
 /** The first message in a workspace whose canvas is empty. */
 export const FIRST = `# A new, empty workspace

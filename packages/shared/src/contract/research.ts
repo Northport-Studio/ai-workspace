@@ -5,6 +5,7 @@
  * (`ExampleManifest`, schema `yard/example@1`). The files stay the source of truth; the runner writes them.
  */
 import { z } from "zod";
+import { AgentChoice } from "./agent-accounts.ts";
 
 export const RESEARCH_LAYERS = ["foundation", "topic", "deep"] as const;
 export const ResearchLayer = z.enum(RESEARCH_LAYERS).meta({ id: "ResearchLayer" });
@@ -102,6 +103,10 @@ export const ResearchSource = z
 		/** Its number in the doc, from 1. */
 		n: z.number().int().min(1),
 		title: z.string(),
+		/** Who wrote it and when ("Olsson, Billeter and Assarsson, 2012"); null when it was filed without. */
+		by: z.string().nullable(),
+		/** What it shows, in a sentence; null when it was filed without. */
+		note: z.string().nullable(),
 		url: z.string().nullable(),
 		kind: ResearchSourceKind,
 		accessedAt: z.string().nullable(),
@@ -109,12 +114,36 @@ export const ResearchSource = z
 	.meta({ id: "ResearchSource" });
 export type ResearchSource = z.infer<typeof ResearchSource>;
 
+/** The longest source line: its title, and with `|` between them who wrote it and what it shows. */
+export const SOURCE_TITLE_MAX = 800;
+
+/** A source line read into its parts: `<title> | <authors, year> | <what it shows>`. Only the title is needed. */
+export function sourceParts(line: string): { title: string; by: string | null; note: string | null } {
+	const [title = "", by = "", ...note] = line.split(/\s+\|\s+/).map((part) => part.trim());
+	return { title, by: by || null, note: note.filter(Boolean).join(" | ") || null };
+}
+
+/** Where papers live: a source filed with no kind is one when its address is there, or is a PDF. */
+const PAPER_HOST = /(^|\.)(arxiv\.org|doi\.org|biorxiv\.org|medrxiv\.org|openreview\.net|aclanthology\.org|semanticscholar\.org|ncbi\.nlm\.nih\.gov|pubmed\.gov|jstor\.org|ssrn\.com|dl\.acm\.org|ieeexplore\.ieee\.org|link\.springer\.com|sciencedirect\.com|nature\.com|science\.org|usenix\.org|proceedings\.mlr\.press|papers\.nips\.cc|proceedings\.neurips\.cc|openaccess\.thecvf\.com|jmlr\.org|hal\.science|zenodo\.org)$/i;
+export function sourceKindOf(url: string | null | undefined): ResearchSourceKind {
+	if (!url) return "other";
+	try {
+		const at = new URL(url);
+		if (PAPER_HOST.test(at.hostname) || /\.pdf$/i.test(at.pathname)) return "paper";
+		return /(^|\.)(github|gitlab)\.com$/i.test(at.hostname) ? "repo" : "web";
+	} catch {
+		return "other";
+	}
+}
+
 /** A source as it is filed: numbered in the order given. */
 export const ResearchSourceInput = z
 	.object({
-		title: z.string().trim().min(1).max(300),
+		/** `<title>`, or `<title> | <authors, year> | <what it shows>` (`sourceParts`). */
+		title: z.string().trim().min(1).max(SOURCE_TITLE_MAX),
 		url: Url.optional(),
-		kind: ResearchSourceKind.default("web"),
+		/** Default: read from the address (`sourceKindOf`). */
+		kind: ResearchSourceKind.optional(),
 		accessedAt: z.iso.datetime({ offset: true }).optional(),
 	})
 	.meta({ id: "ResearchSourceInput" });
@@ -230,8 +259,8 @@ export const ResearchDetail = Research.extend({
 	uses: z.number().int(),
 	recentUses: z.array(ResearchUse),
 	exampleList: z.array(ResearchExample),
-	/** Research with a shared category or tag the caller can see, a few. */
-	related: z.array(Research.pick({ id: true, title: true, layer: true, category: true, version: true, stale: true })),
+	/** Its neighbours the caller can see: first the research its text links to (`linked`), then a few with a shared category or tag. */
+	related: z.array(Research.pick({ id: true, title: true, summary: true, docId: true, homeProjectId: true, layer: true, category: true, version: true, stale: true }).extend({ linked: z.boolean() })),
 }).meta({ id: "ResearchDetail" });
 export type ResearchDetail = z.infer<typeof ResearchDetail>;
 
@@ -263,9 +292,33 @@ export const ResearchCounts = z
 	.meta({ id: "ResearchCounts" });
 export type ResearchCounts = z.infer<typeof ResearchCounts>;
 
+/**
+ * Research that was asked for (`POST /v1/projects/{project}/research/ask`, `/research/{id}/refresh`): the chat an
+ * agent works on it in, while it works, waits for an answer, or ended less than a day ago.
+ */
+export const ResearchAsked = z
+	.object({
+		chatId: z.string(),
+		projectId: z.string(),
+		topic: z.string(),
+		/** Who asked; null when their account is gone. */
+		by: z.object({ id: z.string(), name: z.string() }).nullable(),
+		/** `asks`: the agent asked something and waits; `failed`: its last turn ended in an error. */
+		status: z.enum(["working", "asks", "failed", "done"]),
+		/** What the agent is doing right now ("Reading arxiv.org/…"), while it works. */
+		step: z.string().nullable(),
+		/** The doc it filed, once there is one. */
+		made: z.object({ title: z.string(), docId: z.string() }).nullable().optional(),
+		askedAt: z.string(),
+	})
+	.meta({ id: "ResearchAsked" });
+export type ResearchAsked = z.infer<typeof ResearchAsked>;
+
 export const ResearchList = z
 	.object({
 		research: z.array(Research),
+		/** What is being researched in the project now, newest first. */
+		asked: z.array(ResearchAsked),
 		/** Over everything the scope sees, before `layer`/`category`/`q`/`stale`. */
 		counts: ResearchCounts,
 		/** The org research library project, once made. */
@@ -291,6 +344,10 @@ export const OrgResearch = z
 		org: z.array(Research),
 		/** Project research shared with other projects. */
 		shared: z.array(Research),
+		/** Research kept to the projects the caller sees. */
+		own: z.array(Research),
+		/** What is being researched now in the projects the caller sees, newest first. */
+		asked: z.array(ResearchAsked),
 		projects: z.array(OrgResearchProject),
 		/** Shared or moved to org level in the last 7 days. */
 		sharedThisWeek: z.number().int(),
@@ -306,8 +363,9 @@ const Markdown = z.string().max(60_000);
 export const ResearchCreate = z
 	.object({
 		title: z.string().trim().min(1).max(200),
-		layer: ResearchLayer,
-		category: ResearchCategory,
+		layer: ResearchLayer.default("topic"),
+		/** Default: the category the library already has that the research names, else `General`. */
+		category: ResearchCategory.optional(),
 		tags: z.array(Tag).max(30).default([]),
 		/** `org` files it straight into the org research library project. */
 		scope: z.enum(["project", "org"]).default("project"),
@@ -406,61 +464,33 @@ export type ResearchExampleDetail = z.infer<typeof ResearchExampleDetail>;
 export const ResearchDepth = z.enum(["overview", "details", "deep"]).meta({ id: "ResearchDepth" });
 export type ResearchDepth = z.infer<typeof ResearchDepth>;
 
-/** "Research a topic": an item with the research brief, and work started on it. */
-export const ResearchRequest = z
+/** Asks an agent to research something: a topic, a question or a direction, in the person's own words. */
+export const ResearchAsk = z
 	.object({
-		topic: z.string().trim().min(1).max(300),
-		purpose: z.string().trim().max(4000).optional(),
-		depth: ResearchDepth.default("details"),
-		layer: ResearchLayer.optional(),
-		category: ResearchCategory.optional(),
-		scope: z.enum(["project", "org"]).default("project"),
-		/** Kinds of source to use, and named ones (URLs, repos). */
-		sources: z.array(z.string().trim().min(1).max(500)).max(50).default([]),
-		/** Where to file it: a category, or a note on filing. */
-		filing: z.string().trim().max(500).optional(),
-		/** Keep it fresh: re-check every n days. */
-		refreshDays: z.number().int().min(1).max(3650).optional(),
-		/** Build examples (visual and technical research). */
-		examples: z.boolean().default(false),
-		/** Start work at once (default) or only make the item. */
-		start: z.boolean().default(true),
-		agentAccountId: z.string().max(64).optional(),
-		workspaceAgentId: z.string().max(64).optional(),
+		topic: z.string().trim().min(1).max(4000),
+		/** The agent, account or model to ask; default: the project's. */
+		...AgentChoice.shape,
 	})
-	.meta({ id: "ResearchRequest" });
-export type ResearchRequest = z.input<typeof ResearchRequest>;
+	.meta({ id: "ResearchAsk" });
+export type ResearchAsk = z.infer<typeof ResearchAsk>;
 
-export const ResearchRequestResult = z
-	.object({
-		itemId: z.string(),
-		key: z.string(),
-		/** What Start work did (`lib/items/work.ts`); null with `start: false` or when it could not start (`error`). */
-		outcome: z.enum(["started", "queued", "planning"]).nullable(),
-		/** The item's project container (its chat), once work started. */
-		containerId: z.string().nullable(),
-		error: z.string().nullable(),
-	})
-	.meta({ id: "ResearchRequestResult" });
-export type ResearchRequestResult = z.infer<typeof ResearchRequestResult>;
+/** The chat the agent works in: an ordinary chat of the person who asked. */
+export const ResearchAskResult = z.object({ chatId: z.string() }).meta({ id: "ResearchAskResult" });
+export type ResearchAskResult = z.infer<typeof ResearchAskResult>;
 
-/** Refresh research: an agent re-checks its sources and updates the same doc as a new version. */
+/** Refresh research: an agent re-checks its sources, in a chat of the person who asked, and updates the same doc as a new version. */
 export const ResearchRefresh = z
 	.object({
 		/** What to look at again; default: everything. */
-		purpose: z.string().trim().max(4000).optional(),
-		/** Default: from its layer (foundation → overview, topic → details, deep → deep). */
-		depth: ResearchDepth.optional(),
-		/** The project the work runs in (one that sees the research and that the caller may change); default: the one it is reached through. */
+		purpose: z.string().trim().max(3000).optional(),
+		/** The project the agent works in (one that sees the research and that the caller may change); default: the one it is reached through. */
 		projectId: z.string().max(64).optional(),
-		start: z.boolean().default(true),
-		agentAccountId: z.string().max(64).optional(),
-		workspaceAgentId: z.string().max(64).optional(),
+		...AgentChoice.shape,
 	})
 	.meta({ id: "ResearchRefresh" });
 export type ResearchRefresh = z.input<typeof ResearchRefresh>;
 
-export const MoveToOrgResult =z.object({ research: Research, libraryProjectId: z.string() }).meta({ id: "ResearchMoveToOrgResult" });
+export const MoveToOrgResult = z.object({ research: Research, libraryProjectId: z.string() }).meta({ id: "ResearchMoveToOrgResult" });
 export type MoveToOrgResult = z.infer<typeof MoveToOrgResult>;
 
 /** Whether research is stale: `lastCheckedAt` (or `updatedAt` when never checked) + `refreshDays` is past. */

@@ -61,10 +61,10 @@ describe("tabs", () => {
 		expect(shownTabs({ preview: false })).toHaveLength(ITEM_TABS.length - 2);
 	});
 	test("before the work starts only the talk, the plan and More; the side view keeps the essentials; the tab shown is always there", () => {
-		expect(shownTabs({ box: false })).toEqual(["conversation", "plan", "more"]);
-		expect(shownTabs({ split: true })).toEqual(["conversation", "plan", "changes"]);
-		expect(shownTabs({ split: true, outputs: true })).toEqual(["conversation", "plan", "changes", "outputs"]);
-		expect(shownTabs({ split: true, box: false, current: "terminals" })).toEqual(["conversation", "plan", "terminals"]);
+		expect(shownTabs({ box: false })).toEqual(["conversation", "details", "plan", "more"]);
+		expect(shownTabs({ split: true })).toEqual(["conversation", "details", "plan", "changes"]);
+		expect(shownTabs({ split: true, outputs: true })).toEqual(["conversation", "details", "plan", "changes", "outputs"]);
+		expect(shownTabs({ split: true, box: false, current: "terminals" })).toEqual(["conversation", "details", "plan", "terminals"]);
 	});
 	test("values round-trip", () => {
 		for (const value of [null, "plan", "changes", "terminals", "context", "crew", "mod:notes"]) expect(tabValue(tabOf(value))).toBe(value);

@@ -1,21 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import {
-	agoText,
-	categoryTree,
-	citeHtml,
-	freshness,
-	groupByCategory,
-	groupByLayer,
-	inCategory,
-	layerSections,
-	relevance,
-	researchHref,
-	scopeChip,
-	sectionsAt,
-	versionState,
-	type ResearchRow,
-} from "./research.ts";
+import { linkResearch, researchHtml } from "./render.ts";
+import { agoText, categoryTree, citeHtml, freshness, inCategory, researchHref, scopeChip, shownRows, withoutSources, type ResearchRow } from "./research.ts";
 
 const NOW = Date.parse("2026-12-31T12:00:00Z");
 const DAY = 86_400_000;
@@ -55,7 +41,7 @@ function row(over: Partial<ResearchRow> = {}): ResearchRow {
 	};
 }
 
-const lantern = { projectId: "p-lan", projectName: "Lantern", orgName: "Northport" };
+const lantern = { projectId: "p-lan", orgName: "Northport" };
 
 describe("agoText", () => {
 	test("reads days, weeks, months and years", () => {
@@ -98,78 +84,53 @@ describe("scopeChip", () => {
 	});
 	test("research shared with the project names its maker", () => {
 		const r = row({ homeProjectId: "p-drw", madeIn: { id: "p-drw", key: "DRW", name: "Driftwood" }, scope: "projects", via: "shared" });
-		expect(scopeChip(r, lantern).label).toBe("From Driftwood");
+		expect(scopeChip(r, lantern)?.label).toBe("From Driftwood");
 	});
 	test("own research shared out counts the projects", () => {
 		const share = (name: string) => ({ project: { id: name, key: null, name }, versionMode: "latest" as const, pinnedVersion: null });
-		expect(scopeChip(row({ scope: "projects", sharedWith: [share("Tidepool"), share("Driftwood")] }), lantern).label).toBe("Shared · 2 projects");
-		expect(scopeChip(row({ scope: "projects", sharedWith: [share("Tidepool")] }), lantern).label).toBe("Shared · Tidepool");
-		expect(scopeChip(row({ scope: "projects" }), lantern).label).toBe("Shared");
+		expect(scopeChip(row({ scope: "projects", sharedWith: [share("Tidepool"), share("Driftwood")] }), lantern)?.label).toBe("Shared · 2 projects");
+		expect(scopeChip(row({ scope: "projects", sharedWith: [share("Tidepool")] }), lantern)?.label).toBe("Shared · Tidepool");
+		expect(scopeChip(row({ scope: "projects" }), lantern)?.label).toBe("Shared");
 	});
-	test("own research kept to the project", () => {
-		expect(scopeChip(row(), lantern)).toEqual({ label: "Lantern only", icon: "lock", tone: "neutral" });
+	test("own research kept to the project says nothing", () => {
+		expect(scopeChip(row(), lantern)).toBeNull();
 	});
 	test("in the org's view, a project's research names the project", () => {
-		const org = { projectId: null, projectName: "", orgName: "Northport" };
-		expect(scopeChip(row(), org).label).toBe("Lantern only");
-		expect(scopeChip(row({ scope: "projects" }), org).label).toBe("Lantern");
+		const org = { projectId: null, orgName: "Northport" };
+		expect(scopeChip(row(), org)?.label).toBe("Lantern");
+		expect(scopeChip(row({ scope: "projects" }), org)?.label).toBe("Lantern");
 	});
 });
 
-describe("relevance", () => {
-	test("ranks by use, own research and foundations higher", () => {
-		expect(relevance({ uses: 8, via: "shared", layer: "deep" }).label).toBe("Core");
-		expect(relevance({ uses: 0, via: "shared", layer: "deep" }).label).toBe("Low");
-		expect(relevance({ uses: 1, via: "own", layer: "topic" }).level).toBe(4);
-		expect(relevance({ uses: 0, via: "own", layer: "foundation" }).level).toBe(3);
-	});
-});
-
-describe("grouping", () => {
-	const rows = [
-		row({ id: "a", title: "Bloom", layer: "deep", category: "Rendering/Post" }),
-		row({ id: "b", title: "Audio basics", layer: "foundation", category: "Audio" }),
-		row({ id: "c", title: "Shadows", layer: "topic", category: "Rendering/Shadows" }),
-		row({ id: "d", title: "Rendering 101", layer: "foundation", category: "Rendering" }),
-	];
-	test("by layer, Foundations first, titles in order, empty layers left out", () => {
-		const g = groupByLayer(rows);
-		expect(g.map((x) => x.layer)).toEqual(["foundation", "topic", "deep"]);
-		expect(g[0]!.rows.map((r) => r.id)).toEqual(["b", "d"]);
-		expect(groupByLayer(rows.filter((r) => r.layer !== "topic")).map((x) => x.layer)).toEqual(["foundation", "deep"]);
-	});
-	test("by top category, biggest first, layers in order inside", () => {
-		const g = groupByCategory(rows);
-		expect(g.map((x) => x.category)).toEqual(["Rendering", "Audio"]);
-		expect(g[0]!.rows.map((r) => r.id)).toEqual(["d", "c", "a"]);
-	});
-	test("a category filter takes what is under it", () => {
+describe("finding research", () => {
+	test("a category filter takes what is under it, however it was typed", () => {
 		expect(inCategory("Rendering/Shadows", "Rendering")).toBe(true);
+		expect(inCategory("Rendering / Shadows", "Rendering/Shadows")).toBe(true);
 		expect(inCategory("Renderingx", "Rendering")).toBe(false);
 		expect(inCategory("Audio", null)).toBe(true);
 	});
-	test("the category tree sums parents", () => {
+	test("a search needs every word, anywhere in the title, summary, topic or tags", () => {
+		const rows = [row({ id: "a", title: "Bloom", category: "Rendering/Post", tags: ["glow"] }), row({ id: "b", title: "Mixing", category: "Audio", summary: "Glow of tape." })];
+		const ids = (q: string, category: string | null = null) => shownRows(rows, { q, category }).map((r) => r.id);
+		expect(ids("")).toEqual(["a", "b"]);
+		expect(ids("glow")).toEqual(["a", "b"]);
+		expect(ids("GLOW rendering")).toEqual(["a"]);
+		expect(ids("glow", "Audio")).toEqual(["b"]);
+		expect(ids("nothing")).toEqual([]);
+	});
+	test("the category tree sums parents, by name", () => {
 		const tree = categoryTree({ "Rendering/Shadows": 3, "Rendering/Post": 1, Rendering: 1, Audio: 2 });
 		expect(tree.map((n) => [n.name, n.count])).toEqual([
-			["Rendering", 5],
 			["Audio", 2],
+			["Rendering", 5],
 		]);
-		expect(tree[0]!.children.map((n) => [n.path, n.count])).toEqual([
-			["Rendering/Shadows", 3],
+		expect(tree[1]!.children.map((n) => [n.path, n.count])).toEqual([
 			["Rendering/Post", 1],
+			["Rendering/Shadows", 3],
 		]);
 	});
 });
 
-describe("versionState", () => {
-	const share = (versionMode: "latest" | "pinned", pinnedVersion: number | null) => ({ project: { id: "p-drw", key: "DRW", name: "Driftwood" }, versionMode, pinnedVersion });
-	test("all on latest, pinned behind, pinned at, refreshing", () => {
-		expect(versionState(row({ version: 3, sharedWith: [share("latest", null)] })).label).toBe("All on latest");
-		expect(versionState(row({ version: 3, sharedWith: [share("pinned", 2)] })).label).toBe("DRW on v2, v3 out");
-		expect(versionState(row({ version: 2, sharedWith: [share("pinned", 2)] })).label).toBe("DRW pinned at v2");
-		expect(versionState(row({ refreshing: true })).label).toBe("Refresh running");
-	});
-});
 
 describe("researchHref", () => {
 	const at = { org: "np", scope: "lan", projectId: "p-lan", keyOf: (id: string) => (id === "p-drw" ? "drw" : null) };
@@ -180,7 +141,7 @@ describe("researchHref", () => {
 	});
 });
 
-describe("layerSections", () => {
+describe("a research doc's text", () => {
 	const md = [
 		"Shadows decide how grounded a scene feels.",
 		"",
@@ -196,21 +157,19 @@ describe("layerSections", () => {
 		"## Sources",
 		"1. A paper",
 	].join("\n");
-	test("splits into layers, keeps sections in the layer they follow, drops Sources", () => {
-		const s = layerSections(md);
-		expect(s.map((x) => [x.depth, x.heading])).toEqual([
-			["overview", ""],
-			["details", "Details"],
-			["details", "Filtering"],
-			["deep", "In depth"],
-		]);
-		expect(s[2]!.body).toContain("## not a heading");
+	test("all of it shows, but for a sources list of its own", () => {
+		const text = withoutSources(md);
+		for (const kept of ["Shadows decide", "## Details", "## Filtering", "## not a heading", "Measured on the target [2]."]) expect(text).toContain(kept);
+		expect(text).not.toContain("A paper");
+		expect(withoutSources(`${md}\n## Not verified\nOne claim.`)).toContain("One claim.");
+		const html = researchHtml(md, 2);
+		expect(html).toContain("<h2>In depth</h2>");
+		expect(html).toContain('<a href="#src-2">2</a>');
 	});
-	test("each depth adds detail", () => {
-		const s = layerSections(md);
-		expect(sectionsAt(s, "overview")).toHaveLength(1);
-		expect(sectionsAt(s, "details")).toHaveLength(3);
-		expect(sectionsAt(s, "deep")).toHaveLength(4);
+	test("links to other research open its doc; an unknown one stays as its title; code is left alone", () => {
+		const href = (id: string) => (id === "res_1" ? "/np/lan/docs/d1" : undefined);
+		expect(linkResearch("See [[research:res_1]](Tides) and [Gyres](res_1), not [[research:res_2]](Hidden). `[x](res_1)`", href)).toBe("See [Tides](/np/lan/docs/d1) and [Gyres](/np/lan/docs/d1), not Hidden. `[x](res_1)`");
+		expect(researchHtml("See [[research:res_1]](Tides).", 0, href)).toContain('<a href="/np/lan/docs/d1">Tides</a>');
 	});
 });
 

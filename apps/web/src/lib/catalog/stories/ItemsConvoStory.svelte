@@ -100,6 +100,8 @@
 
 <style>
 	.frame {
+		flex: 1;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		height: 760px;
@@ -109,6 +111,7 @@
 		background: var(--bg);
 	}
 	.frame.phone {
+		flex: none;
 		width: 390px;
 	}
 	.solo {

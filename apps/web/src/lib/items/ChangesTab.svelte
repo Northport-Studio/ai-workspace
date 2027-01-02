@@ -66,7 +66,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="changes" tabindex="0" onkeydown={keydown} data-item-changes>
 	{#if !changes.repos.length}
-		<EmptyState title="No worktree" icon="git-compare">This item has no repository checked out in a worktree of its own, so there is no diff to show.</EmptyState>
+		<EmptyState size="page" class="flex-1" title="No worktree" icon="git-compare">This item has no repository checked out in a worktree of its own, so there is no diff to show.</EmptyState>
 	{:else}
 		<div class="bar">
 			{#if changes.repos.length > 1}
@@ -120,13 +120,13 @@
 		{:else if git && changes.byHand && canEdit}
 			<ConflictEditor merge={git.manual} branch={changes.current?.slug ?? ""} base={git.baseLabel} aborting={git.busy === "abort"} onabort={() => void git.abort()} {phone} />
 		{:else if !git}
-			<EmptyState title="Not checked out" icon="git-branch">This repository is not checked out on the item's box yet.</EmptyState>
+			<EmptyState size="page" class="flex-1" title="Not checked out" icon="git-branch">This repository is not checked out on the item's box yet.</EmptyState>
 		{:else if git.error}
 			<Alert tone="danger" title="Could not read the worktree">{git.error}</Alert>
 		{:else if !git.loaded}
 			<div class="skeleton" aria-busy="true">{#each { length: 6 } as _, i (i)}<Skeleton height={24} />{/each}</div>
 		{:else if !changes.files.length}
-			<EmptyState title="No changes here" icon="circle-check">{changes.scope === "uncommitted" ? "Everything is committed." : "Nothing changed in what is picked."}</EmptyState>
+			<EmptyState size="page" class="flex-1" title="No changes here" icon="circle-check">{changes.scope === "uncommitted" ? "Everything is committed." : "Nothing changed in what is picked."}</EmptyState>
 		{:else}
 			<div class="files p-changes" role="list" aria-label="Changed files">
 				{#each changes.files as file (file.path)}

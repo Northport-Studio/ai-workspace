@@ -8,7 +8,7 @@
  */
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
-import type { AutomationSummary, Item, Project } from "@yard/shared/contract";
+import type { AutomationSummary, Item, ItemPatch, Project } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
 import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
@@ -16,7 +16,11 @@ import type { AppsView } from "#lib/apps/apps.svelte.ts";
 import { appComposer } from "#lib/composer/composer-app.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import type { ComposerModelProps } from "#lib/composer/sources.svelte.ts";
+import { AttachedThings } from "#lib/chat/attached.svelte.ts";
 import type { AgentChoice } from "#lib/chat/chat-model.ts";
+import { startStage } from "#lib/chat/stage.ts";
+import type { TriggerChar } from "#lib/composer/triggers.ts";
+import type { ComposerSuggestion } from "#lib/composer/types.ts";
 import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 import { scopeOf } from "#lib/files/scope.ts";
@@ -58,6 +62,8 @@ export interface ItemDetailInput {
 	scope: () => string;
 	/** The org's projects: the item's own (its code) and the others it can move to. */
 	projects: () => readonly Project[];
+	/** The org's people: who `@` offers in a message to the team, and who the item can be assigned to. */
+	people: () => readonly { id: string; name: string }[];
 	/** A tab chosen from inside (a follow-up drafted, a PR step): the page keeps it in its address, or not. */
 	ontab: (value: string | null) => void;
 	/** The item moved to another project. Default: go to it there. */
@@ -146,7 +152,49 @@ export class ItemDetailState {
 	/** The first message waits for the box, or its turn has not said anything yet. */
 	get waking(): boolean {
 		const it = this.item.item;
-		return !!it && !this.spoke && (this.start.starting || isWorking(it) || !!this.agentSide.controller?.queue.length);
+		return !!it && !this.spoke && (this.start.starting || isWorking(it) || it.status === "queued" || this.item.container?.status === "creating" || !!this.agentSide.controller?.queue.length);
+	}
+	/** What the agent is at, at every moment from Start to its answer: the box first, then its turn. */
+	get live(): ItemConversation["live"] {
+		const turn = this.conv.live;
+		const it = this.item.item;
+		if (!it || !this.waking || turn?.text || turn?.card) return turn;
+		const box = this.item.container;
+		return { text: "", step: startStage({ starting: this.start.starting, status: it.status, hasBox: !!this.containerId, box: box && { status: box.status, repos: box.repos }, turn: turn?.step ?? null }) };
+	}
+	/** `@` in the composer: the people a message to the team can name, or the agents one to the agent can bring in. */
+	#suggest(char: TriggerChar, query: string): ComposerSuggestion[] {
+		if (char !== "@") return [];
+		const q = query.toLowerCase();
+		if (this.conv.audience === "agent") {
+			const agents = new Map(this.start.choices.filter((c) => !c.expired).map((c) => [c.agent, agentName(c.agent)]));
+			return [...agents].filter(([, name]) => name.toLowerCase().includes(q)).map(([id, name]) => ({ id: `a:${id}`, label: name, token: `@${name.toLowerCase()} `, icon: "bot" }));
+		}
+		return this.input
+			.people()
+			.filter((p) => p.name.toLowerCase().includes(q))
+			.map((p) => ({ id: `p:${p.id}`, label: p.name, token: `@${p.name.replace(/\s+/g, "")} `, icon: "user" }));
+	}
+	get people(): readonly { id: string; name: string }[] {
+		return this.input.people();
+	}
+	/** The cards of what its chats made or are attached to. */
+	readonly things = new AttachedThings({
+		notify: (text, tone) => toast(text, tone),
+		place: () => {
+			const own = this.own;
+			return own ? { project: own.id, org: this.input.org(), scope: scopeOf(own) } : null;
+		},
+	});
+	/** A field of the item changed on its Details tab. */
+	async set(body: ItemPatch): Promise<void> {
+		const it = this.item.item;
+		if (!it) return;
+		try {
+			this.item.take(await this.item.deps.patch(it.id, body));
+		} catch (err) {
+			toast(err instanceof Error ? err.message : "It could not be saved", "error");
+		}
 	}
 	/** The composer's model picker, for this item alone: a pick elsewhere does not change who works here. */
 	get model(): ComposerModelProps | null {
@@ -221,6 +269,7 @@ export class ItemDetailState {
 				workspace: () => this.workspace,
 				conversation: () => (this.conv.audience === "team" ? (this.conv.conversation?.id ?? null) : null),
 				container: () => item.container?.slug ?? null,
+				suggest: (char, query) => this.#suggest(char, query),
 			}),
 		);
 		// W13: the Outputs tab's report, screenshots and recordings of the item's project, read when the tab opens.
@@ -242,7 +291,7 @@ export class ItemDetailState {
 			() => item.item,
 		);
 		// W12: the Plan tab (approve the agent's plan, skip a criterion). W16: the next step bar and the PR flow.
-		this.plan = new ItemPlan(httpItemPlan(), () => item.item, () => item.container, () => void item.refresh());
+		this.plan = new ItemPlan(httpItemPlan(), () => item.item, () => item.container, () => void item.refresh(), (id) => this.pr.act(id));
 		this.pr = new ItemPr(
 			httpItemPr(() => input.org()),
 			() => item.item,
@@ -301,6 +350,11 @@ export class ItemDetailState {
 				this.composer.setKey(`item:${id}`);
 				void this.conv.load({ itemId: id, containerId: cid });
 			});
+		});
+		$effect(() => {
+			const [ws, id] = [this.itemProject, this.itemId];
+			const org = item.item?.orgId;
+			if (ws && id && org) untrack(() => this.agentSide.follow(ws, org, id));
 		});
 		$effect(() => {
 			// The item names its box: its chats are read at once, not after the box itself, which is measured first.
@@ -528,5 +582,6 @@ export class ItemDetailState {
 		this.conv.dispose();
 		this.agentSide.dispose();
 		this.examples.dispose();
+		this.things.dispose();
 	}
 }

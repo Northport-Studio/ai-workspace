@@ -38,6 +38,7 @@
 	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { getNameTab } from "#lib/shell/panes/open-page.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 
@@ -164,6 +165,10 @@
 	});
 	onDestroy(() => review.dispose());
 
+	// The screen gets the room beside the rail: no list of the project's places (they are behind ⌘\ and the rail).
+	const shell = getShellState();
+	$effect(() => untrack(() => shell?.frame.takeFullPage()));
+
 	pageChrome("prototype", () => ({ title: open.opened ? open.title : null }));
 	// Its address is a slug (or a block's id), which the registry does not know: the page names its tab.
 	const nameTab = getNameTab();
@@ -268,6 +273,7 @@
 <div class="proto-page" data-prototype-page={key}>
 	<ObjectPage
 		{crumbs}
+		back={{ label: "All prototypes", href: listHref }}
 		raw={bundle ? raw : null}
 		{bundleName}
 		viewAs="a prototype"

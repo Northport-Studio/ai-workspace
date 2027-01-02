@@ -53,6 +53,8 @@ export const ServerEventName = z.enum([
 	/** The background work a chat follows changed: `{ chatId, containerId, background }` (`ChatBackgroundProcess[]`, the whole list). */
 	"chat.background",
 	"presence",
+	/** On a workspace's channel: research was filed from it, or its research was revised: `{ projectId, researchId }`. */
+	"research.changed",
 	"fs.changed",
 	"git.changed",
 	/** On a workspace's channel: how far a repository's clone is, `{ workspaceId, repo, phase, percent }`. */

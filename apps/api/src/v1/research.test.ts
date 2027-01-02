@@ -1,15 +1,15 @@
 /**
  * The research library (steps 58–59): filing research, what each project of the org sees of it (own, shared, org),
- * versions a share is pinned to, moving research to the org's library project, and asking for research as an item.
+ * versions a share is pinned to, moving research to the org's library project, and asking an agent for research.
  * The runner is stood in for by in-memory documents (`rooms.read` / `rooms.edit`) and a `links.call` that answers.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { MoveToOrgResult, Research, ResearchDetail, ResearchExampleDetail, ResearchList, ResearchRequestResult } from "@yard/shared/contract";
+import type { MoveToOrgResult, OrgResearch, Research, ResearchDetail, ResearchExampleDetail, ResearchAskResult, ResearchList } from "@yard/shared/contract";
 import { OBJECTS_FEATURE } from "@yard/shared/protocol";
 import { and, eq } from "drizzle-orm";
 import { getDoc } from "@yard/shared/canvas";
 import * as Y from "yjs";
-import { item, object, project, research, searchDocument } from "../db/schema/index.ts";
+import { chat, chatMessage, chatQueue, item, object, project, research, searchDocument } from "../db/schema/index.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -47,6 +47,11 @@ const create = async (who: TestUser, projectId: string, body: Record<string, unk
 	const res = await who.post(`/v1/projects/${projectId}/research`, body);
 	expect(res.status).toBe(200);
 	return json<ResearchDetail>(res);
+};
+
+/** From here on an agent can answer: the scripted one. */
+const signIn = () => {
+	(t.deps.env as { YARD_ENABLE_FAKE_AGENT: boolean }).YARD_ENABLE_FAKE_AGENT = true;
 };
 
 beforeAll(async () => {
@@ -238,22 +243,84 @@ describe("research library", () => {
 		expect(made.homeProjectId).not.toBe(api);
 	});
 
-	test("a request for research makes an item with the brief; with start, Start work's answer comes back", async () => {
-		const res = await alex.post(`/v1/projects/${shop}/research/requests`, { topic: "Ray-traced soft shadows", purpose: "For the terrain renderer", start: false });
-		expect(res.status).toBe(200);
-		const made = await json<ResearchRequestResult>(res);
-		expect(made).toMatchObject({ outcome: null, containerId: null, error: null });
-		const [row] = await t.deps.db.select().from(item).where(eq(item.id, made.itemId));
-		expect(row?.title).toBe("Research: Ray-traced soft shadows");
-		expect(row?.projectId).toBe(shop);
-		expect(made.key).toEndWith(`-${row!.number}`);
+	test("filed with no layer and no category: a topic, under the category the library has that it names, else General", async () => {
+		await create(alex, docs, { title: "Spring damping", category: "Animation/Springs", markdown: "x" });
+		const named = await create(alex, docs, { title: "How springs settle", summary: "Springs in interfaces.", markdown: "x" });
+		expect(named).toMatchObject({ layer: "topic", category: "Animation/Springs" });
+		expect((await create(alex, docs, { title: "Tea", markdown: "x" })).category).toBe("General");
+		// Another project's own categories are not offered here.
+		expect((await create(alex, api, { title: "Springs again", markdown: "x" })).category).toBe("General");
+	});
 
-		const started = await alex.post(`/v1/projects/${shop}/research/requests`, { topic: "Shadow LOD" });
-		expect(started.status).toBe(200);
-		const answer = await json<ResearchRequestResult>(started);
-		expect(answer.itemId).toBeTruthy();
-		// No agent account is set up here: the item is made and why work did not start is said.
-		if (answer.outcome === null) expect(answer.error).toBeTruthy();
+	test("a source carries who wrote it and what it shows; a paper is known by its address", async () => {
+		const made = await create(alex, docs, {
+			title: "Attention",
+			markdown: "x [1] [2]",
+			sources: [{ title: "Attention Is All You Need | Vaswani et al., 2017 | Recurrence is not needed for translation", url: "https://arxiv.org/abs/1706.03762" }, { title: "Our notes" }, { title: "A page", url: "https://example.com/a" }],
+		});
+		expect(made.sources.map(({ n, title, by, note, kind }) => ({ n, title, by, note, kind }))).toEqual([
+			{ n: 1, title: "Attention Is All You Need", by: "Vaswani et al., 2017", note: "Recurrence is not needed for translation", kind: "paper" },
+			{ n: 2, title: "Our notes", by: null, note: null, kind: "other" },
+			{ n: 3, title: "A page", by: null, note: null, kind: "web" },
+		]);
+	});
+
+	test("neighbours: what the text links to, from both sides, and never research the caller cannot see", async () => {
+		const near = await create(alex, docs, { title: "Gyre theory", category: "Oceans", markdown: "Neighbour." });
+		const foreign = await create(olga, other, { title: "Not yours", category: "Oceans", markdown: "x" });
+		const overview = await create(alex, docs, { title: "Tides", category: "Astronomy", markdown: `About tides. See [[research:${near.id}]](Gyre theory) and [Not yours](${foreign.id}).` });
+		const linkedOf = async (id: string) => (await json<ResearchDetail>(await alex.get(`/v1/research/${id}`))).related.filter((r) => r.linked).map((r) => r.title);
+		expect(await linkedOf(overview.id)).toEqual(["Gyre theory"]);
+		expect(await linkedOf(near.id)).toEqual(["Tides"]);
+	});
+
+	test("asking for research starts a chat of the person's own at once, with their words, listed as being researched; no item is made", async () => {
+		const items = async () => (await t.deps.db.select({ id: item.id }).from(item)).length;
+		const before = await items();
+		// Nobody can answer yet: told so, and no chat is left behind.
+		const refused = await alex.post(`/v1/projects/${shop}/research/ask`, { topic: "Ray-traced soft shadows" });
+		expect(refused.status).toBe(412);
+		expect((await listOf(alex, shop)).asked).toEqual([]);
+
+		signIn();
+		const res = await alex.post(`/v1/projects/${shop}/research/ask`, { topic: "research ray-traced soft shadows\nfor the terrain renderer" });
+		expect(res.status).toBe(200);
+		const { chatId } = await json<ResearchAskResult>(res);
+		const [row] = await t.deps.db.select().from(chat).where(eq(chat.id, chatId));
+		expect(row).toMatchObject({ workspaceId: shop, containerId: null, userId: alex.id, blockTitle: "Research: ray-traced soft shadows" });
+		const queued = await t.deps.db.select().from(chatQueue).where(eq(chatQueue.chatId, chatId));
+		const said = await t.deps.db.select().from(chatMessage).where(and(eq(chatMessage.chatId, chatId), eq(chatMessage.role, "user")));
+		expect([...queued, ...said].map((m) => m.text)).toContain("Research: ray-traced soft shadows\nfor the terrain renderer");
+		expect(await items()).toBe(before);
+
+		// Everyone who sees the project sees it is being researched; on the org's page too; another project's page does not.
+		const asked = (await listOf(vic, shop)).asked;
+		expect(asked).toMatchObject([{ chatId, projectId: shop, topic: "ray-traced soft shadows", by: { id: alex.id, name: "Alex Kim" } }]);
+		expect((await json<OrgResearch>(await vic.get(`/v1/orgs/${orgId}/research`))).asked.map((a) => a.chatId)).toContain(chatId);
+		expect((await listOf(alex, api)).asked).toEqual([]);
+
+		// A second one is a chat of its own.
+		const second = await json<ResearchAskResult>(await alex.post(`/v1/projects/${shop}/research/ask`, { topic: "Shadow LOD" }));
+		expect(second.chatId).not.toBe(chatId);
+
+		expect((await alex.post(`/v1/projects/${shop}/research/ask`, { topic: "  " })).status).toBe(400);
+		expect((await olga.post(`/v1/projects/${shop}/research/ask`, { topic: "Shadows" })).status).toBe(404);
+	});
+
+	test("how asked research stands: an answer awaited stays listed, one that ended leaves after a day", async () => {
+		const at = async (set: Partial<typeof chat.$inferInsert>) => {
+			const [made] = await t.deps.db.insert(chat).values({ workspaceId: docs, userId: alex.id, blockTitle: "Research: tides", ...set }).returning();
+			return made!.id;
+		};
+		const old = new Date(Date.now() - 2 * 86_400_000);
+		const asks = await at({ status: "awaiting_input", createdAt: old });
+		const failed = await at({ status: "error" });
+		const done = await at({ status: "idle" });
+		await at({ status: "idle", createdAt: old });
+		await at({ status: "idle", closedAt: new Date() });
+		await at({ status: "running", blockTitle: "Something else" });
+		const asked = new Map((await listOf(alex, docs)).asked.map((a) => [a.chatId, a.status]));
+		expect(asked).toEqual(new Map([[asks, "asks"], [failed, "failed"], [done, "done"]]));
 	});
 
 	test("examples: the detail lists its files at the research route, read with the research's access", async () => {
@@ -284,27 +351,31 @@ describe("research library", () => {
 		}
 	});
 
-	test("refresh: an item that has an agent update the same doc, in a project that sees it", async () => {
+	test("refresh: a chat that has an agent update the same doc, in a project that sees it", async () => {
+		signIn();
+		const sentTo = async (chatId: string) => {
+			const queued = await t.deps.db.select({ text: chatQueue.text }).from(chatQueue).where(eq(chatQueue.chatId, chatId));
+			const said = await t.deps.db.select({ text: chatMessage.text }).from(chatMessage).where(eq(chatMessage.chatId, chatId));
+			return [...queued, ...said].map((m) => m.text).join("\n");
+		};
 		const made = await create(alex, shop, { ...SHADOWS, title: "Moment shadow maps", layer: "deep" });
-		const res = await alex.post(`/v1/research/${made.id}/refresh`, { start: false, purpose: "Newer papers" });
+		const res = await alex.post(`/v1/research/${made.id}/refresh`, { purpose: "Newer papers" });
 		expect(res.status).toBe(200);
-		const out = await json<ResearchRequestResult>(res);
-		expect(out).toMatchObject({ outcome: null, error: null });
-		const [row] = await t.deps.db.select().from(item).where(eq(item.id, out.itemId));
-		expect(row?.title).toBe("Refresh research: Moment shadow maps");
-		expect(row?.projectId).toBe(shop);
-		expect(row?.body).toContain(`yard research update ${made.id}`);
-		expect(row?.body).toContain("Depth: deep.");
-		// No new research is filed; the item names the doc and the update command.
+		const out = await json<ResearchAskResult>(res);
+		const [row] = await t.deps.db.select().from(chat).where(eq(chat.id, out.chatId));
+		expect(row).toMatchObject({ workspaceId: shop, userId: alex.id, blockTitle: "Research: Moment shadow maps" });
+		expect(await sentTo(out.chatId)).toContain(`yard research update ${made.id}`);
+		expect(await sentTo(out.chatId)).toContain("Newer papers");
+		// No new research is filed; the message names the doc and the update command.
 		expect((await listOf(alex, shop)).research.filter((r) => r.title === "Moment shadow maps")).toHaveLength(1);
 
 		// A project that does not see it is refused; once shared (with edit), the work can run there.
-		expect((await alex.post(`/v1/research/${made.id}/refresh`, { start: false, projectId: api })).status).toBe(409);
+		expect((await alex.post(`/v1/research/${made.id}/refresh`, { projectId: api })).status).toBe(409);
 		await alex.put(`/v1/research/${made.id}/share`, { scope: "projects", projects: [{ projectId: api, canEdit: true }] });
-		const there = await json<ResearchRequestResult>(await alex.post(`/v1/research/${made.id}/refresh`, { start: false, projectId: api }));
-		const [inApi] = await t.deps.db.select().from(item).where(eq(item.id, there.itemId));
-		expect(inApi?.projectId).toBe(api);
+		const there = await json<ResearchAskResult>(await alex.post(`/v1/research/${made.id}/refresh`, { projectId: api }));
+		const [inApi] = await t.deps.db.select().from(chat).where(eq(chat.id, there.chatId));
+		expect(inApi?.workspaceId).toBe(api);
 		// A member who cannot see it hears 404; another org too.
-		expect((await olga.post(`/v1/research/${made.id}/refresh`, { start: false })).status).toBe(404);
+		expect((await olga.post(`/v1/research/${made.id}/refresh`, {})).status).toBe(404);
 	});
 });

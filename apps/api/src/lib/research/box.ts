@@ -5,12 +5,13 @@
  * a folder of the project home into a `.yexample` bundle (the API never reads the files).
  */
 import { canEditWorkspace, RequestError, type WorkspaceRole } from "@yard/shared";
-import { ResearchCreate, ResearchExampleCreate, type ResearchListQuery, ResearchShareBody, ResearchSourceInput } from "@yard/shared/contract";
+import { ResearchCategory, ResearchCreate, ResearchExampleCreate, type ResearchListQuery, ResearchShareBody, ResearchSourceInput } from "@yard/shared/contract";
 import type { BoxCliOp } from "@yard/shared/protocol";
 import { and, eq, or } from "drizzle-orm";
 import type { z } from "zod";
 import { project, research, user, type ResearchRow } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
+import { attachChat, researchTarget } from "../chat/attach.ts";
 import { itemOfKey } from "../made-by.ts";
 import { ensureObject, objectOfKey } from "../objects.ts";
 import type { WorkspaceRow } from "../workspace-scope.ts";
@@ -93,6 +94,12 @@ export async function researchBoxOp(deps: AppDeps, caller: Caller, request: Rese
 		if (!access) throw new RequestError(404, "research_not_found", "That research is not open to this project.");
 		return access;
 	};
+	/** The turn's chat is the research's from now on: the chat shows it as a card, and the research page leads to it. */
+	const attach = async (row: ResearchRow, verb: "made" | "attached") => {
+		const id = runId ? deps.chats.chatOfTurn(runId) : null;
+		const chat = id ? await deps.chats.byId(id) : null;
+		if (chat && row.objectId && row.homeProjectId === ws.id) await attachChat(deps, chat, researchTarget(row, row.objectId, ws.id), { userId: caller.userId, verb });
+	};
 	const sourcesOf = (list: { title: string; url?: string; kind?: string }[] | undefined) => (list ?? []).map((s) => valid(ResearchSourceInput, s, "a --source"));
 
 	switch (request.op) {
@@ -134,14 +141,16 @@ export async function researchBoxOp(deps: AppDeps, caller: Caller, request: Rese
 				refreshDays: request.refreshDays,
 			});
 			const row = await createResearch(deps, ws, body, me, runId ? "agent" : me.id);
+			await attach(row, "made");
 			return { research: short({ ...row, stale: false, via: row.scope === "org" ? "org" : "own", madeIn: null }) };
 		}
 		case "research.update": {
 			const row = await one(request.ref);
 			const access = await accessOf(row);
 			if (!access.canEdit) throw new RequestError(403, "forbidden", "This project can read that research but not change it.");
-			let next = await patchResearch(deps, row, { markdown: request.markdown, newVersion: true, ...(request.summary !== undefined ? { summary: request.summary } : {}) }, me);
+			let next = await patchResearch(deps, row, { markdown: request.markdown, newVersion: true, ...(request.category !== undefined ? { category: valid(ResearchCategory, request.category, "the --category") } : {}), ...(request.summary !== undefined ? { summary: request.summary } : {}) }, me);
 			if (request.sources) next = await replaceSources(deps, next, sourcesOf(request.sources));
+			await attach(next, "attached");
 			return { research: short({ ...next, stale: false, via: access.via, madeIn: null }) };
 		}
 		case "research.cite": {

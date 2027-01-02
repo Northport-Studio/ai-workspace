@@ -10,6 +10,8 @@
 	import { AgentMark, agentMarkFor, agentName as nameOfAgent, Alert, AttachmentCard, Avatar, Button, EmptyState, Icon, Menu, MenuDivider, MenuItem, Segmented, Skeleton, Spinner } from "@yard/shared/ui";
 	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import AttachedCard from "#lib/chat/AttachedCard.svelte";
+	import type { AttachedThings } from "#lib/chat/attached.svelte.ts";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
 	import { attachmentKind } from "#lib/chat-web/message-stream.svelte.ts";
 	import { referenceChipOf } from "#lib/chat/message-mentions.ts";
@@ -44,6 +46,10 @@
 		provider?: string | null;
 		/** The item's folder: the run cards name files from there. */
 		folder?: StepFolder | null;
+		/** This item: a chat's line that it was attached here is no card. */
+		itemId?: string | null;
+		/** The cards of what its chats made (`AttachedThings`); without it, their lines only. */
+		things?: AttachedThings | null;
 		me?: string | null;
 		fileHref?: (path: string) => string | null;
 		/** Where a code span or a link in the text leads, when it names a file that exists; default: as `fileHref`. */
@@ -101,7 +107,7 @@
 		onfollowup?: (card: RunCardView) => void;
 	}
 
-	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", provider = null, folder = null, me = null, fileHref, textHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, bar, starts = false, landing = null, oncopytext, oncopylink, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
+	let { entries, status, error = null, live = null, audience, hasAgent, agentName = "the agent", provider = null, folder = null, itemId = null, things = null, me = null, fileHref, textHref, fileSrc, workspaceId = null, place = null, examples = null, fold = 30, onaudience, onretry, composer, onsend, files = null, objects = null, model = null, head, bar, starts = false, landing = null, oncopytext, oncopylink, phone = false, onapprovediff, onrequestchanges = () => onaudience("agent"), onfollowup }: Props = $props();
 	let unfolded = $state(false); // ui-state: "n earlier" was opened
 	let log = $state<HTMLElement | null>(null); // ui-state: the scrolled log
 	let body = $state<HTMLElement | null>(null); // ui-state: what is in the log, its height followed
@@ -207,15 +213,17 @@
 		{:else if entries.length === 0 && !live && starts}
 			<!-- The composer says what to write: a box saying nothing was said would only repeat it. -->
 		{:else if entries.length === 0 && !live}
-			<EmptyState title="Nothing said yet" icon="message-square">
-				{hasAgent ? `Write to ${agentName} or the team below.` : "Write to the team below."}
+			<EmptyState title="No messages yet" icon="message-square">
+				{hasAgent ? `No agent is working on this now. Write to ${agentName} or the team below.` : "No agent works on this yet. Start one above, or write to the team below."}
 			</EmptyState>
 		{:else}
 			{#if hidden > 0}
 				<div class="fold"><Button variant="ghost" size="sm" icon="chevron-up" onclick={() => (unfolded = true)} data-conv-earlier>{hidden} earlier</Button></div>
 			{/if}
 			{#each shown as entry (entry.id)}
-				{#if entry.kind === "handover"}
+				{#if entry.kind === "handover" && entry.attached && things && entry.attached.id !== itemId}
+					<AttachedCard attachment={entry.attached} verb={entry.attached.verb} {things} />
+				{:else if entry.kind === "handover"}
 					<div class="hand p-c3" data-conv-handover><span class="rule"></span><Icon name="arrow-right-left" size={12} /><span>{entry.text}</span><span class="rule"></span></div>
 				{:else if entry.kind === "summary"}
 					<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

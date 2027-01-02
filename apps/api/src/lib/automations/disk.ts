@@ -45,7 +45,10 @@ const titleOfSlug = (slug: string): string => {
 };
 
 /** What a row holds for a `flow.yaml` that never parsed: a name and no steps, so there is nothing to run. */
-const emptyFlow = (slug: string): FlowBundle => ({ ...FlowSchema.parse({ schema: "yard/flow@1", name: "draft", title: titleOfSlug(slug), steps: [{ id: "a", name: "a", type: "script", run: "true" }] }), name: slug, steps: [] });
+export const emptyFlow = (slug: string): FlowBundle => ({ ...FlowSchema.parse({ schema: "yard/flow@1", name: "draft", title: titleOfSlug(slug), steps: [{ id: "a", name: "a", type: "script", run: "true" }] }), name: slug, steps: [] });
+
+/** A draft with nothing in it yet, waiting for its agent to write the folder: there is nothing for the app to write. */
+export const isAwaited = (row: Pick<AutomationRow, "spec" | "draft" | "bundleState">): boolean => row.draft && row.bundleState === "pending" && row.spec.steps.length === 0;
 
 const note = (problems: readonly string[]): string | null => (problems.length ? problems.join("\n").slice(0, 2000) : null);
 
@@ -110,16 +113,18 @@ export async function indexDiskFlows(deps: Pick<Deps, "db">, projectId: string, 
 
 /** A row whose folder is there: a draft takes the file's flow, a saved one only says what is wrong with the file. */
 async function follow(deps: Pick<Deps, "db">, row: AutomationRow, flow: FlowBundle | null, problems: string[]): Promise<boolean> {
+	// An empty draft an agent was asked to write (`draft.ts`): the folder it wrote is this row's.
+	const awaited = isAwaited(row);
 	// The app has not written its folder yet: what is there is not this row's.
-	if (row.bundleState !== "written") return false;
+	if (row.bundleState !== "written" && !awaited) return false;
 	const error = note(problems);
 	const spec = row.draft && flow && !Bun.deepEquals(flow, FlowSchema.safeParse(row.spec).data) ? flow : null;
-	if (!spec && error === row.bundleError) return false;
+	if (!spec && error === row.bundleError && !awaited) return false;
 	// Still a draft when written: someone may have turned it on since it was read.
 	const where = row.draft ? and(eq(automation.objectId, row.objectId), eq(automation.draft, true)) : eq(automation.objectId, row.objectId);
 	const saved = await deps.db
 		.update(automation)
-		.set({ bundleError: error, ...(spec ? { spec, kind: spec.kind, trigger: spec.triggers, button: spec.button ?? null, updatedAt: new Date() } : {}) })
+		.set({ bundleError: error, ...(awaited ? { bundleState: "written" as const, bundleWrittenAt: new Date() } : {}), ...(spec ? { spec, kind: spec.kind, trigger: spec.triggers, button: spec.button ?? null, updatedAt: new Date() } : {}) })
 		.where(where)
 		.returning({ id: automation.objectId });
 	if (!saved.length) return false;

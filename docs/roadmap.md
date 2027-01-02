@@ -22,7 +22,11 @@ change; when it finds something new, add it.
 - **Automations:** one that is on runs its saved flow, but takes its scripts from the project folder as they are: pin
   them to the version that was turned on, so an agent's later edit does not change what runs. Docs does not show what
   agents are making (the API has it).
-- **Chats as objects:** attach one chat to several things (a registry kind, a way to attach one, a chip in its head).
+- **Research chats** are known by their title ("Research: …"), and a source's authors and findings are packed into its
+  title: both want columns. Research asked for in another chat is attached to that chat once filed, but is not listed
+  under Being researched while it is worked on. Research moved to the organization leaves its old link on the chat.
+- **Old runners:** a computer older than 0.79 lacks the commands an agent uses to make a task or an automation from a
+  chat; nothing tells the person so.
 - **Layout v2:** `layout_version` stays 1 for a project made on v2 (`RUNNER_LAYOUT_V2_NEW_HOMES`); only a move sets it.
   Until then such a project gets no `.meta` mirrors.
 - **Items:** a turn card of Codex has no line counts; an item with a box has a title of at most 80 characters;

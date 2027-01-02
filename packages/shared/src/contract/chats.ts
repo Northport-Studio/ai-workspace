@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AgentTodo } from "./agent-events.ts";
 import { CONTEXT_LIMIT, ContextEntity, ContextPath } from "./context.ts";
 import { AgentChoice } from "./agent-accounts.ts";
-import { AgentLimits, BlockRef, ChatActivity, ChatBackgroundProcess, ChatLive, ChatMessage, ChatQuestionDto, ChatQueueItem, ChatStatus, ChatSubagent, QueueReason } from "./chat-messages.ts";
+import { AgentLimits, BlockRef, ChatActivity, ChatAttachment, ChatBackgroundProcess, ChatLive, ChatMessage, ChatQuestionDto, ChatQueueItem, ChatStatus, ChatSubagent, QueueReason } from "./chat-messages.ts";
 
 const ChatPerson = z.object({ id: z.string(), name: z.string() });
 
@@ -111,6 +111,9 @@ export const Chat = z
 		terminalPending: z.boolean().optional(),
 		/** Work the agent left running in the box, followed until it ends (ended and stopped ones stay listed until the agent resumes). */
 		background: z.array(ChatBackgroundProcess),
+		title: z.string().nullable(),
+		/** The items and automations it is attached to. */
+		attached: z.array(ChatAttachment),
 	})
 	.meta({ id: "Chat" });
 export type Chat = z.infer<typeof Chat>;

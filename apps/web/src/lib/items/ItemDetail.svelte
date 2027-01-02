@@ -12,6 +12,7 @@
 	import { composerProps } from "#lib/composer/composer.svelte.ts";
 	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
+	import DetailsTab from "./DetailsTab.svelte";
 	import ItemConversationView from "./ItemConversation.svelte";
 	import ItemDescription from "./ItemDescription.svelte";
 	import ItemNextDialogs from "./ItemNextDialogs.svelte";
@@ -96,7 +97,9 @@
 			entries={conv.stream}
 			status={detail.convStatus}
 			error={conv.error}
-			live={conv.live ?? (detail.waking ? { text: "", step: "Getting its box ready" } : null)}
+			live={detail.live}
+			itemId={detail.itemId}
+			things={detail.things}
 			audience={conv.audience}
 			hasAgent={conv.hasAgent || (detail.convStatus === "loading" && !!detail.containerId)}
 			agentName={detail.agentLabel}
@@ -134,6 +137,9 @@
 			{/snippet}
 		</ItemConversationView>
 		{/key}
+	{/snippet}
+	{#snippet details()}
+		<DetailsTab {detail} {org} {scope} />
 	{/snippet}
 	{#snippet screens()}
 		<ItemScreens

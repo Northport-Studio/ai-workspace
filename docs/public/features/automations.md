@@ -41,7 +41,7 @@ Select a row and the inspector opens beside the list (in a sheet on a phone). It
 
 ## Make one
 
-Press **New automation** (`/<org>/<project>/automations/new`) to start from a blank flow, or describe it in the box at the top of the list: "Every morning at 9, check the site is up and post in #shed if it is not", then **Draft the flow**. Claude writes the flow into the project. It is in the list as a **Draft** when the agent's turn ends, also when any other item or chat wrote it. A draft never runs, not even with **Run now**, until you press **Turn on**. If it needs secrets, **Turn on** asks for their values first. A flow with a problem in it cannot be turned on until it is fixed.
+Press **New automation** (`/<org>/<project>/automations/new`) to start from a blank flow, or describe it in the box at the top of the list: "Every morning at 9, check the site is up and post in #shed if it is not", then **Draft the flow**. An empty **Draft** is in the list at once, and the agent's chat opens beside it: you see what it is doing, and you can answer it or ask for changes there. **Overview** and **Chat** switch between the automation and its chat. **Turn on** waits until the draft has steps. You can also ask any agent for an automation, in any chat: it makes the draft the same way. A draft never runs, not even with **Run now**, until you press **Turn on**. If it needs secrets, **Turn on** asks for their values first. A flow with a problem in it cannot be turned on until it is fixed.
 
 When an agent changes an automation, its edits show on the automation as changed files with their diff. **Keep changes** saves them as the next version.
 

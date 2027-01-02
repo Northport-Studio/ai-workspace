@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 import { plainSummary } from "../../containers/helpers.ts";
-import { closingWords } from "./helpers.ts";
+import { closingWords, withoutNul } from "./helpers.ts";
+
+test("what a tool printed is kept without NUL, which Postgres refuses", () => {
+	expect(withoutNul({ type: "tool.end", output: "%PDF\0\0 1.7", list: ["a\0b", 3, null], ok: true })).toEqual({ type: "tool.end", output: "%PDF 1.7", list: ["ab", 3, null], ok: true });
+});
 
 test("the closing words are what the agent wrote after its last step", () => {
 	expect(closingWords({ blocks: ["I will look.", "Found it.", "It is **drafted**.", "Files are in `a/`."], answerFrom: 2 })).toBe("It is **drafted**.\n\nFiles are in `a/`.");

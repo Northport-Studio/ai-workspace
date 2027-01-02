@@ -64,8 +64,9 @@
 	import ResearchAside from "#lib/research/ResearchAside.svelte";
 	import ResearchReader from "#lib/research/ResearchReader.svelte";
 	import { getResearchApp, ResearchDocState } from "#lib/research/research.svelte.ts";
-	import { libraryProject, type ReadDepth } from "#lib/research/research.ts";
-	import { asideView, bylineOf, orgRows } from "#lib/research/views.ts";
+	import { researchApi } from "#lib/research/research-api.ts";
+	import { categoryPath, libraryProject, partsOf } from "#lib/research/research.ts";
+	import { asideView, bylineOf, neighbours, orgRows } from "#lib/research/views.ts";
 
 	const app = getDocsApp();
 	const share = getShareHost();
@@ -91,6 +92,23 @@
 		untrack(() => void researchDoc.load(id));
 	});
 	const research = $derived(researchRow && researchDoc.detail?.id === researchRow.id ? researchDoc.detail : null);
+	const near = $derived(research && researchApp ? neighbours(research, researchApp.href) : null);
+	// A new version was filed while it is open: read it.
+	$effect(() => {
+		const row = researchRow;
+		if (row && untrack(() => researchDoc.detail?.id === row.id && researchDoc.detail.version < row.version)) untrack(() => void researchDoc.load(row.id));
+	});
+	// A link that names the research instead of its doc (`[[research:res_…]]` in a chat): on to its doc.
+	let researchLinkFailed = $state<string | null>(null); // ui-state: a research link that led nowhere
+	$effect(() => {
+		const id = key;
+		const app = researchApp;
+		if (!app || !id.startsWith("res_")) return;
+		researchApi.get(id).then(
+			(found) => key === id && void goto(app.href(found), { replace: true }),
+			() => (researchLinkFailed = id),
+		);
+	});
 	/**
 	 * An archived doc opened by its link: where it went. Research moved to the org goes to the org's research library
 	 * project, which no project list holds; a doc moved to a listed project is named by it.
@@ -103,7 +121,7 @@
 		const href = researchApp ? researchApp.href({ docId: to.docId, homeProjectId: to.projectId }) : `/${slug}/${scope}/docs/${encodeURIComponent(to.docId)}?home=${encodeURIComponent(to.projectId)}`;
 		return { label, href };
 	});
-	let readDepth = $state<ReadDepth>("overview"); // ui-state: how deep the research reader reads (Overview, Details, In depth)
+
 	let researchEditing = $state(false); // ui-state: a research doc's text is open in the editor instead of the reader
 	// A research doc opens on its Research tab.
 	let researchTabFor = "";
@@ -124,21 +142,16 @@
 					orgName: researchApp.orgName,
 					nameOf,
 					exampleHref: (id) => `/${slug}/${scope}/docs/research/examples/${encodeURIComponent(id)}`,
-					researchHref: (id) => {
-						const r = research.related.find((x) => x.id === id);
-						const known = researchApp.library?.rows.find((x) => x.id === id) ?? orgRows(researchApp.org.data).find((x) => x.id === id);
-						return known ? researchApp.href(known) : r ? researchApp.pageHref(`?category=${encodeURIComponent(research.category)}`) : researchApp.pageHref();
-					},
 				})
 			: null,
 	);
 
 	async function refreshResearch() {
-		const lib = researchApp?.library;
-		if (!researchRow || !lib) return;
-		const { started, failed } = await lib.refresh([researchRow]);
-		if (failed) toasts.show(`The research could not be refreshed: ${failed}`, "error");
-		else if (started) toasts.show(`An agent is refreshing ${researchRow.title}`);
+		if (!researchRow || !researchApp) return;
+		const { title } = researchRow;
+		const out = await researchApp.ask.refresh(researchRow.id, researchApp.project?.id ?? null);
+		if ("error" in out) toasts.show(`The research could not be refreshed: ${out.error}`, "error");
+		else toasts.show(`An agent is checking ${title} again`, "default", { label: "Open chat", run: () => void goto(researchApp.chatHref(out.chatId)) });
 	}
 
 	const live = new LiveDocState(pool.open);
@@ -306,7 +319,7 @@
 	/** A research doc's: Docs › Research › its category's parts › title. */
 	const researchCrumbs = $derived.by(() => {
 		if (!researchRow || !researchApp) return null;
-		const parts = researchRow.category.split("/").map((p) => p.trim()).filter(Boolean);
+		const parts = partsOf(researchRow.category);
 		return [
 			{ label: "Docs", href: `/${slug}/${scope}/docs` },
 			{ label: "Research", href: researchApp.pageHref() },
@@ -384,9 +397,9 @@
 >
 	{#snippet actions()}
 		{#if researchRow}
-			{#if live.live}<Button size="sm" variant="ghost" icon={researchEditing ? "book-open" : "pencil"} onclick={() => (researchEditing = !researchEditing)} data-research-edit={researchEditing}>{researchEditing ? "Read" : "Edit"}</Button>{/if}
+			{#if live.live}<Button size="sm" variant="ghost" icon={researchEditing ? "book-open" : "pencil"} onclick={() => ((researchEditing = !researchEditing), (reading = !researchEditing))} data-research-edit={researchEditing}>{researchEditing ? "Read" : "Edit"}</Button>{/if}
 			{#if researchApp?.library && researchRow.canEdit !== false}
-				<Button size="sm" icon={researchApp.library.refreshing.has(researchRow.id) ? "loader-circle" : "refresh-cw"} disabled={researchApp.library.refreshing.has(researchRow.id)} onclick={() => void refreshResearch()} data-research-refresh>Refresh research</Button>
+				<Button size="sm" icon={researchApp.ask.refreshing.has(researchRow.id) ? "loader-circle" : "refresh-cw"} disabled={researchApp.ask.refreshing.has(researchRow.id)} onclick={() => void refreshResearch()} data-research-refresh>Refresh research</Button>
 			{/if}
 		{/if}
 		{#if discussion.changes.chip}
@@ -395,7 +408,7 @@
 			</button>
 		{/if}
 		{#if phone}
-			{#if live.live}<Button size="sm" variant="ghost" icon={reading ? "pencil" : "book-open"} onclick={() => (reading = !reading)} data-doc-reading={reading}>{reading ? "Edit" : "Read"}</Button>{/if}
+			{#if live.live && !researchRow}<Button size="sm" variant="ghost" icon={reading ? "pencil" : "book-open"} onclick={() => (reading = !reading)} data-doc-reading={reading}>{reading ? "Edit" : "Read"}</Button>{/if}
 			<IconButton label="More" variant="bare" onclick={() => (discussion.sheet = "doc")} data-doc-more><Icon name="ellipsis" class="p-i" /></IconButton>
 		{:else if canEdit && project && docId}
 			<span class="start" title="Turn this doc into a plan and items" data-doc-start-work>
@@ -407,7 +420,7 @@
 		{@render side()}
 	{/snippet}
 	<div bind:this={scroller} class={["scroll", { reading: phone && reading }]} data-doc-page={docId} onscroll={followScroll}>
-		{#if !app.docs.loaded && !docId}
+		{#if (!app.docs.loaded && !docId) || (key.startsWith("res_") && researchLinkFailed !== key)}
 			<div class="wait"><Spinner size={18} /></div>
 		{:else if !docId || !project}
 			<div class="p-empty"><div class="p-empty-title">No such doc</div><div class="p-empty-text">It may have been moved to the Trash, or its link changed.</div></div>
@@ -415,15 +428,15 @@
 			<div class="layout" data-research-doc={researchRow.id}>
 				<ResearchReader
 					{title}
-					layer={researchRow.layer}
 					category={researchRow.category}
 					byline={bylineOf(research ?? researchRow, nameOf)}
 					summary={researchRow.summary}
 					markdown={research ? research.markdown : null}
 					sources={research?.sources ?? []}
-					depth={readDepth}
-					ondepth={(d) => (readDepth = d)}
-					categoryHref={researchApp?.pageHref(`?category=${encodeURIComponent(researchRow.category.split("/").map((p) => p.trim()).join("/"))}`)}
+					loading={!research && !researchDoc.error}
+					linked={near?.linked}
+					near={near?.near}
+					categoryHref={researchApp?.pageHref(`?category=${encodeURIComponent(categoryPath(researchRow.category))}`)}
 				/>
 			</div>
 		{:else}

@@ -24,7 +24,7 @@ function setup() {
 		projects: () => [],
 		projectId: () => at.project,
 		context: () => at.context,
-		choice: () => ({ agent: "claude", accountId: "a1" }),
+		choice: () => ({ agent: "claude", accountId: "a1", account: "Mine", model: null }),
 		goto: (href) => went.push(href),
 		notify: () => {},
 		storage: { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: (k) => void data.delete(k) },

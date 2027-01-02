@@ -7,20 +7,23 @@
  * capture and the agent's cards (questions, errors).
  */
 import type { ChatQuestion } from "@yard/shared/chat";
-import type { AgentProvider } from "@yard/shared/contract";
+import type { AgentProvider, ChatAttachment } from "@yard/shared/contract";
 import { isWorkspacePath } from "@yard/shared/doc";
 import { workspaceFileHref } from "#lib/uploads.ts";
 import { api, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
 import { ChatRegistry, type ChatController, type ChatDto } from "#lib/chat/chat.svelte.ts";
+import { AttachedThings } from "#lib/chat/attached.svelte.ts";
 import { ChatCompaction } from "#lib/chat/compaction.svelte.ts";
 import { chatCommands } from "#lib/chat/composer-commands.ts";
+import { turnStage } from "#lib/chat/stage.ts";
 import { Dictation, appendDictated } from "#lib/chat/dictation.svelte.ts";
 import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 import { ComposerState, type ComposerDeps } from "#lib/composer/composer.svelte.ts";
 import type { TriggerChar } from "#lib/composer/triggers.ts";
 import type { ComposerSuggestion } from "#lib/composer/types.ts";
 import { messageBody } from "#lib/items/conversation.svelte.ts";
+import type { StartChoice } from "#lib/patterns/start-work.svelte.ts";
 import { chatTitleOf } from "#lib/workspace/workspace-chat.svelte.ts";
 import type { ChatProject } from "./chat-model.ts";
 import { forkText, loadAgentDms, type AgentDmEntry } from "./agent-dm-model.ts";
@@ -41,10 +44,12 @@ export interface AgentDmDeps {
 	upload?: ComposerDeps["upload"];
 	storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 	org?: () => string | null;
+	/** The org's slug, for the pages of what a chat is attached to. */
+	slug?: () => string | null;
 	/** The project a new chat runs in; unset: the open chat's, else the first one. */
 	projectId?: () => string | null;
-	/** The agent and account the composer's picker shows; null: the person's default. */
-	choice?: () => { agent: string; accountId: string } | null;
+	/** The agent and account for a chat that `agent` answered in last (null: nobody has yet); null: the person's default. */
+	choice?: (agent: string | null) => StartChoice | null;
 	/** Added under a message as it is sent: what the person is looking at (Ask). */
 	about?: () => string;
 	/**
@@ -64,7 +69,15 @@ export class AgentDmSystem {
 	error = $state<string | null>(null);
 	/** My agent DMs, for History and the sidebar. */
 	history = $state.raw<AgentDmEntry[]>([]);
-	busy = $state<"new" | "fork" | "close" | "clear" | "opinion" | null>(null);
+	busy = $state<"new" | "fork" | "close" | "clear" | "opinion" | "attach" | null>(null);
+	/** What the chat was attached to when it was read, up to message `seq`; later ones come with their messages. */
+	#attached = $state.raw<{ seq: number; list: ChatAttachment[] }>({ seq: 0, list: [] });
+	/** The chat's name as it was read: one not among my own has no row in the history. */
+	#title = $state<string | null>(null);
+	/** "Attach to a task": its key as typed; null while it is closed. */
+	attaching = $state<string | null>(null);
+	/** The cards of what it made or is attached to. */
+	readonly things: AttachedThings;
 	/** Send with ⌘/Ctrl+Enter (Enter makes a new line); kept per browser. */
 	modEnter = $state(false);
 	/** The Second opinion box: what to ask another agent. */
@@ -85,7 +98,29 @@ export class AgentDmSystem {
 			controller: (id) => this.#registryFor(this.projectId ?? "").controller(id, null),
 			onnext: (id) => deps.goto(deps.href(id), { replaceState: true }),
 		});
+		this.things = new AttachedThings({
+			notify: deps.notify,
+			place: () => {
+				const p = this.project;
+				const slug = deps.slug?.();
+				return p && slug ? { project: p.id, org: slug, scope: p.key ?? p.id } : null;
+			},
+		});
 		this.modEnter = deps.storage?.getItem(MOD_ENTER_KEY) === "1";
+	}
+
+	/** The items and automations this chat is attached to. */
+	readonly attached: ChatAttachment[] = $derived.by(() => {
+		const { seq, list } = this.#attached;
+		const out = [...list];
+		for (const m of this.controller?.messages ?? []) if (m.attached && m.seq > seq && !out.some((a) => a.objectId === m.attached!.objectId)) out.push(m.attached);
+		return out;
+	});
+
+	/** What is going on while a reply is on its way; null when nothing is. */
+	get stage(): string | null {
+		const c = this.controller;
+		return c ? turnStage({ live: c.live, queue: c.queue, running: c.running }) : this.composer.sending ? "Sending it to the computer" : null;
 	}
 
 	get project(): ChatProject | null {
@@ -93,7 +128,7 @@ export class AgentDmSystem {
 	}
 
 	get title(): string {
-		return this.history.find((h) => h.id === this.chatId)?.title ?? "Agent";
+		return this.history.find((h) => h.id === this.chatId)?.title ?? this.#title ?? "Agent";
 	}
 
 	get questions(): ChatQuestion[] {
@@ -165,22 +200,87 @@ export class AgentDmSystem {
 
 	#show(chat: ChatDto): void {
 		this.projectId = chat.workspaceId;
+		this.#take(chat);
 		const controller = this.#registryFor(chat.workspaceId).controller(chat.id, chat.containerId);
 		controller.adopt(chat);
 		void controller.loadUsage();
 		this.controller = controller;
 	}
 
+	#take(chat: ChatDto): void {
+		this.#attached = { seq: chat.messages.at(-1)?.seq ?? 0, list: chat.attached };
+		this.#title = chat.title;
+	}
+
+	async #attach(act: (id: string) => Promise<ChatDto>, done: (chat: ChatDto) => string): Promise<boolean> {
+		const id = this.chatId;
+		if (!id || this.busy) return false;
+		this.busy = "attach";
+		try {
+			const chat = await act(id);
+			if (this.chatId === id) {
+				this.controller?.adopt(chat);
+				this.#take(chat);
+			}
+			this.deps.notify(done(chat));
+			return true;
+		} catch (err) {
+			this.deps.notify(errorText(err), "error");
+			return false;
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** Makes a task from this chat: it is that task's chat from then on. */
+	toTask(): Promise<boolean> {
+		return this.#attach(
+			(id) => unwrap(api.POST("/v1/chats/{id}/item", { params: { path: { id } }, body: {} })),
+			(chat) => `This chat is now the chat of ${chat.attached.at(-1)?.key ?? "the task"}`,
+		);
+	}
+
+	/** This chat becomes the chat of a task that exists (`attaching`: its key). */
+	async attachTo(): Promise<void> {
+		const item = this.attaching?.trim().toUpperCase();
+		if (!item) return;
+		const ok = await this.#attach(
+			(id) => unwrap(api.POST("/v1/chats/{id}/attach", { params: { path: { id } }, body: { item } })),
+			() => `This chat is now the chat of ${item}`,
+		);
+		if (ok) this.attaching = null;
+	}
+
+	detach(a: ChatAttachment): Promise<boolean> {
+		return this.#attach(
+			(id) => unwrap(api.DELETE("/v1/chats/{id}/attach/{object}", { params: { path: { id, object: a.objectId } } })),
+			() => `No longer the chat of ${a.key ?? a.title}`,
+		);
+	}
+
 	/** No chat is open: the next message makes one (`onDemand`). */
 	blank(): void {
+		this.#attached = { seq: 0, list: [] };
+		this.#title = null;
 		this.chatId = null;
 		this.controller = null;
 		this.error = null;
 	}
 
-	/** What a message goes to: the picked agent and account. */
+	#picked = $state.raw<{ chatId: string | null; to: StartChoice } | null>(null);
+
+	/** Who a message goes to: what was picked in this chat, else the agent that answers in it, else the person's default. */
+	get choice(): StartChoice | null {
+		if (this.#picked && this.#picked.chatId === this.chatId) return this.#picked.to;
+		return this.deps.choice?.(this.controller?.messages.findLast((m) => m.agent)?.agent?.provider ?? null) ?? null;
+	}
+
+	pick(to: StartChoice): void {
+		this.#picked = { chatId: this.chatId, to };
+	}
+
 	get #agent(): { provider?: AgentProvider; accountId?: string } {
-		const choice = this.deps.choice?.();
+		const choice = this.choice;
 		return choice ? { provider: choice.agent as AgentProvider, accountId: choice.accountId } : {};
 	}
 
@@ -323,6 +423,7 @@ export class AgentDmSystem {
 	}
 
 	dispose(): void {
+		this.things.dispose();
 		this.dictation.stop();
 		this.#registry?.dispose();
 		this.#registry = null;

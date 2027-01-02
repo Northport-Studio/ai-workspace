@@ -1,10 +1,22 @@
 import { defineStory } from "../story.ts";
+import AgentChatsStory from "./AgentChatsStory.svelte";
 import RunsPartsStory from "./RunsPartsStory.svelte";
 
 // W41, W45: the Runs overview's parts.
 const section = "stats";
 
 export default [
+	defineStory({
+		component: "AgentChatsList",
+		title: "AgentChatsList",
+		section,
+		note: "Runs › Chats: every agent run as its chat, those at work first with what they do right now, then the recent ones; a row opens the chat, its chip the task or automation it is about",
+		render: AgentChatsStory,
+		surface: "paper",
+		argTypes: { state: { control: "select", label: "State", options: ["ready", "loading", "empty", "error"] } },
+		args: { state: "ready" },
+		presets: { Chats: {}, Loading: { state: "loading" }, Empty: { state: "empty" }, "Could not read": { state: "error" } },
+	}),
 	defineStory({
 		component: "KpiTile",
 		title: "KpiTile",

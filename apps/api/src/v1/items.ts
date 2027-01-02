@@ -20,7 +20,7 @@ import { allocateItemNumber, resolveItem } from "../lib/items/index.ts";
 import { descriptionVersions, writeDescription } from "../lib/items/description.ts";
 import { moveItem } from "../lib/items/move.ts";
 import { itemDetail, itemDto, itemExtras, listItems, projectKeys } from "../lib/items/query.ts";
-import { createItem, type ItemRow } from "../lib/items/write.ts";
+import { assigneeOfNew, createItem, type ItemRow } from "../lib/items/write.ts";
 import { ensureObject, objectRefOfKey } from "../lib/objects.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { publishProject } from "../lib/realtime.ts";
@@ -192,7 +192,7 @@ export function registerItemRoutes(v1: App, deps: AppDeps): void {
 		await checkRefs({ orgId: scope.org.id, projectId: scope.workspace.id }, body);
 		const from = await checkFrom(scope.workspace.id, body.from);
 		const key = (await projectKeys(db, [scope.workspace.id])).get(scope.workspace.id) ?? null;
-		const { row } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { ...values(body), title: body.title, ...(body.body?.trim() ? { body: body.body } : {}), createdBy: scope.auth.user.id }, (r) => itemDto(r, key));
+		const { row } = await createItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, { ...values(body), ...assigneeOfNew(scope.auth, body), title: body.title, ...(body.body?.trim() ? { body: body.body } : {}), createdBy: scope.auth.user.id }, (r) => itemDto(r, key));
 		// Made from a branch, a pull request or a message: the item links to it, "Started from" on its Linked panel.
 		if (from) {
 			const itemObject = await ensureObject(db, { kind: "item", refId: row.id, orgId: scope.org.id, projectId: scope.workspace.id, title: row.title });

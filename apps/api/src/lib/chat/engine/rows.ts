@@ -1,12 +1,13 @@
 import { RequestError } from "@yard/shared";
-import { type ChatQuestion, gitEventText } from "@yard/shared/chat";
-import type { Chat, ChatAction, ChatGitEvent, ChatMessage, ChatSummary, ChatContextLink, ChatFromChat, ChatPlace, QueueReason } from "@yard/shared/contract";
+import { activityText, type ChatQuestion, gitEventText } from "@yard/shared/chat";
+import type { AgentProvider, Chat, ChatAction, ChatGitEvent, ChatMessage, ChatSummary, ChatContextLink, ChatFromChat, ChatPlace, QueueReason } from "@yard/shared/contract";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { chat,chatMessage, type ChatMessageMeta, chatQueue, container, containerRepo, goal, repo, type TurnMode, workspace, workspaceRepo } from "../../../db/schema/index.ts";
 import type { ResolvedAgent } from "../../agents.ts";
 import { sheetAccess } from "../../workspace-scope.ts";
 import type { PromptLibrary, PromptLink, PromptWhere, PromptInput } from "../prompt.ts";
 import { familyOf } from "../../sub-projects.ts";
+import { attachmentsOf } from "../attach.ts";
 import { ChatEngineBase } from "./base.ts";
 import { type ChatRow, type MessageRow, type UserRow, TRANSCRIPT_MESSAGES, TRANSCRIPT_CHARS, TRANSCRIPT_MESSAGE_CHARS, FORK_DEPTH, withinBudget, shownBackground, isSheetChat } from "./helpers.ts";
 
@@ -413,8 +414,9 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 	async state(row: ChatRow): Promise<Chat> {
 		const fresh = (await this.byId(row.id)) ?? row;
 		const turn = this.live.get(row.id);
-		const { owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId } = await this.summary(fresh);
-		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, kind: fresh.kind, parentChatId: fresh.parentChatId, stepId: fresh.stepId, sourceSeq: fresh.sourceSeq, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, status: fresh.status, terminalPending: this.terminalAfter.has(row.id), ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
+		const { owner, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, title } = await this.summary(fresh);
+		const attached = (await attachmentsOf(this.deps.db, [fresh.id])).get(fresh.id) ?? [];
+		return { id: fresh.id, workspaceId: fresh.workspaceId, containerId: fresh.containerId, owner, kind: fresh.kind, parentChatId: fresh.parentChatId, stepId: fresh.stepId, sourceSeq: fresh.sourceSeq, forkedFrom, blockId, sheetId, blockTitle, docId, scope, scopeId, title, attached, status: fresh.status, terminalPending: this.terminalAfter.has(row.id), ...(await this.messages(row.id)), queue: await this.queue(row.id), live: turn ? this.toLive(turn) : null, background: fresh.background.map(shownBackground) };
 	}
 
 	/**
@@ -524,6 +526,14 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 
 	/** The running turn behind a box session (`claims.ref`): its chat and agent. Null once it has ended. */
+	/** The agent a chat's turn runs on now, and the step it is at; null while none runs. */
+	runningAgent(chatId: string): { provider: AgentProvider; model: string | null; step: string | null } | null {
+		const turn = this.live.get(chatId);
+		if (!turn?.agent || turn.finished) return null;
+		const step = turn.activity.findLast((a) => !a.parent);
+		return { provider: turn.agent.provider, model: turn.agent.model ?? null, step: step ? activityText(step) : null };
+	}
+
 	turnOf(turnId: string): { chatId: string; agent: ResolvedAgent | null; userId: string } | null {
 		for (const [chatId, turn] of this.live) if (turn.turnId === turnId && !turn.finished) return { chatId, agent: turn.agent, userId: turn.userId };
 		return null;

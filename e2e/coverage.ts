@@ -124,7 +124,7 @@ export const RULES: readonly Rule[] = [
 		],
 		run: "all",
 	},
-	{ why: "design tokens, base styles and the components every page is made of", paths: ["packages/shared/ui/*.css", "packages/shared/ui/*.svelte", "packages/shared/ui/*.ts", "packages/shared/ui/controls/**"], run: "all" },
+	{ why: "design tokens, base styles and the components every page is made of", paths: ["packages/pane/web/css/**", "packages/shared/ui/*.css", "packages/shared/ui/*.svelte", "packages/shared/ui/*.ts", "packages/shared/ui/controls/**"], run: "all" },
 
 	// --- pages outside a workspace ---------------------------------------------------------------------------------
 	{
@@ -190,7 +190,7 @@ export const RULES: readonly Rule[] = [
 			"apps/api/src/lib/automations/**",
 			"packages/shared/src/contract/automations.ts",
 		],
-		run: ["automations", ...PAGES],
+		run: ["automations", "agent-chats", ...PAGES],
 	},
 	{
 		why: "a prototype's page: its viewer, comments on a point or an area of a screen, Rounds, Refine and Implement, comments to items (A45–A47)",
@@ -308,6 +308,11 @@ export const RULES: readonly Rule[] = [
 		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
 	{ why: "comments on blocks, in the spec and on a project's objects", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["spec-flow", "comments"] },
+	{
+		why: "agent chats: what a chat is attached to, its cards, the Chats tab of Runs, an automation's chat, an item's Details and Plan",
+		paths: ["apps/web/src/lib/chat/{attached*,stage*,AttachedCard.svelte}", "apps/web/src/lib/runs/{agent-chats*,AgentChatsList.svelte}", "apps/web/src/routes/(app)/*/*/runs/chats/**", "apps/web/src/lib/items/{DetailsTab,PlanTab}.svelte", "apps/web/src/lib/items/plan.svelte.ts", "apps/api/src/v1/{agent-chats,automation-drafts}.ts", "apps/api/src/lib/chat/attach.ts", "apps/api/src/lib/automations/draft.ts", "packages/shared/src/contract/agent-chats.ts"],
+		run: ["agent-chats", "chat", "composer", "items", "automations"],
+	},
 	{ why: "the project home", paths: ["apps/web/src/lib/project-home/**", "apps/api/src/v1/project-home.ts"], run: ["project-page"] },
 	{ why: "the composer, the chat it sends in, an item's conversation and Plan it", paths: ["apps/web/src/lib/composer/**", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/items/{conversation*,item-work*,ItemConversation.svelte,work-api.ts}"], run: ["composer"] },
 	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "docs"] },

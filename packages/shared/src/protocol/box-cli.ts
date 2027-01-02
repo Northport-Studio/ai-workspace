@@ -11,7 +11,7 @@ import { TestConfigBody } from "../contract/tests.ts";
 import { CreateCronMonitorBody, CreateFlowBody, EnvVarName, PatchFlowBody, SourcePath } from "../contract/monitors.ts";
 import { SealedSecret } from "../contract/vault.ts";
 import { Need } from "../needs.ts";
-import { ExampleKind, ExampleViewerChoice, ResearchDepth, ResearchLayer, ResearchSourceKind } from "../contract/research.ts";
+import { ExampleKind, ExampleViewerChoice, ResearchDepth, ResearchLayer, ResearchSourceKind, SOURCE_TITLE_MAX } from "../contract/research.ts";
 
 /** Where requests go, under the box's run directory (`/run/yard` in a Docker box). */
 export const BOX_CLI_DIR = "cli";
@@ -40,8 +40,8 @@ const CommentThreadId = z.string().regex(/^cth_[A-Za-z0-9_-]{1,60}$/, "not a com
 
 /** A research doc as `yard research` names it: its `res_…` id, or (part of) its title. */
 const ResearchRef = z.string().trim().min(1).max(200);
-/** `--source "<title> <url>"`. */
-const BoxResearchSource = z.object({ title: z.string().trim().min(1).max(300), url: z.string().trim().max(2000).optional(), kind: ResearchSourceKind.optional() });
+/** `--source "<title> | <authors, year> | <what it shows> <url>"`; the title alone is enough. */
+const BoxResearchSource = z.object({ title: z.string().trim().min(1).max(SOURCE_TITLE_MAX), url: z.string().trim().max(2000).optional(), kind: ResearchSourceKind.optional() });
 
 /** `<repo>/<app>`. */
 const AppRef = z.object({ repo: RepoSlug, name: AppName });
@@ -176,6 +176,12 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	 * version; with `base`, refused when someone saved a newer one since. Not for a viewer. Answered as `BoxItem`.
 	 */
 	z.object({ op: z.literal("item.describe"), item: z.string().trim().min(1).max(64), markdown: z.string().max(100_000), base: z.number().int().min(0).optional() }),
+	/** `yard item create "<title>" [--file <md>] [--start]`: a new item of the project, this turn's chat attached to it; `start`: an agent starts on it. Not for a viewer. Answered as `BoxItem`. */
+	z.object({ op: z.literal("item.create"), title: z.string().trim().min(1).max(200), markdown: z.string().max(100_000).default(""), start: z.boolean().default(false) }),
+	/** `yard item attach <KEY-n>`: this turn's chat becomes that item's chat too. Answered as `BoxItem`. */
+	z.object({ op: z.literal("item.attach"), item: z.string().trim().min(1).max(64) }),
+	/** `yard automation create "<title>"`: an empty draft automation, off, this turn's chat attached to it. Answered as `BoxAutomation`. */
+	z.object({ op: z.literal("automation.create"), title: z.string().trim().min(1).max(80) }),
 	/** `yard chat list`: the chats of the workspace this person may write to (their own, and block and investigation chats), with what each is about. */
 	z.object({ op: z.literal("chat.list") }),
 	/**
@@ -451,8 +457,9 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({
 		op: z.literal("research.new"),
 		title: z.string().trim().min(1).max(200),
-		layer: ResearchLayer,
-		category: z.string().trim().min(1).max(200),
+		/** Left out, Yard chooses: `topic`, and a category the library has that the research names. */
+		layer: ResearchLayer.optional(),
+		category: z.string().trim().min(1).max(200).optional(),
 		tags: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
 		scope: z.enum(["project", "org"]).optional(),
 		summary: z.string().trim().max(2000).optional(),
@@ -460,7 +467,7 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 		sources: z.array(BoxResearchSource).max(200).optional(),
 		refreshDays: z.number().int().min(1).max(3650).optional(),
 	}),
-	z.object({ op: z.literal("research.update"), ref: ResearchRef, markdown: z.string().max(60_000), sources: z.array(BoxResearchSource).max(200).optional(), summary: z.string().trim().max(2000).optional() }),
+	z.object({ op: z.literal("research.update"), ref: ResearchRef, markdown: z.string().max(60_000), sources: z.array(BoxResearchSource).max(200).optional(), summary: z.string().trim().max(2000).optional(), category: z.string().trim().min(1).max(200).optional() }),
 	z.object({ op: z.literal("research.cite"), ref: ResearchRef, item: z.string().trim().max(40).optional(), file: ChatMessagePath.optional() }),
 	z.object({ op: z.literal("research.share"), ref: ResearchRef, scope: z.enum(["project", "projects", "org"]), projects: z.array(z.string().trim().min(1).max(64)).max(50).optional(), pinned: z.boolean().optional() }),
 	z.object({
@@ -522,9 +529,17 @@ export const BoxItem = z.object({
 	updatedAt: z.string().nullable(),
 	/** Whether `item.describe` saved a new version (false: the same text again). */
 	changed: z.boolean().optional(),
+	/** `item.create`: why an agent did not start on it, when it was asked to. */
+	notStarted: z.string().optional(),
+	/** Whether this turn's chat is attached to it now. */
+	attached: z.boolean().optional(),
 	url: z.string(),
 });
 export type BoxItem = z.infer<typeof BoxItem>;
+
+/** An automation as `yard automation create` prints it: its folder under `~/workspace`, and how it is written. */
+export const BoxAutomation = z.object({ id: z.string(), title: z.string(), slug: z.string(), path: z.string(), instructions: z.string(), url: z.string() });
+export type BoxAutomation = z.infer<typeof BoxAutomation>;
 
 /** One diff comment thread as `yard comments` prints it. */
 export const BoxCommentThread = z.object({

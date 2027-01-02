@@ -33,7 +33,8 @@
 		},
 		storage: chat.deps.storage,
 		org: () => chat.deps.org()?.id ?? null,
-		choice: () => composerModel().choice,
+		slug: () => org || null,
+		choice: (agent) => composerModel().choiceFor(agent),
 	});
 
 	$effect(() => {

@@ -9,12 +9,14 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { Icon } from "@yard/shared/ui";
+	import { writeText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import FoldersSheet from "#lib/inbox/FoldersSheet.svelte";
 	import InboxList from "#lib/inbox/InboxList.svelte";
 	import NewMessage from "#lib/inbox/NewMessage.svelte";
 	import ThreadPane from "#lib/inbox/ThreadPane.svelte";
 	import { InboxSystem, setInbox } from "#lib/inbox/inbox.svelte.ts";
 	import { inboxKey, viewById } from "#lib/inbox/inbox-model.ts";
+	import { getOpenPage } from "#lib/shell/panes/open-page.ts";
 	import { getShellState, hueOf } from "#lib/shell/shell.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
@@ -23,6 +25,7 @@
 
 	const shell = getShellState();
 	const orgs = getOrgState();
+	const openPage = getOpenPage();
 
 	const inbox = setInbox(
 		new InboxSystem({
@@ -88,6 +91,10 @@
 		return `/${org}/inbox${s ? `?${s}` : ""}`;
 	}
 
+	function copyLink(t: { id: string }) {
+		void writeText(new URL(`/${org}/inbox?t=${t.id}`, location.origin).href).then(() => toasts.show("Link copied"));
+	}
+
 	const typing = (el: EventTarget | null) => {
 		const node = el as HTMLElement | null;
 		return !!node && (node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) || !!node.closest("[role=dialog], [role=menu], .p-popover"));
@@ -136,7 +143,7 @@
 
 <div class={["inbox", { open: !!inbox.currentId, phone }]} data-inbox>
 	<div class="col">
-		<InboxList {inbox} {rulesHref} {phone} onnew={() => (composing = true)} onfolders={() => (foldersOpen = true)} onfolder={(id) => void goto(hrefOf(viewById(search.get("view")).id, id))} />
+		<InboxList {inbox} {rulesHref} {phone} onnew={() => (composing = true)} onfolders={() => (foldersOpen = true)} onfolder={(id) => void goto(hrefOf(viewById(search.get("view")).id, id))} onopentab={openPage && ((href) => openPage(href, "tab"))} oncopylink={copyLink} />
 		{#if phone && !inbox.selected.size}
 			<!-- Above the shell's Ask button, which sits over the tab bar's right end. -->
 			<button type="button" class="p-fab compose" aria-label="New message" data-tip="New message" onclick={() => (composing = true)} data-inbox="new"><Icon name="square-pen" class="p-i" /></button>

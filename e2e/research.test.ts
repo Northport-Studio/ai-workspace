@@ -7,13 +7,14 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, seededProject } from "./helpers.ts";
 
 /**
- * The research library (`/<org>/<KEY>/docs/research`): research filed through the API in one project (its layer,
- * category and sources) shows in that project's library; shared with a second project it shows there as "From <the
- * first>"; moved to the org it shows on the org's research page (`/<org>/all/docs/research`); its doc opens on the
- * Research tab; and an example built from a folder of the project opens in the example viewer, its files read through
- * the research's own file route.
+ * The research library (`/<org>/<KEY>/docs/research`): a topic typed into the page's one box starts an agent's chat and
+ * shows as being researched at once; research filed through the API in one project shows there by topic; shared with a
+ * second project it shows there as "From <the first>"; moved to the org it shows on the org's research page
+ * (`/<org>/all/docs/research`); its doc opens with its text, related research and sources; and an example built from a
+ * folder of the project opens in the example viewer, its files read through the research's own file route.
  *
- * Set YARD_E2E_SHOTS to keep the pictures (app-library, app-library-phone, app-org, app-doc, app-example).
+ * Set YARD_E2E_SHOTS to keep the pictures (app-empty, app-asked, app-library, app-library-phone, app-org, app-doc,
+ * app-doc-phone, app-example).
  */
 let e2e: E2E;
 let alex: Page;
@@ -50,7 +51,33 @@ afterAll(() => e2e?.stop());
 
 describe("the research library", () => {
 	test(
-		"research filed through the API shows in its project's library with its layer, category and sources",
+		"a topic typed into the box starts an agent's chat, shown as being researched on the page, and makes no item",
+		journey("research-ask", () => [alex], async () => {
+			const items = async () => (await e2e.api<{ items: unknown[] }>("alex", `/v1/projects/${a.id}/items`)).items.length;
+			const before = await items();
+			await alex.goto(libraryUrl(a.key), { waitUntil: "domcontentloaded" });
+			const box = alex.locator("[data-research-topic]");
+			await box.waitFor(T);
+			await alex.getByText("No research yet").waitFor(T);
+			await keepShot(alex, "app-empty");
+			await box.fill("Tides in shallow seas");
+			await box.press("Enter");
+			const chat = alex.locator("[data-research-asked] a", { hasText: "Tides in shallow seas" });
+			await chat.waitFor(T);
+			expect(await box.inputValue()).toBe("");
+			expect(new URL(alex.url()).pathname).toEndWith(`/${a.key}/docs/research`);
+			await keepShot(alex, "app-asked");
+			expect(await items()).toBe(before);
+
+			await chat.click();
+			await alex.waitForURL(/\/chat\/agent\/cht_/, T);
+			await alex.getByText("Research: Tides in shallow seas").first().waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"research filed through the API shows in its project's library under its topic, with its sources",
 		journey("research-file", () => [alex], async () => {
 			const filed = await e2e.api<{ id: string; docId: string; layer: string; category: string; sourceCount: number; sources: unknown[] }>("alex", `/v1/projects/${a.id}/research`, {
 				json: {
@@ -61,7 +88,7 @@ describe("the research library", () => {
 					summary: "Cascaded shadow maps keep near shadows sharp; four cascades cover a city block.",
 					markdown: "## Overview\n\nCascaded shadow maps split the view into slices.\n\n## Details\n\nFour cascades, 2048 px each.",
 					sources: [
-						{ title: "Cascaded Shadow Maps", url: "https://example.com/csm", kind: "paper" },
+						{ title: "Cascaded Shadow Maps | Dimitrov, 2007 | Splitting the view keeps near shadows sharp", url: "https://example.com/csm", kind: "paper" },
 						{ title: "Shadow techniques", url: "https://example.com/shadows", kind: "web" },
 					],
 				},
@@ -77,8 +104,13 @@ describe("the research library", () => {
 			const text = await row(alex).innerText();
 			expect(text).toContain(TITLE);
 			expect(text).toContain("2 sources");
-			expect(text).toContain(`${a.name} only`);
-			await alex.locator("[data-research-group='topic']").waitFor(T);
+			await alex.locator("[data-research-group='Rendering']").waitFor(T);
+			// A search that matches nothing says so; one that matches keeps the row.
+			const search = alex.getByPlaceholder("Search research");
+			await search.fill("nothing like it");
+			await alex.getByText("Nothing found").waitFor(T);
+			await search.fill("cascaded shadow");
+			await row(alex).waitFor(T);
 		}),
 		60_000,
 	);
@@ -98,7 +130,6 @@ describe("the research library", () => {
 			const phone = await (await e2e.context("alex", PHONE)).newPage();
 			try {
 				await phone.goto(libraryUrl(a.key), { waitUntil: "domcontentloaded" });
-				await phone.locator("[data-research-phone]").waitFor(T);
 				await row(phone).waitFor(T);
 				// The page fits the phone: nothing runs off to the side.
 				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
@@ -143,22 +174,46 @@ describe("the research library", () => {
 			expect(await note.locator("a").getAttribute("href")).toContain(`/docs/${moved.research.docId}`);
 
 			await alex.goto(libraryUrl("all"), { waitUntil: "domcontentloaded" });
-			await alex.locator(`[data-org-all] [data-research-row='${researchId}']`).waitFor(T);
-			expect(await alex.locator(`[data-org-all] [data-research-row='${researchId}']`).innerText()).toContain(TITLE);
+			await row(alex).waitFor(T);
+			expect(await row(alex).innerText()).toContain(TITLE);
 			await keepShot(alex, "app-org");
 		}),
 		60_000,
 	);
 
 	test(
-		"its doc opens on the Research tab, with the reader and its sources",
+		"its doc opens with its whole text, its neighbours as links and its sources, also by a link that names the research",
 		journey("research-doc", () => [alex], async () => {
-			await alex.locator(`[data-org-all] [data-research-row='${researchId}']`).click();
+			const near = await e2e.api<{ id: string }>("alex", `/v1/projects/${a.id}/research`, {
+				json: { title: "Percentage-closer filtering", category: "Filtering", summary: "How soft edges are made from hard shadow maps.", markdown: `Used with [[research:${researchId}]](${TITLE}).` },
+			});
+			// Filed while the page is open: it shows without a reload.
+			await alex.locator(`[data-research-row='${near.id}']`).waitFor(T);
+			await row(alex).click();
 			await alex.locator(`[data-research-doc='${researchId}']`).waitFor(T);
 			await alex.locator("[data-research-reader]").getByText("Cascaded shadow maps split the view into slices.").waitFor(T);
+			await alex.locator("[data-research-reader]").getByText("Four cascades, 2048 px each.").waitFor(T);
+			await alex.locator("[data-research-sources]").getByText("Splitting the view keeps near shadows sharp").waitFor(T);
+			await alex.locator("[data-research-neighbours] a", { hasText: "Percentage-closer filtering" }).waitFor(T);
 			await alex.locator("[data-doc-aside='research'] [data-research-aside]").waitFor(T);
 			await alex.locator("[data-research-sources]").getByText("Cascaded Shadow Maps").waitFor(T);
 			await keepShot(alex, "app-doc");
+
+			// The chip an agent leaves in a chat names the research; it leads to its doc, and from there back.
+			await alex.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/${a.key}/docs/${near.id}`, { waitUntil: "domcontentloaded" });
+			await alex.locator(`[data-research-doc='${near.id}']`).waitFor(T);
+			await alex.locator("[data-research-reader] .p-doc-text a", { hasText: TITLE }).click();
+			await alex.locator(`[data-research-doc='${researchId}']`).waitFor(T);
+
+			const phone = await (await e2e.context("alex", PHONE)).newPage();
+			try {
+				await phone.goto(alex.url(), { waitUntil: "domcontentloaded" });
+				await phone.locator("[data-research-neighbours]").waitFor(T);
+				expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+				await keepShot(phone, "app-doc-phone");
+			} finally {
+				await phone.close();
+			}
 		}),
 		60_000,
 	);

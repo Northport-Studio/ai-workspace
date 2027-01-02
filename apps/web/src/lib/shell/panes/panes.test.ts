@@ -32,38 +32,77 @@ describe("pane tabs", () => {
 		expect(p.focusedPane.tabs).toEqual(["a", "b", "c"]);
 	});
 
-	const sameApp = (app: string) => (open: string) => open.startsWith(app);
+	/** A fresh state gone through `keys` one by one. */
+	const through = (...keys: string[]) => {
+		const p = new PaneState({ storage: null });
+		for (const key of keys) p.navigate(key, { title: key });
+		return p;
+	};
 
-	test("moving around inside an app stays in its tab; another app gets its own", () => {
-		const p = withTabs("inbox/1", "docs/a");
-		p.navigate("docs/b", { title: "B" }, sameApp("docs"));
-		expect(p.focusedPane.tabs).toEqual(["inbox/1", "docs/b"]);
-		expect(p.active).toBe("docs/b");
-		// The app's tab is found when another is shown.
-		p.navigate("inbox/2", { title: "2" }, sameApp("inbox"));
-		expect(p.focusedPane.tabs).toEqual(["inbox/2", "docs/b"]);
-		expect(p.active).toBe("inbox/2");
-		p.navigate("files", { title: "Files" }, sameApp("files"));
-		expect(p.focusedPane.tabs).toEqual(["inbox/2", "docs/b", "files"]);
+	test("every navigation reuses the pane's one current tab, whatever app it goes to", () => {
+		const p = through("inbox/1", "docs/a", "files");
+		expect(p.focusedPane.tabs).toEqual(["files"]);
+		expect(Object.keys(p.info)).toEqual(["files"]);
+		expect(p.tabsOf(p.focusedPane)[0]).toMatchObject({ preview: true, pinned: false });
 	});
 
-	test("an open page is shown where it is, a pinned tab keeps its page, and a new tab is used once when asked for", () => {
-		const p = withTabs("docs/a", "docs/b");
-		p.navigate("docs/a", { title: "A" }, sameApp("docs"));
-		expect(p.focusedPane.tabs).toEqual(["docs/a", "docs/b"]);
+	test("a pinned tab keeps its page and its place; an open page is shown where it is", () => {
+		const p = through("docs/a");
+		p.pin();
+		p.navigate("inbox", { title: "Inbox" });
+		p.navigate("files", { title: "Files" });
+		expect(p.focusedPane.tabs).toEqual(["docs/a", "files"]);
+		p.navigate("docs/a", { title: "other" });
+		expect(p.focusedPane.tabs).toEqual(["docs/a", "files"]);
 		expect(p.active).toBe("docs/a");
-		const pinned = withTabs("docs/a");
-		pinned.togglePin("docs/a");
-		pinned.navigate("docs/b", { title: "B" }, sameApp("docs"));
-		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b"]);
-		pinned.openNext("tab");
-		pinned.navigate("docs/c", { title: "C" }, sameApp("docs"));
-		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b", "docs/c"]);
-		pinned.navigate("docs/d", { title: "D" }, sameApp("docs"));
-		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b", "docs/d"]);
-		pinned.openNext("right");
-		pinned.navigate("docs/e", { title: "E" }, sameApp("docs"));
-		expect(pinned.panes.map((x) => x.tabs)).toEqual([["docs/a", "docs/b", "docs/d"], ["docs/e"]]);
+		// From a pinned tab, the current one is still the one that changes.
+		p.navigate("runs", { title: "Runs" });
+		expect(p.focusedPane.tabs).toEqual(["docs/a", "runs"]);
+		expect(p.active).toBe("runs");
+	});
+
+	test("a tab asked for stays, once; asking for the page on screen keeps its tab", () => {
+		const p = through("a");
+		p.openNext("tab");
+		p.navigate("b", { title: "B" });
+		p.openedNext();
+		expect(p.focusedPane.tabs).toEqual(["a", "b"]);
+		expect(p.pinned).toEqual(["b"]);
+		p.navigate("c", { title: "C" });
+		expect(p.focusedPane.tabs).toEqual(["c", "b"]);
+		p.openNext("right");
+		p.navigate("d", { title: "D" });
+		expect(p.panes.map((x) => x.tabs)).toEqual([["c", "b"], ["d"]]);
+		// Each pane has a current tab of its own.
+		p.navigate("e", { title: "E" });
+		expect(p.panes.map((x) => x.tabs)).toEqual([["c", "b"], ["d", "e"]]);
+		p.openNext("tab");
+		p.openedNext();
+		expect(p.pinned).toContain("e");
+		p.navigate("f", { title: "F" });
+		expect(p.focusedPane.tabs).toEqual(["d", "e", "f"]);
+	});
+
+	test("a dragged tab stays, where it was dropped", () => {
+		const p = withTabs("a", "b");
+		p.navigate("c", { title: "C" });
+		p.drop("c", "p1", { before: "b" });
+		expect(p.tabsOf(p.focusedPane).map((t) => [t.id, t.pinned])).toEqual([["a", true], ["c", true], ["b", true]]);
+		p.drop("a", "p1");
+		expect(p.focusedPane.tabs).toEqual(["c", "b", "a"]);
+		expect(p.active).toBe("a");
+		p.navigate("d", { title: "D" });
+		expect(p.focusedPane.tabs).toEqual(["c", "b", "a", "d"]);
+	});
+
+	test("letting a pinned tab go makes it the current one in place of the one that was", () => {
+		const p = withTabs("a", "b");
+		p.navigate("c", { title: "C" });
+		p.togglePin("a");
+		expect(p.focusedPane.tabs).toEqual(["a", "b"]);
+		expect(p.active).toBe("a");
+		expect(p.reopen()).toBe("c");
+		expect(p.pinned).toEqual(["b", "c"]);
 	});
 
 	test("close others and close to the right leave the tab they were asked on", () => {
@@ -123,16 +162,12 @@ describe("pane tabs", () => {
 		expect(p.reopen()).toBe("b");
 	});
 
-	test("a pinned tab sits first, is not closed by close tab, and reopens pinned", () => {
-		const p = withTabs("a", "b", "c");
-		p.togglePin("c");
-		expect(p.tabsOf(p.focusedPane).map((t) => [t.id, !!t.pinned])).toEqual([["c", true], ["a", false], ["b", false]]);
-		expect(p.closeTab("c")).toBe(false);
-		expect(p.closeTab("c", { force: true })).toBe(true);
+	test("a pinned tab closes like any other, and reopens pinned", () => {
+		const p = withTabs("a", "b");
+		expect(p.closeTab()).toBe(true);
+		expect(p.pinned).toEqual(["a"]);
 		p.reopen();
-		expect(p.pinned).toEqual(["c"]);
-		p.togglePin("c");
-		expect(p.pinned).toEqual([]);
+		expect(p.pinned).toEqual(["a", "b"]);
 	});
 
 	test("dragging a tab to another pane, or to a pane's edge", () => {
@@ -177,17 +212,28 @@ describe("pane tabs", () => {
 		p.open("a", { title: "A", icon: "file" });
 		p.open("b", { title: "B" });
 		p.split("down");
-		p.togglePin("b");
 		expect(store.data.has(PANES_KEY)).toBe(true);
 		const q = new PaneState({ storage: store });
 		expect(q.panes.map((x) => x.tabs)).toEqual([["a"], ["b"]]);
 		expect(q.focused).toBe("p2");
 		expect(q.info.a).toEqual({ title: "A", icon: "file" });
-		expect(q.pinned).toEqual(["b"]);
+		expect(q.pinned).toEqual(["a", "b"]);
 		q.reset();
 		expect(q.panes).toHaveLength(1);
 		expect(q.focusedPane.tabs).toEqual(["a", "b"]);
 		store.setItem(PANES_KEY, "{not json");
 		expect(new PaneState({ storage: store }).panes).toHaveLength(1);
+	});
+
+	test("a pile of unpinned tabs saved before there was a current tab is the one each pane showed, and the pinned ones", () => {
+		const store = memory();
+		const pane = (id: string, tabs: string[], active: string | null) => ({ kind: "pane", id, tabs, active });
+		const info = Object.fromEntries(["a", "b", "c", "d", "e", "f"].map((k) => [k, { title: k }]));
+		store.setItem(PANES_KEY, JSON.stringify({ tree: { kind: "split", id: "s1", axis: "x", sizes: [0.5, 0.5], children: [pane("p1", ["a", "b", "c"], "b"), pane("p2", ["d", "e", "f"], "d")] }, focused: "p2", info, pinned: ["d"] }));
+		const p = new PaneState({ storage: store });
+		expect(p.panes.map((x) => [x.tabs, x.active])).toEqual([[["b"], "b"], [["d", "f"], "d"]]);
+		expect(p.focused).toBe("p2");
+		expect(p.pinned).toEqual(["d"]);
+		expect(Object.keys(p.info).sort()).toEqual(["b", "d", "f"]);
 	});
 });

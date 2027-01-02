@@ -26,7 +26,7 @@ async function yard(args: string[], setup?: (work: string) => void, stdin?: stri
 	const work = join(dir, "workspace");
 	mkdirSync(work, { recursive: true });
 	setup?.(work);
-	const env = { ...process.env, HOME: dir, YARD_BOX_SESSION: "e30.c2ln", YARD_RUN_DIR: dir, YARD_CLI_DIR: join(dir, "cli") };
+	const env = { ...process.env, HOME: dir, USERPROFILE: dir, YARD_BOX_SESSION: "e30.c2ln", YARD_RUN_DIR: dir, YARD_CLI_DIR: join(dir, "cli") };
 	const proc = Bun.spawn(["bun", YARD, ...args], { env, cwd: work, stdin: stdin === undefined ? "ignore" : new Blob([stdin]), stdout: "pipe", stderr: "pipe" });
 	const asked: Record<string, unknown>[] = [];
 	const relay = (async () => {
@@ -94,6 +94,14 @@ describe("yard research", () => {
 		const updated = await oneRequest(["research", "update", "res_1", "--file", "-", "--summary", "Revised"], undefined, "Revised text.");
 		expect(updated.request).toEqual({ op: "research.update", ref: "res_1", markdown: "Revised text.", summary: "Revised" });
 		expect(updated.stdout).toContain("res_1 is now v2");
+	}, 30_000);
+
+	test("new needs a title and the text only", async () => {
+		const made = await oneRequest(["research", "new", "Tides", "--file", "-", "--source", "Tides | Laplace, 1775 | The equations https://example.com/laplace"], undefined, "Tides [1].");
+		expect(made.request).toEqual({ op: "research.new", title: "Tides", markdown: "Tides [1].", sources: [{ title: "Tides | Laplace, 1775 | The equations", url: "https://example.com/laplace" }] });
+		// Where Yard filed it is said, so the agent can put it elsewhere.
+		expect(made.stdout).toContain("under Rendering/Shadows");
+		expect((await oneRequest(["research", "update", "res_1", "--file", "-", "--category", "Oceans"], undefined, "x")).request).toEqual({ op: "research.update", ref: "res_1", markdown: "x", category: "Oceans" });
 	}, 30_000);
 
 	test("share uses --to for projects", async () => {

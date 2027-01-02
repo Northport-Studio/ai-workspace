@@ -29,6 +29,7 @@ import { registerProjectTemplateRoutes } from "./project-templates.ts";
 import { registerProjectRoutes } from "./projects.ts";
 import { registerOrgHomeRoutes } from "./org-home.ts";
 import { registerProjectHomeRoutes } from "./project-home.ts";
+import { registerAgentChatRoutes } from "./agent-chats.ts";
 import { registerAgentWorkRoutes } from "./agent-work.ts";
 import { registerAutomationRoutes } from "./automations.ts";
 import { registerAutomationDraftRoutes } from "./automation-drafts.ts";
@@ -246,6 +247,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerProjectTemplateRoutes(v1, deps);
 	registerAutomationRoutes(v1, deps);
 	registerAutomationDraftRoutes(v1, deps);
+	registerAgentChatRoutes(v1, deps);
 	registerAgentWorkRoutes(v1, deps);
 	registerDocWorkRoutes(v1, deps);
 	registerDocEditRoutes(v1, deps);

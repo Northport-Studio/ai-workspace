@@ -29,7 +29,7 @@ export interface AskDeps {
 	/** The page's object. */
 	context: () => AskContext | null;
 	/** The agent and account questions go to (the composers' shared pick); null until the accounts are known. */
-	choice: () => { agent: string; accountId: string } | null;
+	choice: NonNullable<AgentDmDeps["choice"]>;
 	goto: (href: string) => void;
 	notify: (text: string, tone?: "default" | "error") => void;
 	storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
@@ -82,6 +82,7 @@ export class AskSession {
 			},
 			storage: deps.storage,
 			org: () => deps.org()?.id ?? null,
+			slug: () => deps.org()?.slug ?? null,
 			choice: deps.choice,
 			about: () => this.#about(),
 			onDemand: true,
@@ -91,7 +92,7 @@ export class AskSession {
 
 	/** Who answers. */
 	get agent(): string {
-		return this.#deps.choice()?.agent ?? "claude";
+		return this.#deps.choice(null)?.agent ?? "claude";
 	}
 
 	set draft(text: string) {

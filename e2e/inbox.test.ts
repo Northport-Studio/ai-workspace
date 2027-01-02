@@ -60,6 +60,11 @@ describe("inbox", () => {
 			await until("the Customers folder", () => row.page().locator("[data-inbox='folder'] option").allTextContents(), (names) => names.includes("Customers"), 20_000);
 			await keepShot(desk, "inbox-list");
 
+			// A right-click has the row's actions.
+			await row.click({ button: "right" });
+			for (const name of ["Open", "Done", "Archive", "Snooze", "Copy link"]) await desk.getByRole("menuitem", { name: new RegExp(`^${name}`) }).first().waitFor(T);
+			await desk.keyboard.press("Escape");
+
 			await row.click();
 			await desk.waitForURL(new RegExp(`[?&]t=${threadId}`), T);
 			const pane = desk.locator(`[data-thread-pane='${threadId}']`);

@@ -4,14 +4,15 @@
  */
 import type { IconName } from "@yard/shared/ui";
 
-export const ITEM_TABS = ["conversation", "plan", "changes", "outputs", "preview", "terminals", "runs", "more"] as const;
+export const ITEM_TABS = ["conversation", "details", "plan", "changes", "outputs", "preview", "terminals", "runs", "more"] as const;
 export type ItemTab = (typeof ITEM_TABS)[number];
 
 export const MORE_TABS = ["context", "files", "screens", "children", "crew", "mods"] as const;
 export type MoreTab = (typeof MORE_TABS)[number];
 
 export const TAB_LABELS: Record<ItemTab, { label: string; icon: IconName }> = {
-	conversation: { label: "Conversation", icon: "message-square" },
+	conversation: { label: "Chat", icon: "message-square" },
+	details: { label: "Details", icon: "file-text" },
 	plan: { label: "Plan", icon: "list-checks" },
 	changes: { label: "Changes", icon: "git-compare" },
 	outputs: { label: "Outputs", icon: "package" },
@@ -50,7 +51,7 @@ const NEEDS_BOX: ReadonlySet<ItemTab> = new Set(["changes", "outputs", "preview"
 export function shownTabs({ preview = true, box = true, split = false, outputs = false, current }: TabParts = {}): ItemTab[] {
 	return ITEM_TABS.filter((tab) => {
 		if (tab === "preview" && !preview) return false;
-		if (tab === current || tab === "conversation" || tab === "plan") return true;
+		if (tab === current || tab === "conversation" || tab === "details" || tab === "plan") return true;
 		if (tab === "runs" || (!box && NEEDS_BOX.has(tab))) return false;
 		return !split || tab === "changes" || (tab === "outputs" && outputs);
 	});
