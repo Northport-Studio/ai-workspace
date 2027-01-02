@@ -324,7 +324,8 @@ async function useTool(name: string, input: Record<string, unknown>, run: () => 
 
 const write = (path: string, content: string) =>
 	useTool("Write", { file_path: path, content }, () => {
-		mkdirSync(dirname(path) || ".", { recursive: true });
+		// Not for "." itself: Windows answers EEXIST for it.
+		if (!existsSync(dirname(path))) mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, content);
 	});
 
@@ -858,7 +859,7 @@ if (protoAsk && !protoAnswered && (latest ?? "").includes("No context was given"
 }
 if (protoAsk || protoRefine) {
 	const put = (path: string, data: string | Buffer) => {
-		mkdirSync(dirname(path), { recursive: true });
+		if (!existsSync(dirname(path))) mkdirSync(dirname(path), { recursive: true });
 		writeFileSync(path, data);
 	};
 	const page = (name: string, note: string) => `<!doctype html>\n<html lang="en">\n<head><meta charset="utf-8"><title>${name}</title><link rel="stylesheet" href="assets/app.css"></head>\n<body><main class="page"><h1>${name}</h1><p>${note}</p></main></body>\n</html>\n`;

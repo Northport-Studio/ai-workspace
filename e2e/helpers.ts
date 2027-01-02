@@ -1,81 +1,11 @@
 /**
- * What several journeys share: opening the workspace canvas, pointing at
- * blocks on it, and keeping a picture when a test fails.
+ * What several journeys share: opening a project's pages, writing in an editor,
+ * and keeping a picture when a test fails.
  */
 import type { Locator, Page } from "@playwright/test";
 import { type E2E, snapshotFailure, type Who } from "./harness.ts";
 
-/** A block drawn on the canvas itself (not a tile inside a context or container). */
-export const TOP = "[data-canvas-layer] > [data-bid]";
-/** The project's main canvas (the Canvas app, `/<org>/<KEY>/canvas`) once its document has arrived. */
-export const CANVAS_READY = "[data-canvas-app] [data-canvas][data-sync='synced'] [data-bid]";
-
 export const WIDE = { width: 1920, height: 1080 };
-
-/**
- * The seeded project's main canvas in the Canvas app. It opens at the old address (`/w/<workspace>/canvases/main`),
- * which redirects to `/<org>/<KEY>/canvas` (A77), so the journey follows the redirect too.
- */
-export async function openCanvas(e2e: E2E, who: Who, viewport?: { width: number; height: number }): Promise<Page> {
-	const context = await e2e.context(who, viewport);
-	const page = await context.newPage();
-	await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace/canvases/main")}`, { waitUntil: "domcontentloaded" });
-	try {
-		await page.waitForSelector(CANVAS_READY, { state: "attached", timeout: 20_000 });
-	} catch (err) {
-		// Often in a `beforeAll`, where no journey would keep what the page showed.
-		await snapshotFailure(`open-canvas-${who}`, [page]);
-		throw err;
-	}
-	return page;
-}
-
-/** Blocks on the canvas itself: a frame's members are drawn on it too, inside their frame. */
-export const topCount = (page: Page) => page.locator(`${TOP}:not([data-frame-member])`).count();
-export const blockWith = (page: Page, text: string) => page.locator(TOP, { hasText: text }).first();
-export const byId = (page: Page, id: string) => page.locator(`${TOP}[data-bid="${id}"]`);
-export const idOf = async (page: Page, text: string) => (await blockWith(page, text).getAttribute("data-bid"))!;
-
-/** Where a block is on the canvas, in canvas units (not screen pixels). */
-export const posOf = (page: Page, id: string) =>
-	byId(page, id).evaluate((el) => ({ x: parseFloat((el as HTMLElement).style.left), y: parseFloat((el as HTMLElement).style.top) }));
-
-/** Every block on the canvas with its place, as comparable strings. */
-export const layout = (page: Page) =>
-	page.locator(TOP).evaluateAll((els) => els.map((el) => `${el.getAttribute("data-bid")}@${(el as HTMLElement).style.left},${(el as HTMLElement).style.top}`).sort());
-
-/** The ids of the selected blocks. */
-export const selectionOf = (page: Page) =>
-	page.locator(TOP).evaluateAll((els) => els.filter((el) => el.hasAttribute("data-selected")).map((el) => el.getAttribute("data-bid")!).sort());
-
-/** Pan and zoom of the canvas. */
-export async function viewOf(page: Page): Promise<{ x: number; y: number; zoom: number }> {
-	const transform = await page.locator("[data-canvas-layer]").first().evaluate((el) => (el as HTMLElement).style.transform);
-	const m = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(transform);
-	if (!m) throw new Error(`unexpected canvas transform: ${transform}`);
-	return { x: Number(m[1]), y: Number(m[2]), zoom: Number(m[3]) };
-}
-
-export async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
-	await page.mouse.move(from.x, from.y);
-	await page.mouse.down();
-	await page.mouse.move(from.x + 6, from.y + 6, { steps: 2 });
-	await page.mouse.move(to.x, to.y, { steps: 12 });
-	await page.mouse.up();
-}
-
-/** A point on a block's label row: part of the block, not text and not a control. */
-export async function grip(block: Locator): Promise<{ x: number; y: number }> {
-	const box = await block.boundingBox();
-	if (!box) throw new Error("the block is not on screen");
-	return { x: box.x + box.width - 30, y: box.y + 14 };
-}
-
-export async function boxOf(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
-	const box = await locator.boundingBox();
-	if (!box) throw new Error("the element is not on screen");
-	return box;
-}
 
 /**
  * Puts the caret after the last character of `target` (a note's editor, or one paragraph of it)

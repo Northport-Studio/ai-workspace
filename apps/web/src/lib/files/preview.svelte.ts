@@ -75,6 +75,26 @@ async function errorCode(response: Response): Promise<string> {
 	}
 }
 
+/** Reads a file as text, at most `limit` bytes, shaped for drawing. Never throws: what went wrong is its `error`. */
+export async function readText(url: string, name: string, kind: PreviewKind, opts: { limit?: number; fresh?: boolean } = {}): Promise<TextPreview> {
+	try {
+		const response = await fetch(url, { credentials: "include", cache: opts.fresh ? "no-cache" : "default" });
+		if (!response.ok) throw Object.assign(new Error("unreadable"), { code: await errorCode(response) });
+		const { bytes, truncated } = await readHead(response, opts.limit ?? TEXT_PREVIEW_BYTES);
+		if (looksBinary(bytes)) return { status: "binary", text: "", truncated: false };
+		const text = decodeHead(bytes, truncated);
+		const entry: TextPreview = { status: "ready", text, truncated };
+		if (kind === "markdown") {
+			await highlightFences(text);
+			entry.html = renderMarkdown(text, { workspaceUrl: workspaceUrlFor(url) });
+		}
+		if (kind === "code") entry.lines = await highlightLines(text, name);
+		return entry;
+	} catch (err) {
+		return { status: "error", text: "", truncated: false, error: (err as { code?: string }).code ?? "network" };
+	}
+}
+
 /** The previews read in this tab, by file URL, and the files the runner said changed. */
 class FilePreviews {
 	readonly #text = new SvelteMap<string, TextPreview>();

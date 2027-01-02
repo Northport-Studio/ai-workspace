@@ -150,7 +150,7 @@ export const ModActionDef = z.object({
 	write: z.boolean().default(false),
 	/**
 	 * `false`: a write that does not ask first. Only a By Yard mod's, and only when its steps keep to the store
-	 * (`query`, `create`, `set`, `kv`, `fail`, `return`): Studio's flag, for project agents that show work as they go.
+	 * (`query`, `create`, `set`, `kv`, `fail`, `return`): for project agents that show work as they go.
 	 */
 	asks: z.boolean().default(true),
 	/** Agents may call it as a tool (`yard mod run`). Default: yes. */
@@ -256,7 +256,7 @@ export const oauthRefreshName = (provider: string) => `${oauthSecretName(provide
 
 /**
  * A row a mod adds to the workspace's navigation: the sidebar (its places at the top, or More), ⌘K's "Go to", and the
- * phone's bar. It opens one of the mod's pages: an address under the workspace (`/calendar`).
+ * phone's bar. It opens one of the mod's pages: an address under the workspace (`/board`).
  */
 export const ModNavRow = z
 	.object({
@@ -264,11 +264,11 @@ export const ModNavRow = z
 		label: z.string().min(1).max(40),
 		/** An icon of Yard's set (`calendar`, `zap`…); the mod's own icon when left out. */
 		icon: z.string().max(40).optional(),
-		/** The address it opens under the workspace (`/calendar`); a query may follow (`/inbox?filter=messages`). */
-		page: z.string().regex(/^\/[\w\-/.~%]*(\?[\w\-=&.%]*)?$/, "an address under the workspace: /calendar").max(200),
+		/** The address it opens under the workspace (`/board`); a query may follow (`/inbox?filter=messages`). */
+		page: z.string().regex(/^\/[\w\-/.~%]*(\?[\w\-=&.%]*)?$/, "an address under the workspace: /board").max(200),
 		/** `top`: one of the sidebar's places, under Search; `more`: a row of More in workspace (the default). */
 		where: z.enum(["top", "more"]).default("more"),
-		/** More's group it goes in: 1 the planning one (Calendar, Plan, Actions), 2 the workspace's (Monitors, Apps). */
+		/** More's group it goes in: 1 the planning one (Plan, Actions), 2 the workspace's (Monitors, Apps). */
 		group: z.number().int().min(1).max(2).default(1),
 		/** Rows sort by it, then by label. */
 		order: z.number().int().min(0).max(1000).default(100),
@@ -556,9 +556,12 @@ export const FeatureState = z
 		key: z.enum(FEATURES),
 		name: z.string(),
 		description: z.string(),
-		/** On here: the project's own switch, else the org's, else on. */
+		/**
+		 * On here: the project's own switch, else the org's, else on. Photos without a switch is off, unless the project
+		 * has photos or albums: `enabled` is then true with `org` false and `project` null.
+		 */
 		enabled: z.boolean(),
-		/** The org's switch (on without one). */
+		/** The org's switch (without one: on, and off for Photos). */
 		org: z.boolean(),
 		/** The project's own switch; null when it follows the org, or when no project was asked about. */
 		project: z.boolean().nullable(),
@@ -571,7 +574,7 @@ export const FeatureStateList = z.object({ features: z.array(FeatureState) }).me
 export type FeatureStateList = z.infer<typeof FeatureStateList>;
 export const SetFeatureBody = z
 	.object({
-		/** On or off; null takes a project's own switch away (it follows the org again), or turns the org's back on. */
+		/** On or off; null takes a project's own switch away (it follows the org again), or puts the org's back to its default. */
 		enabled: z.boolean().nullable(),
 		/** The project (its id) to switch it for; left out, the org. */
 		project: z.string().nullable().optional(),

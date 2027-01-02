@@ -1,7 +1,7 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { Run, RunKpis } from "@yard/shared/contract";
-import { dayRows, delta, diagnosed, diskGauge, failingTests, failingText, failureRate, loadGauge, runsByProject, quietSpans, rangeLabel, runRow, filterKinds, parseViewQuery, percentText, rangeOf, tilesOf, viewQueryOf } from "./kpis.ts";
+import { dayRows, delta, diagnosed, diskGauge, failingTests, failingText, failureRate, loadGauge, runsByProject, quietSpans, rangeLabel, runLinks, runRow, filterKinds, parseViewQuery, percentText, rangeOf, tilesOf, viewQueryOf } from "./kpis.ts";
 
 const totals = (over: Partial<RunKpis["current"]> = {}): RunKpis["current"] => ({ total: 0, succeeded: 0, failed: 0, successRate: null, medianDurationMs: null, costCents: 0, ...over });
 const kpis = (current: Partial<RunKpis["current"]>, previous: Partial<RunKpis["current"]>, series: RunKpis["series"] = []): RunKpis => ({
@@ -10,6 +10,15 @@ const kpis = (current: Partial<RunKpis["current"]>, previous: Partial<RunKpis["c
 	current: totals(current),
 	previous: totals(previous),
 	series,
+	kinds: [],
+});
+
+test("a run's row leads to its chat, its number to the run, and its chip to what it works for", () => {
+	const at = { org: "northport", scope: "all", projects: new Map([["p1", "SHED"]]) };
+	const run = (over: Partial<Run>) => runLinks({ id: "run_1", projectId: "p1", chatId: null, about: null, ...over } as Run, at);
+	expect(run({})).toEqual({ href: "/northport/all/runs/run_1", runHref: "/northport/all/runs/run_1", about: null });
+	expect(run({ chatId: "cht_1", about: { kind: "item", id: "itm_1", key: "SHED-4", title: "Ferry" } })).toMatchObject({ href: "/northport/chat/agent/cht_1", runHref: "/northport/all/runs/run_1", about: { id: "SHED-4", href: "/northport/SHED/items/SHED-4" } });
+	expect(run({ about: { kind: "doc", id: "doc_1", key: null, title: "Plan" } }).about).toMatchObject({ id: null, title: "Plan", href: "/northport/SHED/docs/doc_1" });
 });
 
 describe("delta", () => {

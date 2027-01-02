@@ -22,6 +22,8 @@ beforeAll(async () => {
 	e2e = await startE2E();
 	const project = await seededProject(e2e);
 	key = project.key;
+	// Photos is off in a project until somebody turns it on (or it has photos already).
+	await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/features/photos`, { method: "PUT", json: { enabled: true, project: project.id } });
 	const made = await e2e.api<{ id: string }>("alex", `/v1/projects/${project.id}/albums`, { method: "POST", json: { title: "Site visit" } });
 	albumId = made.id;
 }, 180_000);

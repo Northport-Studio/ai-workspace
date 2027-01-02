@@ -59,6 +59,8 @@ describe("org home", () => {
 		expect(chrome.items).toEqual([{ key: "home-projects", label: "2 projects · 3 worktrees", icon: "box" }]);
 		expect(chrome.sections?.map((s) => s.label)).toEqual(["Projects", "Shared across the org", "Machines"]);
 		expect(chrome.sections?.[0]?.rows[0]).toMatchObject({ label: "Web", href: "/acme/WEB", hue: 1, count: "WEB" });
+		// Not the apps the sidebar lists already.
+		expect(chrome.sections?.[1]?.rows.map((r) => r.key)).toEqual(["integrations", "github"]);
 		expect(chrome.sections?.[1]?.rows.at(-1)).toMatchObject({ label: "GitHub · northport", status: "ok" });
 		expect(chrome.sections?.[2]?.rows[0]).toMatchObject({ label: "gpu-box", icon: "server", count: "offline" });
 		const thin = homeChrome("acme", { ...(home as object), projects: [project()], shared: null, machines: [] } as never, () => null);
@@ -84,7 +86,7 @@ describe("org home", () => {
 		expect(NEW_PROJECT_ROWS.find((r) => r.id === "repos")?.hint).toBe("Each gets a worktree");
 		expect(Object.fromEntries(NEW_OTHER_ROWS.map((r) => [r.id, newHref("acme", r.id)]))).toEqual({
 			automation: "/acme/all/automations?new=1",
-			agent: "/acme/settings/models",
+			agent: "/acme/settings/agents",
 			folder: "/acme/all/files?new=folder",
 			upload: "/acme/all/files?upload=1",
 			repo: "/acme/settings/integrations",

@@ -5,6 +5,7 @@ import { OBJECT_FILE_MAX_BYTES, OBJECT_TREE_MAX_FILES } from "@yard/shared/proto
 import { listDir, readFile, statPath } from "../fs/ops.ts";
 import { safeList, safeRead } from "../fs/safe.ts";
 import { RpcError } from "../rpc.ts";
+import { LANDED_KINDS, originOf } from "./origin.ts";
 import { type BundleAt, bundleFile, entryType, existingBundle, isReadOnly, parseByFormat } from "./validate.ts";
 
 const IDENTITY_MAX_BYTES = 1024 * 1024;
@@ -22,6 +23,7 @@ export function bundleInfo(home: string, at: BundleAt): BundleInfo {
 	const obj = fields && typeof fields === "object" ? fields : {};
 	const title = typeof obj.title === "string" && obj.title.trim() ? obj.title.trim() : typeof obj.name === "string" && obj.name ? obj.name : at.stem;
 	const madeBy = ObjectOrigin.safeParse(obj.madeBy);
+	const from = LANDED_KINDS.includes(at.kind) ? (originOf(home, at.path)?.slug ?? null) : null;
 	const moved = obj.movedTo as { id?: unknown; projectId?: unknown } | undefined;
 	const archived = obj.archived === true;
 	return {
@@ -34,6 +36,7 @@ export function bundleInfo(home: string, at: BundleAt): BundleInfo {
 		id: typeof obj.id === "string" ? obj.id.slice(0, 64) : null,
 		mtimeMs,
 		broken: raw === null || data === null || (checked !== null && !checked.ok),
+		...(from ? { from } : {}),
 		archived,
 		movedTo: archived && moved && typeof moved.id === "string" && typeof moved.projectId === "string" ? { id: moved.id.slice(0, 64), projectId: moved.projectId.slice(0, 64) } : null,
 	};

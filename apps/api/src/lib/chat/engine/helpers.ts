@@ -1,5 +1,6 @@
+import { redact } from "@yard/shared/redact";
 import { formatDuration, memoryKillText } from "@yard/shared";
-import { keepsDocs, DEFAULT_FILING_RULES, docSlugs, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
+import { keepsDocs, DEFAULT_FILING_RULES, docFilePaths, folderCounts, readBlocks, readDocs, readSettings } from "@yard/shared/canvas";
 import type { ChatQuestion } from "@yard/shared/chat";
 import type { AgentChoice, AgentLimitWindow, AgentTodo, BackgroundProcess, ChatBackgroundProcess, ChatActivity, ChatLoadNotice, ChatMemoryNotice, ChatSubagent, ChatSummary, ChatContextDoc, ChatContextLink, ContextEntity, ChatFromChat, ChatPlace, ChatScopeKind, PrototypePrefs, QueueReason } from "@yard/shared/contract";
 import type { AgentTerminalParams, AgentTurnParams, LoadPolicy } from "@yard/shared/protocol";
@@ -10,6 +11,7 @@ import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { type StatsRead, statsReadLine } from "../../monitors/context.ts";
 import type { TabBlock } from "../context.ts";
 import type { PromptLibrary } from "../prompt.ts";
+import { DOC_LAYOUT_V1, type DocLayout } from "../../make-doc.ts";
 
 export type ChatRow = typeof chat.$inferSelect;
 export type MessageRow = typeof chatMessage.$inferSelect;
@@ -201,6 +203,8 @@ export interface LiveTurn {
 	activity: ChatActivity[];
 	/** Subagents the agent handed work to; their steps are in `activity` with a `parent`, their text in their own `text`. */
 	subagents: ChatSubagent[];
+	/** How many of `blocks` were there at the turn's last step of its own: what follows is its answer. */
+	answerFrom?: number;
 	/** Characters of tool input and output kept so far, against `MAX_TOOL_TEXT`. */
 	toolText: number;
 	todos: AgentTodo[];
@@ -248,6 +252,13 @@ export interface LiveTurn {
 	events?: Promise<void>;
 }
 
+/** What the agent wrote after its last step, else its last words; without the offers it made (they are on the message). */
+export function closingWords(turn: Pick<LiveTurn, "blocks" | "answerFrom">): string | undefined {
+	const after = turn.blocks.slice(turn.answerFrom ?? 0).join("\n\n");
+	const text = after.trim() ? after : (turn.blocks.at(-1) ?? "");
+	return redact(text.replace(/```json chat-actions[\s\S]*?(```|$)/g, "")).trim() || undefined;
+}
+
 export interface TurnEnd {
 	chat: ChatRow;
 	mode: TurnMode;
@@ -260,6 +271,9 @@ export interface TurnEnd {
 	todos: AgentTodo[];
 	/** The turn was cut off, and Yard queued its continuation. */
 	continues: boolean;
+	/** The agent, and its closing words: what it wrote after its last step (Markdown, redacted). Absent: none. */
+	provider?: string;
+	answer?: string;
 	/** The agent account ran out of AI usage: the turn waits (held) and runs again once usage is back. Not an error. */
 	held: boolean;
 	/** The turn's own id, the queued message it ran (the id `send` answered), and the turn it carried on, if it did. */
@@ -278,13 +292,13 @@ export function filedFolders(doc: Y.Doc): Map<string, string | null> {
 }
 
 /** A document that keeps docs, as the prompt describes it: its docs and their files, its folders, and its filing rules. */
-export function docsLibrary(doc: Y.Doc, prefix: string, workspaceRules?: string): PromptLibrary | null {
+export function docsLibrary(doc: Y.Doc, prefix: string, workspaceRules?: string, docsAt: DocLayout = DOC_LAYOUT_V1): PromptLibrary | null {
 	if (!keepsDocs(doc)) return null;
 	const docs = readDocs(doc);
-	const slugs = docSlugs(docs);
+	const files = docFilePaths(docs, docsAt.layout, docsAt.bundles);
 	const blocks = readBlocks(doc);
 	return {
-		docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: `${prefix}docs/${slugs.get(d.id)}.md` })),
+		docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: `${prefix}${files.get(d.id)}` })),
 		folders: folderCounts(blocks),
 		uploads: blocks.filter((b) => b.filed === false && !b.archived).length,
 		// The rules are the workspace's (set on its Uploads page); a doc from before that keeps its own until they are set.

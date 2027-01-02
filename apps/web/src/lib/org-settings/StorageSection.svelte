@@ -30,7 +30,7 @@
 	};
 </script>
 
-<div class="flex w-full min-w-0 max-w-[640px] flex-col gap-3" data-page="settings-storage">
+<div class="flex w-full min-w-0 flex-col gap-3" data-page="settings-storage">
 	<SettingsHeading first title="Persistent storage" description="Where workspace files live durably. Computers write here continuously; the API hands out signed upload URLs." />
 
 	{#if !orgState.isAdmin}

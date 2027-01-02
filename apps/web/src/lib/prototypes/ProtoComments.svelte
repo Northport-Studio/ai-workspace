@@ -1,206 +1,196 @@
 <!--
-	A round's comments (A46): in time order, each with its moment (a chip that moves the playhead there) or its pin's
-	number, the words and replies, Resolve, and a box to pick it for pins → items. The composer at the foot comments
-	at the playhead ("Comment at 0:12"); Pin drops one on the screen. Stateless: `ProtoReview` holds the threads, the
-	drafts and the picks.
+	A round's comments (A46), as they were written: each with its number (the one on its pin), the screen it is on (a
+	press shows it there), the words and answers, Resolve, and Make item. The box at the foot comments on the whole
+	screen looked at. Stateless: `ProtoReview` holds the threads and the drafts.
 -->
 <script lang="ts">
-	import { Avatar, Button, Checkbox, CommentComposer, EmptyState, Icon } from "@yard/shared/ui";
-	import type { ProtoNote } from "./proto-review.svelte.ts";
-	import { clock } from "./prototypes-list.svelte.ts";
+	import { timeAgo } from "@yard/shared";
+	import { Avatar, CommentComposer, EmptyState, Icon, IconButton } from "@yard/shared/ui";
+	import { WHOLE, type ProtoNote } from "./proto-review.svelte.ts";
 
 	interface Props {
 		notes: readonly ProtoNote[];
-		/** The playhead, in ms: what the composer comments at. */
-		t: number;
-		round: number | null;
-		/** Comments are taken (a bundle); a canvas block's prototype is not. */
+		/** What the screen looked at is called: what the box at the foot comments on. */
+		screen: string | null;
+		/** Comments are taken; a prototype made before bundles takes none. */
 		enabled?: boolean;
 		focused?: string | null;
 		drafts: Readonly<Record<string, string>>;
-		/** `start:new:time`, `reply:<id>`, `resolve:<id>` while one is sent. */
+		/** `start:new:whole`, `reply:<id>`, `resolve:<id>` while one is sent. */
 		busy?: string | null;
 		error?: string | null;
 		showResolved?: boolean;
 		resolvedCount?: number;
-		picked?: readonly string[];
-		/** Items made from comments, by thread: a link on the comment. */
+		/** Items made from comments, by thread. */
 		made?: Readonly<Record<string, { key: string; href: string }>>;
-		/** Making items of the picked ones. */
-		making?: boolean;
-		pinning?: boolean;
+		/** The thread an item is being made of. */
+		making?: string | null;
 		ongo?: (threadId: string) => void;
 		ondraft?: (key: string, text: string) => void;
 		oncomment?: () => void;
 		onreply?: (threadId: string) => void;
 		onresolve?: (threadId: string, resolved: boolean) => void;
-		onpick?: (threadId: string) => void;
-		onpickall?: (on: boolean) => void;
-		onmakeitems?: () => void;
+		onmakeitem?: (threadId: string) => void;
 		onshowresolved?: (on: boolean) => void;
-		onpin?: (on: boolean) => void;
 	}
 
-	let {
-		notes,
-		t,
-		round,
-		enabled = true,
-		focused = null,
-		drafts,
-		busy = null,
-		error = null,
-		showResolved = false,
-		resolvedCount = 0,
-		picked = [],
-		made = {},
-		making = false,
-		pinning = false,
-		ongo,
-		ondraft,
-		oncomment,
-		onreply,
-		onresolve,
-		onpick,
-		onpickall,
-		onmakeitems,
-		onshowresolved,
-		onpin,
-	}: Props = $props();
+	let { notes, screen, enabled = true, focused = null, drafts, busy = null, error = null, showResolved = false, resolvedCount = 0, made = {}, making = null, ongo, ondraft, oncomment, onreply, onresolve, onmakeitem, onshowresolved }: Props = $props();
 
-	const open = $derived(notes.filter((n) => !n.thread.resolved));
-	const allPicked = $derived(open.length > 0 && open.every((n) => picked.includes(n.thread.id)));
-	const draft = $derived(drafts["new:time"] ?? "");
-
-
+	let list = $state<HTMLElement>(); // ui-state: the list's element, to scroll a comment into sight
+	// A pin pressed on the stage brings its comment into sight, moving only the list.
+	$effect(() => {
+		const row = focused ? list?.querySelector<HTMLElement>(`[data-proto-note="${CSS.escape(focused)}"]`) : null;
+		if (row && list) {
+			const top = row.offsetTop - list.offsetTop;
+			if (top < list.scrollTop || top + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - 8);
+		}
+	});
 </script>
 
-<section class="p-thread proto-comments" aria-label="Comments" data-proto-comments>
-	<header class="p-thread-head">
-		<Icon name="message-square" size="sm" />
-		<span>Comments{round ? ` · round ${round}` : ""}</span>
-		<span class="p-c3">{open.length}</span>
-		<span class="grow"></span>
-		{#if resolvedCount}
-			<button type="button" class="p-tbtn" aria-pressed={showResolved} onclick={() => onshowresolved?.(!showResolved)}>{showResolved ? "Hide" : "Show"} {resolvedCount} resolved</button>
-		{/if}
-	</header>
-
+<section class="comments" aria-label="Comments" data-proto-comments>
 	{#if !enabled}
-		<p class="p-c3 note">This prototype is still a block of the canvas: it takes comments once its project is moved to bundles.</p>
+		<p class="p-c3 quiet">This prototype is of an older kind and takes no comments. Ask an agent for a new one to review it here.</p>
 	{:else}
-		{#if open.length}
-			<div class="picks">
-				<Checkbox checked={allPicked} mixed={!allPicked && picked.length > 0} label="Pick every comment" onchange={(on) => onpickall?.(on)} />
-				<span class="p-c3">{picked.length ? `${picked.length} picked` : "Pick comments to make items"}</span>
-				<span class="grow"></span>
-				<Button size="sm" icon="list-todo" disabled={!picked.length} loading={making} onclick={() => onmakeitems?.()} data-proto-make-items>Make {picked.length > 1 ? `${picked.length} items` : "item"}</Button>
-			</div>
-		{/if}
-		<ol class="list">
+		<ol class="list" bind:this={list}>
 			{#each notes as note (note.thread.id)}
 				{@const id = note.thread.id}
-				<li class="note-row" class:is-focus={focused === id} class:is-resolved={note.thread.resolved} data-proto-note={id}>
-					<div class="row-head">
-						{#if !note.thread.resolved}<Checkbox checked={picked.includes(id)} label="Pick comment {note.n}" onchange={() => onpick?.(id)} />{/if}
-						<span class="p-badge {note.kind === 'pin' ? 'accent' : 'outline'} num" title={note.kind === "pin" ? "A pin on the screen" : "A moment of the round"}>{#if note.kind === "pin"}<Icon name="map-pin" size="xs" />{/if}{note.n}</span>
-						{#if note.at !== null}
-							<button type="button" class="p-badge outline time" title="Play from here" onclick={() => ongo?.(id)} data-proto-time>{clock(note.at * 1000)}</button>
-						{/if}
-						{#if made[id]}<a class="p-badge outline" href={made[id]!.href}>{made[id]!.key}</a>{/if}
-						<span class="grow"></span>
-						<button type="button" class="p-ib sm" aria-label={note.thread.resolved ? "Reopen" : "Resolve"} title={note.thread.resolved ? "Reopen" : "Resolve"} disabled={busy === `resolve:${id}`} onclick={() => onresolve?.(id, !note.thread.resolved)}>
-							<Icon name={note.thread.resolved ? "rotate-ccw" : "check"} size="sm" />
+				<li class="note" class:is-focus={focused === id} class:is-resolved={note.thread.resolved} data-proto-note={id}>
+					<div class="head">
+						<button type="button" class="where" title="Show it on the screen" onclick={() => ongo?.(id)} data-proto-go>
+							<span class="num" class:pin={!!note.area}>{note.n}</span>
+							<span class="p-ell">{note.itemName ?? "The round"}</span>
 						</button>
+						{#if made[id]}<a class="p-badge outline" href={made[id]!.href}>{made[id]!.key}</a>
+						{:else if !note.thread.resolved}<IconButton label="Make item" size={24} disabled={making === id} onclick={() => onmakeitem?.(id)} data-proto-make-item><Icon name="list-todo" size="sm" /></IconButton>{/if}
+						<IconButton label={note.thread.resolved ? "Reopen" : "Resolve"} size={24} disabled={busy === `resolve:${id}`} onclick={() => onresolve?.(id, !note.thread.resolved)}><Icon name={note.thread.resolved ? "rotate-ccw" : "check"} size="sm" /></IconButton>
 					</div>
 					{#each note.thread.comments.filter((c) => !c.deleted) as c (c.id)}
-						<div class="p-comment" class:is-resolved={note.thread.resolved}>
-							<Avatar name={c.author?.name ?? "Someone"} size={22} />
-							<div class="p-comment-meta"><b>{c.author?.name ?? "Someone"}</b></div>
-							<div class="p-comment-body">{c.body}</div>
+						<div class="said">
+							<Avatar name={c.author?.name ?? "Someone"} size={20} />
+							<div class="words">
+								<div><b>{c.author?.name ?? "Someone"}</b> <span class="p-c3">{c.createdAt ? timeAgo(c.createdAt) : ""}</span></div>
+								<div class="body">{c.body}</div>
+							</div>
 						</div>
 					{/each}
 					{#if focused === id && !note.thread.resolved}
-						<div class="reply" data-proto-reply>
-							<CommentComposer draft={drafts[id] ?? ""} sendLabel="Reply" placeholder="Reply, @ to ask an agent" busy={busy === `reply:${id}`} ondraft={(text) => ondraft?.(id, text)} onsend={() => onreply?.(id)} />
-						</div>
+						<div data-proto-reply><CommentComposer draft={drafts[id] ?? ""} sendLabel="Reply" placeholder="Reply, @ to ask an agent" busy={busy === `reply:${id}`} ondraft={(text) => ondraft?.(id, text)} onsend={() => onreply?.(id)} /></div>
 					{/if}
 				</li>
 			{:else}
-				<li class="empty"><EmptyState title="No comments on this round" icon="message-square">Pause where something is off and comment at that moment, or drop a pin on the screen.</EmptyState></li>
+				<li class="empty"><EmptyState title="No comments on this round" icon="message-square">Press Comment (C), then click the screen or drag over the part you mean.</EmptyState></li>
 			{/each}
+			{#if resolvedCount}
+				<li class="resolved"><button type="button" class="p-tbtn" aria-pressed={showResolved} onclick={() => onshowresolved?.(!showResolved)}>{showResolved ? "Hide" : "Show"} {resolvedCount} resolved</button></li>
+			{/if}
 		</ol>
-		{#if error}<div class="p-alert danger" role="alert">{error}</div>{/if}
-		<div class="composer" data-proto-composer>
-			<CommentComposer {draft} sendLabel="Comment at {clock(t)}" placeholder="Comment at {clock(t)}, @ to ask an agent" busy={busy === "start:new:time"} ondraft={(text) => ondraft?.("new:time", text)} onsend={() => oncomment?.()}>
-				{#snippet extra()}
-					<button type="button" class="p-tbtn" class:on={pinning} aria-pressed={pinning} title="Drop a pin on the screen (P)" onclick={() => onpin?.(!pinning)} data-proto-pin><Icon name="map-pin" size="sm" />Pin</button>
-				{/snippet}
-			</CommentComposer>
-		</div>
+		{#if error}<div class="p-alert danger error" role="alert">{error}</div>{/if}
+		{#if screen}
+			<div class="foot" data-proto-composer>
+				<CommentComposer draft={drafts[WHOLE] ?? ""} sendLabel="Comment" placeholder="Comment on {screen}" busy={busy === `start:${WHOLE}`} ondraft={(text) => ondraft?.(WHOLE, text)} onsend={() => oncomment?.()} />
+			</div>
+		{/if}
 	{/if}
 </section>
 
 <style>
-	.proto-comments {
+	.comments {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
 		min-height: 0;
 	}
-	.grow {
-		flex: 1;
-	}
-	.note {
+	.quiet {
 		margin: 0;
-		padding: 12px;
-	}
-	.picks {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 12px;
-		border-bottom: 1px solid var(--line);
+		padding: 12px 14px;
 	}
 	.list {
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		overflow: auto;
-		min-height: 0;
 		flex: 1;
+		min-height: 0;
 	}
-	.note-row {
-		padding: 4px 0;
+	.note {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 10px 14px 12px;
 		border-bottom: 1px solid var(--line);
 	}
-	.note-row.is-focus {
+	.note.is-focus {
 		background: var(--select-soft);
 	}
-	.note-row.is-resolved {
+	.note.is-resolved {
 		opacity: 0.6;
 	}
-	.row-head {
+	.head {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		padding: 4px 12px 0;
+		gap: 4px;
+	}
+	.where {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex: 1;
+		min-width: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text-2);
+		text-align: left;
+		cursor: pointer;
+	}
+	.where:hover {
+		color: var(--text);
 	}
 	.num {
-		gap: 2px;
+		flex: none;
+		min-width: 20px;
+		height: 20px;
+		padding: 0 5px;
+		border-radius: 999px;
+		background: var(--sunken);
+		color: var(--text-2);
+		font-size: var(--text-xs); /* tokens-allow: a pin's number */
+		font-weight: 600;
+		line-height: 20px;
+		text-align: center;
 	}
-	.time {
-		cursor: pointer;
-		font-variant-numeric: tabular-nums;
+	.num.pin {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
-	.reply {
-		margin-top: 8px;
+	.said {
+		display: flex;
+		gap: 8px;
+		min-width: 0;
 	}
-	.composer {
-		padding: 10px 12px;
+	.words {
+		min-width: 0;
+		flex: 1;
+	}
+	.body {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	.empty,
+	.resolved {
+		padding: 12px 14px;
+	}
+	.error {
+		margin: 8px 14px;
+	}
+	.foot {
+		flex: none;
+		padding: 10px 14px;
 		border-top: 1px solid var(--line);
 	}
-	.empty {
-		padding: 12px;
-	}
-	.on {
-		color: var(--accent-text);
+	@media (max-width: 640px) {
+		.list {
+			overflow: visible;
+		}
 	}
 </style>

@@ -14,6 +14,7 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { windowsTools } from "../apps/web/scripts/stack.ts";
 import { type E2E, snapshotFailure, startE2E, until } from "./harness.ts";
 import { keepShot, WIDE } from "./helpers.ts";
 
@@ -58,10 +59,10 @@ async function startRunner(token: string): Promise<{ stop(): Promise<void> }> {
 	const { Runner } = await import(join(src, "runner.ts"));
 	const { loadConfig } = await import(join(src, "config.ts"));
 	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-first-run-")));
-	const next = new Runner(
-		loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0", RUNNER_LAYOUT_V2_NEW_HOMES: "1" }),
-		{ docTimings: { materializeMs: 100 } },
-	);
+	const windows = process.platform === "win32";
+	const config = loadConfig({ RUNNER_DATA_DIR: dataDir, ...(windows ? { RUNNER_MODE: "direct" } : { RUNNER_DRIVER: "process" }), RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0", RUNNER_LAYOUT_V2_NEW_HOMES: "1" });
+	if (windows) await windowsTools(dataDir, config);
+	const next = new Runner(config, { docTimings: { materializeMs: 100 } });
 	const link = next.connect(e2e.apiUrl, token);
 	await link.waitUntilConnected(10_000);
 	return { stop: () => next.stop() };
@@ -73,7 +74,7 @@ describe("first run", () => {
 		expect(connect.verifyUrl).toContain(`/connect?code=${connect.code}`);
 		const next = `/connect?code=${connect.code}`;
 		// The connect page asks a signed-out person to sign in; a new one signs up on the way back to it.
-		const page: Page = await e2e.open(null, `/signup?next=${encodeURIComponent(next)}`, WIDE, { docs: true, places: true });
+		const page: Page = await e2e.open(null, `/signup?next=${encodeURIComponent(next)}`, WIDE);
 		try {
 			await page.waitForSelector("form[data-page='signup']", T);
 			await keepShot(page, "w14-start-01-signup");

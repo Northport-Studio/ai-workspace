@@ -16,7 +16,7 @@ import { remoteRun, runMove } from "../../db/schema/remote.ts";
 import type { run } from "../../db/schema/runs.ts";
 import { testRun } from "../../db/schema/tests.ts";
 import { ensureObject } from "../objects.ts";
-import { runDto } from "./query.ts";
+import { runDtos } from "./query.ts";
 
 type Row = typeof run.$inferSelect;
 const LOG_LINES = 400;
@@ -32,7 +32,7 @@ const step = (s: Partial<RunStep> & Pick<RunStep, "id" | "label" | "kind" | "sta
 const ACTION_STATUS: Record<string, RunStep["status"]> = { pending: "pending", running: "running", waiting: "running", passed: "done", failed: "failed", skipped: "skipped", not_run: "skipped" };
 
 export async function runDetail(db: Db, row: Row): Promise<RunDetail> {
-	const out: RunDetail = { run: runDto(row), chatId: null, containerId: null, objectId: null, machineName: null, command: null, steps: [], log: { lines: [], total: 0 }, artifacts: [], failures: [], moves: [] };
+	const out: RunDetail = { run: (await runDtos(db, [row]))[0]!, chatId: null, containerId: null, objectId: null, machineName: null, command: null, steps: [], log: { lines: [], total: 0 }, artifacts: [], failures: [], moves: [] };
 	if (row.machineId) out.machineName = (await db.select({ name: machine.name, displayName: machine.displayName }).from(machine).where(eq(machine.id, row.machineId)).then((r) => (r[0] ? (r[0].displayName ?? r[0].name) : null))) ?? null;
 	// Its comments hang on its object, made the first time the page is opened.
 	if (row.projectId) out.objectId = await ensureObject(db, { kind: "run", refId: row.id, orgId: row.orgId, projectId: row.projectId, title: `Run #${row.number} ${row.title}` });

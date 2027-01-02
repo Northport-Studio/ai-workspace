@@ -94,6 +94,13 @@ describe("automations.run", () => {
 		expect(out.outcomes[1]).toMatchObject({ status: "skipped", skipReason: "stopped" });
 	});
 
+	test("the saved flow runs, not what an agent wrote over flow.yaml since", async () => {
+		write(flow(`  - { id: disk, name: Written since, type: script, run: "true" }`));
+		const saved = { schema: "yard/flow@1", name: "release", title: "Release", steps: [{ id: "saved", name: "Saved", type: "script", run: "true" }] };
+		const out = await run("run_9", { flow: saved });
+		expect([out.source, ...out.outcomes.map((o) => o.id)]).toEqual(["bundle", "saved"]);
+	});
+
 	test("a bundle that does not validate is refused; without flow.yaml the index's copy runs", async () => {
 		write("schema: yard/flow@1\nname: release\ntitle: x\nsteps: []\n");
 		await expect(run("run_7")).rejects.toThrow(/steps/);

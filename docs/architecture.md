@@ -53,8 +53,6 @@ workspace home mounted at `/home/<workspace user>`.
   actions/                          the workspace's actions, a git repo: one folder per action
     <slug>/action.yaml              (its manifest) and its scripts; .toolbox/ holds install scripts
   files/                            folders actions, projects and agents share (files/builds/, …)
-  studio/                           the Studio agent's work: clips/, voice/, capture/, graphics/,
-    videos/<slug>/                  and one folder per video (plan.md, renders); media is left out of history
   .yard/toolbox/                    programs the toolbox installed (bin/ on every step's PATH)
   .yard/action-runs/<run>/          a run: action/ (its version's files), inputs/, home/
   .yard/action-state/<slug>/<step>/ folders a step keeps between runs (a sign-in)
@@ -156,7 +154,11 @@ applied as a single ProseMirror transaction, and between a note and the
 canvas (`apps/web/src/lib/canvas/note-dnd.ts`) as a single transaction on
 the collaborative document, which the canvas's undo takes back in one step.
 
-The workspace canvas's Undo and Redo span two histories: this session's own
+A project's **canvas document** (`ws:<id>`, `packages/shared/src/canvas`) is where docs, prototypes, stats and notes are
+kept as blocks. It has no page of its own: the Canvas app and an item's Canvas tab were removed, what was placed there
+stays in the document, and `yard-canvas` still writes to it.
+
+The canvas document's Undo and Redo span two histories: this session's own
 steps (a `Y.UndoManager`, gone when the canvas is closed) and the saved git
 history. Whichever happened last is taken back first, by timestamp
 (`apps/web/src/lib/canvas/timeline.ts`). Commits the person made since the
@@ -271,37 +273,25 @@ an event dead after five failures. Kinds with a table of their own (projects, ta
 read-only adapters (`adapters.ts`) instead of being copied. Routes: `/v1/workspaces/{ws}/entities`
 and `/v1/component-types`.
 
-### Studio (a feature mod on the store)
-
-The Studio (`mods/studio`, feature `studio`) has no tables or routes of its own: its six kinds
-(`studio.showcase`, `video`, `output`, `template`, `clip`, `phrase`) are entities, and the core
-`Source` component records where footage came from (build, commit, project, recipe). Its actions set
-`asks: false`, which a By Yard mod may use only for actions whose steps stay in the store (`query`,
-`create`, `set`, `kv`, `fail`, `return`): they run without an approval. The org's Showcase setting
-and design brief are mod kv (`scope: org`); `studio.flag` reads the setting and refuses with
-Showcase off. Projects link assets by tag (`project:<id>`), never by copy, and the `project.tab`
-view lists them. The web page (`apps/web/src/lib/studio`) marks outdated footage when the Library
-opens: clips on a build older than the newest get a tag, and the outputs of unpublished videos that
-use them need a look, with the reason.
-
 ## Links, search, items, inbox and runs
 
-Everything a team makes is an entity (`item:<KEY-n>`, `doc:<id>`, `cycle:<id>`, `calendar-entry:<id>`,
+Everything a team makes is an entity (`item:<KEY-n>`, `doc:<id>`, `cycle:<id>`,
 `conversation:<id>`, `conversation-message:<id>`, `inbox:<thread>`, `run:<id>`, `person:<id>`, `date:<yyyy-mm-dd>`,
 files, pull requests), and these Postgres tables relate them across apps:
 
 | Table | What it holds | Written by | Read by |
 | --- | --- | --- | --- |
-| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, items, calendar entries; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
-| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the project), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs, comments, messages, items, cycles, calendar entries, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K and `yard search` share |
+| `entity_link` (`db/schema/link.ts`) | One link between two things, with the `relation` (`mentions`, `references`, `attached`, `started_from`) and the `origin_key` where it was made | `lib/links.ts` `replaceLinks` per origin: doc saves (`lib/doc-links.ts`, once writing pauses), comments, messages, items; `POST /links` (Attach) | `GET /links?ref=` (the Linked panel), filtered by what the caller may open |
+| `search_document` (`db/schema/search.ts`) | One row per thing: title, plain text (200 KB cap), `visible_to` (null: the project), a weighted `tsvector` and trigram titles | The entity system `core.search` (`lib/entities/systems.ts`), fed by `entityChanged`/`entityRemoved` from docs, comments, messages, items, cycles, monitors, uploads; `lib/search-index.ts` backfills what existed | `GET /entities/search` (`lib/entities/search.ts`), which ⌘K and `yard search` share |
 | `item`, `item_relation`, `item_queue` (`db/schema/item.ts`) | The work of a project, numbered `KEY-n` from `project.item_seq`: what was a container and what was a task, as one row; its relations (`blocks`, `relates`, `duplicates`, `follows`, across projects of one org) and its place in the start queue | `v1/items.ts` (make, change, move, trash), `v1/item-relations.ts`, `v1/item-work.ts` (start, queue, stop, hand over, approve the plan, through `lib/items/work.ts`); `lib/items/sync.ts` dual-writes from containers and tasks | Items (`/<org>/<KEY>/items`, `/<org>/all/items`), an item's page, the org and project homes, Ask |
 | `inbox_thread`, `inbox_entry`, `inbox_message`, `inbox_source`, `inbox_rule`, `inbox_folder` (`db/schema/inbox.ts`) | One thread per subject (an agent asking, a mention, a review, CI, an automation, client mail), shared by its audience (a person, a project, the org); each person's own copy (read, archived, snoozed, filed); mail sources, rules and folders | `lib/inbox/deliver.ts` `deliver`, called by each producer in `lib/inbox/produce.ts` (`notify` hands every notification over); mail through `POST /v1/hooks/mail/<token>` (`v1/inbound-mail.ts`), then the rules (`lib/inbox/rules.ts`) | `v1/inbox.ts`: the Inbox (`/<org>/inbox`) and the bell; `inbox.entry` on each person's topic |
 | `run`, `run_annotation` (`db/schema/runs.ts`) | One index row per run of any kind (`agent`, `test`, `deploy`, `automation`, `check`, `remote`, `merge`), pointing back at its own table by `(source_table, source_id)`, with its project, item, machine and why it failed (`diagnose.ts`) | `reportRun` in `lib/runs/ingest.ts`, one writer per source: chat turns (`lib/runs/chat-turns.ts`, `chat_turn` + `<chat>:<turn>`), test runs, remote runs, automation and action runs, merges | `v1/runs.ts`: Runs (`/<org>/<KEY>/runs`, `/<org>/all/runs`: overview, Running, Tests, Merge queue, a run's page), with KPIs and a CSV export |
 | `conversation*` (`db/schema/conversation.ts`) | Direct messages, channels, a project's shared conversation and each person's Ask conversation; messages with `seq`, threads, reactions, read position per member | `v1/conversations.ts`, `lib/conversations.ts`, `v1/ask.ts` | Chat (`/<org>/chat`); members only (a project conversation: the project); events `conversation.*` go to members |
-| `cycle`, `calendar_entry` (`db/schema/{plan,calendar}.ts`) | A project's cycles and each person's calendar | `v1/{cycles,calendar}.ts` | Items › Cycles and Calendar; the calendar adds cycle key dates and my items' due dates without storing them |
+| `cycle` (`db/schema/plan.ts`) | A project's cycles | `v1/cycles.ts` | Items › Cycles |
+| `calendar_entry` (`db/schema/calendar.ts`) | Each person's entries in the calendar that was removed | Nothing | Nothing: kept until someone approves dropping it; its links and search rows are never shown |
 
 Rules: a link, a search row, an inbox thread or a run is never shown to someone who may not open its project or
-its other end (private calendar entries, conversations they are not in); a run or an item of a project the caller
+its other end (conversations they are not in); a run or an item of a project the caller
 cannot open is not found, like one that does not exist. An origin replaces only its own rows, so removing a mention
 removes its link; `attached` rows go only through Detach. An item is found by anything people or old links call it
 (`lib/items/resolve.ts`: its id, `KEY-n` also under an old project key, `T-42`, an old task or container id or slug);
@@ -344,11 +334,11 @@ $effect(() => {
   `<app>.<what>`; registering the same source again replaces its chips, and the newest source's chips come first.
 - The person can drop a chip for the next question (struck through in the "Looking at" row, restorable); dropped
   chips come back once the question is sent.
-- The question goes to `POST /v1/orgs/{org}/ask` (`apps/api/src/v1/ask.ts`) with the chips as `lookingAt`: it finds
-  or makes the caller's Ask conversation (an org channel named `ask` with only its owner in it) and stores the refs
-  as the conversation's links; the message names them (`About [[item:ENG-12]](Fix login)`). **Open in Chat**
-  (`POST /v1/ask/{id}/promote`) names the conversation after its first question and it becomes an ordinary Chat
-  conversation; the next question starts a new Ask.
+- The question starts an ordinary chat with an agent, working in the project's folder (`AskSession`,
+  `apps/web/src/lib/ask/ask-panel.svelte.ts`, over the same `AgentDmSystem` as Chat); the message names the chips
+  (`About [[item:ENG-12]](Fix login)`). No item is made unless the agent makes one. **Open in Chat** opens the same
+  chat in Chat; **New** starts another. `POST /v1/orgs/{org}/ask` (`apps/api/src/v1/ask.ts`) stays for pages loaded
+  before an update; the web no longer calls it.
 - Nothing else is needed for a page to be askable: no dock, no page chat. Components stay stateless; the
   registration lives in the route or the page's system.
 

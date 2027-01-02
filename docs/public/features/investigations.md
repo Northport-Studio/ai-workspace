@@ -5,7 +5,7 @@ description: A question an agent answers by reading your repositories, with the 
 section: How-to
 group: Plan in docs
 order: 24
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - packages/shared/src/contract/investigation.ts
   - apps/api/src/v1/investigations.ts
@@ -40,7 +40,7 @@ The repositories the agent reads are the repositories in the context
 context, it reads none, except a repository the question names; when the answer needs another one, it asks
 before reading it, as an open question or a question card. See
 [which repositories the agent reads](agents.md#which-repositories-the-agent-reads).
-Files you attach go with the question only: they are not put in a doc or on a canvas.
+Files you attach go with the question only: they are not put in a doc.
 
 ## The doc
 
@@ -52,11 +52,6 @@ agent fills:
    that prove it as a reference to the repository file.
 3. **Open questions**: a checklist of what the code could not settle and
    what a person has to decide.
-
-When the evidence is spatial (many excerpts side by side, a flow, groups of
-files), the agent also makes a [canvas](canvas.md#canvas-page) for it
-and embeds it in the doc, under What it found. Most investigations have no
-canvas.
 
 The doc is an ordinary doc: edit it, comment on it, reference it from
 another doc, or use it as context for work. From the doc's **Start work**
@@ -73,7 +68,7 @@ and open questions. It does not start another doc.
 
 - An investigation reads the project's copies of the repositories, which are read-only.
   It makes no item, no branch, no worktree and no pull request.
-- It writes only to its own doc, and to a canvas it makes for that doc.
+- It writes only to its own doc.
 - It runs with your agent account, like any chat. The agent and model are
   the ones the request names, or the project's defaults.
 

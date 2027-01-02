@@ -5,7 +5,7 @@
  */
 import type { ItemSummary } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
-import { reasonLabel } from "./format.ts";
+import { reasonLabel, stateWords } from "./format.ts";
 import type { WorkContainer } from "./views/projects-table.ts";
 import type { ItemTab } from "./tabs.ts";
 
@@ -19,6 +19,8 @@ export interface RowAction {
 export interface RowWork {
 	/** The agent's provider (`claude`), for its mark; null with no agent yet. */
 	provider: string | null;
+	/** Where it stands in plain words, and how far along: "Working · 3 of 5", "Ready for review", "Not started". */
+	state: string;
 	/** "Claude · running tests · 3 of 5": the agent and what it does now; null when nothing runs. */
 	step: string | null;
 	/** Done, 0 to 100, from its progress file or its plan; null without either. */
@@ -72,7 +74,8 @@ export function rowWork(item: ItemSummary, container: WorkContainer | null, queu
 	let note: string | null = null;
 	if (item.status === "queued") note = item.statusReason === "held" ? "held by a usage limit" : queuedBefore ? `after ${queuedBefore}` : "next free slot";
 	else if (item.status === "planned" && !provider && !item.assigneeAgentId) note = "no agent yet";
-	return { provider, step, progress, diff, action, note };
+	const count = container && item.status === "agents_working" ? stepCount(container) : null;
+	return { provider, state: [stateWords(item), count].filter(Boolean).join(" · "), step, progress, diff, action, note };
 }
 
 /** For each queued row, the queued row ahead of it: the list's queued items, oldest first. */

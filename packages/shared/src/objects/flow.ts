@@ -171,7 +171,9 @@ export const flowJsonSchema = (): Record<string, unknown> => z.toJSONSchema(Flow
 export function parseFlow(raw: unknown): { flow: FlowBundle; problems: [] } | { flow: null; problems: string[] } {
 	const r = FlowBundle.safeParse(raw);
 	if (r.success) return { flow: r.data, problems: [] };
-	return { flow: null, problems: r.error.issues.map((i) => `${i.path.length ? `${i.path.join(".")}: ` : ""}${i.message}`) };
+	// An empty list in plain words: people read these on the automation's row.
+	const said = (i: (typeof r.error.issues)[number]) => (i.code === "too_small" && i.origin === "array" ? `needs at least ${Number(i.minimum) === 1 ? "one" : i.minimum}` : i.message);
+	return { flow: null, problems: r.error.issues.map((i) => `${i.path.length ? `${i.path.join(".")}: ` : ""}${said(i)}`) };
 }
 
 /** Every secret name and login the flow's steps use (what `automation_secret_use` and `login_vault_use` index). */

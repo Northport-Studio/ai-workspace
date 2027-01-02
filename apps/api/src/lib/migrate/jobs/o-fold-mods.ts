@@ -1,7 +1,7 @@
 /**
  * O35: every install of a folded By Yard mod (`@yard/shared/mod` FOLDED_MODS: tickets, plan, health-checks, actions,
  * docs, prototypes, hosting, running, everything) carries `folded_into`, and each place plan was installed has a
- * calendar install too. It runs the same fold an org admin can (`lib/mods/fold.ts`), for the mods the org has rows of
+ * calendar install too (not since the calendar was removed). It runs the same fold an org admin can (`lib/mods/fold.ts`), for the mods the org has rows of
  * that are not yet marked. Rows are kept (the core apps' importers read the mod's `mod_kv`), nothing is deleted, and a
  * re-run finds nothing to do. Runs before `legacy-archive`.
  */

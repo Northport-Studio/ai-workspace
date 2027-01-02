@@ -6,6 +6,7 @@
 <script lang="ts">
 	import type { HostedApp } from "@yard/shared/contract";
 	import { Button, EmptyState, Icon, IconButton, Menu, MenuDivider, MenuItem, Skeleton, Table, type TableColumn } from "@yard/shared/ui";
+	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
 	import { hueOf } from "#lib/shell/chip/objects.ts";
 	import { PERSISTENCE_WORDS, STATUS_LOOK, uptimeBars, uptimeLow, uptimeText } from "./hosted.ts";
 
@@ -37,9 +38,10 @@
 		onmove?: (app: HostedApp) => void;
 		onask?: (app: HostedApp) => void;
 		ondelete?: (app: HostedApp) => void;
+		oncopylink?: (app: HostedApp) => void;
 	}
 
-	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, href, compact = false, onselect, onredeploy, onstop, ondeploy, onlogs, onrestart, canMove, onmove, onask, ondelete }: Props = $props();
+	let { apps, selected = null, loading = false, error = null, busy = null, noRunner = false, filtered = false, showProject = true, href, compact = false, onselect, onredeploy, onstop, ondeploy, onlogs, onrestart, canMove, onmove, onask, ondelete, oncopylink }: Props = $props();
 
 	const columns: TableColumn[] = [
 		{ key: "app", label: "App" },
@@ -51,12 +53,19 @@
 	];
 
 	// The ⋯ menu's button and its app while it is open.
-	let menu = $state<{ anchor: HTMLElement; app: HostedApp } | null>(null); // ui-state: which row's ⋯ menu is open, and where it hangs
+	let menu = $state<{ anchor: HTMLElement; app: HostedApp; point?: MenuPoint } | null>(null); // ui-state: which row's menu is open, and where it hangs
 	const restarted = (app: HostedApp) => app.status === "crashing" || !!app.error;
 
 	function toggle(event: MouseEvent, app: HostedApp) {
 		event.stopPropagation();
 		menu = menu?.app.id === app.id ? null : { anchor: event.currentTarget as HTMLElement, app };
+	}
+	/** A right-click on a row opens the same menu, at the pointer. */
+	function oncontextmenu(event: MouseEvent) {
+		const row = (event.target as Element | null)?.closest<HTMLElement>("[data-app-row], tr[data-id]");
+		const app = row && apps.find((a) => a.id === (row.dataset.appRow ?? row.dataset.id));
+		const at = app && contextMenuAt(event);
+		if (at) menu = { anchor: row, app, point: at.point };
 	}
 	function run(call: ((app: HostedApp) => void) | undefined) {
 		const app = menu?.app;
@@ -71,8 +80,9 @@
 
 {#if menu}
 	{@const app = menu.app}
-	<Menu anchor={menu.anchor} label="{app.title} actions" placement="bottom-end" onclose={() => (menu = null)} data={{ "data-app-menu": app.id }}>
+	<Menu anchor={menu.anchor} point={menu.point} label="{app.title} actions" placement="bottom-end" onclose={() => (menu = null)} data={{ "data-app-menu": app.id }}>
 		{#if app.url}<MenuItem icon="external-link" onselect={() => run((a) => window.open(a.url!, "_blank", "noopener"))}>Open app</MenuItem>{/if}
+		{#if oncopylink}<MenuItem icon="link" onselect={() => run(oncopylink)}>Copy link</MenuItem>{/if}
 		{#if onlogs}<MenuItem icon="scroll-text" onselect={() => run(onlogs)}>Logs</MenuItem>{/if}
 		{#if onrestart}<MenuItem icon="rotate-cw" onselect={() => run(onrestart)}>Restart</MenuItem>{/if}
 		{#if onredeploy}<MenuItem icon="rocket" onselect={() => run(onredeploy)}>Deploy again…</MenuItem>{/if}
@@ -101,7 +111,7 @@
 		{/if}
 	</EmptyState>
 {:else if compact}
-	<div class="p-card">
+	<div class="p-card" role="presentation" {oncontextmenu}>
 		<ul class="p-list lined" aria-label="Hosted apps" data-apps-list>
 			{#each apps as app (app.id)}
 				{@const look = STATUS_LOOK[app.status]}
@@ -119,7 +129,7 @@
 		</ul>
 	</div>
 {:else}
-	<div class="p-card">
+	<div class="p-card" role="presentation" {oncontextmenu}>
 		<Table {columns} rows={apps as HostedApp[]} selected={selected ? [selected] : []} onselect={(id) => onselect?.(id)} class="tall" label="Hosted apps" data-apps-list>
 			{#snippet cell(app, column)}
 				{#if column.key === "app"}

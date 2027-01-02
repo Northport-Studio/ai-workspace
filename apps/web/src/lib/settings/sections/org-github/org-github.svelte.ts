@@ -1,6 +1,6 @@
 /**
- * Org → GitHub app (O12): the Yard app's installations for this org, and who pushes as whom.
- * Pushes no project names an account for go out as the person's default GitHub account; with none, as this app.
+ * GitHub, "For everyone" (O12): the Yard app's installations for this org. Who pushes as whom is said once, in the
+ * person's own part (`../github-accounts`).
  */
 import { goto } from "$app/navigation";
 import { page } from "$app/state";
@@ -23,13 +23,6 @@ export class OrgGithubSystem {
 
 	get isAdmin(): boolean {
 		return this.orgState.isAdmin;
-	}
-
-	/** Who your pushes go out as here, in words. */
-	get pushNote(): string {
-		const me = this.github.me;
-		if (me?.connected && me.login) return `Your pushes go out as @${me.login}, your default GitHub account, unless a project picks another.`;
-		return this.github.installations.length ? "You have no GitHub account linked: your pushes go out as this organization's Yard app." : "Link a GitHub account, or install the Yard app, so agents can push.";
 	}
 
 	mount = () => {

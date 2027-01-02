@@ -36,7 +36,8 @@ describe("a project in the shell", () => {
 			const old = `/${org}/w/${e2e.seeded.workspace!.slug}`;
 			const cases: [string, string][] = [
 				["", ""],
-				["/canvases/main", "/canvas"],
+				// The canvas was removed: its addresses open the project.
+				["/canvases/main", ""],
 				["/projects", "/items"],
 				["/tickets", "/items"],
 				["/docs", "/docs"],

@@ -2,7 +2,10 @@
  * Every settings section (plan O §2.4, O9): its id, level, title, the words "Find a setting" knows it by, whether only
  * org admins may open it, and what draws it.
  *
- * Addresses (the route contract): the You and Org sections are `/[org]/settings/<id>`, one flat list of ids; a
+ * What both a person and the org have settings for (GitHub, Features, API keys …) is one section, level `shared`, whose
+ * page has two `parts`: "For you" and "For everyone in <org>". A project's own settings stay with the project.
+ *
+ * Addresses (the route contract): every section but a project's is `/[org]/settings/<id>`, one flat list of ids; a
  * project's are `/[org]/[KEY]/settings/<id>`. Old ids and the old dialogs' tabs go to these by the redirect table
  * (`@yard/shared/redirects`: `settings-section`, `settings-account`, `settings-project`).
  *
@@ -15,13 +18,13 @@ import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
 import type { SettingsTab } from "./tabs.ts";
 
-export type SettingsLevel = "you" | "org" | "project";
+export type SettingsLevel = "you" | "shared" | "org" | "project";
 
 /**
  * What the page hands the section's component. `system`: the system `draw.system` makes for it (as `system`), with
  * `orgState` and `ctx`.
  */
-export type SectionInput = "user" | "appearance" | "none" | "org" | "org-integrations" | "org-usage" | "system";
+export type SectionInput = "none" | "org" | "system";
 
 /** What a section's system is made from (`draw.system`): the org, the project in scope, and the page's form slot. */
 export interface SectionContext {
@@ -38,6 +41,23 @@ export interface SectionSystemModule {
 	create: (ctx: SectionContext) => object;
 }
 
+/** The component that draws a section or a part of one, loaded when it opens, and what it is handed. */
+export interface SectionDraw {
+	input: SectionInput;
+	load: () => Promise<{ default: Component<any> }>;
+	system?: () => Promise<SectionSystemModule>;
+}
+
+/** One part of a `shared` section: the person's own settings, or the org's. */
+export interface SectionPart {
+	whose: "you" | "org";
+	/** One line under "For you" or "For everyone in <org>". */
+	note: string;
+	/** Left out for people who are not org admins (the other org parts are read-only for them). */
+	admin?: boolean;
+	draw: SectionDraw;
+}
+
 /** The page a section lives on instead of here: the Mods page. */
 export type ClassicPlace = { kind: "mods" };
 
@@ -52,8 +72,10 @@ export interface SettingsSectionDef {
 	keywords: readonly string[];
 	/** Only org admins (and owners) may open it; others see it disabled. */
 	admin?: boolean;
-	/** The component that draws it, loaded when the section opens, and what it is handed. */
-	draw?: { input: SectionInput; load: () => Promise<{ default: Component<any> }>; system?: () => Promise<SectionSystemModule> };
+	/** What draws it, when it is one thing. */
+	draw?: SectionDraw;
+	/** What draws it, when a person and the org each have a part. */
+	parts?: readonly SectionPart[];
 	/** The page it lives on instead (Mods). */
 	classic?: ClassicPlace;
 }
@@ -61,33 +83,86 @@ export interface SettingsSectionDef {
 const YOU: SettingsSectionDef[] = [
 	{ id: "account", level: "you", title: "Account", icon: "user", description: "Your name, email and avatar.", keywords: ["profile", "name", "email", "avatar", "sign out", "log out"], draw: { input: "system", load: () => import("./sections/account/AccountSection.svelte"), system: () => import("./sections/account/account.svelte.ts") } },
 	{ id: "appearance", level: "you", title: "Appearance", icon: "palette", description: "Theme, text size, font and motion.", keywords: ["theme", "dark", "light", "system", "font", "size", "compact", "comfortable", "motion"], draw: { input: "system", load: () => import("./sections/appearance/AppearanceSection.svelte"), system: () => import("./sections/appearance/appearance.svelte.ts") } },
-	{ id: "my-features", level: "you", title: "Features", icon: "sliders-horizontal", description: "The features you hide for yourself in this org.", keywords: ["features", "hide", "hide for me", "calendar", "insights", "feedback", "preview", "switches"], draw: { input: "system", load: () => import("./sections/my-features/MyFeaturesSection.svelte"), system: () => import("./sections/my-features/my-features.svelte.ts") } },
 	{ id: "agent-context", level: "you", title: "Agent context", icon: "brain", description: "What every agent you start is told about you.", keywords: ["context", "instructions", "about me", "rules", "prompt"], draw: { input: "system", load: () => import("./sections/agent-context/AgentContextSection.svelte"), system: () => import("./sections/agent-context/agent-context.svelte.ts") } },
 	{ id: "composer", level: "you", title: "Composer", icon: "message-square-text", description: "How the message box sends and what it attaches.", keywords: ["enter", "send", "shortcut", "message", "attach"], draw: { input: "system", load: () => import("./sections/composer/ComposerSection.svelte"), system: () => import("./sections/composer/composer.svelte.ts") } },
 	{ id: "security", level: "you", title: "Security", icon: "shield", description: "Password, two-factor, passkeys and sessions.", keywords: ["password", "two-factor", "2fa", "passkey", "recovery codes", "sessions", "totp"], draw: { input: "system", load: () => import("./sections/security/SecuritySection.svelte"), system: () => import("./sections/security/security.svelte.ts") } },
 	{ id: "notifications", level: "you", title: "Notifications", icon: "bell", description: "What you hear about, in the Inbox and by email.", keywords: ["email", "inbox", "digest", "unsubscribe", "mentions", "assigned"], draw: { input: "system", load: () => import("./sections/notifications/NotificationsSection.svelte"), system: () => import("./sections/notifications/notifications.svelte.ts") } },
-	{ id: "github-accounts", level: "you", title: "GitHub", icon: "github", description: "The GitHub accounts linked to you.", keywords: ["github", "link", "token", "pat", "identity"], draw: { input: "system", load: () => import("./sections/github-accounts/GithubAccountsSection.svelte"), system: () => import("./sections/github-accounts/github-accounts.svelte.ts") } },
-	{ id: "agents", level: "you", title: "Agent accounts", icon: "bot", description: "Your own Claude, Codex and other model accounts.", keywords: ["claude", "codex", "model", "subscription", "api key", "connect a model", "accounts"], draw: { input: "system", load: () => import("./sections/agent-accounts/AgentAccountsSection.svelte"), system: () => import("./sections/agent-accounts/agent-accounts.svelte.ts") } },
-	{ id: "logins", level: "you", title: "Logins", icon: "log-in", description: "Your own logins to other services.", keywords: ["integrations", "oauth", "connect", "services"], draw: { input: "none", load: () => import("#lib/account/IntegrationsTab.svelte") } },
-	{ id: "personal-api-keys", level: "you", title: "API keys", icon: "key-round", description: "Keys for the CLI and scripts, as you.", keywords: ["token", "cli", "api", "key"], draw: { input: "none", load: () => import("#lib/account/ApiKeysTab.svelte") } },
-	{ id: "personal-mods", level: "you", title: "Mods", icon: "puzzle", description: "The mods you switched on or off for yourself.", keywords: ["mods", "extensions", "plugins", "just me"], classic: { kind: "mods" } },
+];
+
+/** What a person and the org both have settings for: one section each, with a part for both. */
+const SHARED: SettingsSectionDef[] = [
+	{
+		id: "agents",
+		level: "shared",
+		title: "Agents",
+		icon: "bot",
+		description: "Your Claude, Codex and other accounts, and the org's default agent.",
+		keywords: ["claude", "codex", "model", "models", "subscription", "connect a model", "agent accounts", "default agent", "effort", "presets"],
+		parts: [
+			{ whose: "you", note: "Agents you start run with your own accounts.", draw: { input: "system", load: () => import("./sections/agent-accounts/AgentAccountsSection.svelte"), system: () => import("./sections/agent-accounts/agent-accounts.svelte.ts") } },
+			{ whose: "org", note: "What new chats and runs start with, and who has which account.", draw: { input: "system", load: () => import("./sections/org-agents/OrgAgentsSection.svelte"), system: () => import("./sections/org-agents/org-agents.svelte.ts") } },
+		],
+	},
+	{
+		id: "integrations",
+		level: "shared",
+		title: "Integrations",
+		icon: "plug",
+		description: "Outside services that agents and automations use.",
+		keywords: ["logins", "oauth", "connect", "services", "external tools", "slack", "linear"],
+		parts: [
+			{ whose: "you", note: "Services you connect with your own key. Yours is used before the org's, and only for you.", draw: { input: "none", load: () => import("#lib/account/IntegrationsTab.svelte") } },
+			{ whose: "org", note: "Services everyone here can use without a key of their own.", draw: { input: "org", load: () => import("#lib/org-settings/IntegrationsSection.svelte") } },
+		],
+	},
+	{
+		id: "github",
+		level: "shared",
+		title: "GitHub",
+		icon: "github",
+		description: "The GitHub accounts linked to you, and the Yard app's installations.",
+		keywords: ["github", "link", "token", "pat", "identity", "installation", "app", "repositories", "connect repos", "pull requests"],
+		parts: [
+			{ whose: "you", note: "The GitHub accounts your pushes and pull requests come from.", draw: { input: "system", load: () => import("./sections/github-accounts/GithubAccountsSection.svelte"), system: () => import("./sections/github-accounts/github-accounts.svelte.ts") } },
+			{ whose: "org", note: "Which repositories the org's projects can reach.", draw: { input: "system", load: () => import("./sections/org-github/OrgGithubSection.svelte"), system: () => import("./sections/org-github/org-github.svelte.ts") } },
+		],
+	},
+	{
+		id: "api-keys",
+		level: "shared",
+		title: "API keys",
+		icon: "key-round",
+		description: "Keys for the CLI, scripts and deploy pipelines.",
+		keywords: ["token", "cli", "api", "key", "service"],
+		parts: [
+			{ whose: "you", note: "Keys that call the API as you. A key never does more than you can, and never changes keys, passwords or sign-ins.", draw: { input: "none", load: () => import("#lib/account/ApiKeysTab.svelte") } },
+			{ whose: "org", note: "Keys that act for the org: deploy pipelines and shared scripts. A key never does more than the admin who made it can now.", admin: true, draw: { input: "org", load: () => import("#lib/org-settings/ApiKeysSection.svelte") } },
+		],
+	},
+	{
+		id: "features",
+		level: "shared",
+		title: "Features",
+		icon: "sliders-horizontal",
+		description: "Insights, feedback, preview, research and photos: on or off, or hidden just for you.",
+		keywords: ["features", "insights", "feedback", "preview", "research", "photos", "turn off", "hide", "hide for me", "switch"],
+		parts: [
+			{ whose: "you", note: "Hide what you do not use. Everyone else keeps it.", draw: { input: "system", load: () => import("./sections/my-features/MyFeaturesSection.svelte"), system: () => import("./sections/my-features/my-features.svelte.ts") } },
+			{ whose: "org", note: "On or off in every project, unless a project says otherwise.", draw: { input: "system", load: () => import("./sections/features/FeaturesSection.svelte"), system: () => import("./sections/features/features.svelte.ts").then((m) => ({ create: m.createOrg })) } },
+		],
+	},
+	{ id: "mods", level: "shared", title: "Mods", icon: "puzzle", description: "Add-ons, for everyone in the org or just for you.", keywords: ["mods", "extensions", "plugins", "add-ons", "just me"], classic: { kind: "mods" } },
 ];
 
 const ORG: SettingsSectionDef[] = [
 	{ id: "general", level: "org", title: "General", icon: "settings", description: "Name, URL and what the org shares.", keywords: ["name", "slug", "url", "rename", "delete org", "feedback", "readable names"], draw: { input: "system", load: () => import("./sections/org-general/OrgGeneralSection.svelte"), system: () => import("./sections/org-general/org-general.svelte.ts") } },
 	{ id: "members", level: "org", title: "Members", icon: "users", description: "People, roles, invites and email domains.", keywords: ["people", "invite", "role", "owner", "admin", "viewer", "guest", "domain", "link"], draw: { input: "system", load: () => import("./sections/people/PeopleSection.svelte"), system: () => import("./sections/people/people.svelte.ts") } },
-	{ id: "github", level: "org", title: "GitHub app", icon: "folder-git-2", description: "The Yard app's installations and the repos it reaches.", keywords: ["github", "installation", "app", "repositories", "connect repos", "pull requests"], draw: { input: "system", load: () => import("./sections/org-github/OrgGithubSection.svelte"), system: () => import("./sections/org-github/org-github.svelte.ts") } },
 	{ id: "repos", level: "org", title: "Repos", icon: "git-branch", description: "Every repo attached to a project.", keywords: ["repositories", "worktrees", "draft prs", "main repo"], draw: { input: "system", load: () => import("./sections/repos/ReposSection.svelte"), system: () => import("./sections/repos/repos.svelte.ts") } },
 	{ id: "machines", level: "org", title: "Machines", icon: "hard-drive", description: "Computers and boxes that run work and keep files.", keywords: ["runner", "computer", "box", "connect a machine", "storage", "primary", "hosting", "wake"], draw: { input: "system", load: () => import("./sections/machines/MachinesSection.svelte"), system: () => import("./sections/machines/machines.svelte.ts") } },
-	{ id: "models", level: "org", title: "Agents", icon: "bot", description: "The org's default agent, model and effort.", keywords: ["models", "default agent", "effort", "claude", "codex", "presets"], draw: { input: "system", load: () => import("./sections/org-agents/OrgAgentsSection.svelte"), system: () => import("./sections/org-agents/org-agents.svelte.ts") } },
-	{ id: "integrations", level: "org", title: "Integrations & logins", icon: "plug", description: "Services the org's agents and automations use.", keywords: ["oauth", "slack", "linear", "connect", "logins"], draw: { input: "org-integrations", load: () => import("#lib/org-settings/IntegrationsSection.svelte") } },
 	{ id: "secrets", level: "org", title: "Secrets", icon: "lock", description: "Sealed values the runner hands to work.", keywords: ["vault", "secret", "env", "environment", "rotate", "seal"], draw: { input: "org", load: () => import("#lib/org-settings/VaultSection.svelte") } },
 	{ id: "storage", level: "org", title: "Storage & git", icon: "database", description: "Where files are kept, and for how long.", keywords: ["buckets", "s3", "retention", "trash", "git"], draw: { input: "org", load: () => import("#lib/org-settings/StorageSection.svelte") } },
 	{ id: "usage", level: "org", title: "Usage", icon: "chart-column", description: "Agent use and run minutes, by project.", keywords: ["cost", "tokens", "minutes", "spend", "limits"], admin: true, draw: { input: "system", load: () => import("./sections/usage/UsageSection.svelte"), system: () => import("./sections/usage/usage.svelte.ts") } },
 	{ id: "billing", level: "org", title: "Billing", icon: "credit-card", description: "Plan, invoices and add-ons.", keywords: ["plan", "invoice", "payment", "subscription", "backup"], admin: true, draw: { input: "system", load: () => import("./sections/billing/BillingSection.svelte"), system: () => import("./sections/billing/billing.svelte.ts") } },
-	{ id: "api-keys", level: "org", title: "API keys", icon: "key-round", description: "Keys that act for the org.", keywords: ["token", "cli", "api", "key", "service"], admin: true, draw: { input: "org", load: () => import("#lib/org-settings/ApiKeysSection.svelte") } },
-	{ id: "features", level: "org", title: "Features", icon: "sliders-horizontal", description: "Calendar, insights, feedback and preview, on or off.", keywords: ["calendar", "insights", "feedback", "preview", "turn off", "hide", "switch"], draw: { input: "system", load: () => import("./sections/features/FeaturesSection.svelte"), system: () => import("./sections/features/features.svelte.ts").then((m) => ({ create: m.createOrg })) } },
-	{ id: "mods", level: "org", title: "Mods", icon: "puzzle", description: "Add-ons on for everyone in the org.", keywords: ["mods", "extensions", "plugins", "add-ons", "integrations"], classic: { kind: "mods" } },
 ];
 
 /** A project section drawn by an old workspace settings tab, over the project's session (`sections/project-tab`). */
@@ -102,7 +177,7 @@ const PROJECT: SettingsSectionDef[] = [
 	{ id: "work", level: "project", title: "Work settings", icon: "sliders-horizontal", description: "Verification, automatic approvals, pushes, pull requests and worktrees.", keywords: ["verification", "approve", "push", "pull request", "worktree", "archive"], draw: oldTab("general") },
 	{ id: "members", level: "project", title: "Members", icon: "users", description: "Who is in the project, and their role.", keywords: ["people", "access", "role", "invite", "guest"], draw: { input: "system", load: () => import("./sections/project-members/ProjectMembersSection.svelte"), system: () => import("./sections/project-members/project-members.svelte.ts") } },
 	{ id: "repos", level: "project", title: "Repos", icon: "git-branch", description: "The project's repos, main repo and who can edit.", keywords: ["repositories", "github", "worktrees", "main repo", "fork"], draw: { input: "system", load: () => import("./sections/project-repos/ProjectReposSection.svelte"), system: () => import("./sections/project-repos/project-repos.svelte.ts") } },
-	{ id: "access", level: "project", title: "Access to org resources", icon: "key-round", description: "Machines, secrets and logins the project may use.", keywords: ["runner", "machine", "secrets", "logins", "computer"], draw: { input: "system", load: () => import("./sections/project-access/ProjectAccessSection.svelte"), system: () => import("./sections/project-access/project-access.svelte.ts") } },
+	{ id: "access", level: "project", title: "Access to org resources", icon: "key-round", description: "Machines, secrets and integrations the project may use.", keywords: ["runner", "machine", "secrets", "integrations", "logins", "computer"], draw: { input: "system", load: () => import("./sections/project-access/ProjectAccessSection.svelte"), system: () => import("./sections/project-access/project-access.svelte.ts") } },
 	{ id: "agents", level: "project", title: "Agents", icon: "bot", description: "The project's default agent and presets.", keywords: ["model", "default agent", "effort", "presets"], draw: oldTab("agents") },
 	{ id: "resources", level: "project", title: "Resources", icon: "cpu", description: "Limits for the project's work.", keywords: ["cpu", "memory", "limits", "concurrency"], draw: oldTab("resources") },
 	{ id: "processes", level: "project", title: "Processes", icon: "list-checks", description: "Long-running processes and dev servers.", keywords: ["dev server", "process", "ports", "start"], draw: oldTab("processes") },
@@ -110,18 +185,18 @@ const PROJECT: SettingsSectionDef[] = [
 	{ id: "items", level: "project", title: "Items", icon: "circle-dot", description: "Statuses, labels and item kinds.", keywords: ["statuses", "labels", "issues", "tasks", "workflow"], draw: oldTab("projects") },
 	{ id: "automations", level: "project", title: "Automations", icon: "workflow", description: "The project's actions and their defaults.", keywords: ["actions", "cron", "webhook", "schedule"], draw: oldTab("actions") },
 
-	{ id: "features", level: "project", title: "Features", icon: "sliders-horizontal", description: "Calendar, insights, feedback and preview for this project.", keywords: ["calendar", "insights", "feedback", "preview", "turn off", "hide", "switch"], draw: { input: "system", load: () => import("./sections/features/FeaturesSection.svelte"), system: () => import("./sections/features/features.svelte.ts").then((m) => ({ create: m.createProject })) } },
+	{ id: "features", level: "project", title: "Features", icon: "sliders-horizontal", description: "Insights, feedback, preview, research and photos for this project.", keywords: ["insights", "feedback", "preview", "research", "photos", "turn off", "hide", "switch"], draw: { input: "system", load: () => import("./sections/features/FeaturesSection.svelte"), system: () => import("./sections/features/features.svelte.ts").then((m) => ({ create: m.createProject })) } },
 	{ id: "mods", level: "project", title: "Mods", icon: "puzzle", description: "The project's add-ons.", keywords: ["mods", "extensions", "plugins", "add-ons", "integrations"], draw: { input: "system", load: () => import("./sections/project-mods/ProjectModsSection.svelte"), system: () => import("./sections/project-mods/project-mods.svelte.ts") } },
 	{ id: "danger", level: "project", title: "Danger zone", icon: "octagon-alert", description: "Archive, transfer or delete the project.", keywords: ["delete", "archive", "transfer", "remove"] },
 ];
 
-export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [...YOU, ...ORG, ...PROJECT];
+export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [...YOU, ...SHARED, ...ORG, ...PROJECT];
 
-/** The You and Org sections, which share `/[org]/settings/<id>`. */
-export const ORG_PAGE_SECTIONS: readonly SettingsSectionDef[] = [...YOU, ...ORG];
+/** Every section but a project's: they share `/[org]/settings/<id>`. */
+export const ORG_PAGE_SECTIONS: readonly SettingsSectionDef[] = [...YOU, ...SHARED, ...ORG];
 export const PROJECT_SECTIONS: readonly SettingsSectionDef[] = PROJECT;
 
-/** The section a `/[org]/settings/<id>` (`level` you or org) or `/[org]/[KEY]/settings/<id>` (project) names. */
+/** The section a `/[org]/settings/<id>` or `/[org]/[KEY]/settings/<id>` (project) names. */
 export function sectionById(id: string, level: "org-page" | "project"): SettingsSectionDef | undefined {
 	return (level === "project" ? PROJECT_SECTIONS : ORG_PAGE_SECTIONS).find((s) => s.id === id);
 }

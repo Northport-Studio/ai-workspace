@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as Y from "yjs";
 import { applyMarkdownToFragment, fragmentToMarkdown, markdownToNode, nodeToMarkdown } from "../doc/markdown.ts";
-import { addDoc, archiveDoc, archiveMovedDoc, autoNameDoc, deleteDoc, docFilePrefix, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
+import { addDoc, archiveDoc, archiveMovedDoc, autoNameDoc, deleteDoc, docFilePaths, docFilePrefix, docSlugs, fileBlocks, folderCounts, markdownReferenceIds, pageBlockIds, pageFragment, pageReferenceIds, placedIn, placeInDoc, readDocs, renameDoc, reorderDocs, suggestDocNames, uploadsOf } from "./docs.ts";
 import { addBlock, getBlock } from "./ops.ts";
 
 const board = () => {
@@ -112,6 +112,16 @@ describe("docs", () => {
 			{ ...readDocs(doc)[0]!, id: "doc_aaaaaaaa2222222222222222aa" },
 		];
 		expect([...docSlugs(twins).values()]).toEqual(["aaaaaaaa-launch-plan", "aaaaaaaa-launch-plan-2"]);
+	});
+	test("a doc's file follows the layout: v1 by id and title, v2 a bundle that a rename does not move", () => {
+		const doc = new Y.Doc();
+		const a = addDoc(doc, { title: "Launch plan" });
+		const b = addDoc(doc, { title: "Launch plan" });
+		const metas = readDocs(doc);
+		expect(docFilePaths(metas, 1).get(a.id)).toBe(`docs/${docFilePrefix(a.id)}-launch-plan.md`);
+		expect([...docFilePaths(metas, 2).values()]).toEqual([".yard/docs/launch-plan.ydoc/index.md", ".yard/docs/launch-plan-2.ydoc/index.md"]);
+		// `b` was made as "Untitled": its folder keeps that name.
+		expect(docFilePaths(metas, 2, new Map([[b.id, ".yard/docs/untitled-2.ydoc"]])).get(b.id)).toBe(".yard/docs/untitled-2.ydoc/index.md");
 	});
 });
 

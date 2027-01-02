@@ -3,7 +3,7 @@
  * project's own), limited to what the person asking may open. A sheet is read once per request into a snapshot;
  * `open` returns null for a sheet the person may not open, which the resolver tells as "no access".
  */
-import { archivedIds, type Block, docSlugs, type Edge, hasNoteText, noteFragmentName, pageFragment, parseDocId, readBlocks, readDocs, readEdges, specLinks } from "@yard/shared/canvas";
+import { archivedIds, type Block, docFilePaths, type Edge, hasNoteText, noteFragmentName, pageFragment, parseDocId, readBlocks, readDocs, readEdges, specLinks } from "@yard/shared/canvas";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { contextual, entityKey, referencesOfMarkdown, setKindParts, titleOfBlock, type EntityRef, type HostDoc, type KindHost, type KindKey, type PathLookup } from "@yard/shared/entity";
 import type { ContextManifestEntry } from "@yard/shared/protocol";
@@ -12,6 +12,8 @@ import type * as Y from "yjs";
 import type { Db } from "../../db/client.ts";
 import type { DocRooms } from "../../ws/doc-rooms.ts";
 import { canvasSheet } from "../../db/schema/index.ts";
+import type { LinkRegistry } from "../link-registry.ts";
+import { DOC_LAYOUT_V1, type DocLayout, docLayoutOf } from "../make-doc.ts";
 import { entityContextFile } from "../entities/store.ts";
 import { sheetPlace } from "../sheets.ts";
 import { attachedTo, taskContextFile } from "../task-context.ts";
@@ -30,19 +32,20 @@ export interface SheetSnapshot {
 	specLinkRows: Edge[];
 	/** The Markdown of every block that has text (a note, a spec). */
 	notes: Map<string, string>;
-	docs: Map<string, { title: string; slug: string; markdown: string }>;
+	/** `file`: from where the sheet's files are (`prefix`). */
+	docs: Map<string, { title: string; file: string; markdown: string }>;
 	/** Archived blocks and what is inside an archived group. */
 	archived: Set<string>;
 }
 
 /** Reads a document into a snapshot. Pure: a test hands it a `Y.Doc` of its own. */
-export function snapshotOf(doc: Y.Doc, place: { sheetId: string | null; prefix: string; name: string }): SheetSnapshot {
+export function snapshotOf(doc: Y.Doc, place: { sheetId: string | null; prefix: string; name: string }, docsAt: DocLayout = DOC_LAYOUT_V1): SheetSnapshot {
 	const all = readBlocks(doc);
 	const notes = new Map<string, string>();
 	for (const block of all) if (hasNoteText(block)) notes.set(block.id, fragmentToMarkdown(doc.getXmlFragment(noteFragmentName(block.id))));
 	const metas = readDocs(doc);
-	const slugs = docSlugs(metas);
-	const docs = new Map(metas.map((meta) => [meta.id, { title: meta.title || "Untitled", slug: slugs.get(meta.id) ?? "untitled", markdown: fragmentToMarkdown(pageFragment(doc, meta.id)) }]));
+	const files = docFilePaths(metas, docsAt.layout, docsAt.bundles);
+	const docs = new Map(metas.map((meta) => [meta.id, { title: meta.title || "Untitled", file: files.get(meta.id)!, markdown: fragmentToMarkdown(pageFragment(doc, meta.id)) }]));
 	return { ...place, blocks: new Map(all.map((b) => [b.id, b])), edges: [], specLinkRows: readEdges(doc), notes, docs, archived: archivedIds(all) };
 }
 
@@ -70,10 +73,12 @@ for (const kind of GENERATED_KINDS) setKindParts(kind, { generate: (ref, host) =
  * The host over the workspace's documents as one person may open them (`sheetPlace` decides), read through the
  * runner's rooms: what a chat turn, a new project and a link into one resolve their context with.
  */
-export function workspaceHost(deps: { db: Db; rooms: DocRooms }, at: { runnerId: string; userId: string; workspaceId: string }, options: DocsHostOptions): DocsHost {
+export function workspaceHost(deps: { db: Db; rooms: DocRooms; links: LinkRegistry }, at: { runnerId: string; userId: string; workspaceId: string }, options: DocsHostOptions): DocsHost {
 	return new DocsHost(async (sheetId) => {
 		const place = await sheetPlace(deps.db, at.userId, at.workspaceId, sheetId);
-		return place ? deps.rooms.read(place.docId, at.runnerId, (doc) => snapshotOf(doc, { sheetId: place.sheetId, prefix: place.prefix, name: place.name })) : null;
+		if (!place) return null;
+		const docsAt = place.sheetId ? DOC_LAYOUT_V1 : await docLayoutOf(deps, at);
+		return deps.rooms.read(place.docId, at.runnerId, (doc) => snapshotOf(doc, { sheetId: place.sheetId, prefix: place.prefix, name: place.name }, docsAt));
 	}, { ...options, rows: options.rows ?? { db: deps.db, workspaceId: at.workspaceId, userId: at.userId } });
 }
 
@@ -164,7 +169,7 @@ export class DocsHost implements KindHost {
 			const doc = snap?.docs.get(ref.id);
 			if (!snap || !doc) continue;
 			const body = ref.parts?.length ? docSections(doc.markdown, ref.parts) : doc.markdown;
-			return { title: doc.title, path: `${snap.prefix}docs/${doc.slug}.md`, references: referencesOfMarkdown(body, { sheetId: snap.sheetId, repoIdOfSlug: (slug) => this.#repoIdOf(slug) }) };
+			return { title: doc.title, path: `${snap.prefix}${doc.file}`, references: referencesOfMarkdown(body, { sheetId: snap.sheetId, repoIdOfSlug: (slug) => this.#repoIdOf(slug) }) };
 		}
 		// A doc copied into a project: its file is there; what it references came along beside it.
 		const copy = this.#options.copies?.find((entry) => entry.key.split("@")[0] === `doc:${ref.id}` && entry.files.length);
@@ -198,8 +203,8 @@ export class DocsHost implements KindHost {
 		const sheets = [...new Set([this.#options.home, ...(this.#options.docSheets ?? [])])];
 		const snaps = (await Promise.all(sheets.map((id) => this.sheet(id)))).filter((s): s is SheetSnapshot => !!s);
 		return {
-			docOfSlug: (sheetId, slug) => [...(snaps.find((s) => s.sheetId === sheetId)?.docs ?? new Map()).entries()].find(([, d]) => d.slug === slug)?.[0],
-			slugOfDoc: (sheetId, docId) => snaps.find((s) => s.sheetId === sheetId)?.docs.get(docId)?.slug,
+			docOfFile: (sheetId, file) => [...(snaps.find((s) => s.sheetId === sheetId)?.docs ?? new Map()).entries()].find(([, d]) => d.file === file)?.[0],
+			fileOfDoc: (sheetId, docId) => snaps.find((s) => s.sheetId === sheetId)?.docs.get(docId)?.file,
 			prototypeOfDir: (dir) => {
 				for (const snap of snaps) for (const b of snap.blocks.values()) if (b.type === "prototype" && b.dir === dir) return { id: b.id, sheetId: snap.sheetId };
 				return undefined;

@@ -222,11 +222,11 @@ export const RunLog = defineComponent({
 
 /**
  * Where a thing was made: the project, repo, commit and game build a clip was captured from, by whom, with which
- * capture recipe. Studio reads `build` to tell footage that shows an old version.
+ * capture recipe.
  */
 export const Source = defineComponent({
 	type: "Source",
-	about: "Where it was made (project, repo, commit, build, who, recipe, when): Studio marks footage of an old build",
+	about: "Where it was made (project, repo, commit, build, who, recipe, when)",
 	indexed: ["build", "project_id"],
 	schema: z.object({
 		project_id: z.string().max(64).optional(),

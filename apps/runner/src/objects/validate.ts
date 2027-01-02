@@ -8,7 +8,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { BUNDLE_KINDS, BundleFilePath, type BundleKind, type BundleKindDef, parseBundlePath, validateBundleFile, type ValidationResult } from "@yard/shared/objects";
 import { withEntryUnder } from "../fs/safe.ts";
-import { layoutVersion, META_DIR_NAME, resolveBundle } from "../fs/layout.ts";
+import { META_DIR_NAME, resolveBundle } from "../fs/layout.ts";
 import { RpcError } from "../rpc.ts";
 
 export interface BundleAt {
@@ -20,17 +20,17 @@ export interface BundleAt {
 	stem: string;
 }
 
-/** Kinds made, renamed and trashed through `objects.*`. The others have their own store (see `protocol/objects.ts`). */
-export const MANAGED_HERE: ReadonlySet<BundleKind> = new Set(["proto", "app", "album", "example"]);
+/**
+ * Kinds made, renamed and trashed through `objects.*`; an automation is only trashed and restored here. The others have
+ * their own store (see `protocol/objects.ts`). All of them live in folders of their own under `.yard/`, which layout v1
+ * uses for nothing else and the move to v2 leaves where they are, so a home on either layout keeps them.
+ */
+export const MANAGED_HERE: ReadonlySet<BundleKind> = new Set(["proto", "app", "album", "example", "flow"]);
 
 export function managedHere(kind: BundleKind): void {
 	if (!MANAGED_HERE.has(kind)) throw new RpcError("managed_elsewhere", `a ${BUNDLE_KINDS[kind].suffix} bundle is made, renamed and removed by its own view`);
 }
 
-/** Bundles are a layout v2 thing: a v1 home is moved first (`layout.migrate`). */
-export function requireV2(home: string): void {
-	if (layoutVersion(home) !== 2) throw new RpcError("layout_v1", "this project is still on the old folder layout; move it to layout v2 first");
-}
 
 /** Parses and jails a bundle path; does not look at the disk. */
 export function bundleOf(home: string, bundlePath: string): BundleAt {

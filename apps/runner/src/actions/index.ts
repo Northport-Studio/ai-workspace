@@ -431,8 +431,11 @@ if [ -n "$KEEP" ]; then while IFS= read -r k; do
   if [ -e "$STATE/$k" ]; then mkdir -p "$(dirname "$R/home/$k")"; rm -rf "$R/home/$k"; mv "$STATE/$k" "$R/home/$k"; fi
 done <<< "$KEEP"; fi
 set +e
-# The script runs in a process group of its own, so a timeout or a cancel ends everything it started.
-HOME="$R/home" PATH="$R/action:$TOOLBOX/bin:$PATH" setsid bash -c "$STEP_BODY" </dev/null 2>&1 &
+# The script runs in a process group of its own, so a timeout or a cancel ends everything it started. Git Bash (a
+# direct-mode runner on Windows) has no setsid: job control gives it the group there.
+GROUP=setsid
+command -v setsid >/dev/null 2>&1 || { GROUP=; set -m; }
+HOME="$R/home" PATH="$R/action:$TOOLBOX/bin:$PATH" \${GROUP:-env} bash -c "$STEP_BODY" </dev/null 2>&1 &
 pid=$!
 echo "$pid" > "$R/.pid-$STEP"
 wait "$pid"

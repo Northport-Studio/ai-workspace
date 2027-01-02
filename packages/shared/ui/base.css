@@ -125,7 +125,8 @@
 	 * inside it, on its own edge; `data-field="inset"` draws it just inside, for a search row at the edge of a panel
 	 * whose `overflow: hidden` would clip it.
 	 */
-	[data-field] :is(input, textarea):focus-visible {
+	[data-field] :is(input, textarea):focus-visible,
+	:is(.p-composer, .p-itemchat) :is(textarea, [contenteditable]):focus-visible {
 		outline: none !important;
 	}
 

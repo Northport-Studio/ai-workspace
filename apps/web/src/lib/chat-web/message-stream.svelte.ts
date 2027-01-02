@@ -13,6 +13,7 @@ import { placeMessage } from "#lib/messages/messages.svelte.ts";
 import { appComposer } from "#lib/composer/composer-app.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import { messageBody } from "#lib/items/conversation.svelte.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import type { ChatSystem } from "./chat.svelte.ts";
 
 /** A file's address, for previews and Download. */
@@ -78,8 +79,18 @@ export class MessageStream {
 	#counted = new Map<string, number>();
 
 	async load(before?: number): Promise<void> {
+		const key = `chat.messages.${this.id}.${this.thread ?? ""}`;
+		type Page = { messages: ConversationMessageDto[]; more: boolean };
+		const had = before || this.loaded ? undefined : recall<Page>(key);
+		// A conversation read before opens with what it had; the newest messages come behind it.
+		if (had) {
+			this.messages = had.messages;
+			this.more = had.more;
+			this.loaded = true;
+		}
 		try {
 			const page = await unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id: this.id }, query: { before, thread: this.thread ?? undefined } } }));
+			if (!before) remember<Page>(key, page);
 			this.messages = before ? [...page.messages, ...this.messages] : page.messages;
 			for (const m of page.messages) if (m.threadRootId) this.#counted.set(m.threadRootId, Math.max(this.#counted.get(m.threadRootId) ?? 0, m.seq));
 			this.more = page.more;

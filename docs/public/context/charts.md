@@ -1,11 +1,11 @@
 ---
 title: Charts as context
 slug: context/charts
-description: What an agent reads when you give it a chart, live or as a dated snapshot, and how stats from your canvases reach a project chat.
+description: What an agent reads when you give it a chart, live or as a dated snapshot, and how a project's stats reach its chat.
 section: How-to
 group: Work together
 order: 21
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - packages/shared/src/entity/mod-kinds.ts
   - packages/shared/src/entity/components.ts
@@ -39,12 +39,12 @@ A snapshot keeps the chart's rows as they were and leaves out its query. It does
 
 Some fields of a thing can be personal, such as a person's name in a row. These are left out, and the file says how many were withheld. The chip then says **N personal hidden ·**. Choosing it asks: "Let the AI read this thing's personal fields in this chat? Other chats still won't." See [Chat](../mods/personal-data.md#personal-fields-stay-hidden).
 
-## Stats from your canvases
+## A project's stats
 
-The numbers, graphs and tables on your canvases are stats, a different thing from charts. See [Stats](../features/stats.md). In a project chat, the agent can read your approved stats:
+The numbers, graphs and tables on a project's Insights page are stats, a different thing from charts. See [Stats](../features/stats.md). In a project chat, the agent can read your approved stats:
 
 - each one's title, how it is shown, its source and question, the approved query, and its last result (at most 40 rows)
-- only stats on canvases you may open, at most 30
+- only stats you may open, at most 30
 - values in columns set to "Only people" are left out
 
 After the answer, Yard adds a line saying which stats the agent read, and which it did not because they are set to "Only people".

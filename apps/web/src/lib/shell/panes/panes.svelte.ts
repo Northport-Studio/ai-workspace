@@ -8,7 +8,7 @@
  */
 import { untrack } from "svelte";
 import type { DocTab, IconName } from "@yard/shared/ui";
-import { closePane, MAX_PANES, moveTab, PANE_ZOOM, paneById, paneOfTab, panesOf, readLayout, resetLayout, setActive, single, splitPane, stepZoom, syncTabs, type PaneLeaf, type PaneNode, type PaneSide, type PaneZooms } from "#lib/workspace/layout.ts";
+import { closePane, MAX_PANES, moveTab, PANE_ZOOM, paneById, paneOfTab, panesOf, readLayout, renameTab, resetLayout, setActive, single, splitPane, stepZoom, syncTabs, type PaneLeaf, type PaneNode, type PaneSide, type PaneZooms } from "#lib/workspace/layout.ts";
 
 export const PANES_KEY = "yard:panes";
 /** Closed tabs kept for ⌘⇧T. */
@@ -72,6 +72,7 @@ export class PaneState {
 	pinned = $state.raw<string[]>([]);
 	closed = $state.raw<ClosedTab[]>([]);
 	readonly #store: Store | null;
+	#next: "tab" | "right" | null = null;
 
 	constructor(opts: { storage?: Store | null } = {}) {
 		this.#store = opts.storage === undefined ? (typeof localStorage === "undefined" ? null : localStorage) : opts.storage;
@@ -115,6 +116,41 @@ export class PaneState {
 			const pane = opts.pane && paneById(tree, opts.pane) ? opts.pane : untrack(() => this.focusedPane).id;
 			this.#set(at ? moveTab(tree, key, pane) : setActive(tree, pane, key), pane);
 		}
+	}
+
+	/** The next address gets a tab of its own (or a pane of its own), whatever `navigate` would reuse. Asked for once. */
+	openNext(where: "tab" | "right" | null): void {
+		this.#next = where;
+	}
+
+	/**
+	 * The page went to `key`. Like a browser, moving around inside an app stays in its tab: the focused pane's tab for
+	 * which `sameApp` holds (the shown one first) becomes `key`. A pinned tab keeps its page; an address already open is
+	 * shown where it is; anything else gets a new tab.
+	 */
+	navigate(key: string, info: TabInfo, sameApp: (open: string) => boolean): void {
+		const next = this.#next;
+		this.#next = null;
+		const tree = untrack(() => this.tree);
+		if (next === "right" && !paneOfTab(tree, key)) return this.open(key, info, { split: "right" });
+		if (next || paneOfTab(tree, key)) return this.open(key, info);
+		const pane = untrack(() => this.focusedPane);
+		const pinned = untrack(() => this.pinned);
+		const reusable = (open: string) => !pinned.includes(open) && sameApp(open);
+		const from = pane.active && reusable(pane.active) ? pane.active : pane.tabs.find(reusable);
+		if (!from) return this.open(key, info);
+		const { [from]: _gone, ...rest } = untrack(() => this.info);
+		this.info = { ...rest, [key]: info };
+		this.#set(setActive(renameTab(tree, from, key), pane.id, key), pane.id);
+	}
+
+	/** Closes the other unpinned tabs of `key`'s pane, or only those after it. */
+	closeOthers(key: string, which: "others" | "after" = "others"): void {
+		const pane = paneOfTab(untrack(() => this.tree), key);
+		if (!pane) return;
+		const order = this.tabsOf(pane).map((t) => t.id);
+		const from = order.indexOf(key);
+		for (const id of order.filter((id, i) => (which === "after" ? i > from : id !== key))) this.closeTab(id);
 	}
 
 	/** Updates a tab's title, icon or unsaved mark. */

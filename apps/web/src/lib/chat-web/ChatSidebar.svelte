@@ -10,9 +10,11 @@
 
 	interface Props {
 		chat: ChatSystem;
+		/** Drawn in the shell's sidebar: no title, ground or scroller of its own. */
+		inShell?: boolean;
 	}
 
-	let { chat }: Props = $props();
+	let { chat, inShell = false }: Props = $props();
 
 	let newChannel = $state<{ name: string; description: string; projectId: string; shared: "members" | "org" | "client_shared" } | null>(null); // ui-state: the New channel dialog's fields
 	let newDm = $state<{ query: string; picked: string[] } | null>(null); // ui-state: the New message dialog's search and picks
@@ -48,14 +50,14 @@
 	const STATUSES: ChatStatus[] = ["active", "focusing", "away"];
 </script>
 
-<nav class="p-ld-list side" aria-label="Conversations" data-chat-sidebar>
-	<div class="top">
+<nav class={inShell ? "in-shell" : "p-ld-list side"} aria-label="Conversations" data-chat-sidebar>
+	{#if !inShell}<div class="top">
 		<h1 class="title">Chat</h1>
 		<span class="grow"></span>
 		{#if !chat.peopleOff}
 			<IconButton label="New message" onclick={() => (newDm = { query: "", picked: [] })}><Icon name="message-square-plus" size={16} /></IconButton>
 		{/if}
-	</div>
+	</div>{/if}
 	<div class="search">
 		<SearchField value={query} onchange={(v) => (query = v)} placeholder="Search chat" onsubmit={() => { const first = sections[0]?.rows[0]; if (first) { chat.deps.goto(href(first)); query = ""; } }} />
 	</div>
@@ -204,6 +206,17 @@
 {/if}
 
 <style>
+	/* In the shell's sidebar, which scrolls and pads: the search and the status keep to its edges. */
+	.in-shell .search {
+		padding: 0 2px 6px;
+	}
+	.in-shell .scroll {
+		overflow: visible;
+		padding: 0 0 8px;
+	}
+	.in-shell .foot {
+		padding: 6px 0;
+	}
 	/* Pane's list/detail (`.p-ld-list`) gives the list its width, display and border. */
 	.side {
 		background: var(--sunken);

@@ -331,7 +331,7 @@ export function registerModRoutes(v1: App, deps: AppDeps): void {
 			await setFeatureAsMod(db, actor, feature, body.scope, body.enabled);
 			return c.json(await featureAsMod(db, actor, feature, { canEdit: actor.scope.role === "owner", canAdmin: isOrgAdmin(actor.orgRole) }), 200);
 		}
-		if (isCoreFeatureMod(params.mod)) throw new RequestError(409, "mod_core", `"${params.mod}" is part of Yard now: switch it in Settings › Features, not as a mod.`);
+		if (isCoreFeatureMod(params.mod)) throw new RequestError(409, "mod_core", `"${params.mod}" is a name Yard keeps for itself, not a mod. What can be turned off is in Settings › Features.`);
 		const fold = foldOf(params.mod);
 		if (fold) throw new RequestError(409, "mod_folded", `"${params.mod}" is part of ${fold.into} now: it can't be turned on or off.`, { foldedInto: fold.into });
 		const entry = await findMod(db, actor, params.mod);

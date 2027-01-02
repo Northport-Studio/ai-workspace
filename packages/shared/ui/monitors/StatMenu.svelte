@@ -20,6 +20,12 @@
 		/** The stat has a query to edit. */
 		hasQuery?: boolean;
 		onedit: () => void;
+		/** "Run again": the approved query, now. Absent, it is not offered. */
+		onrun?: () => void;
+		/** How often the stat runs by itself, and the choices. */
+		refresh?: { minutes: number | null; options: { minutes: number | null; label: string }[]; onchange: (minutes: number | null) => void };
+		/** Delete the stat (the caller asks first). */
+		ondelete?: () => void;
 		/** A column's select changed: applies to this stat at once. */
 		onaccess: (column: string, access: ColumnAccess) => void;
 		/** "All tables in Settings": the Field access setting. */
@@ -27,7 +33,7 @@
 		onclose: () => void;
 	}
 
-	let { anchor, point, title, columns, canEdit = false, hasQuery = true, onedit, onaccess, onsettings, onclose }: Props = $props();
+	let { anchor, point, title, columns, canEdit = false, hasQuery = true, onedit, onrun, refresh, ondelete, onaccess, onsettings, onclose }: Props = $props();
 </script>
 
 <!-- A stat's "more": its query, what the AI may read of its columns, and the way to the setting for every table. -->
@@ -37,6 +43,18 @@
 			{#snippet leading()}<Icon name="pencil" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-stat-menu-item="edit">Edit the query</span>
 		</MenuItem>
+		{#if onrun}
+			<MenuItem disabled={!canEdit || !hasQuery} onselect={onrun}>
+				{#snippet leading()}<Icon name="play" size={16} class="flex-none text-(--text-2)" />{/snippet}
+				<span data-stat-menu-item="run">Run again</span>
+			</MenuItem>
+		{/if}
+		{#if refresh}
+			<MenuDivider />
+			{#each refresh.options as option (option.label)}
+				<MenuItem disabled={!canEdit} checked={refresh.minutes === option.minutes} onselect={() => refresh.onchange(option.minutes)}><span data-stat-refresh={option.minutes ?? "manual"}>{option.label}</span></MenuItem>
+			{/each}
+		{/if}
 		<MenuDivider />
 		<div class="flex min-w-0 flex-col gap-1 px-2.5 pb-1 pt-1">
 			<h3 class="m-0 text-(length:--text-sm)/(--lh) font-semibold text-fg">What the AI may read</h3>
@@ -54,5 +72,11 @@
 			{#snippet leading()}<Icon name="settings" size={16} class="flex-none text-(--text-2)" />{/snippet}
 			<span data-stat-menu-item="settings">All tables in Settings</span>
 		</MenuItem>
+		{#if ondelete}
+			<MenuItem tone="danger" disabled={!canEdit} onselect={ondelete}>
+				{#snippet leading()}<Icon name="trash" size={16} class="flex-none" />{/snippet}
+				<span data-stat-menu-item="delete">Delete stat…</span>
+			</MenuItem>
+		{/if}
 	</div>
 </Menu>

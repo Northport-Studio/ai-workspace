@@ -8,10 +8,10 @@ import type { EntityRef } from "./ref.ts";
 
 /** What a path cannot say by itself: which doc a docs file is, which prototype a folder is, which repository a directory is. */
 export interface PathLookup {
-	/** The doc kept in `sheetId`'s document (null: the workspace's own) whose file is `docs/<slug>.md`. */
-	docOfSlug?(sheetId: string | null, slug: string): string | undefined;
-	/** The slug of a doc's file name. */
-	slugOfDoc?(sheetId: string | null, docId: string): string | undefined;
+	/** The doc kept in `sheetId`'s document (null: the workspace's own) whose file is `file`, from where that document's files are. */
+	docOfFile?(sheetId: string | null, file: string): string | undefined;
+	/** A doc's file, from where its document's files are: `docs/<slug>.md`, or `.yard/docs/<slug>.ydoc/index.md` on layout v2. */
+	fileOfDoc?(sheetId: string | null, docId: string): string | undefined;
 	/** The prototype block whose folder is `dir` (`prototypes/<slug>`), and the sheet it is on. */
 	prototypeOfDir?(dir: string): { id: string; sheetId: string | null } | undefined;
 	/** A prototype block's folder. */
@@ -22,7 +22,7 @@ export interface PathLookup {
 
 const SHEET = /^sheets\/(sht_[0-9a-z]+)\/(.*)$/;
 const BLOCK_FILE = /^(?:canvas\/([A-Za-z0-9_-]{1,64})\.md|\.yard\/canvas\/([A-Za-z0-9_-]{1,64})\.json)$/;
-const DOC_FILE = /^docs\/([^/]+)\.md$/;
+const DOC_FILE = /^(?:docs\/[^/]+\.md|\.yard\/docs\/[^/]+\.ydoc\/index\.md)$/;
 const PROTOTYPE = /^(prototypes\/[^/]+)(?:\/.*)?$/;
 const REPO = /^repos\/([^/]+)\/(.+)$/;
 
@@ -35,8 +35,7 @@ export function entityOfPath(path: string, lookup: PathLookup = {}): EntityRef {
 	const scope = { sheetId };
 	const block = BLOCK_FILE.exec(rest);
 	if (block) return block[1] ? { kind: "block", blockType: "note", id: block[1], scope } : { kind: "block", id: block[2]!, scope };
-	const doc = DOC_FILE.exec(rest);
-	const docId = doc && lookup.docOfSlug?.(sheetId, doc[1]!);
+	const docId = DOC_FILE.test(rest) && lookup.docOfFile?.(sheetId, rest);
 	if (docId) return { kind: "doc", id: docId, scope };
 	const prototype = !sheet && PROTOTYPE.exec(rest);
 	const found = prototype && lookup.prototypeOfDir?.(prototype[1]!);
@@ -62,8 +61,8 @@ export function pathOfEntity(ref: EntityRef, lookup: PathLookup = {}): string | 
 			return ref.blockType === "note" ? `${prefix}canvas/${ref.id}.md` : `${prefix}.yard/canvas/${ref.id}.json`;
 		}
 		case "doc": {
-			const slug = lookup.slugOfDoc?.(sheetId, ref.id);
-			return slug ? `${prefix}docs/${slug}.md` : null;
+			const file = lookup.fileOfDoc?.(sheetId, ref.id);
+			return file ? `${prefix}${file}` : null;
 		}
 		case "file": {
 			if (!ref.repo) return ref.id;

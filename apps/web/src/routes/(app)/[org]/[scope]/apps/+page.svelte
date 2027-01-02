@@ -11,7 +11,8 @@
 	import { onDestroy } from "svelte";
 	import { page } from "$app/state";
 	import { goto } from "$app/navigation";
-	import { BottomSheet, Button, ConfirmDelete, EmptyState, Icon, Menu, MenuItem, PageShell } from "@yard/shared/ui";
+	import { BottomSheet, Button, ConfirmDelete, EmptyState, Icon, Menu, MenuItem, PageShell, SidebarGroup, SidebarItem } from "@yard/shared/ui";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import AppLogs from "#lib/apps/AppLogs.svelte";
 	import AppPanel from "#lib/apps/AppPanel.svelte";
 	import AppsList from "#lib/apps/AppsList.svelte";
@@ -69,8 +70,8 @@
 	const desktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 	const addRunnerHref = $derived(`/${page.params.org}/settings/machines?connect`);
 
-	// The sidebar's Status, Runners and By project sections, the CPU foot row and "2 live · 1 crashing" (round-3).
-	pageChrome("apps", () =>
+	// The sidebar's one list (all apps, by status, by project), the CPU foot row and "2 live · 1 crashing" (round-3).
+	const chrome = $derived(
 		appsChrome({
 			apps: hosted.apps,
 			runners: hosted.runners,
@@ -78,11 +79,16 @@
 			group: hosted.groupFilter,
 			runner: hosted.runnerFilter,
 			projects: project === null ? scopes.projects.filter((p) => p.key).map((p) => ({ id: p.id, href: `/${page.params.org}/${p.key}/apps`, hue: hueOfColour(p.colour) })) : null,
-			crashingOf: (id) => hosted.counts(id).crashing,
+			onAll: () => {
+				if (hosted.groupFilter) hosted.filterGroup(hosted.groupFilter);
+				if (hosted.runnerFilter) hosted.filterRunner(hosted.runnerFilter);
+			},
 			onGroup: (g) => hosted.filterGroup(g),
 			onRunner: (id) => hosted.filterRunner(id),
 		}),
 	);
+	pageChrome("apps", () => ({ side: viewport.phone ? null : side, foot: chrome.foot, items: chrome.items }));
+	const copyLink = (app: HostedApp) => void copyText(app.url ?? new URL(appHref(app), location.origin).href).then((ok) => notify(ok ? "Link copied" : "Could not copy the link", ok ? "default" : "error"));
 
 	function askWhy(app: HostedApp) {
 		const where = app.runsOn ? ` on ${app.runsOn.name}` : "";
@@ -175,6 +181,16 @@
 	}
 </script>
 
+{#snippet side()}
+	{#each chrome.sections ?? [] as g, i (g.key)}
+		<SidebarGroup label={i ? g.label : undefined} aria-label={g.label}>
+			{#each g.rows as r (r.key)}
+				<SidebarItem label={r.label} icon={r.icon} href={r.href} onpress={r.onpress} count={r.count || undefined} active={r.current} dot={r.hue ? (r.hue as 1) : undefined} data-apps-view={r.key} />
+			{/each}
+		</SidebarGroup>
+	{/each}
+{/snippet}
+
 <div class="apps-page" class:with-panel={!phone && (deploy.open || panelApp)} class:phone data-apps-page>
 	<PageShell title="Hosted apps">
 		{#snippet actions()}
@@ -195,7 +211,7 @@
 				<AppsList
 					apps={hosted.shown}
 					selected={hosted.selected}
-					loading={hosted.loading || !hosted.loaded}
+					loading={!hosted.loaded}
 					error={hosted.error}
 					busy={hosted.busy}
 					noRunner={hosted.loaded && !hostingRunners.length}
@@ -213,6 +229,7 @@
 					onmove={(app) => hosted.openMove(app)}
 					onask={panel ? askWhy : undefined}
 					ondelete={(app) => hosted.askDelete(app)}
+					oncopylink={copyLink}
 				/>
 				{#if project === null && hosted.loaded}
 					<p class="p-c3">Open a project to deploy a demo of it.</p>
@@ -277,6 +294,7 @@
 			steps={deploy.steps}
 			result={deploy.result}
 			error={deploy.error}
+			fix={deploy.outdated ? { label: "Open Computers", href: `/${page.params.org}/settings/machines` } : null}
 			ontitle={(v) => deploy.setTitle(v)}
 			onrunner={(id) => deploy.setRunner(id)}
 			onsubdomain={(v) => deploy.setSubdomain(v)}

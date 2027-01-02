@@ -4,7 +4,7 @@ slug: getting-started
 description: Download Yard for desktop, sign up, name your organization and open your first project on your own computer, with nothing else to set up.
 section: Start
 order: 1
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(auth)/**
   - apps/web/src/routes/(app)/onboarding/**
@@ -175,15 +175,15 @@ recent activity. See [the project home](projects/project-home.md).
 The frame is the same everywhere:
 
 - The **rail** at the far left has Home and the apps, in this order: Inbox,
-  Items, Chat, Docs, Files, Runs, Automations, Apps, Code, Photos, Prototypes,
-  Canvas, People and Agents. A mod can add an app of its own. Right-click an
+  Items, Chat, Docs, Files, Runs, Automations, Apps, Code, Prototypes,
+  People and Agents. A mod can add an app of its own. Right-click an
   app to hide it from the rail; the same menu brings hidden ones back.
   **Settings** and your **Account** are at its foot.
 - The **sidebar** starts with the organization's menu (**Settings**,
   **People**, **Computers**, **Switch organization**) and the **scope**: one
   project, or **All projects** to see every project's items, runs or files at
   once. `⌘P` switches project; the app you are in stays open. Under it are the
-  app's own views (for Items: **My items**, **Active**, **Backlog** and the
+  app's own views (for Items: **My items**, **Active**, **Planned** and the
   rest), your **Saved views**, sections mods add, and **Pinned**.
 - The **top bar** shows where you are, who else is here, **Share**, and the
   button for the **right panel**, where **Ask** (`⌘J`) answers about what you

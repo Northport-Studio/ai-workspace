@@ -3,11 +3,11 @@ import { docIds, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { type ContainerStatus, waitsOn } from "@yard/shared/contract";
 import { fragmentToMarkdown } from "@yard/shared/doc";
 import { eq } from "drizzle-orm";
-import { user } from "../../db/schema/index.ts";
+import { item, user } from "../../db/schema/index.ts";
 import { type TurnEnd } from "../chat/engine.ts";
 import { criteriaHolding, criteriaRanked, criteriaSentence } from "@yard/shared/ui/app/container-status.ts";
 import { notify, subjects } from "../notify.ts";
-import { type ContainerRow, openCriteriaText, finishedTitle, MAX_CARRY_ONS, carryOnMessage } from "./helpers.ts";
+import { type ContainerRow, openCriteriaText, finishedTitle, MAX_CARRY_ONS, carryOnMessage, plainSummary } from "./helpers.ts";
 import { ContainersMeasure } from "./measure.ts";
 
 /** What a project does when its agent's turn ends: the stage it moves to, carrying on, opening pull requests. */
@@ -25,8 +25,13 @@ export abstract class ContainersTurns extends ContainersMeasure {
 		}
 		const who = end.mode === "implement" ? (row.startedBy ?? end.userId) : end.userId;
 		const href = await this.href(row);
-		const subject = (kind: "needs_input" | "done" | "error") => (kind === "needs_input" ? subjects.containerInput(row.id) : kind === "error" ? subjects.containerError(row.id) : undefined);
-		const tell = (kind: "needs_input" | "done" | "error", title: string, body: string) => notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject(kind) });
+		const subject = { needs_input: subjects.containerInput, done: subjects.containerDone, error: subjects.containerError };
+		// The item's whole title: the container's is cut for its folder and branch.
+		const [about] = await this.deps.db.select({ id: item.id, title: item.title }).from(item).where(eq(item.containerId, row.id));
+		const name = about?.title || row.title;
+		const tell = async (kind: "needs_input" | "done" | "error", title: string, body: string, said?: string) => {
+			await notify(this.deps, { userId: who, workspaceId: row.workspaceId, kind, title, body, href, email: kind === "needs_input" ? "agent_input" : "agent_result", subject: subject[kind](row.id), about: { itemId: about?.id ?? null, agent: end.provider ?? null, said } });
+		};
 
 		// A turn that was cut off and carries on by itself is not an error of the project's.
 		// Nor is the workspace's reviewer failing on its diff: that shows on the review, never as the project's error.
@@ -39,8 +44,8 @@ export abstract class ContainersTurns extends ContainersMeasure {
 		// Someone's side conversation ended while the agent is still at work in another chat: the project is still busy.
 		if (end.mode === "chat" && this.deps.chats.busy(row.id)) next = {};
 		else this.clearActivity(row.id);
-		if (end.questions.length) await tell("needs_input", `“${row.title}” needs your input`, end.questions.map((q) => q.question).join("\n"));
-		else if (failed && end.mode !== "chat") await tell("error", `“${row.title}” stopped with an error`, failed.message);
+		if (end.questions.length) await tell("needs_input", `“${name}” needs your input`, end.questions.map((q) => q.question).join("\n"));
+		else if (failed && end.mode !== "chat") await tell("error", `“${name}” stopped with an error`, failed.message);
 
 		if (end.mode === "spec-draft" && row.status === "creating" && !end.questions.length) {
 			// Even after an error the container opens as a draft: the spec can be written by hand or the agent asked again.
@@ -50,7 +55,7 @@ export abstract class ContainersTurns extends ContainersMeasure {
 			else if (stopped?.carriesOn) await this.deps.chats.post(end.chat, { role: "system", text: `The agent ended its turn with ${stopped.sentence}. Yard asked it to carry on (${stopped.attempt} of ${MAX_CARRY_ONS}).` }).catch(() => {});
 			else if (stopped && !(end.todos.length && end.todos.every((t) => t.status === "completed"))) {
 				// No finished to-do list and no finished progress file: nothing says the agent finished, so the project reads as stopped.
-				await tell("error", `“${row.title}” stopped early`, `The agent stopped with ${stopped.sentence}. Continue working, or look at what it left.`);
+				await tell("error", `“${name}” stopped early`, `The agent stopped with ${stopped.sentence}. Continue working, or look at what it left.`);
 				await this.deps.chats.post(end.chat, { role: "system", text: `The agent stopped early with ${stopped.sentence}, after being asked to carry on ${MAX_CARRY_ONS} times without ticking a criterion. Continue working, or look at what it left.` }).catch(() => {});
 			} else if (end.ok && !end.questions.length && !inBackground && (end.todos.every((t) => t.status === "completed") || progressFinished(row.progress))) {
 				// Done is decided by the to-do list, or by the progress file the team sees (`state: done`, every step done): a
@@ -60,10 +65,10 @@ export abstract class ContainersTurns extends ContainersMeasure {
 				const criteria = await this.criteriaNow(row);
 				const open = criteriaHolding(criteria);
 				if (open > 0) {
-					await tell("done", finishedTitle(row.title, criteria), openCriteriaText(criteriaRanked(criteria) ? criteria.open.filter((item) => (item.priority ?? "must") === "must") : criteria.open, open));
+					await tell("done", finishedTitle(name, criteria), openCriteriaText(criteriaRanked(criteria) ? criteria.open.filter((item) => (item.priority ?? "must") === "must") : criteria.open, open));
 					// Said in the chat too, whether or not anything is pushed: the project is not finished as the spec asks.
 					if (!row.criteriaAcceptedAt) await this.deps.chats.post(end.chat, { role: "system", text: `The agent finished with ${criteriaSentence(criteria, criteria.open)}. Continue working, or accept as is.` }).catch(() => {});
-				} else await tell("done", finishedTitle(row.title, criteria), "The agent finished the spec. Review the changes and open pull requests.");
+				} else await tell("done", finishedTitle(name, criteria), end.answer ? plainSummary(end.answer) : "The agent finished. Look at what it made.", end.answer);
 			}
 		}
 		// `yard spec status done` from this turn: settled before the automations, so a push sees the new stage. The agent

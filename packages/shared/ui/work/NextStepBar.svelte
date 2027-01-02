@@ -70,7 +70,9 @@
 	/** One button on the bar: the primary, or else what there is to do first. Never two primaries, whatever the caller says. */
 	const shownId = $derived((actions.find((action) => action.primary) ?? actions.find((action) => !action.reason) ?? actions[0])?.id ?? null);
 	const shown = $derived(actions.find((action) => action.id === shownId) ?? null);
-	const others = $derived(actions.filter((action) => action.id !== shownId));
+	/** Over the work there is room for one more quick action beside it; the header shows the one. */
+	const second = $derived(header ? null : (actions.find((action) => action.id !== shownId && !action.reason) ?? null));
+	const others = $derived(actions.filter((action) => action.id !== shownId && action.id !== second?.id));
 	const reasons = $derived(actions.filter((action) => action.reason));
 	/** In the header the main step's variants are in the panel too, so one chevron holds everything else. */
 	const variants = $derived(header ? (shown?.more ?? []) : []);
@@ -163,6 +165,7 @@
 			{#if where}<span class="truncate font-mono text-(length:--text-sm)/(--lh) text-(--text-2) max-sm:hidden" title={where} data-next-where>{where}</span>{/if}
 			<span class={["min-w-0 text-(length:--text-sm)/(--lh) [overflow-wrap:anywhere]", where ? "line-clamp-1 max-sm:line-clamp-2" : "line-clamp-2"]} title={[head, text].filter(Boolean).join(": ")} data-next-text data-working-failing={failing || undefined}>{#if head}<b class={["font-semibold", TONE[tone]]} data-next-head>{head}</b>{/if}{#if head && text}{": "}{/if}{#if text}<span class={failing ? "text-danger-text" : "text-fg"} data-working-step>{text}</span>{/if}</span>
 		</span>
+		{#if second}{@render actionButton(second, true)}{/if}
 		{#if shown}{@render actionButton(shown, true)}{/if}
 		{#if hasMore}
 			<span class="relative flex flex-none" data-next-more data-attention={attention ? "" : undefined}>

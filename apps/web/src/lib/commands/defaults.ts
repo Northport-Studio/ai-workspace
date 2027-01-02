@@ -5,7 +5,6 @@
  * key passes through to whatever else wants it, and the palette and the `?` sheet leave it out.
  */
 import type { IconName } from "@yard/shared/ui";
-import { KEYS } from "#lib/hotkey-match.ts";
 
 /** The menus of the menu bar (§2.2 MenuBar): every command sits in one. */
 export type MenuName = "Yard" | "File" | "Edit" | "View" | "Go" | "Item" | "Agent" | "Run" | "Window" | "Help";
@@ -23,7 +22,7 @@ export interface CommandSpec {
 	whileTyping?: boolean;
 	/**
 	 * Heard after the page's own listeners (the bubble phase), and only when none of them took the key
-	 * (`defaultPrevented` counts as typing): a canvas's keys, which a focused menu or editor keeps first. A handler
+	 * (`defaultPrevented` counts as typing): a key a focused menu or editor keeps first. A handler
 	 * that answers `false` passes the key on to the next late command that matches it. Single combinations only.
 	 */
 	late?: boolean;
@@ -47,38 +46,6 @@ const go = (letter: string, app: string, title: string, icon: IconName, extra?: 
 	icon,
 	keywords: extra,
 });
-
-/** The canvas's commands, in the order a key press tries them (the newest, last, first). */
-function canvasCommands(): CommandSpec[] {
-	const canvas = (spec: Omit<CommandSpec, "group" | "when" | "late"> & { group?: string }): CommandSpec => ({ group: "Canvas", when: "canvas", late: true, ...spec });
-	return [
-		// A focused editor claims Escape for itself, and it must still get out. It only looks, never takes the key.
-		canvas({ id: "canvas.escape", title: "Close the open block, or clear the selection", keys: [KEYS.deselect], whileTyping: true, keyOnly: true }),
-		canvas({ id: "canvas.selectAll", title: "Select all", keys: [KEYS.selectAll], icon: "square-dashed" }),
-		canvas({ id: "canvas.undo", title: "Undo on the board", keys: [KEYS.undo], icon: "undo-2" }),
-		canvas({ id: "canvas.redo", title: "Redo on the board", keys: [KEYS.redo], icon: "redo-2" }),
-		// Ctrl+Y off a Mac (the handler checks the Control key: ⌘Y is not a redo).
-		canvas({ id: "canvas.redoCtrlY", title: "Redo", keys: ["Mod+Y"], hidden: true }),
-		// The browser's own Ctrl+G is "find next".
-		canvas({ id: "canvas.selectMode", title: "Select mode", keys: [KEYS.select], icon: "mouse-pointer-2" }),
-		canvas({ id: "canvas.handMode", title: "Hand mode", keys: [KEYS.hand], icon: "hand" }),
-		canvas({ id: "canvas.fit", title: "Fit everything in view", keys: [KEYS.fit], icon: "maximize-2" }),
-		canvas({ id: "canvas.nearest", title: "Go to the nearest block", keys: [KEYS.nearest], icon: "crosshair" }),
-		canvas({ id: "canvas.pan", title: "Hold to pan", keys: [KEYS.pan], keyOnly: true }),
-		canvas({ id: "canvas.open", title: "Open the selected block", keys: [KEYS.open], keyOnly: true }),
-		canvas({ id: "canvas.delete", title: "Delete the selection", keys: [KEYS.delete, "Backspace"], icon: "trash-2" }),
-		canvas({
-			id: "canvas.nudge",
-			title: "Nudge (Shift: 10px)",
-			keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"],
-			keyOnly: true,
-		}),
-		canvas({ id: "canvas.add", title: "Add a block…", group: "Add", keys: [KEYS.addMenu], icon: "plus" }),
-		canvas({ id: "canvas.addNote", title: "Add a note", group: "Add", keys: [KEYS.addNote], icon: "sticky-note" }),
-		canvas({ id: "canvas.addRepo", title: "Add a repository…", group: "Add", keys: [KEYS.connectRepo], icon: "book-marked" }),
-		canvas({ id: "canvas.upload", title: "Upload files", group: "Add", keys: [KEYS.upload], icon: "upload" }),
-	];
-}
 
 export const DEFAULT_COMMANDS: CommandSpec[] = [
 	// The palette (⌘K, ⌘P, ⌘⇧P). A terminal keeps its own Ctrl+K.
@@ -170,19 +137,15 @@ export const DEFAULT_COMMANDS: CommandSpec[] = [
 	{ id: "automations.runNow", title: "Run the selected automation now", group: "Automations", menu: "Run", icon: "play" },
 	{ id: "automations.pause", title: "Pause or resume the selected automation", group: "Automations", menu: "Run", icon: "circle-pause", keywords: "enable disable" },
 	{ id: "automations.move", title: "Move the selected automation to another runner", group: "Automations", menu: "Run", icon: "arrow-right-left", keywords: "runner" },
-	// Prototypes (A45): provided by a prototype's page.
-	{ id: "prototype.play", title: "Play or pause the prototype", group: "Prototypes", menu: "View", icon: "play", keywords: "player timeline" },
-	{ id: "prototype.present", title: "Present the prototype", group: "Prototypes", menu: "View", icon: "presentation", keywords: "full screen review comment" },
+	// Prototypes (A45): provided by a prototype's page, where C comments instead of composing.
+	{ id: "prototype.comment", title: "Comment on the screen", group: "Prototypes", keys: ["C"], when: "prototype", menu: "View", icon: "message-square", keywords: "pin area region review" },
+	{ id: "prototype.fit", title: "Fit the screen", group: "Prototypes", keys: ["0"], when: "prototype", menu: "View", icon: "square-dashed", keywords: "zoom" },
+	{ id: "prototype.actual", title: "Show the screen at 100%", group: "Prototypes", keys: ["1"], when: "prototype", menu: "View", icon: "maximize-2", keywords: "zoom actual size" },
 	// Hosted apps (A72): provided by the apps page for the selected app.
 	{ id: "apps.deploy", title: "Deploy demo", group: "Apps", menu: "Run", icon: "rocket", keywords: "host preview" },
 	{ id: "apps.restart", title: "Restart the selected app", group: "Apps", menu: "Run", icon: "rotate-cw" },
 	{ id: "apps.logs", title: "Show the selected app's logs", group: "Apps", menu: "View", icon: "terminal", keywords: "proxy requests" },
 	{ id: "apps.move", title: "Move the selected app to another runner", group: "Apps", menu: "Run", icon: "arrow-right-left", keywords: "runner saves" },
-
-	// A canvas's keys (`lib/canvas/canvas-keys.ts`, the toolbar's in `toolbar.svelte.ts`): `canvas` is on while a canvas
-	// is on the page, and each handler passes the key on unless focus is in the canvas (or nowhere in particular).
-	// Late, so a focused menu, editor or button keeps its own Escape, arrows, Enter and Space.
-	...canvasCommands(),
 
 	// Desktop only: the browser keeps its own tab keys. The rail's apps in order, less the hidden ones (`shell-commands.ts`).
 	...Array.from({ length: 9 }, (_, i): CommandSpec => ({ id: `rail.${i + 1}`, title: `Rail app ${i + 1}`, group: "Go to", keys: [`Mod+Digit${i + 1}`], when: "desktop", menu: "Go" })),

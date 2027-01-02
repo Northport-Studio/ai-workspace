@@ -63,10 +63,12 @@ describe("search", () => {
 	test("comments are found, and a private thing only by its people", async () => {
 		await alex.post(`/v1/workspaces/${wsId}/comments`, { anchor: { kind: "entity", ref: "task:tsk_one", label: "One" }, body: "The zebra crossing needs a sign" });
 		expect((await find(alex, "zebra")).results.map((r) => r.kind)).toEqual(["comment"]);
-		await indexEntry(t.deps.db, { workspaceId: wsId, key: "calendar-entry:cal_1", kind: "calendar-entry", title: "Dentist appointment", visibleTo: [alex.id] });
+		await indexEntry(t.deps.db, { workspaceId: wsId, key: "conversation-message:cvm_0", kind: "conversation-message", title: "Message", body: "dentist appointment", visibleTo: [alex.id] });
 		expect((await find(alex, "dentist")).results).toHaveLength(1);
+		// An entry of the removed calendar is still indexed, and never found.
+		await indexEntry(t.deps.db, { workspaceId: wsId, key: "calendar-entry:cal_1", kind: "calendar-entry", title: "Dentist appointment", visibleTo: [alex.id] });
 		await indexEntry(t.deps.db, { workspaceId: wsId, key: "conversation-message:cvm_1", kind: "conversation-message", title: "Message", body: "dentist on Tuesday?", visibleTo: [sam.id] });
-		expect((await find(alex, "dentist")).results.map((r) => r.ref)).toEqual(["calendar-entry:cal_1"]);
+		expect((await find(alex, "dentist")).results.map((r) => r.ref)).toEqual(["conversation-message:cvm_0"]);
 		// Sam is not a member: 404. Even as one, the private entry would be left out (visible_to).
 		expect((await sam.get(`/v1/workspaces/${wsId}/entities/search?q=dentist`)).status).toBe(404);
 	});

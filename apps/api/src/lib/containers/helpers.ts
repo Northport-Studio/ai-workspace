@@ -190,6 +190,18 @@ export function finishedTitle(title: string, criteria: { done: number; total: nu
 	return `“${title}” finished · ${criteria.done}/${criteria.total} · ${open} ${open === 1 ? "criterion" : "criteria"} open`;
 }
 
+/** The start of an agent's Markdown as one plain line, for a notification's body. */
+export function plainSummary(markdown: string, max = 300): string {
+	const text = markdown
+		.replace(/```[\s\S]*?(```|$)/g, " ")
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/gm, "")
+		.replace(/(\*\*|__|`)/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	return text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+}
+
 /** What "Continue working" on the open criteria asks of the agent. */
 export function openCriteriaMessage(open: OpenCriterion[]): string {
 	const listed = open

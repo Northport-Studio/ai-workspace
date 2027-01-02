@@ -4,7 +4,7 @@ import type { FolderEntry, FolderListing, TrashEntry } from "@yard/shared/contra
 import type { FilesClient } from "./client.ts";
 import { FolderState } from "./folder.svelte.ts";
 import { hiddenCount, visibleEntries } from "./hidden.ts";
-import { crumbsOf, filesHref, kindWord, nextSort, parseFilesPath, sortRows, toRow } from "./listing.ts";
+import { filesHref, kindWord, nextSort, parseFilesPath, sortRows, toRow } from "./listing.ts";
 import { projectOfScope } from "./scope.ts";
 import { TrashState } from "./trash.svelte.ts";
 
@@ -26,6 +26,22 @@ describe("hidden files", () => {
 		expect(visibleEntries(ENTRIES, true)).toHaveLength(ENTRIES.length);
 		expect(hiddenCount(ENTRIES)).toBe(2);
 	});
+
+	test("Yard's folders are behind the same switch; an item's folder and the clones are no rows at all", () => {
+		const placed = [
+			{ path: "docs", place: { kind: "own" as const } },
+			{ path: "goals", place: { kind: "system" as const } },
+			{ path: "bulk-select", place: { kind: "item" as const } },
+			{ path: "repos", place: { kind: "repos" as const } },
+		];
+		expect(visibleEntries(placed, false).map((e) => e.path)).toEqual(["docs"]);
+		expect(visibleEntries(placed, true).map((e) => e.path)).toEqual(["docs", "goals"]);
+		expect(hiddenCount(placed)).toBe(1);
+	});
+
+	test("opening .yard shows what is in it", () => {
+		expect(visibleEntries([entry(".yard/docs", true), entry(".yard/layout.json")], false)).toHaveLength(2);
+	});
 });
 
 describe("listing", () => {
@@ -38,10 +54,9 @@ describe("listing", () => {
 		expect(filesHref("northport", "SHED", "")).toBe("/northport/SHED/files");
 	});
 
-	test("crumbs walk up from the root", () => {
-		const crumbs = crumbsOf("src/lib", (p) => `/x/${p}`);
-		expect(crumbs.map((c) => c.label)).toEqual(["Files", "src", "lib"]);
-		expect(crumbs[1]!.href).toBe("/x/src");
+	test("the items' folders and the clones have a page of their own", () => {
+		expect(parseFilesPath("~items")).toEqual({ view: "items" });
+		expect(parseFilesPath("~repos")).toEqual({ view: "repos" });
 	});
 
 	test("plain folders sort first, bundles with files, numbers in order", () => {

@@ -18,6 +18,8 @@ export class LiveDocState {
 	sync = $state<DocSyncState>("connecting");
 	/** Why it could not be opened (`not_migrated`, `not_found`, `forbidden`). */
 	errorCode = $state<string | null>(null);
+	/** It has been in step once: what is on screen is the doc, not an empty page that is about to fill. */
+	ready = $state(false);
 	title = $state("");
 	people = $state.raw<DocPerson[]>([]);
 	#key: string | null = null;
@@ -31,6 +33,7 @@ export class LiveDocState {
 		const live = this.open(workspaceId, docId);
 		this.live = live;
 		this.sync = live.provider.state;
+		this.ready = this.sync === "synced";
 		this.errorCode = null;
 		const meta = ydocMeta(live.doc);
 		const readTitle = () => (this.title = meta.get("title") ?? "");
@@ -38,6 +41,7 @@ export class LiveDocState {
 		meta.observe(readTitle);
 		const offState = live.provider.onState((state) => {
 			this.sync = state;
+			if (state === "synced") this.ready = true;
 			this.errorCode = live.provider.errorCode;
 		});
 		const awareness = live.provider.awareness;
@@ -48,6 +52,8 @@ export class LiveDocState {
 				const user = (state as { user?: { name?: string } }).user;
 				if (user?.name) out.push({ id: String(client), name: user.name });
 			}
+			// Our own cursor moving changes nobody here, and the editor moves it while it draws.
+			if (out.length === this.people.length && out.every((p, i) => p.id === this.people[i]!.id && p.name === this.people[i]!.name)) return;
 			this.people = out;
 		};
 		awareness.on("change", readPeople);

@@ -122,7 +122,9 @@ export class WorkbenchState {
 				void this.refresh();
 			}, RELOAD_MS);
 		});
-		void this.loadFiles().then(() => {
+		// Shown before (the Code app keeps its workbenches): what is open stays, and is brought up to date behind it.
+		if (!this.listing) void this.refresh();
+		else void this.loadFiles().then(() => {
 			if (this.path) return;
 			const wanted = this.options.initialPath;
 			const first = wanted && this.files.includes(wanted) ? wanted : (this.files.find((file) => /(^|\/)readme\.md$/i.test(file)) ?? this.files.find((file) => !file.startsWith(".")) ?? this.files[0]);

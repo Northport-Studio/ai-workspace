@@ -86,8 +86,6 @@ export function objectReferenceHref(kind: string, target: string, place: ObjectC
 			return `${base}/docs/${enc(target)}`;
 		case "prototype":
 			return `${base}/prototypes/${enc(target)}`;
-		case "canvas":
-			return `${base}/canvas/${enc(target)}`;
 		case "file":
 			return place.fileHref?.(target) ?? `${base}/files/${target.split("/").map(enc).join("/")}`;
 		default:

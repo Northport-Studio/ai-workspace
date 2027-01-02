@@ -10,7 +10,12 @@ import { formatDuration } from "@yard/shared";
 import type { ActionInput, AutomationDetail, AutomationList, AutomationRun, AutomationRunList, AutomationSummary, FlowBundle } from "@yard/shared/contract";
 import type { IconName } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
+import { untrack } from "svelte";
 import { errorText } from "#lib/format/nav.ts";
+import { hub } from "#lib/realtime/hub.ts";
+import { recall, remember } from "#lib/state/recall.ts";
+import { sealForWorkspace, withSealed } from "#lib/vault.ts";
+import { cronText } from "./cron-text.ts";
 
 const readTree = (id: string) => unwrap(api.GET("/v1/objects/{id}/tree", { params: { path: { id } } }));
 /** An automation's folder as `GET /v1/objects/{id}/tree` lists it. */
@@ -32,6 +37,20 @@ export interface AutomationsClient {
 	create(project: string, flow: FlowBundle): Promise<{ automation: AutomationDetail }>;
 	trash(id: string): Promise<unknown>;
 	restore(id: string): Promise<unknown>;
+	/** Gives a secret of the project a value. */
+	setSecret?(project: string, name: string, value: string): Promise<void>;
+	/** A flow in the project changed (an agent wrote one, a list read found one); returns how to stop. */
+	follow?(project: string, on: () => void): () => void;
+}
+
+/** Gives a secret of the project a value: the one there is of that name for the whole project, else a new one. */
+async function setSecret(project: string, name: string, value: string): Promise<void> {
+	const { secrets } = await unwrap(api.GET("/v1/workspaces/{ws}/action-secrets", { params: { path: { ws: project } } }));
+	const had = secrets.find((s) => s.name === name && s.scope === "workspace");
+	await withSealed(
+		(fresh) => sealForWorkspace(project, value, { fresh }),
+		(sealed) => (had ? unwrap(api.PUT("/v1/action-secrets/{id}", { params: { path: { id: had.id } }, body: { name, sealed, scope: "workspace", actionIds: [] } })) : unwrap(api.POST("/v1/workspaces/{ws}/action-secrets", { params: { path: { ws: project } }, body: { name, sealed, scope: "workspace", actionIds: [] } }))),
+	);
 }
 
 /** A runner an automation can be pinned to. */
@@ -53,6 +72,8 @@ export const automationsApi: AutomationsClient = {
 	create: (project, flow) => unwrap(api.POST("/v1/projects/{project}/automations", { params: { path: { project } }, body: { flow } })) as Promise<{ automation: AutomationDetail }>,
 	trash: (id) => unwrap(api.POST("/v1/objects/{id}/trash", { params: { path: { id } } })),
 	restore: (id) => unwrap(api.POST("/v1/objects/{id}/restore", { params: { path: { id } } })),
+	setSecret,
+	follow: (project, on) => hub.subscribe(`ws:${project}`, (event) => void (event.name === "fs.changed" && ((event.payload as { paths?: string[] }).paths ?? []).some((p) => p.includes(".yard/automations/")) && on())),
 };
 
 export type KindFilter = "all" | AutomationSummary["kind"];
@@ -90,13 +111,36 @@ export function hasTrigger(a: Pick<AutomationSummary, "triggers">, t: TriggerFil
 
 const time = (at: string | null) => (at ? Date.parse(at) : NaN);
 
-/** The list's order: next run soonest first (none last), last run newest first (never last), or by title. */
-export function sortAutomations<T extends Pick<AutomationSummary, "title" | "nextRunAt" | "lastRunAt">>(list: readonly T[], by: SortBy): T[] {
+/** Why an automation does not run, or did not work, in a line for its row; null when nothing is in the way. */
+export function standing(a: AutomationSummary): { text: string; tone: "danger" | "warning" | "quiet" } | null {
+	if (!a.indexed) return { text: "Runs the old way until it is moved to the new engine", tone: "quiet" };
+	const problem = a.problems[0];
+	if (problem) return { text: a.draft ? `flow.yaml: ${problem}` : problem, tone: "danger" };
+	if (a.needs.length) return { text: `Needs ${a.needs.join(", ")}`, tone: "warning" };
+	if (a.lastError) return { text: `Last run failed: ${a.lastError}`, tone: "danger" };
+	if (a.bundleState === "pending" && a.steps.some((s) => s.type === "script")) return { text: "Waiting for the project's computer to get its folder", tone: "warning" };
+	return null;
+}
+
+/** `sorted` with what was listed kept in the order it had: a live change puts new ones in, and moves nothing. */
+export function steadyOrder(order: readonly string[], sorted: readonly { id: string }[]): string[] {
+	const ids = new Set(sorted.map((s) => s.id));
+	const known = new Set(order);
+	const out = order.filter((id) => ids.has(id));
+	sorted.forEach((s, i) => {
+		if (!known.has(s.id)) out.splice(i ? out.indexOf(sorted[i - 1]!.id) + 1 : 0, 0, s.id);
+	});
+	return out;
+}
+
+/** The list's order: next run soonest first (drafts to look at before them, none last), last run newest first (never last), or by title. */
+export function sortAutomations<T extends Pick<AutomationSummary, "title" | "nextRunAt" | "lastRunAt"> & { draft?: boolean }>(list: readonly T[], by: SortBy): T[] {
 	const byTitle = (a: T, b: T) => a.title.localeCompare(b.title);
 	const out = [...list];
 	if (by === "name") return out.sort(byTitle);
 	const key = by === "next" ? (a: T) => time(a.nextRunAt) : (a: T) => -time(a.lastRunAt);
 	return out.sort((a, b) => {
+		if (by === "next" && !!a.draft !== !!b.draft) return a.draft ? -1 : 1;
 		const x = key(a);
 		const y = key(b);
 		if (Number.isNaN(x) || Number.isNaN(y)) return Number.isNaN(x) === Number.isNaN(y) ? byTitle(a, b) : Number.isNaN(x) ? 1 : -1;
@@ -210,11 +254,11 @@ export function triggerText(a: Pick<AutomationSummary, "triggers">): string {
 		case "manual":
 			return `Manual${more}`;
 		case "schedule":
-			return `${t.every ? `Every ${t.every}` : (t.cron ?? "Scheduled")}${more}`;
+			return `${t.every ? `Every ${t.every}` : t.cron ? cronText(t.cron, t.timezone) : "Scheduled"}${more}`;
 		case "webhook":
 			return `Webhook${more}`;
 		case "ping":
-			return `Ping, ${t.schedule}${more}`;
+			return `Ping, ${/\s/.test(t.schedule.trim()) ? cronText(t.schedule, t.timezone).replace(/^Every/, "every") : t.schedule}${more}`;
 		case "event":
 			return `On ${t.on.join(", ")}${more}`;
 		case "tag":
@@ -271,6 +315,10 @@ export class AutomationsState {
 	readonly #me: () => string | null;
 	#seq = 0;
 	#runsSeq = 0;
+	/** The order the list is in: sorted when it was opened or the sort picked, and kept on live changes. */
+	#order = $state.raw<string[]>([]);
+	/** What the list shows, by the projects it is of: where its last answer is kept. */
+	#key = "";
 
 	/**
 	 * `project` is the scope's project; at All projects it is null and `projects` lists the org's, each read in turn
@@ -313,7 +361,8 @@ export class AutomationsState {
 				(!flags.includes("drafts") || a.draft) &&
 				(!q || a.title.toLowerCase().includes(q) || a.slug.includes(q) || a.description.toLowerCase().includes(q) || a.steps.some((s) => s.name.toLowerCase().includes(q))),
 		);
-		return sortAutomations(list, this.sort);
+		const at = new Map(this.#order.map((id, i) => [id, i]));
+		return sortAutomations(list, this.sort).sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
 	}
 
 	/** The shown automations by project, in the projects' order; one group of all when not grouped or in one project. */
@@ -367,6 +416,7 @@ export class AutomationsState {
 	}
 	setSort(s: SortBy): void {
 		this.sort = s;
+		this.#order = sortAutomations(this.automations, s).map((a) => a.id);
 	}
 	setRunner(r: string | null): void {
 		this.runner = r;
@@ -390,10 +440,44 @@ export class AutomationsState {
 		return kind === "all" ? this.automations.length : this.automations.filter((a) => a.kind === kind).length;
 	}
 
+	/** Reads the list, and again when a flow changes in one of its projects; returns how to stop. */
+	follow(): () => void {
+		const { project, projects } = this.scope();
+		// Only the scope is followed: the order a read starts from is not (the read sets it, and would start again).
+		untrack(() => void this.load());
+		let waiting: ReturnType<typeof setTimeout> | undefined;
+		const offs = (project ? [project] : (projects ?? [])).map((p) =>
+			this.#client.follow?.(p, () => {
+				clearTimeout(waiting);
+				waiting = setTimeout(() => void this.load(), 300);
+			}),
+		);
+		return () => {
+			clearTimeout(waiting);
+			for (const off of offs) off?.();
+		};
+	}
+
+	/** What an answer puts on the page, in the order it is in. */
+	#show(all: AutomationSummary[], projectOf: Record<string, string>): void {
+		this.automations = all;
+		this.projectOf = projectOf;
+		this.#order = steadyOrder(this.#order, sortAutomations(all, this.sort));
+	}
+
 	async load(): Promise<void> {
 		const { project, projects } = this.scope();
 		const read = project ? [project] : (projects ?? []);
 		if (!project && !projects) return;
+		const key = `automations:${read.join(",")}`;
+		if (key !== this.#key) {
+			// Another project's list: what it showed last time, at once, and never the one before's.
+			this.#key = key;
+			this.#order = [];
+			const had = recall<{ all: AutomationSummary[]; projectOf: Record<string, string> }>(key);
+			this.#show(had?.all ?? [], had?.projectOf ?? {});
+			this.loaded = !!had;
+		}
 		const seq = ++this.#seq;
 		this.loading = true;
 		try {
@@ -402,8 +486,8 @@ export class AutomationsState {
 			const lists = await Promise.all(read.map((p) => this.#client.list(p).then((l) => ({ p, list: l.automations }), (err: unknown) => (read.length === 1 ? Promise.reject(err) : { p, list: [] as AutomationSummary[] }))));
 			if (seq !== this.#seq) return;
 			const all = lists.flatMap((l) => l.list);
-			this.automations = all;
-			this.projectOf = Object.fromEntries(lists.flatMap((l) => l.list.map((a) => [a.id, l.p])));
+			const got = remember(key, { all, projectOf: Object.fromEntries(lists.flatMap((l) => l.list.map((a) => [a.id, l.p]))) });
+			this.#show(got.all, got.projectOf);
 			this.error = null;
 			if (this.selected && !all.some((a) => a.id === this.selected)) this.select(null);
 		} catch (err) {
@@ -518,7 +602,8 @@ export class AutomationsState {
 
 	/** Run now: straight away when it asks for nothing, else the inputs form first. */
 	startRun(a: AutomationSummary, test = false): void {
-		if (!a.indexed) return this.#notify("This automation runs from its old page until it is moved to the new engine.", "error");
+		if (!a.indexed) return this.#notify("This automation runs the old way until it is moved to the new engine.", "error");
+		if (a.draft) return this.#notify("This is a draft: look at it and turn it on first.", "error");
 		if (!a.inputs.length && !test) return void this.#run(a, {}, false);
 		this.running = a;
 		this.test = test;
@@ -551,15 +636,54 @@ export class AutomationsState {
 		if (await this.#run(a, values, this.test)) this.closeRun();
 	}
 
+	/** The automation being turned on whose secrets have no value yet: `TurnOnDialog` asks for them. */
+	asking = $state.raw<AutomationSummary | null>(null);
+
+	closeAsk(): void {
+		this.asking = null;
+	}
+
+	/** Saves the values asked for, then turns it on; one that is not kept leaves it off and the question open. */
+	async turnOnWith(values: Record<string, string>): Promise<void> {
+		const a = this.asking;
+		if (!a) return;
+		for (const [name, value] of Object.entries(values)) if (!(await this.saveSecret(a, name, value))) return;
+		const now = this.automations.find((x) => x.id === a.id);
+		this.asking = now?.needs.length ? now : null;
+		if (now && !this.asking) await this.setEnabled(now, true);
+	}
+
 	async setEnabled(a: AutomationSummary, enabled: boolean): Promise<void> {
 		if (this.busy || !a.indexed) return;
+		if (enabled && a.needs.length) {
+			this.asking = a;
+			return;
+		}
 		this.busy = a.id;
 		try {
-			await this.#client.setEnabled(a.id, enabled);
-			this.#put({ ...a, enabled });
+			const saved = (await this.#client.setEnabled(a.id, enabled)) as Partial<AutomationSummary> | undefined;
+			this.#put({ ...a, enabled, draft: a.draft && !enabled, ...(saved?.id === a.id ? saved : {}) });
 			this.#notify(enabled ? `${a.title} is on` : `Paused ${a.title}`);
 		} catch (err) {
 			this.#notify(errorText(err), "error");
+		} finally {
+			this.busy = null;
+		}
+	}
+
+	/** A value for a secret its steps need, sealed for the project; the row then no longer asks for it. */
+	async saveSecret(a: AutomationSummary, name: string, value: string): Promise<boolean> {
+		const project = this.scope().project ?? this.projectOf[a.id];
+		if (this.busy || !project || !this.#client.setSecret) return false;
+		this.busy = a.id;
+		try {
+			await this.#client.setSecret(project, name, value);
+			this.#notify(`${name} is set`);
+			await this.load();
+			return true;
+		} catch (err) {
+			this.#notify(errorText(err), "error");
+			return false;
 		} finally {
 			this.busy = null;
 		}

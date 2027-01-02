@@ -4,7 +4,7 @@ slug: what-is-yard
 description: Yard keeps a team's items, docs, chat, files, prototypes and runs in one place, with coding agents that work on your own machines and leave pull requests to review.
 section: Start
 order: 0
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/marketing/content.ts
   - apps/web/src/lib/shell/places.ts
@@ -59,28 +59,25 @@ Each app is on the rail, for one project or for all of them:
   [files](features/files.md).
 - **Code**: the project's repositories, with an editor, git and terminals.
   See [Code](features/code.md).
-- **Photos**: pictures and screenshots, to pin, crop and comment on. See
-  [Photos](features/photos.md).
 - **Prototypes**: clickable screens an agent builds, to present and review.
   See [prototypes](features/prototypes.md).
-- **Canvas**: boards of notes, pictures, links and blocks. See [canvas
-  basics](tutorials/canvas-basics.md).
 - **Automations**: schedules, triggers and checks that run agents or scripts.
   See [Automations](features/automations.md).
 - **Apps**: what a project hosts, with its deploys and logs. See
   [apps](features/apps.md).
 
 **People** and **Agents** list who works in the organization.
-**Calendar**, **Insights** and **Feedback** are apps too, and with
-**Preview** they can be turned off in Settings › Features. See [Features
-you can turn off](features/features.md).
+**Insights** and **Feedback** are apps too, and with **Preview** and
+**Research** they can be turned off in Settings › Features. **Photos**, for
+pictures and videos, is off until you turn it on there. See [Features you
+can turn off](features/features.md).
 
 On a phone, Home, Inbox, Items and Chat are tabs at the bottom and the rest
 are under **More**. See [Yard on your phone](install/phone.md).
 
 ## What makes it different
 
-- **Everything is files with history.** Docs, canvases, items and uploads are
+- **Everything is files with history.** Docs, items and uploads are
   files on the machine. You can see who changed what and revert anything.
 - **Your machines, your storage.** Connect your own machines and keep files
   in your own Cloudflare R2, Amazon S3 or Google Cloud Storage bucket.
@@ -98,7 +95,7 @@ are under **More**. See [Yard on your phone](install/phone.md).
 - **Mods:** [what a mod is](mods/mods.md), [mods by Yard](mods/by-yard.md),
   [make one with AI](mods/make-with-ai.md) and the [mod
   reference](mods/reference.md).
-- **Tutorials:** [canvas basics](tutorials/canvas-basics.md), [your first
+- **Tutorials:** [your first
   item](tutorials/first-project.md) and [pointing an agent at
   things](tutorials/pointing-agents.md).
 - **Reference:** the [API](api.md), the [CLI](reference/cli.md) and the

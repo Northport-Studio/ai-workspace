@@ -1,9 +1,8 @@
 <script lang="ts">
 	/*
-	 * The org's Chat (plan W36, spec 2.9): the list of channels, DMs and agents beside the open conversation (and its
-	 * thread). ⌥↑/⌥↓ walk the list (with ⇧, the unread ones only); Esc closes the thread. Pane's list/detail
-	 * (`.p-ld`) fits them to the room Chat has: an open thread takes the list's place in a narrow window, and on a
-	 * phone the list shows first and a conversation takes the whole screen.
+	 * The org's Chat (plan W36, spec 2.9): the open conversation (and its thread); the list of channels, DMs and agents
+	 * is the shell's sidebar. ⌥↑/⌥↓ walk the list (with ⇧, the unread ones only); Esc closes the thread. On a phone
+	 * the list shows first, in the page (Pane's `.p-ld`), and a conversation takes the whole screen.
 	 */
 	import { untrack } from "svelte";
 	import { goto } from "$app/navigation";
@@ -12,6 +11,8 @@
 	import { ChatSystem, setChat } from "#lib/chat-web/chat.svelte.ts";
 	import { hueOf, getShellState } from "#lib/shell/shell.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -56,6 +57,8 @@
 	// A conversation is open: on a phone the list steps aside.
 	const open = $derived(!!page.params.conversation || !!page.params.chat);
 
+	pageChrome("chat.list", () => ({ side: viewport.phone ? null : list }));
+
 	function keydown(event: KeyboardEvent) {
 		if (event.altKey && !event.metaKey && !event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
 			event.preventDefault();
@@ -74,7 +77,9 @@
 <svelte:window onkeydown={keydown} />
 <svelte:head><title>Chat · Yard</title></svelte:head>
 
+{#snippet list()}<ChatSidebar {chat} inShell />{/snippet}
+
 <div class="p-ld" class:is-open={open} data-chat>
-	<ChatSidebar {chat} />
+	{#if viewport.phone}<ChatSidebar {chat} />{/if}
 	<div class="p-ld-detail">{@render children()}</div>
 </div>

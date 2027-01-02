@@ -5,7 +5,7 @@
  */
 import { plural } from "@yard/shared";
 import { visibleEntries } from "./hidden.ts";
-import { type FilesSort, type FolderRow, sortRows } from "./listing.ts";
+import { type FilesSort, type FolderRow, sortRows, toRow } from "./listing.ts";
 
 /** A row of the list with how deep it sits under the open folder: 0 for its own entries. */
 export type TreeRow = FolderRow & { depth: number };
@@ -39,6 +39,18 @@ export function folderSummary(children: readonly FolderRow[], showHidden = false
 
 /** How many entries a folder shows: the count beside it in the column. */
 export const folderCount = (children: readonly FolderRow[], showHidden = false): number => visibleEntries(children, showHidden).length;
+
+/** The words after a folder's name from what its own listing said is inside: nothing is read for them. */
+export function insideSummary(row: Pick<FolderRow, "path" | "inside" | "place">, showHidden = false): string | null {
+	if (row.place?.what) return row.place.what;
+	if (!row.inside) return null;
+	const rows = row.inside.names.map((name) => {
+		const plain = name.replace(/\/$/, "");
+		return toRow({ path: `${row.path}/${plain}`, name: plain, dir: name.endsWith("/"), size: 0, mtimeMs: 0 });
+	});
+	const more = row.inside.total - rows.length;
+	return more > 0 ? `${plural(row.inside.total, "entry", "entries")}` : folderSummary(rows, showHidden);
+}
 
 /**
  * The open folder's rows with each expanded folder's entries under it, as deep as they are expanded: hidden ones only

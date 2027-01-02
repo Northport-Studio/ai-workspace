@@ -3,6 +3,7 @@ import { writeFlowBundles } from "../automations/bundles.ts";
 import { AutomationEngine } from "../automations/engine.ts";
 import { readFlows } from "../automations/loader.ts";
 import { log } from "../log.ts";
+import { originOf } from "../objects/origin.ts";
 import type { Runner } from "../runner.ts";
 
 /** What this runner can do with `.flow` bundles, reported in `features` (`automations@1`: it runs them). */
@@ -48,7 +49,9 @@ export function registerAutomationHandlers(this: Runner): void {
 		return { stopped: engine.stop(p.runId) };
 	});
 	this.registry.method("automations.list", async (p) => {
-		const { flows, truncated } = readFlows(this.account(p.workspaceId).home);
-		return { bundles: flows.map((f) => ({ slug: f.slug, path: f.path, ok: !!f.flow, problems: f.problems, flow: (f.flow as Record<string, unknown> | null) ?? null })), truncated };
+		const { home } = this.account(p.workspaceId);
+		this.landBundles(p.workspaceId, ["flow"], p.keep);
+		const { flows, truncated } = readFlows(home);
+		return { bundles: flows.map((f) => ({ slug: f.slug, path: f.path, ok: !!f.flow, problems: f.problems, flow: (f.flow as Record<string, unknown> | null) ?? null, from: originOf(home, f.path)?.slug ?? null })), truncated };
 	});
 }

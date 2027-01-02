@@ -30,14 +30,14 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("a changed e2e file runs itself", () => {
-		expect(pick("e2e/notes.test.ts").files).toEqual(["notes"]);
+		expect(pick("e2e/docs.test.ts").files).toEqual(["docs"]);
 	});
 
 	test("a route or a feature folder runs the journeys through it, not everything", () => {
 		const s = pick("apps/web/src/routes/(app)/[org]/runners/+page.svelte");
 		expect(s.all).toBe(false);
 		expect(s.files).toContain("settings");
-		expect(s.files).not.toContain("canvas");
+		expect(s.files).not.toContain("photos");
 
 		const security = pick("apps/web/src/routes/(app)/account/security/+page.svelte");
 		expect(security.files).toEqual(["auth", "first-run", "settings", "workspace"]);
@@ -45,15 +45,15 @@ describe("the real map (e2e/coverage.ts)", () => {
 		const queue = pick("apps/web/src/lib/container/merge-queue.ts");
 		expect(queue.files).toEqual(["merge-queue", "spec-flow"]);
 
-		const canvas = pick("packages/shared/ui/canvas/LinkBlock.svelte");
-		expect(canvas.all).toBe(false);
-		expect(canvas.files).toContain("canvas");
-		expect(canvas.files).not.toContain("auth");
+		const link = pick("packages/shared/ui/canvas/LinkBlock.svelte");
+		expect(link.all).toBe(false);
+		expect(link.files).toContain("docs");
+		expect(link.files).not.toContain("auth");
 	});
 
 	test("the most specific rule wins over the folder it sits in", () => {
-		// A note's block is in the canvas folder, but only the note journeys draw it.
-		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["canvas", "docs", "notes", "spec-flow"]);
+		// A note's block is in the canvas folder, but only the journeys that write in an editor draw it.
+		expect(pick("apps/web/src/lib/canvas/blocks/Note.svelte").files).toEqual(["docs", "spec-flow"]);
 	});
 
 	test("shared infrastructure runs everything", () => {
@@ -65,9 +65,9 @@ describe("the real map (e2e/coverage.ts)", () => {
 	});
 
 	test("what an e2e file imports runs that file", () => {
-		// canvas.test.ts imports the link preview fixture; nothing else does.
-		const s = pick("apps/web/scripts/preview-fixture.ts");
-		expect(s.files).toContain("canvas");
+		// prototype-project.test.ts imports the canvas document's writer.
+		const s = pick("apps/web/scripts/canvas-doc.ts");
+		expect(s.files).toContain("prototype-project");
 		expect(s.all).toBe(false);
 		// The harness is imported by every e2e file: everything.
 		expect(pick("e2e/harness.ts").everything[0]).toContain("imported by every e2e file");

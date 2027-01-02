@@ -1,8 +1,8 @@
 /**
- * Cycles and Backlog (W23), what the plan mod's pages become once it folds into Items. A cycle is the plan's
+ * Cycles (W23), what the plan mod's pages become once it folds into Items. A cycle is the plan's
  * (`/workspaces/{ws}/cycles`); its items are the project's items whose milestone is the cycle (`milestone:<id>`), the
- * way the import (`POST /projects/{project}/items/import` with `cycle`) files them. The Backlog is what is open and in
- * no cycle (`milestone:none is:open`). The w7-items page mounts `CyclesView.svelte` with it as a builtin view.
+ * way the import (`POST /projects/{project}/items/import` with `cycle`) files them. `backlog` is what is open and in
+ * no cycle (`milestone:none is:open`), the view's last section. The w7-items page mounts `CyclesView.svelte` with it as a builtin view.
  */
 import type { CycleDto, CycleList, ItemList, ItemQuery, ItemSummary } from "@yard/shared/contract";
 

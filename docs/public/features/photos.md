@@ -5,7 +5,7 @@ description: The Photos app shows every image and video in a project's folder by
 section: How-to
 group: Work together
 order: 20
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/*/*/photos/**
   - apps/web/src/lib/photos/**
@@ -15,7 +15,9 @@ covers:
 
 # Photos
 
-**Photos** shows every image and video in a project's folder, newest first, grouped by the day they were taken. Open it from the rail, or go to `/<org>/<project>/photos`. Yard reads the files where they are: nothing is moved, renamed or copied. Repositories, worktrees and Yard's own `.yard` folder are left out.
+**Photos** shows every image and video in a project's folder, newest first, grouped by the day they were taken. Open it from the sidebar, or go to `/<org>/<project>/photos`.
+
+Photos is off until you want it: most projects have no use for it. Turn it on under **Settings › Features**, for one project or for the whole org, or pick **Photos** when you make a project. A project that already has photos or albums keeps it on by itself; an org admin can still turn it off for everyone. See [Features you can turn off](features.md). Yard reads the files where they are: nothing is moved, renamed or copied. Repositories, worktrees and Yard's own `.yard` folder are left out.
 
 **Add photos** opens the project's [Files](files.md), where you upload them. To pick up files that were put in the folder another way, press **Read the folder again**.
 

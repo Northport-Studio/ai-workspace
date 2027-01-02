@@ -4,7 +4,7 @@
 	import FilePicker from "#lib/files/FilePicker.svelte";
 	import { RIGHT_PANEL } from "../frame.svelte.ts";
 	import Ask from "./Ask.svelte";
-	import type { AskSession } from "./ask.svelte.ts";
+	import type { AskSession } from "#lib/ask/ask-panel.svelte.ts";
 	import type { PanelComments } from "./comments.svelte.ts";
 	import type { PanelState } from "./panel.svelte.ts";
 	import type { ChromeSlots } from "./slots.svelte.ts";
@@ -20,15 +20,16 @@
 		comments: PanelComments;
 		slots: ChromeSlots;
 		userId: string | null;
+		/** The org and project in view: Ask shows that project's chat. */
+		place: string;
 		sheet?: boolean;
 		/** Esc in the panel: the keyboard back to the page. */
 		onescape?: () => void;
 	}
 
-	let { panel: ps, ask, comments, slots, userId, sheet = false, onescape }: Props = $props();
+	let { panel: ps, ask, comments, slots, userId, place, sheet = false, onescape }: Props = $props();
 
 	const object = $derived(ps.object);
-	const context = $derived(object ? { ref: object.ref, title: object.title } : null);
 	const when = (iso: string) => new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 </script>
 
@@ -47,7 +48,7 @@
 	>
 		{#snippet panel(id)}
 			{#if id === "ask"}
-				<Ask {ask} {context} focus={ps.focusAsk} {userId} />
+				<Ask {ask} focus={ps.focusAsk} {place} />
 			{:else if id === "chat"}
 				{#if object?.chat}
 					{@render object.chat()}
@@ -106,6 +107,10 @@
 		flex: 1;
 		min-width: 0;
 		border-left: 0;
+	}
+	/* Level with the tab strip beside it. */
+	.rp:not(.sheet) :global(.p-rpanel > .p-tabs) {
+		height: 44px;
 	}
 	.rp :global(.p-rpanel-body) {
 		display: flex;

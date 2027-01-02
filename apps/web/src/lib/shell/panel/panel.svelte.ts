@@ -10,7 +10,7 @@ import type { KeyValueRow } from "@yard/shared/ui";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 import type { CommandRegistry } from "#lib/commands/registry.svelte.ts";
 import type { ShellFrame } from "../frame.svelte.ts";
-import type { CrumbChoice } from "./crumbs.ts";
+
 import type { ChromeSlots } from "./slots.svelte.ts";
 
 export const BASE_TABS = ["ask", "chat", "inspector", "activity", "comments"] as const;
@@ -48,7 +48,7 @@ export interface PanelObject {
 	href?: string;
 	props?: KeyValueRow[];
 	activity?: ActivityEntry[];
-	siblings?: CrumbChoice[];
+	siblings?: { label: string; href: string; current: boolean; hue?: number | null }[];
 	/** The object's conversation (W's thread component), drawn in the Chat tab. */
 	chat?: Snippet;
 	/** Whether comments can be read for it (`/v1/objects/{id}/comments`). */

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Breadcrumbs, Button, PageShell, Segmented } from "@yard/shared/ui";
+	import type { DocRow } from "#lib/library/docs.svelte.ts";
 	import DocsSidebar from "#lib/library/DocsSidebar.svelte";
 	import OrgResearchView, { type OrgProjectCard } from "#lib/research/OrgResearchView.svelte";
 	import ResearchAside from "#lib/research/ResearchAside.svelte";
@@ -31,7 +32,7 @@
 	];
 	const nameOf = (id: string | null) => (id ? (NAMES[id] ?? null) : null);
 
-	const docSide = { docs: ["Game design doc", "Renderer decision record", "Art bible"].map((title, i) => ({ docId: `d${i}`, title, href: `#d${i}`, folder: "", agent: false })) };
+	const docSide = ["Game design doc", "Renderer decision record", "Art bible"].map((title, i): DocRow => ({ id: `d${i}`, docId: `d${i}`, title, slug: `d${i}`, folder: "", path: "", projectId: LTN.id, updatedAt: "", madeBy: null, author: null, excerpt: null, research: false, broken: false, bundled: true, archived: false, movedTo: null }));
 	const projectResearch = $derived(
 		projectSide({ rows, counts, projectName: "Lantern", orgName: "Northport", pageHref: page, docHref: href, active: screen === "doc" || screen === "share" ? `doc:${DETAIL.docId}` : "library", openCategory: screen === "doc" || screen === "share" ? "Rendering pipeline" : null, onrequest: noop }),
 	);
@@ -55,7 +56,7 @@
 </script>
 
 {#snippet side(research: typeof projectResearch, org = false)}
-	<DocsSidebar place={null} placeHref={() => "#"} counts={{ all: 41 }} groups={org ? [] : [{ label: "Docs in Lantern", docs: docSide.docs }]} {research} query="" onquery={noop} searchLabel={org ? "Search Northport research" : "Search docs in Lantern"} onnew={noop} />
+	<DocsSidebar places={[{ key: "all", label: "All docs", icon: "file-text", href: "#", count: 41, active: false }]} groups={org ? [] : [{ key: "lantern", label: "Docs", folders: [], docs: docSide }]} href={() => "#"} onfold={noop} {research} researchOpen onnew={noop} />
 {/snippet}
 
 {#snippet library()}

@@ -33,13 +33,12 @@ function setup(start: ItemDescription | null, opts: { conflictOnce?: boolean; ca
 }
 
 describe("item description", () => {
-	test("a long description reads folded until Show more", () => {
-		const { state } = setup(version(Array.from({ length: 12 }, (_, i) => `Line ${i}`).join("\n"), 2));
-		expect(state.long).toBe(true);
+	test("a description reads as its first line until it is opened", () => {
+		const { state } = setup(version("\n## Short words\n\nAnd the rest of it.", 2));
 		expect(state.folded).toBe(true);
+		expect(state.lead).toBe("Short words");
 		state.toggle();
 		expect(state.folded).toBe(false);
-		expect(setup(version("Short", 1)).state.long).toBe(false);
 	});
 
 	test("Edit opens a copy in the editor; Save sends the Markdown over the version it started from", async () => {

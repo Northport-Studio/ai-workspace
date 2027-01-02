@@ -149,13 +149,18 @@ describe("create, rename, trash, restore", () => {
 	});
 	test("docs, items and canvases are managed elsewhere", () => {
 		expect(code(() => createBundle(home, owner, { kind: "doc", title: "x" }))).toBe("managed_elsewhere");
-		expect(code(() => trashBundle(home, owner, ".yard/docs/plan.ydoc"))).toBe("managed_elsewhere");
+		expect(code(() => renameBundle(home, owner, ".yard/docs/plan.ydoc", "other"))).toBe("managed_elsewhere");
 		expect(code(() => renameBundle(home, owner, ".yard/items/SHED-4.item", "SHED-5"))).toBe("managed_elsewhere");
 	});
-	test("a v1 home makes none", () => {
+	test("a v1 home keeps them in the same folders: make, rename, trash, restore", () => {
 		rmSync(join(home, ".yard/layout.json"));
 		forgetLayoutVersion(home);
-		expect(code(() => createBundle(home, owner, { kind: "album", title: "x" }))).toBe("layout_v1");
+		const app = createBundle(home, owner, { kind: "app", title: "Demo", stem: "demo", identity: { subdomain: "demo" } });
+		expect([app.path, app.broken]).toEqual([".yard/apps/demo.app", false]);
+		const renamed = renameBundle(home, owner, createBundle(home, owner, { kind: "album", title: "x" }).path, "y");
+		const { trashed } = trashBundle(home, owner, renamed.path);
+		expect(restoreBundle(home, owner, trashed).path).toBe(".yard/photos/albums/y.yalbum");
+		expect(existsSync(join(home, ".yard/layout.json"))).toBe(false);
 	});
 	test("rename, trash and restore keep the files", () => {
 		const a = createBundle(home, owner, { kind: "album", title: "Trip" });

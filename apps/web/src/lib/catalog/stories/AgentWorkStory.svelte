@@ -2,6 +2,9 @@
 	import type { AutomationChanges } from "@yard/shared/contract";
 	import { SplitButton } from "@yard/shared/ui";
 	import AgentChanges from "#lib/automations/AgentChanges.svelte";
+	import BeingMade from "#lib/automations/BeingMade.svelte";
+	import SecretsNeeded from "#lib/automations/SecretsNeeded.svelte";
+	import type { MakingRow } from "#lib/automations/agent-work.svelte.ts";
 	import DraftComposer from "#lib/automations/DraftComposer.svelte";
 	import TestRunBanner from "#lib/automations/TestRunBanner.svelte";
 	import type { TestRunView } from "#lib/automations/test-run.svelte.ts";
@@ -16,6 +19,9 @@
 	const live: TestRunView = { live: true, step: 4, of: 6, elapsed: "16 min", passed: 3, warned: 0, failed: 0, status: "running", current: "Check the deploy" };
 	const done: TestRunView = { live: false, step: 6, of: 6, elapsed: "21 min", passed: 5, warned: 1, failed: 0, status: "passed", current: null };
 
+	const making = (id: string, over: Partial<MakingRow>) => ({ id, project: "p", kind: "automation", verb: "making", state: "working", key: id, chatId: null, title: "Draft automation", target: null, ...over }) as MakingRow;
+	const MAKING = [making("SHED-61", { target: { title: "Berlin weather to Discord" } as MakingRow["target"] }), making("SHED-58", { verb: "changing", state: "your_turn", title: "Release script" })];
+
 	const changes = $derived<AutomationChanges>({
 		files: [
 			{ path: "flow.yaml", added: 6, removed: 1 },
@@ -29,6 +35,14 @@
 </script>
 
 <div class="story">
+	<section>
+		<h3 class="p-c3">Being made</h3>
+		<BeingMade rows={MAKING} href={() => "#"} />
+	</section>
+	<section>
+		<h3 class="p-c3">Secrets needed</h3>
+		<SecretsNeeded names={["DISCORD_WEBHOOK_URL"]} busy={false} onsave={async () => true} />
+	</section>
 	<section>
 		<h3 class="p-c3">Doc · Start work</h3>
 		<SplitButton label="Start work" icon="play" variant="primary" size="sm" items={DOC_START_ITEMS} menuLabel="More ways to start" onclick={() => {}} onselect={() => {}} />

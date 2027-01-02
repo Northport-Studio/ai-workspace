@@ -1,24 +1,14 @@
 import { defineStory } from "../story.ts";
 import PrototypeReviewStory from "./PrototypeReviewStory.svelte";
 
-/* A46, A47: a prototype's review — present mode, timecoded comments and pins, Rounds, Changes, Refine and Implement. */
+/* A46, A47: a prototype's review — its comments, the rounds with what each changed, Refine and Implement. */
 export default [
-	defineStory({
-		component: "PrototypePresent",
-		title: "PrototypePresent",
-		section: "objects",
-		note: "present mode (A46): the screen full size with its pins, the round's comments beside it, and the scrub with a numbered marker at each comment's moment; Pin then a click on the screen places a pin with its words",
-		render: PrototypeReviewStory,
-		frame: { width: 820, height: 600 },
-		argTypes: { view: { control: "select", options: ["present", "pin"] } },
-		args: { view: "present" },
-		presets: { Present: {}, "Placing a pin": { view: "pin" } },
-	}),
+
 	defineStory({
 		component: "PrototypeComments",
 		title: "PrototypeComments",
 		section: "objects",
-		note: "the round's comments (A46, A47): each at its moment (a pin says its screen), in time order; a press jumps the player there; picked ones become items, each linked once made",
+		note: "the round's comments (A46, A47): each with its number and screen, a press shows it there; Make item, then a link to it; the box at the foot comments on the whole screen",
 		render: PrototypeReviewStory,
 		frame: { width: 420, height: 640 },
 		argTypes: {},
@@ -28,12 +18,11 @@ export default [
 		component: "PrototypeRounds",
 		title: "PrototypeRounds",
 		section: "objects",
-		note: "Rounds and Changes (A47): every round with its screens, length and comments; what a round says it changed and left as in the app, and its screens against the round before",
+		note: "the rounds (A47): each with its screens and open comments; under the one looked at, what it says it changed and left as in the app, and its screens against the round before",
 		render: PrototypeReviewStory,
 		frame: { width: 420, height: 560 },
-		argTypes: { view: { control: "select", options: ["rounds", "changes"] } },
+		argTypes: {},
 		args: { view: "rounds" },
-		presets: { Rounds: {}, Changes: { view: "changes" } },
 	}),
 	defineStory({
 		component: "PrototypeAgentPanel",

@@ -32,6 +32,48 @@ describe("pane tabs", () => {
 		expect(p.focusedPane.tabs).toEqual(["a", "b", "c"]);
 	});
 
+	const sameApp = (app: string) => (open: string) => open.startsWith(app);
+
+	test("moving around inside an app stays in its tab; another app gets its own", () => {
+		const p = withTabs("inbox/1", "docs/a");
+		p.navigate("docs/b", { title: "B" }, sameApp("docs"));
+		expect(p.focusedPane.tabs).toEqual(["inbox/1", "docs/b"]);
+		expect(p.active).toBe("docs/b");
+		// The app's tab is found when another is shown.
+		p.navigate("inbox/2", { title: "2" }, sameApp("inbox"));
+		expect(p.focusedPane.tabs).toEqual(["inbox/2", "docs/b"]);
+		expect(p.active).toBe("inbox/2");
+		p.navigate("files", { title: "Files" }, sameApp("files"));
+		expect(p.focusedPane.tabs).toEqual(["inbox/2", "docs/b", "files"]);
+	});
+
+	test("an open page is shown where it is, a pinned tab keeps its page, and a new tab is used once when asked for", () => {
+		const p = withTabs("docs/a", "docs/b");
+		p.navigate("docs/a", { title: "A" }, sameApp("docs"));
+		expect(p.focusedPane.tabs).toEqual(["docs/a", "docs/b"]);
+		expect(p.active).toBe("docs/a");
+		const pinned = withTabs("docs/a");
+		pinned.togglePin("docs/a");
+		pinned.navigate("docs/b", { title: "B" }, sameApp("docs"));
+		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b"]);
+		pinned.openNext("tab");
+		pinned.navigate("docs/c", { title: "C" }, sameApp("docs"));
+		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b", "docs/c"]);
+		pinned.navigate("docs/d", { title: "D" }, sameApp("docs"));
+		expect(pinned.focusedPane.tabs).toEqual(["docs/a", "docs/b", "docs/d"]);
+		pinned.openNext("right");
+		pinned.navigate("docs/e", { title: "E" }, sameApp("docs"));
+		expect(pinned.panes.map((x) => x.tabs)).toEqual([["docs/a", "docs/b", "docs/d"], ["docs/e"]]);
+	});
+
+	test("close others and close to the right leave the tab they were asked on", () => {
+		const p = withTabs("a", "b", "c", "d");
+		p.closeOthers("b", "after");
+		expect(p.focusedPane.tabs).toEqual(["a", "b"]);
+		p.closeOthers("b");
+		expect(p.focusedPane.tabs).toEqual(["b"]);
+	});
+
 	test("split right takes the shown tab into a new pane, focused", () => {
 		const p = withTabs("a", "b");
 		const id = p.split("right");

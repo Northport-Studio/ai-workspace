@@ -24,6 +24,10 @@ export const ObjectRefDto = z
 	.meta({ id: "ObjectRef" });
 export type ObjectRefDto = z.infer<typeof ObjectRefDto>;
 
+/** Who made a doc: a person (their id when they are in Yard), or an agent by name. */
+export const ObjectAuthor = z.object({ kind: z.enum(["person", "agent"]), id: z.string().nullable(), name: z.string() }).meta({ id: "ObjectAuthor" });
+export type ObjectAuthor = z.infer<typeof ObjectAuthor>;
+
 export const ObjectSummary = z
 	.object({
 		id: z.string(),
@@ -46,6 +50,12 @@ export const ObjectSummary = z
 		archived: z.boolean(),
 		/** Where an archived object went: made again as `id` (a doc's `doc_…`) in project `projectId`. */
 		movedTo: z.object({ id: z.string(), projectId: z.string() }).nullable(),
+		/** Docs, in a list: the start of its text as Markdown (at most 600 characters, "" for an empty one); null when not known. */
+		excerpt: z.string().nullable(),
+		/** Docs, in a list: who made it; null when not known. */
+		author: ObjectAuthor.nullable(),
+		/** Docs, in a list: it is filed in the research library. */
+		research: z.boolean(),
 	})
 	.meta({ id: "ObjectSummary" });
 export type ObjectSummary = z.infer<typeof ObjectSummary>;

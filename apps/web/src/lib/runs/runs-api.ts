@@ -1,9 +1,9 @@
 /**
  * The Runs app's reads and writes (W41, W45) over the typed client: the runs index and its KPIs (W40), the org's
- * machines, saved views and pins, and per repository the test config and baseline. The systems take these as a
+ * machines and saved views, and per repository the test config and baseline. The systems take these as a
  * dependency, so their tests hand in fakes.
  */
-import type { MachineRow, Pin, RunDetail, RunFixBody, RunFixResult, RunKind, RunKpis, RunList, RunMinutes, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
+import type { MachineRow, RunDetail, RunFixBody, RunFixResult, RunKind, RunKpis, RunList, RunMinutes, RunQuery, SavedView, SavedViewCreate, TestBaselineView, TestConfig, WorkspaceRepo } from "@yard/shared/contract";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { API_URL } from "#lib/env.ts";
 
@@ -15,11 +15,11 @@ export interface RunsApi {
 	machines(org: string): Promise<MachineRow[]>;
 	views(org: string, project: string | null): Promise<SavedView[]>;
 	saveView(org: string, body: SavedViewCreate): Promise<SavedView>;
-	pins(org: string): Promise<Pin[]>;
+
 	/** The CSV export of a query, as an address a link downloads. */
 	exportUrl(org: string, query: KpiQuery): string;
 	/** A machine's CPU and memory as its runner last said (`GET …/runners/{id}/queue`); null while it does not say. */
-	load?(org: string, machine: string): Promise<MachineLoad | null>;
+	load?(org: string, machine: MachineRow): Promise<MachineLoad | null>;
 	/** The web runners' minutes this month (`GET …/usage/run-minutes`, admins only). */
 	minutes?(org: string): Promise<RunMinutes | null>;
 }
@@ -48,10 +48,13 @@ export function httpRuns(): RunsApi {
 		machines: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/machines", { params: { path: { org } } }))).machines,
 		views: async (org, project) => (await unwrap(api.GET("/v1/orgs/{org}/views", { params: { path: { org }, query: clean({ app: "runs", project }) } }))).views,
 		saveView: (org, body) => unwrap(api.POST("/v1/orgs/{org}/views", { params: { path: { org } }, body })),
-		pins: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/pins", { params: { path: { org } } }))).pins,
+
 		exportUrl: (org, query) => `${API_URL}/v1/orgs/${encodeURIComponent(org)}/runs/export?${new URLSearchParams(clean(query) as Record<string, string>)}`,
-		load: async (org, id) => {
-			const host = (await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/queue", { params: { path: { org, id } } }))).host;
+		load: async (org, machine) => {
+			// Somebody's own machine is not one of the org's: only its owner reads it, at their own address.
+			if (machine.scope === "personal" && !machine.canManage) return null;
+			const path = { id: machine.id };
+			const { host } = machine.scope === "personal" ? await unwrap(api.GET("/v1/me/runners/{id}/queue", { params: { path } })) : await unwrap(api.GET("/v1/orgs/{org}/runners/{id}/queue", { params: { path: { org, ...path } } }));
 			return host ? { cpu: host.cpuPercent, mem: host.memPercent } : null;
 		},
 		minutes: async (org) => (await unwrap(api.GET("/v1/orgs/{org}/usage/run-minutes", { params: { path: { org } } }))).periods[0] ?? null,

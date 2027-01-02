@@ -1,5 +1,5 @@
 /**
- * D5: mods are add-ons only. Calendar, insights, feedback and preview are part of Yard and switched in Settings ›
+ * D5: mods are add-ons only. Insights, feedback, preview, research and photos are part of Yard and switched in Settings ›
  * Features, for the org and for a project; off takes their box commands, agent rules and pages away and keeps their
  * data, on brings them back. The composer, sidebar, messages and checklist are always on. None of these is a mod.
  */
@@ -20,7 +20,8 @@ describe("Yard's features, switched in Settings › Features", () => {
 	let base: string;
 	let cli: BoxCli;
 	const json = okJson;
-	const off = async () => (await json<{ featuresOff: string[] }>(alex.get(`${base}/active-mods`))).featuresOff;
+	/** What is off in the project, less Photos, which is off until somebody uses it. */
+	const off = async () => (await json<{ featuresOff: string[] }>(alex.get(`${base}/active-mods`))).featuresOff.filter((f) => f !== "photos");
 	const setFeature = (feature: string, enabled: boolean | null, project?: string) => json<FeatureStateList>(alex.put(`/v1/orgs/${orgId}/features/${feature}`, { enabled, project: project ?? null }));
 	/** A command from the workspace's box in an agent turn: its error code, or ok. */
 	async function box(request: Record<string, unknown>): Promise<string> {
@@ -77,24 +78,73 @@ describe("Yard's features, switched in Settings › Features", () => {
 		expect(await t.deps.db.select().from(modInstall).where(eq(modInstall.modId, "insights"))).toEqual([]);
 		// The org scope is the org's switch; a person's own switch hides it for them alone.
 		await json(alex.put(`${base}/mods/insights/enabled`, { scope: "workspace", enabled: true }));
-		await json(alex.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: false }));
-		expect((await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features`))).features.find((f) => f.key === "calendar")).toMatchObject({ enabled: false, org: false });
-		await json(alex.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: true }));
+		await json(alex.put(`${base}/mods/preview/enabled`, { scope: "org", enabled: false }));
+		expect((await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features`))).features.find((f) => f.key === "preview")).toMatchObject({ enabled: false, org: false });
+		await json(alex.put(`${base}/mods/preview/enabled`, { scope: "org", enabled: true }));
 		await json(alex.put(`${base}/mods/feedback/enabled`, { scope: "user", enabled: false }));
 		expect(await off()).toEqual(["feedback"]);
 		expect((await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`))).features.find((f) => f.key === "feedback")).toMatchObject({ enabled: true, org: true });
 		const sam = await t.addMember(alex, orgId, "sam@northport.dev", "Sam");
-		expect((await sam.put(`${base}/mods/calendar/enabled`, { scope: "org", enabled: false })).status).toBe(403);
+		expect((await sam.put(`${base}/mods/preview/enabled`, { scope: "org", enabled: false })).status).toBe(403);
 		await json(alex.put(`${base}/mods/feedback/enabled`, { scope: "user", enabled: true }));
 		expect(await off()).toEqual([]);
 		// The project follows the org again, for the tests after.
 		await setFeature("insights", null, wsId);
 	});
 
-	test("every feature is on until it is switched off; the list names the five", async () => {
+	test("every feature but Photos is on until it is switched off; the list names the five", async () => {
 		const { features } = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`));
-		expect(features.map((f) => f.key)).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
-		expect(features.every((f) => f.enabled && f.org && f.project === null)).toBe(true);
+		expect(features.map((f) => f.key)).toEqual(["insights", "feedback", "preview", "research", "photos"]);
+		expect(features.filter((f) => f.key !== "photos").every((f) => f.enabled && f.org && f.project === null)).toBe(true);
+		expect(features.find((f) => f.key === "photos")).toMatchObject({ enabled: false, org: false, project: null });
+	});
+
+	test("Photos is off by default, on in a project that already has photos, and an explicit switch wins over both", async () => {
+		const shots = await t.addWorkspace(orgId, alex, { slug: "shots", name: "Shots", runnerId });
+		const at = async (project: string) => (await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${project}`))).features.find((f) => f.key === "photos")!;
+		const list = (project: string) => alex.get(`/v1/projects/${project}/photos`);
+		expect(await at(shots)).toMatchObject({ enabled: false, project: null });
+		expect((await list(shots)).status).toBe(404);
+
+		// The project gets a photo (as an import or the files index writes one): on there, and only there.
+		const { photo } = await import("../db/schema/index.ts");
+		await t.deps.db.insert(photo).values({ orgId, projectId: shots, path: "photos/a.jpg", sha256: "1".repeat(64) });
+		expect(await at(shots)).toMatchObject({ enabled: true, org: false, project: null });
+		expect((await list(shots)).status).toBe(200);
+		expect(await at(wsId)).toMatchObject({ enabled: false });
+
+		// The org says no for everyone: off there too, until the project says yes.
+		await setFeature("photos", false);
+		expect(await at(shots)).toMatchObject({ enabled: false });
+		await setFeature("photos", true, shots);
+		expect(await at(shots)).toMatchObject({ enabled: true, project: true });
+		// The org says yes: on everywhere. Back to the default: where the photos are.
+		await setFeature("photos", null, shots);
+		await setFeature("photos", true);
+		expect(await at(wsId)).toMatchObject({ enabled: true, org: true });
+		await setFeature("photos", null);
+		expect(await at(wsId)).toMatchObject({ enabled: false });
+		expect(await at(shots)).toMatchObject({ enabled: true, org: false });
+	});
+
+	test("a new project made with the Photos part has Photos on; without it, off", async () => {
+		t.deps.links.isOnline = () => true;
+		t.deps.links.call = (async () => ({})) as never;
+		const make = async (name: string, parts?: string[]) => (await json<{ project: { id: string } }>(alex.post(`/v1/orgs/${orgId}/projects`, { name, parts, runnerId }))).project;
+		const photos = async (project: string) => (await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${project}`))).features.find((f) => f.key === "photos")!;
+		expect(await photos((await make("With photos", ["items", "photos"])).id)).toMatchObject({ enabled: true, project: true });
+		expect(await photos((await make("Without photos", ["items"])).id)).toMatchObject({ enabled: false, project: null });
+		expect(await photos((await make("Nothing picked")).id)).toMatchObject({ enabled: false, project: null });
+	});
+
+	test("a switch kept for the removed calendar breaks nothing and is not listed", async () => {
+		const { featureSwitch } = await import("../db/schema/index.ts");
+		await t.deps.db.insert(featureSwitch).values({ orgId, feature: "calendar", scope: "org", scopeId: orgId, enabled: false });
+		const { features } = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features?project=${wsId}`));
+		expect(features.map((f) => f.key as string)).not.toContain("calendar");
+		expect(await off()).toEqual([]);
+		expect((await alex.put(`/v1/orgs/${orgId}/features/calendar`, { enabled: true })).status).toBe(400);
+		expect((await alex.get(`/v1/workspaces/${wsId}/calendar`)).status).toBe(404);
 	});
 
 	test("off for the org hides a feature's box commands and rules, and back on brings them", async () => {
@@ -123,20 +173,20 @@ describe("Yard's features, switched in Settings › Features", () => {
 	});
 
 	test("a person can hide a feature for themselves alone, and cannot turn on what the org turned off", async () => {
-		const mine = (enabled: boolean | null) => json<FeatureStateList>(alex.put(`/v1/orgs/${orgId}/features/calendar`, { enabled, me: true }));
+		const mine = (enabled: boolean | null) => json<FeatureStateList>(alex.put(`/v1/orgs/${orgId}/features/research`, { enabled, me: true }));
 		let list = await mine(false);
-		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ enabled: true, org: true, user: false });
-		expect(await off()).toEqual(["calendar"]);
+		expect(list.features.find((f) => f.key === "research")).toMatchObject({ enabled: true, org: true, user: false });
+		expect(await off()).toEqual(["research"]);
 		// The org's answer is still on: only Alex's own switch hides it.
 		list = await json<FeatureStateList>(alex.get(`/v1/orgs/${orgId}/features`));
-		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ enabled: true, user: false });
+		expect(list.features.find((f) => f.key === "research")).toMatchObject({ enabled: true, user: false });
 		list = await mine(null);
-		expect(list.features.find((f) => f.key === "calendar")).toMatchObject({ user: null });
+		expect(list.features.find((f) => f.key === "research")).toMatchObject({ user: null });
 		expect(await off()).toEqual([]);
-		await setFeature("calendar", false);
+		await setFeature("research", false);
 		await mine(true);
-		expect(await off()).toEqual(["calendar"]);
-		await setFeature("calendar", true);
+		expect(await off()).toEqual(["research"]);
+		await setFeature("research", true);
 	});
 
 	test("the checklist is always on: its view is among the active ones, its actions keep their names", async () => {
@@ -145,7 +195,7 @@ describe("Yard's features, switched in Settings › Features", () => {
 	});
 
 	test("Prototypes and Monitors are part of Yard: the agent is told of them whatever is off", () => {
-		for (const off of [[], ["feedback", "insights", "calendar", "preview"]]) {
+		for (const off of [[], ["feedback", "insights", "photos", "preview"]]) {
 			expect(prompt(off)).toContain("# Prototypes");
 			expect(prompt(off)).toContain("# Monitors");
 		}

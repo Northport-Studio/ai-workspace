@@ -14,7 +14,13 @@ export interface TitleEntry {
 	object: { title: string | null } | null;
 }
 
-const viaApi: ConversationFetch = (id) => unwrap(api.GET("/v1/conversations/{id}", { params: { path: { id } } }));
+/** A chat with an agent (`cht_…`) is named by its title, else by what it was first asked, as a DM is by the person. */
+const viaApi: ConversationFetch = async (id) => {
+	if (!id.startsWith("cht_")) return unwrap(api.GET("/v1/conversations/{id}", { params: { path: { id } } }));
+	const chat = await unwrap(api.GET("/v1/chats/{id}", { params: { path: { id } } }));
+	const asked = chat.messages.find((m) => m.role === "user")?.text.split("\n")[0]?.slice(0, 60);
+	return { kind: "dm", name: chat.blockTitle || asked || "Agent" };
+};
 
 /** `# shed` for a channel or a project's, the name for a DM. */
 export const conversationTitle = (c: Pick<ConversationDto, "kind" | "name">): string => (c.kind === "channel" || c.kind === "project" ? `# ${c.name}` : c.name);

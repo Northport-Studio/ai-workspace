@@ -5,7 +5,12 @@
 	import HistoryView from "#lib/files/HistoryView.svelte";
 	import TrashView from "#lib/files/TrashView.svelte";
 	import { visibleEntries } from "#lib/files/hidden.ts";
-	import { crumbsOf, filterRows, sortRows, toRow } from "#lib/files/listing.ts";
+	import FilesPlaces from "#lib/files/FilesPlaces.svelte";
+	import FilesSidebar, { type SidebarFolder, type SidebarPlace } from "#lib/files/FilesSidebar.svelte";
+	import FileViewer from "#lib/files/FileViewer.svelte";
+	import { filterRows, sortRows, toRow } from "#lib/files/listing.ts";
+	import { placeCrumbs } from "#lib/files/organize.ts";
+	import type { ItemFolder } from "@yard/shared/contract";
 	import FilesToolbar from "#lib/files/FilesToolbar.svelte";
 	import { folderSync, rowSync } from "#lib/files/sync.ts";
 	import type { FileCopy, FilePin } from "@yard/shared/contract";
@@ -71,12 +76,21 @@
 		truncated: false,
 	};
 
-	const crumbs = crumbsOf("src", (p) => `#${p}`);
-	const folders = [
-		{ name: "assets", href: "#assets", active: false },
-		{ name: "src", href: "#src", active: true },
-		{ name: ".yard", href: "#.yard", active: false, hidden: true },
+	const crumbs = placeCrumbs("src", [], (p) => `#${p}`);
+	const PLACES: SidebarPlace[] = [
+		{ at: "folder", label: "All files", icon: "folder-open", href: "#" },
+		{ at: "recent", label: "Recent", icon: "clock", href: "#~recent" },
+		{ at: "starred", label: "Starred", icon: "star", href: "#~starred" },
+		{ at: "items", label: "Items", icon: "circle-dot", href: "#~items", count: 2 },
+		{ at: "repos", label: "Repositories", icon: "git-branch", href: "#~repos" },
+		{ at: "history", label: "History", icon: "history", href: "#~history" },
+		{ at: "trash", label: "Trash", icon: "trash-2", href: "#~trash" },
 	];
+	const branch = (path: string, depth: number, over: Partial<SidebarFolder> = {}): SidebarFolder => ({ path, name: path.split("/").pop()!, href: `#${path}`, depth, parent: false, open: false, active: false, ...over });
+	const TREE = [branch("assets", 0, { parent: true }), branch("src", 0, { parent: true, open: true, active: true }), branch("src/lib", 1), branch("src/routes", 1, { parent: true }), branch("goals", 0, { muted: true })];
+	const itemFolder = (n: number, title: string, open: boolean, min: number, repos: string[] = []): ItemFolder => ({ path: `folder-${n}`, open, item: { id: `i${n}`, key: `SHED-${n}`, title }, title, mtimeMs: ago(min), checkouts: repos.map((repo) => ({ repo, path: `worktrees/${n}-${repo}` })) });
+	const ITEMS = [itemFolder(41, "Bulk select for assets", true, 12, ["atlas"]), itemFolder(38, "Remap keys on the numpad", true, 60 * 7), itemFolder(22, "Hero image loads twice", false, 60 * 24 * 9)];
+	const CSV = "month,signups,paid\n2026-10,120,14\n2026-11,188,25\n2026-12,241,39\n";
 	/** The Sync column and filter (`sync` on): this Mac keeps assets/ and the plan; the rest is synced or on demand. */
 	const COPIES: FileCopy[] = [
 		{ machineId: "m1", name: "Henrik's Mac Studio", role: "primary", home: true, online: true, state: "full", label: "Full copy" },
@@ -96,9 +110,25 @@
 
 <div class="frame">
 	{#if kind === "FilesPage"}
-		<FilesPage title="Shed" {crumbs} at="folder" rootHref="#" folders={folders.filter((f) => hidden || !f.hidden)} projects={[]} historyHref="#~history" trashHref="#~trash" trashCount={TRASH.length} {phone}>
-			<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
+		<FilesPage title="Shed" {crumbs} at="folder" {phone} {side}>
+			<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontrash={noop} onclear={noop} />
 		</FilesPage>
+	{:else if kind === "FilesSidebar"}
+		{@render side()}
+	{:else if kind === "FilesPlaces"}
+		<FilesPlaces kind={state === "repos" ? "repos" : "items"} items={isEmpty ? [] : ITEMS} repos={[{ name: "atlas", href: "#atlas", branch: "main", ready: true }, { name: "site", href: "#site", branch: null, ready: false }]} {loading} href={(p) => `#${p}`} itemHref={(key) => `#${key}`} settingsHref="#settings" />
+	{:else if kind === "FileViewer"}
+		<div class="tall">
+			{#if state === "table"}
+				<FileViewer name="signups.csv" kind="table" text={{ status: "ready", text: CSV, truncated: false }} limit="400 KB" folderHref="#" ondownload={noop} onretry={noop} />
+			{:else if state === "no preview"}
+				<FileViewer name="brand-kit.zip" kind="other" blank about="Archive · 12 MB" limit="400 KB" folderHref="#" ondownload={noop} onretry={noop} />
+			{:else if state === "gone"}
+				<FileViewer name="old-plan.md" kind="markdown" missing limit="400 KB" folderHref="#" ondownload={noop} onretry={noop} />
+			{:else}
+				<FileViewer name="README.md" kind="markdown" text={{ status: "ready", text: "", truncated: false, html: "<h1>Shed</h1><p>Where the build lives.</p><ul><li>Plans in <code>docs/</code></li><li>Art in <code>assets/</code></li></ul>" }} limit="400 KB" folderHref="#" ondownload={noop} onretry={noop} />
+			{/if}
+		</div>
 	{:else if kind === "TrashView"}
 		<TrashView
 			rows={isEmpty ? [] : TRASH}
@@ -142,11 +172,13 @@
 		/>
 	{:else if sync}
 		<FilesToolbar filter={syncFilter} sort={{ key: "name", dir: "asc" }} showHidden={false} hidden={3} selected={0} total={syncRows.length} sync={SYNCED} syncText="Synced · 2 machines" here onfilter={noop} onsort={noop} ontogglehidden={noop} />
-		<FilesTable rows={syncRows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter={syncFilter} showHidden={false} loading={false} busy={false} error={null} empty={false} href={(r) => `#${r.path}`} {syncOf} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
+		<FilesTable rows={syncRows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter={syncFilter} loading={false} busy={false} error={null} empty={false} href={(r) => `#${r.path}`} {syncOf} onselectionchange={noop} onsort={noop} ontrash={noop} onclear={noop} />
 	{:else}
-		<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" showHidden={hidden} {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontogglehidden={noop} ontrash={noop} onclear={noop} />
+		<FilesTable rows={isEmpty ? [] : rows.map((r) => ({ ...r, depth: 0 }))} {selection} sort={{ key: "name", dir: "asc" }} filter="" {loading} busy={false} error={null} empty={isEmpty} href={(r) => `#${r.path}`} onselectionchange={noop} onsort={noop} ontrash={noop} onclear={noop} />
 	{/if}
 </div>
+
+{#snippet side()}<FilesSidebar title="Shed" places={PLACES} folders={TREE} at="folder" />{/snippet}
 
 <style>
 	.frame {
@@ -154,5 +186,9 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	.tall {
+		display: flex;
+		height: 460px;
 	}
 </style>

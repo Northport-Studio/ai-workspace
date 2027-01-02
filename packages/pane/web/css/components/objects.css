@@ -102,7 +102,7 @@
 .p-comment.is-agent > .p-avatar { border-radius: var(--r-2); }
 .p-composer { margin: 8px 12px 12px; border-radius: var(--r-2); background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .p-composer:focus-within, .p-composer.is-focus { box-shadow: var(--focus-in); }
-.p-composer textarea, .p-composer [contenteditable] { display: block; width: 100%; min-height: 40px; border: 0; outline: none; resize: none;
+.p-composer textarea, .p-composer [contenteditable] { display: block; width: 100%; min-height: 40px; border: 0; outline: none; box-shadow: none; resize: none;
   background: transparent; padding: 8px 10px 4px; line-height: 1.45; }
 .p-composer [contenteditable]:empty::before { content: attr(data-placeholder); color: var(--text-3); }
 .p-composer-bar { display: flex; align-items: center; gap: 2px; padding: 4px; }

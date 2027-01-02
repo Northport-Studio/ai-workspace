@@ -21,9 +21,7 @@ import { safeReadText } from "./safe.ts";
  *   <slug>/      one directory per task container: spec.md, canvas/, .yard/
  *   <slug>/<r>/  git worktree on branch <slug>
  */
-export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", "studio", ".yard"] as const;
-/** Studio's folders, made with the workspace home. */
-export const STUDIO_DIRS = ["studio/clips", "studio/voice", "studio/capture", "studio/graphics", "studio/videos"] as const;
+export const WORKSPACE_DIRS = ["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"] as const;
 /**
  * The box user's own `$HOME`: tool caches and settings (`.bun`, `.npm`,
  * `.config`, shell history) go here, not into the workspace. Inside a box it
@@ -160,7 +158,7 @@ export function resolveBundle(home: string, bundlePath: string): string {
 }
 
 /** The top-level directories of a v2 home that are the workspace's own (synced, in history). Legacy ones stay until their step moves them. */
-export const WORKSPACE_DIRS_V2 = [...["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", "studio", ".yard"], "files"] as const;
+export const WORKSPACE_DIRS_V2 = [...["canvas", "uploads", "contexts", "sheets", "prototypes", "goals", ".yard"], "files"] as const;
 export const workspaceDirs = (version: LayoutVersion): readonly string[] => (version === 2 ? WORKSPACE_DIRS_V2 : WORKSPACE_DIRS);
 /** Entries of a v2 home's `.yard/` that are not backed up file by file: runtime state, and git that travels as git. */
 export const YARD_UNSYNCED_V2 = ["runtime", "repos", "worktrees"] as const;

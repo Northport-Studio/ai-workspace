@@ -8,8 +8,8 @@
 
 	/**
 	 * One of Files' gathered lists (A14): Recent, Starred or Tray, as Pane's tile grid of the files and objects in it,
-	 * each tile with the folder it sits in. Click selects (⌘ adds, ⇧ a range; Ask looks at what is selected), the name
-	 * opens its folder, and tiles drag onto an item in the column to attach there. Stateless: rows and selection in;
+	 * each tile with the folder it sits in. Click selects (⌘ adds, ⇧ a range; Ask looks at what is selected), the name or
+	 * a double-click opens it, and tiles drag onto Items to attach there. Stateless: rows and selection in;
 	 * every change goes out (`onremove` for Tray only).
 	 */
 	let {
@@ -19,6 +19,7 @@
 		selection = { ids: [], anchor: null, cursor: null },
 		thumb = () => null,
 		onselectionchange = () => {},
+		onopen = () => {},
 		onvisible = () => {},
 		onremove,
 	}: {
@@ -29,6 +30,7 @@
 		/** An image's thumbnail, once there is one. */
 		thumb?: (row: CollectionRow) => string | null;
 		onselectionchange?: (selection: Selection) => void;
+		onopen?: (row: CollectionRow) => void;
 		onvisible?: (row: CollectionRow) => void;
 		onremove?: (row: CollectionRow) => void;
 	} = $props();
@@ -91,6 +93,7 @@
 					title={row.id}
 					use:visible={row}
 					onclick={(e) => onselectionchange(selectionClick(selection, row.id, { shift: e.shiftKey, mod: e.metaKey || e.ctrlKey }, order, true))}
+					ondblclick={() => onopen(row)}
 					ondragstart={(e) => dragstart(e, row)}
 					data-files-collection-tile={row.id}
 				>
@@ -118,7 +121,7 @@
 						{/if}
 						{#if extLabel(l)}<span class="p-tile-ext">{extLabel(l)}</span>{/if}
 					</div>
-					<a class="p-tile-name" href={row.href} onclick={(e) => e.stopPropagation()}>{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</a>
+					<a class="p-tile-name" href={row.href} draggable="false" onclick={(e) => e.stopPropagation()}>{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</a>
 					<span class="p-tile-meta">
 						<span class="p-ell">{row.folder || "Top folder"}</span>
 						{#if row.at}<span>·</span>{when(row.at)}{/if}
@@ -138,9 +141,14 @@
 		min-height: 0;
 		flex: 1;
 	}
+	.p-tile {
+		cursor: default;
+		user-select: none;
+	}
 	.p-tile-name {
 		color: inherit;
 		text-decoration: none;
+		cursor: pointer;
 	}
 	.p-tile-name:hover {
 		text-decoration: underline;

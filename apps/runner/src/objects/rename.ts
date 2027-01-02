@@ -8,15 +8,16 @@ import type { BundleInfo } from "@yard/shared/protocol";
 import { movePath, type Owner } from "../fs/ops.ts";
 import { RpcError } from "../rpc.ts";
 import { bundleInfo } from "./read.ts";
-import { bundleOf, entryType, existingBundle, managedHere, requireV2 } from "./validate.ts";
+import { bundleOf, entryType, existingBundle, managedHere } from "./validate.ts";
 
 export const TRASH_DIR = ".yard/trash";
 const TRASHED = /^\.yard\/trash\/([A-Za-z0-9][A-Za-z0-9._-]{0,99})-(\d{13})$/;
 
 export function renameBundle(home: string, owner: Owner, bundlePath: string, stem: string): BundleInfo {
-	requireV2(home);
 	const at = existingBundle(home, bundlePath);
 	managedHere(at.kind);
+	// An automation's folder name is its name in the index, its runs and its versions.
+	if (at.kind === "flow") throw new RpcError("managed_elsewhere", "an automation keeps its folder's name");
 	if (!isValidBundleStem(stem)) throw new RpcError("invalid_path", "not a bundle name");
 	if (stem === at.stem) return bundleInfo(home, at);
 	const to = bundleOf(home, bundlePathOf(at.kind, stem));
@@ -27,9 +28,9 @@ export function renameBundle(home: string, owner: Owner, bundlePath: string, ste
 }
 
 export function trashBundle(home: string, owner: Owner, bundlePath: string, now = Date.now()): { trashed: string } {
-	requireV2(home);
 	const at = existingBundle(home, bundlePath);
-	managedHere(at.kind);
+	// A doc is trashed through the doc store (`DocStore.trashDoc`), which moves its folder with this.
+	if (at.kind !== "doc") managedHere(at.kind);
 	let stamp = now;
 	while (entryType(home, `${TRASH_DIR}/${at.name}-${stamp}`) !== null) stamp++;
 	const trashed = `${TRASH_DIR}/${at.name}-${stamp}`;
@@ -38,11 +39,10 @@ export function trashBundle(home: string, owner: Owner, bundlePath: string, now 
 }
 
 export function restoreBundle(home: string, owner: Owner, trashed: string): BundleInfo {
-	requireV2(home);
 	const match = TRASHED.exec(trashed);
 	const kind = match ? kindOfBundleName(match[1]!) : null;
 	if (!match || !kind) throw new RpcError("invalid_path", "not a trashed bundle");
-	managedHere(kind);
+	if (kind !== "doc") managedHere(kind);
 	const type = entryType(home, trashed);
 	if (type === "link") throw new RpcError("invalid_path", "a link in place of a bundle is not followed");
 	if (type !== "dir") throw new RpcError("not_found", "no such bundle in the trash");

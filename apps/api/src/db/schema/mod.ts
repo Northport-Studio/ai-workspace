@@ -153,7 +153,7 @@ export const modInstall = pgTable(
 );
 
 /**
- * Where a switchable core feature (`@yard/shared/mod` FEATURES: calendar, insights, feedback, preview) is on or off
+ * Where a switchable core feature (`@yard/shared/mod` FEATURES: insights, feedback, preview, research, photos) is on or off
  * (spec D5, Settings › Features). `org`: the whole org (`scope_id` is the org's id); `project`: one project
  * (`scope_id` is its id), which wins over the org's; `user`: one person's own switch (`scope_id` is the user's id),
  * which can only hide the feature for them. No row means on. Off hides the feature and keeps its data.

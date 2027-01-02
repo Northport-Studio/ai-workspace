@@ -36,6 +36,12 @@ const FIXTURES = {
 } as const;
 
 describe("run cards from turn activity (W11)", () => {
+	test("edits that do not say their lines are counted as files, never as +0 −0", () => {
+		const edit = (id: string, path: string, input?: string) => ({ id, kind: "edit", label: `Edited ${path}`, detail: path, done: true, ok: true, ...(input ? { input } : {}) });
+		expect(runCard({ activity: [edit("a", "src/a.ts"), edit("b", "src/b.ts")] })!.sub).toBe("2 tool calls · 2 files edited");
+		expect(runCard({ activity: [edit("a", "src/a.ts"), edit("b", "src/b.ts", JSON.stringify({ old_string: "x", new_string: "y" }))] })!.sub).not.toContain("+");
+	});
+
 	test("today's shape: tools, +x −y, fetch, tests bar, subagents, diff", () => {
 		const card = runCardOfMeta(FIXTURES.current)!;
 		expect(card.provider).toBe("claude");

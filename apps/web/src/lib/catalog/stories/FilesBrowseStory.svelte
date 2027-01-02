@@ -1,7 +1,6 @@
 <script lang="ts">
 	import type { FileCopy, FileVersion, FileVersionContent, FolderEntry } from "@yard/shared/contract";
 	import FileInspector from "#lib/files/FileInspector.svelte";
-	import FilesCanvasView from "#lib/files/FilesCanvasView.svelte";
 	import FilesColumns from "#lib/files/FilesColumns.svelte";
 	import FilesGrid from "#lib/files/FilesGrid.svelte";
 	import NewMenu from "#lib/files/NewMenu.svelte";
@@ -156,8 +155,6 @@
 				{/snippet}
 			</FilesColumns>
 		</div>
-	{:else if kind === "FilesCanvasView"}
-		<div class="tall"><FilesCanvasView {rows} selection={one("shed/launch-plan.ydoc")} {thumb} onselectionchange={noop} onopen={noop} onvisible={noop} /></div>
 	{:else if kind === "NewMenu"}
 		<NewMenu folder="shed" open inline onnew={noop} />
 	{:else if kind === "FileInspector"}

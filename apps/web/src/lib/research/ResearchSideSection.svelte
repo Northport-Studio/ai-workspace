@@ -39,15 +39,29 @@
 
 <script lang="ts">
 	/*
-	 * The Research section of the Docs column (wave 17, design.md Web): Research with its count and +, the library and
+	 * The Research row of the Docs column (wave 17, design.md Web): the library with its count and +, which unfolds to
 	 * its three layers, Sharing (Made in, Shared with, the org's research), and By category, a folding tree whose open
-	 * category lists its docs. In the `all` scope the org's: Research, Made in the org, Shared by projects, Needs a
-	 * refresh, Layers, By project tag. Stateless: links and counts in.
+	 * category lists its docs. In the `all` scope the org's: Made in the org, Shared by projects, Needs a refresh,
+	 * Layers, By project tag. What holds nothing is left out. Stateless: links and counts in.
 	 */
 	import { Icon, IconButton, SidebarGroup, SidebarItem } from "@yard/shared/ui";
 	import type { Hue } from "@yard/shared/ui/objects/types.ts";
 
-	let { side }: { side: ResearchSide } = $props();
+	interface Props {
+		side: ResearchSide;
+		/** Folded, it is one row: Research and how much there is. */
+		open?: boolean;
+		ontoggle?: () => void;
+	}
+
+	let { side, open = true, ontoggle }: Props = $props();
+
+	const library = $derived(side.groups[0]?.items[0]);
+	/** What holds something (or is where the person is): a row that says 0 tells nothing. */
+	const worth = (items: ResearchSideItem[]) => items.filter((i) => i.count === undefined || i.count > 0 || side.active === i.key);
+	const first = $derived(worth(side.groups[0]?.items.slice(1) ?? []));
+	const rest = $derived(side.groups.slice(1).map((g) => ({ ...g, items: worth(g.items) })).filter((g) => g.items.length));
+	const holds = $derived(first.length + rest.length + side.categories.length > 0);
 </script>
 
 {#snippet tree(nodes: ResearchSideCategory[], depth: number)}
@@ -67,18 +81,24 @@
 {/snippet}
 
 <div class="research-side" data-research-side>
-	<SidebarGroup label={side.label}>
-		{#snippet action()}
-			<span class="p-count muted">{side.total}</span>
-			{#if side.onrequest}<IconButton label="Research a topic" variant="bare" size={20} onclick={side.onrequest} data-research-side-new><Icon name="plus" class="p-i sm" /></IconButton>{/if}
-		{/snippet}
-		{#each side.groups[0]?.items ?? [] as item (item.key)}
-			<div class="node" style:--depth={item.sub ? 1 : 0}>
+	<div class="head p-nav">
+		{#if ontoggle && holds}
+			<IconButton label={open ? "Fold Research" : "Unfold Research"} variant="bare" size={20} expanded={open} onclick={ontoggle} data-research-side-fold><Icon name="chevron-right" class={open ? "p-i sm turned" : "p-i sm"} /></IconButton>
+		{/if}
+		<SidebarItem label="Research" icon="library" count={side.total || undefined} href={library?.href} active={side.active === "library"} title={side.label} />
+		{#if side.onrequest}<IconButton label="Research a topic" variant="bare" size={20} onclick={side.onrequest} data-research-side-new><Icon name="plus" class="p-i sm" /></IconButton>{/if}
+	</div>
+	{#if open}
+	{#if first.length}
+	<SidebarGroup aria-label={side.label}>
+		{#each first as item (item.key)}
+			<div class="node" style:--depth={1}>
 				<SidebarItem label={item.label} icon={item.icon} count={item.count} href={item.href} active={side.active === item.key} />
 			</div>
 		{/each}
 	</SidebarGroup>
-	{#each side.groups.slice(1) as group, i (group.label ?? i)}
+	{/if}
+	{#each rest as group, i (group.label ?? i)}
 		<SidebarGroup label={group.label}>
 			{#each group.items as item (item.key)}
 				<div class="node" style:--depth={item.sub ? 1 : 0}>
@@ -96,18 +116,29 @@
 			{@render tree(side.categories, 0)}
 		</SidebarGroup>
 	{/if}
+	{/if}
 </div>
 
 <style>
 	.research-side {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 2px;
+	}
+	.head {
+		position: relative;
+		flex-direction: row;
+		align-items: center;
+	}
+	.head :global(.p-nav-item) {
+		flex: 1;
+		min-width: 0;
+	}
+	.head :global(.turned) {
+		transform: rotate(90deg);
 	}
 	.node {
 		padding-left: calc(var(--depth, 0) * 14px);
 	}
-	.research-side :global(.p-count.muted) {
-		margin-right: 2px;
-	}
+
 </style>

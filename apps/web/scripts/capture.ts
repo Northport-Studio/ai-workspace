@@ -38,7 +38,7 @@ import { join } from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 import { CAPTURE_TARGETS, THEMES, VIEWPORTS } from "../src/lib/catalog/targets.ts";
-import { seedAdmin, seedStudio, type Seeded } from "./seed.ts";
+import { seedAdmin, type Seeded } from "./seed.ts";
 import { servePreviewFixture } from "./preview-fixture.ts";
 import { serveBuild } from "./serve.ts";
 import { bootDemoStack, type DemoStack } from "./stack.ts";
@@ -90,8 +90,6 @@ if (withStack) {
 	// The served build reads the API origin from /config.js.
 	webConfig.apiUrl = stack.apiUrl;
 	seeded = stack.seeded;
-	// The Studio's shots need its content; the browser tests' stack goes without it.
-	await seedStudio(seeded, baseUrl!);
 	// The admin sections need an instance admin; the claim screen needs there to be none.
 	if (targets.some((t) => t.path.startsWith("/admin") && t.id !== "admin-claim")) await seedAdmin(seeded, baseUrl!);
 }
@@ -219,8 +217,6 @@ for (const target of targets) {
 		// Top window only: a sandboxed frame (a view's `frame`) may not read storage. A tab opens as a list under 900px. The shots of the board are of the canvas, at both sizes; the list has targets of its own.
 		if (!target.id.startsWith("workspace-list")) await context.addInitScript(() => window === window.top && localStorage.setItem("yard:board-view-default", "canvas"));
 		// The bare workspace address opens Home for a browser that has not been here; the board's shots open it for the board.
-		// Boards open on their docs; the board's old canvas (`?canvas=1`) is what the canvas shots are of.
-		if (!target.docs) await context.addInitScript(() => window === window.top && localStorage.setItem("yard:library-canvas", "1"));
 		const page = await context.newPage();
 		const consoleErrors: string[] = [];
 		page.on("console", (msg) => {

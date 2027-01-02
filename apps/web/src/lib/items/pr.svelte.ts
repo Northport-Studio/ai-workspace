@@ -10,6 +10,7 @@ import type { NextStepAction, QueueMergeOptions } from "@yard/shared/ui";
 import { doneBar, type DoneAction, type DoneBar } from "#lib/container/done-bar.ts";
 import { statusCriteria } from "#lib/container/progress.ts";
 import type { ItemContainer } from "./item.svelte.ts";
+import type { OwnStepKind } from "./item-step.ts";
 
 type Method = components["schemas"]["MergeMethod"];
 
@@ -29,6 +30,10 @@ export interface ItemPrDeps {
 	retry(workspaceId: string, containerId: string): Promise<unknown>;
 	accept(containerId: string): Promise<unknown>;
 	close(containerId: string): Promise<unknown>;
+	/** "Ready to merge" put on or taken off. */
+	ready(containerId: string, on: boolean): Promise<unknown>;
+	/** The project's merge queue held or going on. */
+	pause(workspaceId: string, on: boolean): Promise<unknown>;
 	/** The item's relations, and a look at another item (its status and title) by key. */
 	relations(itemId: string): Promise<ItemRelationList>;
 	lookup(key: string): Promise<{ title: string; status: Item["status"] } | null>;
@@ -38,6 +43,8 @@ export interface ItemPrDeps {
 export interface ItemPrNav {
 	ongit?: (repo?: string) => void;
 	oncriteria?: () => void;
+	/** Continue working: the agent is told so in the conversation. */
+	oncontinue?: () => void;
 	ontakefiles?: () => void;
 	onprs?: (urls: string[]) => void;
 	onclosed?: () => void;
@@ -56,12 +63,17 @@ export function blockedLine(blockers: Pick<MergeBlocker, "key">[]): string | nul
 
 const MERGES = new Set<DoneAction["id"]>(["merge", "merge-close"]);
 
+/** `doneBar` speaks of a project; here the same box is an item. */
+const ITEM_LABELS: Partial<Record<DoneAction["id"], string>> = { close: "Mark done", "take-files": "Open its files" };
+export const itemWords = (text: string): string =>
+	text.replace("this project's files", "its files").replace("Close the project to archive it; it can be reopened later.", "Mark it done to put its box away; it can be reopened later.").replace("accept the project as it is", "accept it as it is").replace("before closing it", "before it is done");
+
 /** The bar's actions for `NextStepBar`: a merge is held (with the reason) while blockers are open. */
 export function barActions(bar: DoneBar, blockers: MergeBlocker[], busy: string | null): NextStepAction[] {
 	const held = blockedLine(blockers);
 	return bar.actions.map((a) => ({
 		id: a.id,
-		label: a.label,
+		label: ITEM_LABELS[a.id] ?? a.label,
 		primary: a.primary,
 		danger: a.id === "close" ? false : undefined,
 		pending: a.pending,
@@ -73,7 +85,7 @@ export function barActions(bar: DoneBar, blockers: MergeBlocker[], busy: string 
 
 /** What `ItemNextStep` draws and calls: an `ItemPr`, or a story's fixture. */
 export interface NextStepView {
-	bar: Pick<DoneBar, "kind" | "head" | "text"> | null;
+	bar: { kind: DoneBar["kind"] | OwnStepKind; head: string; text: string } | null;
 	actions: NextStepAction[];
 	blocked: string | null;
 	blockers: MergeBlocker[];
@@ -109,7 +121,8 @@ export class ItemPr implements NextStepView {
 	get bar(): DoneBar | null {
 		const c = this.container();
 		if (!c || c.closedAt) return null;
-		return doneBar(c, statusCriteria(c));
+		const bar = doneBar(c, statusCriteria(c));
+		return { ...bar, text: itemWords(bar.text) };
 	}
 
 	get closed(): boolean {
@@ -184,6 +197,14 @@ export class ItemPr implements NextStepView {
 			case "close":
 				this.dialog = "close";
 				return;
+			case "ready":
+			case "unready":
+				return this.#run(id, () => this.deps.ready(c.id, id === "ready"));
+			case "queue-pause":
+			case "queue-resume":
+				return this.#run(id, () => this.deps.pause(ws, id === "queue-pause"));
+			case "continue":
+				return this.nav.oncontinue?.();
 			case "criteria":
 				return this.nav.oncriteria?.();
 			case "take-files":

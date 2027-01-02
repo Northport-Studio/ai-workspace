@@ -48,7 +48,7 @@ beforeAll(async () => {
 	project = await seededProject(e2e);
 	// An open item, so the Items card has a row to open.
 	item = await makeItem(e2e, project.id, ITEM_TITLE);
-	const context = await e2e.context("alex", undefined, { docs: true });
+	const context = await e2e.context("alex");
 	alex = await context.newPage();
 	await openHome();
 }, 180_000);
@@ -123,7 +123,7 @@ describe("the project home", () => {
 				await expect(local.getAttribute("aria-disabled")).resolves.toBe("true");
 				await expect(local.innerText()).resolves.toContain("Deploy a demo first");
 			} else if ((await local.getAttribute("aria-disabled")) !== "true") {
-				await expect(local.innerText()).resolves.toContain("⌘R");
+				await expect(local.innerText()).resolves.toMatch(/⌘R|Ctrl R/);
 			}
 			await alex.keyboard.press("Escape");
 			await menu.waitFor({ state: "detached", timeout: 10_000 });

@@ -72,17 +72,17 @@ describe("projects", () => {
 		expect(settled(await about(alex, subjects.containerInput(ctr.id)))).toBe(true);
 	});
 
-	test("“stopped with an error” settles when the project runs again; a “finished” one never does", async () => {
+	test("“stopped with an error” and “finished” settle when the agent is at work again", async () => {
 		const ctr = await project(alex);
 		await endTurn(alex, ctr.id, { error: true, mode: "implement" });
 		await endTurn(alex, ctr.id, { mode: "implement" });
 		expect(await about(alex, subjects.containerError(ctr.id))).toHaveLength(1);
 
+		expect((await about(alex, subjects.containerDone(ctr.id))).map((r) => [r.kind, r.settledAt])).toEqual([["done", null]]);
+
 		await chatStatus(ctr.id, "running");
 		expect(settled(await about(alex, subjects.containerError(ctr.id)))).toBe(true);
-		const done = (await t.deps.db.select().from(notification).where(eq(notification.userId, alex.id))).filter((r) => r.kind === "done");
-		expect(done.length).toBeGreaterThan(0);
-		expect(done.every((r) => !r.subject && !r.settledAt)).toBe(true);
+		expect(settled(await about(alex, subjects.containerDone(ctr.id)))).toBe(true);
 	});
 });
 

@@ -44,8 +44,8 @@ beforeAll(async () => {
 	home = dirname(dirname(spec));
 	// Nothing is moved first: a doc made in the app opens at once (the runner moves the project's docs to live documents
 	// the first time one is opened).
-	alex = await (await e2e.context("alex", undefined, { docs: true })).newPage();
-	hannah = await (await e2e.context("hannah", undefined, { docs: true })).newPage();
+	alex = await (await e2e.context("alex")).newPage();
+	hannah = await (await e2e.context("hannah")).newPage();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -55,7 +55,7 @@ describe("the Docs app", () => {
 		journey("docs-new", both, async () => {
 			await alex.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/docs`, { waitUntil: "domcontentloaded" });
 			await until("the old address redirects", () => new URL(alex.url()).pathname, (path) => path === `/${e2e.seeded.org.slug}/${key}/docs`, 20_000);
-			await alex.locator("[data-docs-app] [data-docs-sidebar]").waitFor(T);
+			await alex.locator("[data-docs-sidebar]").waitFor(T);
 			await alex.locator("[data-docs-app] .p-main").getByRole("button", { name: "New doc" }).first().click();
 			await alex.waitForURL(new RegExp(`/${key}/docs/[^/?]+$`), T);
 			docUrl = alex.url();
@@ -79,7 +79,7 @@ describe("the Docs app", () => {
 			await until("Hannah sees the title", () => titleOf(hannah).inputValue().catch(() => ""), (value) => value === "Bulk actions plan", 20_000);
 			await alex.locator("[data-docs-sidebar]").getByRole("link", { name: "Bulk actions plan" }).waitFor(T);
 			await alex.goto(docsUrl(), { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-docs-list] a.p-row", { hasText: "Bulk actions plan" }).click();
+			await alex.locator("[data-docs-list] a", { hasText: "Bulk actions plan" }).click();
 			await until("the doc opens from the list", () => alex.url(), (url) => url === docUrl, 20_000);
 			await until("its text is there", () => editorOf(alex).innerText().catch(() => ""), (text) => text.includes("act on them at once"));
 		}),
@@ -104,7 +104,7 @@ describe("the Docs app", () => {
 			await until("the old doc address redirects", () => new URL(alex.url()).pathname, (path) => path.startsWith(`/${e2e.seeded.org.slug}/${key}/docs/`), 20_000);
 			await until("the doc is open", () => editorOf(alex).innerText().catch(() => ""), (text) => text.includes("Written in the file."), 20_000);
 
-			const phone = await (await e2e.context("alex", undefined, { docs: true })).newPage();
+			const phone = await (await e2e.context("alex")).newPage();
 			try {
 				await phone.setViewportSize({ width: 390, height: 844 });
 				await phone.goto(docUrl, { waitUntil: "domcontentloaded" });
@@ -249,7 +249,7 @@ describe("the Docs app", () => {
 			await editorOf(hannah).locator(".doc-math-inline .katex").waitFor(T);
 
 			// The reading view (a phone) draws the math; a tap on it does not open its TeX.
-			const phone = await (await e2e.context("alex", undefined, { docs: true })).newPage();
+			const phone = await (await e2e.context("alex")).newPage();
 			try {
 				await phone.setViewportSize({ width: 390, height: 844 });
 				await phone.goto(docUrl, { waitUntil: "domcontentloaded" });

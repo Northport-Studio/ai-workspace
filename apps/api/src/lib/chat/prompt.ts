@@ -13,6 +13,7 @@ import {
 	CANVAS,
 	DATA_MODELS,
 	FEEDBACK_CONNECT,
+	DOCS,
 	filingSection,
 	FIRST,
 	HAND_OVER,
@@ -262,7 +263,7 @@ export function agentsTable(agents: PromptAgent[]): string[] {
 }
 
 /** The page kinds a message can be written on (`ChatPlace.page`). */
-export type PromptPage = "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "studio" | "other";
+export type PromptPage = "workspace" | "docs" | "doc" | "prototypes" | "prototype" | "projects" | "project" | "investigate" | "investigation" | "canvas" | "monitors" | "files" | "other";
 
 /** Where the person is as they send a message, and what else the workspace holds, by kind. */
 export interface PromptWhere {
@@ -503,19 +504,8 @@ const PAGE_NAME: Record<PromptPage, string> = {
 	canvas: "a canvas",
 	monitors: "the monitors",
 	files: "the files",
-	studio: "the Studio",
 	other: "the workspace",
 };
-
-/** The Studio agent: what a chat on the Studio page is for, and where its files are. */
-const STUDIO_AGENT = `On the Studio you are the Studio agent: you make the studio's videos (trailers, devlogs, short clips) from what its projects made. Work in studio/ in the workspace home:
-- studio/clips/: footage, each a \`studio.clip\` with its Source (project, repo, commit, build, recipe). Add one with \`studio.add-clip\`.
-- studio/voice/: voice lines and their takes, each a \`studio.phrase\`. Keep a new line with \`studio.save-phrase\`; reuse a phrase before asking for a new recording.
-- studio/capture/: capture recipes (a script plus a seed) that film the game.
-- studio/graphics/: titles, lower thirds and end cards in the design brief's style. Add one with \`studio.add-clip\` and \`type: graphic\`.
-- studio/music/: music tracks. Add one with \`studio.add-clip\` and \`type: music\`.
-- studio/videos/<slug>/: a video's plan.md (script and shots), master and outputs (\`studio.video\`, \`studio.output\`). Tag each output with \`clip:<id>\` for every clip, track or graphic it uses, so an outdated clip flags only the outputs that show it.
-Save a finished video's shape with \`studio.save-template\`. Footage from a build older than the newest tag is outdated: say so before using it.`;
 
 /**
  * Where the person was when they sent this message. One chat carries on across pages: the agent is told each time
@@ -533,8 +523,6 @@ function whereSection(where: PromptWhere): string {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}${where.page === "doc" ? named : ""}. The docs, library and Uploads are in ${home || "the workspace home"}${home ? `; run \`yard-canvas\` in ${home}` : "; run `yard-canvas` there"}.`);
 	} else if (where.page === "workspace" || where.page === "other") {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}, not on one item.`);
-	} else if (where.page === "studio") {
-		lines.push(`The person is on ${PAGE_NAME[where.page]}.`, STUDIO_AGENT);
 	} else {
 		lines.push(`The person is on ${PAGE_NAME[where.page]}${named}.`);
 	}
@@ -719,8 +707,8 @@ export function buildPrompt(input: PromptInput): string {
 	const declined = modSuggestSection(input.modSuggest);
 	const ACTIONS = declined ? `${ACTIONS_TEXT}\n\n${declined}` : ACTIONS_TEXT;
 	const parts: string[] = input.container
-		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), ...on("research", RESEARCH), environment, ...crew]
-		: [head, layout, tools(false), ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
+		? [head, layout, REFERENCES, DATA_MODELS, tools(true), WORKTREES, DOCS, CANVAS, ...prototypes, ACTIONS, ...monitors, ...on("feedback", FEEDBACK_CONNECT), ...on("research", RESEARCH), environment, ...crew]
+		: [head, layout, tools(false), DOCS, ...canvas, DATA_MODELS, ...prototypes, ACTIONS, VIEWS, environment, SPEC_ACTION, APPS_ACTION, ...monitors, ...crew];
 
 	if (input.mode === "investigate" && input.investigation && !input.container) {
 		// An investigation reads and posts: it is not told how to hand work to a project, set up apps or make prototypes.

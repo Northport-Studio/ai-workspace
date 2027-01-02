@@ -5,7 +5,7 @@ description: Choose the machines, agent accounts and secrets a project may use, 
 section: How-to
 group: Run a project
 order: 5
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/project-new/GrantsLists.svelte
   - apps/web/src/lib/project-new/Summary.svelte
@@ -45,10 +45,10 @@ Open the project's **Settings** and **Access to org resources**:
   [Machines](../computers/machines.md).
 - **Secrets** lists the project's secrets by name, never their values, with their state: **Set**,
   **Asked for by an agent** or **No value**. Editors can **Set a secret**.
-- **Logins** leads to **Integrations & logins**: the services the project's agents and automations sign in to
-  belong to the organization.
+- **Integrations** leads to **Settings › Integrations**: the outside services the project's agents and automations
+  use are connected there, for you or for the whole organization.
 
-To give the project another of your agent accounts later, open **Settings → Agent accounts**, open the account's
+To give the project another of your agent accounts later, open **Settings › Agents**, open the account's
 menu and choose **Pin to a project…**. See [Agents](../features/agents.md).
 
 ## Secrets {#secrets}

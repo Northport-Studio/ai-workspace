@@ -78,8 +78,8 @@ export interface DocReferencesOpts {
 	failed?: (error: unknown) => void;
 	/** The doc's workspace files: what an uploaded picture or file shows. */
 	files?: () => EditorFiles | null;
-	/** The doc's project's canvas blocks: what a block embedded from the library (`[[block:…]]`) shows, and where it opens. */
-	blocks?: () => { blocks: ProjectBlocks; canvasHref: string } | null;
+	/** The doc's project's blocks: what a block embedded from the library (`[[block:…]]`) shows, and what it opens. */
+	blocks?: () => ProjectBlocks | null;
 	search?: SearchFn;
 	/** How long typing must pause before a search goes out. */
 	wait?: number;
@@ -152,7 +152,7 @@ export class DocReferences implements EditorReferences {
 	show(ref: Reference): ReferenceShown {
 		if (ref.kind === "block") {
 			const at = this.#opts.blocks?.();
-			if (at) return at.blocks.shown(ref.target, ref.title ?? "");
+			if (at) return at.shown(ref.target, ref.title ?? "");
 		}
 		// An uploaded picture or file, a link: shown by its own words (and the picture's address).
 		if (ref.kind !== "object") return plainReference(ref, this.#opts.files?.() ?? null);
@@ -167,10 +167,8 @@ export class DocReferences implements EditorReferences {
 			return;
 		}
 		if (ref.kind === "block") {
-			const at = this.#opts.blocks?.();
-			const target = at?.blocks.target(ref.target, at.canvasHref);
-			if (target?.external) window.open(target.href, "_blank", "noopener");
-			else if (target) this.#opts.open(target.href);
+			const href = this.#opts.blocks?.()?.target(ref.target);
+			if (href) window.open(href, "_blank", "noopener");
 			return;
 		}
 		if (ref.kind === "run" || ref.kind === "app") {

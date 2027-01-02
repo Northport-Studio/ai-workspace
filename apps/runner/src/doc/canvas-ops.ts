@@ -2,10 +2,11 @@ import { addBlock, Block, type BlockOf, blocksMap, boxOf, clampSize, codeHeightF
 import { applyMarkdownToFragment, isRepoSlug, titleFromMarkdown } from "@yard/shared/doc";
 import { formatBytes, mimeFor } from "@yard/shared";
 import { safeList, safeRead, safeReadFrom, safeReadText, safeRemove, safeWrite } from "../fs/safe.ts";
+import { layoutVersion } from "../fs/layout.ts";
 import { log } from "../log.ts";
 import { CANVAS_REQUEST_DIR, CanvasRequest, type CanvasResult, RequestName } from "./canvas-requests.ts";
 import { type CanvasDoc, type DocStoreDeps, filesDir, hash, measure, place, placed } from "./canvas-doc.ts";
-import { docFiles } from "./docs-files.ts";
+import { DOCS_INDEX, docFiles, parseDocIndex } from "./docs-files.ts";
 
 /** Below this much space to a neighbour, a block an agent resized is moved clear of it. */
 const MIN_GAP = 20;
@@ -136,7 +137,7 @@ export class CanvasRequests {
 	/** `yard-canvas docs`: the docs with their files, and its folders with how many blocks each. */
 	private listDocs(entry: CanvasDoc): CanvasResult {
 		const docs = readDocs(entry.doc);
-		const files = docFiles(docs);
+		const files = docFiles(docs, layoutVersion(entry.dir), parseDocIndex(safeReadText(entry.dir, DOCS_INDEX)) ?? []);
 		return { ok: true, blockId: "", docs: docs.map((d) => ({ id: d.id, title: d.title || "Untitled", file: files.get(d.id)! })), folders: folderCounts(readBlocks(entry.doc)) };
 	}
 

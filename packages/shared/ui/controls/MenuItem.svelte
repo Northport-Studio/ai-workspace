@@ -3,6 +3,7 @@
 	import type { ControlState } from "../Button.svelte";
 	import Icon from "../Icon.svelte";
 	import type { IconName } from "../icons.ts";
+	import { platformKeys } from "../keys.ts";
 	import { menuMove } from "./menu-keys.ts";
 
 	interface Props {
@@ -127,7 +128,7 @@
 	{#if checked !== undefined}<span class="p-mcheck" aria-hidden="true">{#if toggle}<Icon name="check" class="p-i" />{/if}</span>{/if}
 	{#if leading}{@render leading()}{:else if icon}<Icon name={icon} class="p-i" />{/if}
 	<span class="min-w-0 flex-1 truncate">{@render children()}</span>
-	{#if shortcut}<span class="p-shortcut">{shortcut}</span>{:else if hint}<span class="p-mi-meta">{hint}</span>{/if}
+	{#if shortcut}<span class="p-shortcut">{platformKeys(shortcut)}</span>{:else if hint}<span class="p-mi-meta">{hint}</span>{/if}
 	{#if submenu}<Icon name="chevron-right" class="p-i p-sub-caret" />{/if}
 {/snippet}
 

@@ -1,6 +1,6 @@
 /**
  * `yard mod …` and `yard feature …`: a project's mods (add-ons: integrations and custom additions) through the API's
- * mod routes (docs/public/mods/), and Yard's switchable features (calendar, insights, feedback, preview; spec D5)
+ * mod routes (docs/public/mods/), and Yard's switchable features (insights, feedback, preview, research, photos; spec D5)
  * through Settings › Features' routes (docs/public/features/features.md). Features are part of Yard, not mods.
  * Connecting a mod's OAuth service needs a browser session (an API key may not), so `yard mod connect` opens its setup page.
  */

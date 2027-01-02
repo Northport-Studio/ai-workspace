@@ -3,7 +3,7 @@
  * search serves ⌘K, Everything, Files and the CLI (`GET /entities/search`).
  */
 import type { SearchResult } from "@yard/shared/contract";
-import { and, arrayContains, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, arrayContains, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
 import { searchDocument } from "../../db/schema/index.ts";
 import { linkCounts } from "../links.ts";
@@ -19,6 +19,8 @@ export async function searchEntities(db: Db, input: { workspaceId: string; userI
 	const offset = Math.max(0, Number.parseInt(input.cursor ?? "0", 10) || 0);
 	const query = tsQueryOf(input.q);
 	const conditions = [eq(searchDocument.workspaceId, input.workspaceId), or(isNull(searchDocument.visibleTo), arrayContains(searchDocument.visibleTo, [input.userId]))];
+	// The calendar is gone; what it indexed stays in the table until a cleanup drops it.
+	conditions.push(ne(searchDocument.kind, "calendar-entry"));
 	if (input.kinds?.length) conditions.push(inArray(searchDocument.kind, input.kinds));
 	if (query) conditions.push(or(sql`${searchDocument.tsv} @@ to_tsquery('simple', ${query})`, sql`${searchDocument.title} ilike ${likeContains(input.q)}`));
 	const rank = query ? sql`ts_rank(${searchDocument.tsv}, to_tsquery('simple', ${query}))` : sql`0`;

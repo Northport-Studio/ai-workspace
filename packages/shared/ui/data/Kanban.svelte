@@ -149,6 +149,7 @@
 				{#if col.wip !== undefined}<span class="p-col-wip">{n} / {col.wip}{full ? " over limit" : ""}{col.note ? ` · ${col.note}` : ""}</span>{:else}<span class="p-c3">{n}{col.note ? ` · ${col.note}` : ""}</span>{/if}
 				{@render columnActions?.(col)}
 			</div>
+			{#if col.about && !col.collapsed}<div class="p-c3 p-sm p-ell px-(--s2) pb-(--s1)" title={col.about} data-col-about>{col.about}</div>{/if}
 			<div class="p-col-body">
 				{#each list as c, i (c.id)}
 					{@render before?.(c, i)}

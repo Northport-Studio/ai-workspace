@@ -12,7 +12,7 @@ import { automation, automationVersion, workspace } from "../../db/schema/index.
 import type { AppDeps } from "../../deps.ts";
 import { flowYamlOf, writePendingBundles } from "./bundles.ts";
 import { saveImported } from "./import.ts";
-import { type AutomationRow, automationSummary } from "./index.ts";
+import { type AutomationRow, summaryOf } from "./index.ts";
 import { syncTriggers } from "./triggers.ts";
 
 type Deps = Pick<AppDeps, "db" | "links">;
@@ -25,7 +25,7 @@ export async function latestVersion(deps: Pick<AppDeps, "db">, objectId: string)
 
 /** The detail the editor opens: the summary, the flow and the version a save names as its base. */
 export async function automationDetail(deps: Pick<AppDeps, "db">, row: AutomationRow): Promise<SaveFlowResult["automation"]> {
-	return { ...automationSummary(row, row.lastHealth ?? null), flow: row.spec, version: await latestVersion(deps, row.objectId) };
+	return { ...(await summaryOf(deps.db, row)), flow: row.spec, version: await latestVersion(deps, row.objectId) };
 }
 
 /** Writes pending bundles, as far as the runner lets it: what happened to this one. */
@@ -66,7 +66,8 @@ export async function saveFlow(deps: Deps, row: AutomationRow, input: FlowBundle
 	const number = current + 1;
 	const [updated] = await db
 		.update(automation)
-		.set({ spec, kind: spec.kind, trigger: spec.triggers, button: spec.button ?? null, draft: false, updatedAt: new Date() })
+		// Saved by a person, so no draft any more; what was wrong with the file goes with the file written over below.
+		.set({ spec, kind: spec.kind, trigger: spec.triggers, button: spec.button ?? null, draft: false, ...(row.bundleState === "written" ? { bundleError: null } : {}), updatedAt: new Date() })
 		.where(eq(automation.objectId, row.objectId))
 		.returning();
 	await db.insert(automationVersion).values({ objectId: row.objectId, number, spec, createdBy: userId }).onConflictDoNothing();

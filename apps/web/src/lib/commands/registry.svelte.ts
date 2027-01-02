@@ -11,7 +11,7 @@
  * - `run(id)` runs a command; `handle(event)` runs the one a key press names.
  *
  * Keys are handled in the capture phase, before the page's own listeners, but only for commands that have a handler
- * and whose `when` holds: anything else passes through untouched. A `late` command (a canvas's keys) is heard after
+ * and whose `when` holds: anything else passes through untouched. A `late` command is heard after
  * the page's listeners instead (`handleLate`, the bubble phase): a key a menu, an editor or a dialog took
  * (`defaultPrevented`) is then left alone, save by `whileTyping` ones (Escape), and a handler answering `false` passes
  * the key on to the next late command that matches it.

@@ -17,6 +17,8 @@ export interface KanbanColumn {
 	icon?: IconName;
 	/** Words after the count ("2 queued"). */
 	note?: string;
+	/** One plain line under the title: what belongs in the column. */
+	about?: string;
 	/** The pill a pointer drag shows over the column ("Moved by hand · no agent starts"). */
 	hint?: string;
 }

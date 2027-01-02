@@ -1,7 +1,7 @@
 <script lang="ts">
 	/*
 	 * The Items board (step W8, round 3 issues-board): the agents strip (who is busy; a status line, not a drop target),
-	 * then Planned, Agent working (queued work under "Queued"), Needs review and Shipped. A card shows its agent or
+	 * then Planned, Agents working (queued work under "Queued"), Needs you and Done. A card shows its agent or
 	 * person, a run line with its time and progress, and the action it waits on (Answer, Approve, Review…, which open
 	 * the item); a Planned card offers Start work (`cardStart`). A drop moves the item by hand: the column's pill says so
 	 * while dragging, the toast offers Undo. ⇧←/⇧→ move the focused card. Each column's ⋯ folds it or sets a limit;
@@ -12,7 +12,10 @@
 	import type { Snippet } from "svelte";
 	import { BOARD_COLUMNS, type BoardCard, type BoardColumnId, type BoardState } from "./board.svelte.ts";
 	import { PRIORITY_MARKS, runLabel } from "./format.ts";
+	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
+	import { itemMenu, type ItemMenuAct } from "./item-menu.ts";
 	import ItemMarks from "./ItemMarks.svelte";
+	import ItemMenu from "./ItemMenu.svelte";
 
 	interface Props {
 		board: BoardState;
@@ -21,9 +24,20 @@
 		onopen: (key: string) => void;
 		/** Start work on a Planned card (the route's StartWork split). */
 		cardStart?: Snippet<[ItemSummary]>;
+		/** Chosen in a card's right-click menu. */
+		onmenu?: (item: ItemSummary, act: ItemMenuAct) => void;
 	}
 
-	let { board, phone = false, canCreate, onopen, cardStart }: Props = $props();
+	let { board, phone = false, canCreate, onopen, cardStart, onmenu }: Props = $props();
+
+	let cardMenu = $state<{ item: ItemSummary; anchor: HTMLElement; point?: MenuPoint } | null>(null); // ui-state: the card whose right-click menu is open
+
+	function openCardMenu(event: MouseEvent) {
+		const anchor = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-card]");
+		const item = anchor && onmenu ? board.all.find((c) => c.id === anchor.dataset.card)?.item : null;
+		const at = anchor && item ? contextMenuAt(event) : null;
+		if (anchor && item && at) cardMenu = { item, anchor, point: at.point };
+	}
 
 	const list = $derived(board.list);
 	let menu = $state<{ column: BoardColumnId; anchor: HTMLElement } | null>(null); // ui-state: the column whose ⋯ menu is open
@@ -123,7 +137,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="board" class:phone onkeydown={keydown} onfocusin={(e) => {
+<div class="board" class:phone onkeydown={keydown} oncontextmenu={openCardMenu} onfocusin={(e) => {
 	const card = (e.target as HTMLElement | null)?.querySelector<HTMLElement>("[data-card-id]");
 	if (card) board.focused = card.dataset.cardId ?? null;
 }} data-items-board>
@@ -136,9 +150,6 @@
 					<span class="wk-agent-text"><b>{a.name}</b><small>{a.text}</small></span>
 				</div>
 			{/each}
-		{/if}
-		{#if !phone}
-			<span class="p-c3 p-sm wk-agentstrip-hint" data-board-hint><Icon name="hand" size={13} class="p-i" />Dragging a card only changes its status · <Icon name="play" size={13} class="p-i" />Start work picks the agent</span>
 		{/if}
 	</div>
 	{#if phone}
@@ -182,6 +193,11 @@
 		{/if}
 	{/if}
 </div>
+
+{#if cardMenu && onmenu}
+	{@const at = cardMenu}
+	<ItemMenu label={`${at.item.key} actions`} items={itemMenu(at.item, { split: !phone, start: !!cardStart })} anchor={at.anchor} point={at.point} onpick={(act) => onmenu(at.item, act)} onclose={() => (cardMenu = null)} />
+{/if}
 
 {#if menu}
 	{@const column = menu.column}

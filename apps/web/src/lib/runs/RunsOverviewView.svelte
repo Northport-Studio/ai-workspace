@@ -6,7 +6,7 @@
 	 * minutes) and the Pinned card. The page makes `RunsOverview` and owns the address; this draws it and says what was asked.
 	 */
 	import type { MachineRow, Run, RunDiagnosis, RunKind, RunStatus, SavedView } from "@yard/shared/contract";
-	import { Alert, Button, DiagnosisAlert, EmptyState, Icon, KpiTile, MachineMeter, Menu, MenuDivider, MenuItem, PinsCard, RunsChart, RunsTable, Segmented, type PinnedRow } from "@yard/shared/ui";
+	import { Alert, Button, DiagnosisAlert, EmptyState, Icon, KpiTile, MachineMeter, Menu, MenuDivider, MenuItem, PinsCard, RunsChart, RunsTable, Segmented, type ContextMenuItem, type PinnedRow, type RunsTableRow } from "@yard/shared/ui";
 	import { diskGauge, KIND_LABEL, KINDS, loadGauge, RANGES, rangeLabel, runRow, type RangeDays } from "./kpis.ts";
 	import type { RunsOverview } from "./runs.svelte.ts";
 
@@ -43,8 +43,11 @@
 		onview: (view: SavedView) => void;
 		onunpin?: (row: PinnedRow) => void;
 		onmovepin?: (id: string, to: number) => void;
-		/** Opens a run's page (W43). */
-		onopen?: (runId: string) => void;
+		/** Where a run's row leads, and what it is attached to (`runLinks`). */
+		linksOf?: (run: Run) => Pick<RunsTableRow, "href" | "runHref" | "about">;
+		/** A run's right-click menu. */
+		menuOf?: (run: Run) => ContextMenuItem[];
+		onmenu?: (id: string, run: Run) => void;
 		/** A run's page, for a diagnosis's Open run. */
 		runHref?: (runId: string) => string;
 		/** Applies a diagnosis's fix (W42); `fixBusy` says which fix a run is applying. */
@@ -56,7 +59,7 @@
 		onsummarise?: () => void;
 	}
 
-	let { overview, days, kinds, mode, projects, pins, machinesHref, phone = false, now, onrange, onkinds, where = null, onwhere, status = null, onstatus, onmode, onview, onunpin, onmovepin, onopen, runHref, onfix, fixBusy, onexplain, onsummarise }: Props = $props();
+	let { overview, days, kinds, mode, projects, pins, machinesHref, phone = false, now, onrange, onkinds, where = null, onwhere, status = null, onstatus, onmode, onview, onunpin, onmovepin, linksOf, menuOf, onmenu, runHref, onfix, fixBusy, onexplain, onsummarise }: Props = $props();
 
 	let kindAnchor = $state<HTMLElement | null>(null); // ui-state: the Kind menu's anchor, open while set
 	let whereAnchor = $state<HTMLElement | null>(null); // ui-state: the Runs on menu's anchor, open while set
@@ -65,7 +68,8 @@
 
 	const machineFacts = $derived(new Map(overview.machines.map((m) => [m.id, { name: m.name, online: m.online }])));
 	// A row is a link to the run's page when the page gives the address.
-	const rows = $derived(overview.recent.map((r) => ({ ...runRow(r, { projects, machines: machineFacts, now }), href: runHref?.(r.id) })));
+	const rows = $derived(overview.recent.map((r) => ({ ...runRow(r, { projects, machines: machineFacts, now }), href: runHref?.(r.id), ...linksOf?.(r) })));
+	const runOf = (id: string) => overview.recent.find((r) => r.id === id);
 	const compare = $derived(`vs the ${days} days before`);
 	const machines = $derived(overview.machines.filter((m) => m.kind !== "phone").slice(0, 5));
 	const places = $derived(overview.machines.filter((m) => m.kind !== "phone"));
@@ -244,7 +248,15 @@
 				{:else if overview.loaded && !overview.recent.length && statusText}
 					<p class="p-card-body p-c3 m-0">No {statusText.toLowerCase()} runs in the last {days} days.</p>
 				{:else}
-					<RunsTable {rows} layout={phone ? "list" : "table"} {selected} onselect={(r) => (onopen ? onopen(r.id) : (selected = r.id))} label="Recent runs" />
+					<RunsTable
+						{rows}
+						layout={phone ? "list" : "table"}
+						{selected}
+						onselect={(r) => (selected = r.id)}
+						menu={menuOf ? (row) => ((run) => (run ? menuOf(run) : []))(runOf(row.id)) : undefined}
+						onmenu={(id, row) => ((run) => run && onmenu?.(id, run))(runOf(row.id))}
+						label="Recent runs"
+					/>
 				{/if}
 			</section>
 		</div>

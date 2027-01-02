@@ -1,5 +1,5 @@
 /**
- * O35: the `o-fold-mods` job marks every install of a folded mod with `folded_into`, adds calendar where plan was,
+ * O35: the `o-fold-mods` job marks every install of a folded mod with `folded_into`, adds no mod,
  * keeps every row and the mods' data, runs before `legacy-archive`, and a second run finds nothing. Undoing the fold
  * takes back exactly what it added.
  */
@@ -28,7 +28,7 @@ beforeAll(async () => {
 		{ orgId, modId: "plan", scope: "workspace", scopeId: ws, source: "byyard", version: "1.0.0", enabled: false, installedBy: owner.id },
 		{ orgId, modId: "tickets", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true, installedBy: owner.id },
 		{ orgId, modId: "hosting", scope: "workspace", scopeId: ws, source: "byyard", version: "1.0.0", enabled: true, foldedInto: "apps", installedBy: owner.id },
-		{ orgId, modId: "studio", scope: "workspace", scopeId: ws, source: "byyard", version: "1.0.0", enabled: true, installedBy: owner.id },
+		{ orgId, modId: "jira", scope: "workspace", scopeId: ws, source: "byyard", version: "1.0.0", enabled: true, installedBy: owner.id },
 	]);
 	await db.insert(modKv).values({ orgId, modId: "tickets", scope: "org", scopeId: orgId, key: "board", value: { columns: 3 } });
 });
@@ -41,7 +41,7 @@ describe("o-fold-mods", () => {
 		expect(names.indexOf("o-fold-mods")).toBe(names.indexOf("legacy-archive") - 1);
 	});
 
-	test("marks each folded mod's installs, adds calendar where plan was, and keeps the data", async () => {
+	test("marks each folded mod's installs, adds no other mod, and keeps the data", async () => {
 		expect(await oFoldModsJob.scopes(t.deps)).toContain(orgId);
 		expect(await runJob(t.deps, oFoldModsJob, orgId, "test")).toBe("done");
 		expect((await installs("plan")).map((r) => [r.scope, r.foldedInto]).sort()).toEqual([
@@ -50,11 +50,8 @@ describe("o-fold-mods", () => {
 		]);
 		expect((await installs("tickets")).map((r) => [r.scope, r.enabled, r.foldedInto])).toEqual([["org", true, "items"]]);
 		expect((await installs("hosting")).map((r) => r.foldedInto)).toEqual(["apps"]);
-		expect((await installs("studio")).map((r) => r.foldedInto)).toEqual([null]);
-		expect((await installs("calendar")).map((r) => [r.scope, r.enabled]).sort()).toEqual([
-			["org", true],
-			["workspace", false],
-		]);
+		expect((await installs("jira")).map((r) => r.foldedInto)).toEqual([null]);
+		expect(await installs("calendar")).toHaveLength(0);
 		const kv = await t.deps.db.select().from(modKv).where(and(eq(modKv.orgId, orgId), eq(modKv.modId, "tickets")));
 		expect(kv.map((r) => r.value)).toEqual([{ columns: 3 }]);
 	});
@@ -75,6 +72,6 @@ describe("o-fold-mods", () => {
 		expect(await oFoldModsJob.scopes(t.deps)).toContain(orgId);
 		await oFoldModsJob.run({ deps: t.deps, scopeId: orgId, done: 0, progress: async () => {} });
 		expect((await installs("plan")).every((r) => r.foldedInto === "items")).toBe(true);
-		expect(await installs("calendar")).toHaveLength(2);
+		expect(await installs("calendar")).toHaveLength(0);
 	});
 });

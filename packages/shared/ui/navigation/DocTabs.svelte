@@ -43,6 +43,16 @@
 
 	let { tabs, active, closable = true, label = "Open documents", onselect, onclose, onpin, trailing, class: klass, ...rest }: Props = $props();
 
+	/** The active tab is always in sight. */
+	function inSight(node: HTMLElement) {
+		if (active) node.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}
+
+	/** A plain wheel moves the strip sideways. */
+	function onwheel(event: WheelEvent & { currentTarget: HTMLElement }) {
+		if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY;
+	}
+
 	function onkeydown(event: KeyboardEvent) {
 		const ids = tabs.map((t) => t.id);
 		const focused = (document.activeElement as HTMLElement | null)?.dataset.docTab ?? active;
@@ -59,7 +69,7 @@
 </script>
 
 <div {...rest} class={["p-doctabs", klass]}>
-	<div class="p-doctabs-list" role="tablist" aria-label={label} tabindex="-1" {onkeydown}>
+	<div class="p-doctabs-list" role="tablist" aria-label={label} tabindex="-1" {onkeydown} {onwheel} {@attach inSight}>
 	{#each tabs as tab (tab.id)}
 		<div
 			class="p-doctab"
@@ -71,6 +81,11 @@
 			tabindex={tab.id === active ? 0 : -1}
 			title={tab.title}
 			onclick={() => onselect?.(tab.id)}
+			onmousedown={(e) => e.button === 1 && e.preventDefault()}
+			onauxclick={(e) => {
+				// The middle button closes, as in a browser; a pinned tab stays.
+				if (e.button === 1 && closable && !tab.pinned) (e.preventDefault(), onclose?.(tab.id));
+			}}
 			onkeydown={(e) => {
 				// Manual activation: arrows move focus (on the list), Enter or Space opens the focused tab.
 				if (e.key === "Enter" || e.key === " ") (e.preventDefault(), onselect?.(tab.id));
@@ -93,9 +108,21 @@
 </div>
 
 <style>
-	/* The tabs lay out in the bar as if the list were not there. */
+	/* The tabs keep a width their icon and title fit in; more of them than fit scroll, and what trails stays put. */
 	.p-doctabs-list {
-		display: contents;
+		display: flex;
+		flex: 0 1 auto;
+		min-width: 0;
+		overflow-x: auto;
+		overflow-y: hidden;
+		scrollbar-width: none;
+	}
+	.p-doctabs-list > .p-doctab {
+		flex: 0 0 auto;
+		min-width: 112px;
+	}
+	.p-doctab > .truncate {
+		flex: 1;
 	}
 	.p-right {
 		margin-left: auto;

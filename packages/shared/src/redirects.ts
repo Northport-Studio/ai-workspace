@@ -22,8 +22,6 @@ export interface RedirectLookups {
 	itemRef(workspace: string | null, of: { container: string } | { task: string }): Promise<string | null>;
 	/** A doc's slug in the project's docs, by its old id; none: the id is used. */
 	docSlug?(workspace: string, doc: string): Promise<string | null>;
-	/** A canvas's name in the project's canvases, by its old sheet id; none: the id is used. */
-	canvasName?(workspace: string, sheet: string): Promise<string | null>;
 	/** A prototype's slug, by its old block id; none: the id is used. */
 	prototypeSlug?(workspace: string, block: string): Promise<string | null>;
 	/** The slug of the automation an old flow, cron or action run (by id) belongs to; none: the run does not redirect. */
@@ -44,7 +42,7 @@ export const REDIRECT_ROWS = [
 	"plan",
 	"tickets",
 	"projects",
-	"canvas",
+	"removed-app",
 	"doc",
 	"inbox",
 	"pinned",
@@ -104,7 +102,8 @@ export const ITEM_TABS: Readonly<Record<string, string | null>> = {
 	progress: "plan",
 	spec: "plan",
 	screens: "screens",
-	sheet: "canvas",
+	// The item's canvas was removed: the item itself.
+	sheet: null,
 	files: "files",
 	apps: "preview",
 	ports: "preview",
@@ -119,6 +118,12 @@ export function itemTab(tab: string): string | null | undefined {
 	return tab in ITEM_TABS ? ITEM_TABS[tab] : undefined;
 }
 
+/**
+ * Apps taken out of Yard: every address of theirs, in the old shape or the new one, opens the project's home. What they
+ * kept in the database stays there.
+ */
+export const REMOVED_APPS: ReadonlySet<string> = new Set(["calendar", "studio", "canvas", "canvases"]);
+
 /** Workspace pages that are not a mod's: `[...path]` under a workspace is a mod page only when it is none of these. */
 const WORKSPACE_PAGES = new Set([
 	"c",
@@ -126,7 +131,6 @@ const WORKSPACE_PAGES = new Set([
 	"plan",
 	"tickets",
 	"projects",
-	"canvases",
 	"docs",
 	"inbox",
 	"pinned",
@@ -149,8 +153,6 @@ const WORKSPACE_PAGES = new Set([
 	"search",
 	"uploads",
 	"b",
-	"calendar",
-	"studio",
 	"feedback",
 	"settings",
 ]);
@@ -272,6 +274,8 @@ export async function resolveRedirect(org: string, pathname: string, search: str
 		const item = second.toUpperCase();
 		return { href: `/${org}/${keyOf(item)}/items/${item}`, row: "org-item", place: "items" };
 	}
+	// A removed app's page or its mod's (`/[org]/[KEY]/calendar`, `/[org]/all/canvas/<id>`, `/[org]/[KEY]/mods/studio`).
+	if (first && (first === "all" || PROJECT_KEY.test(first)) && second && REMOVED_APPS.has(second === "mods" ? (path[2] ?? "") : second)) return { href: `/${org}/${first}`, row: "removed-app", place: "home" };
 	// The Docs mod's page of one doc (`/[org]/[KEY]/mods/docs/<doc>`, A36): that doc in the Docs app.
 	if (first && /^[A-Z][A-Z0-9]{1,5}$/.test(first) && second === "mods" && path[2] === "docs" && (path[3] ?? params.get("doc"))) return docsModRedirect(org, first, path[3] ?? params.get("doc")!, params);
 	// A folded mod's page in the new shape (`/[org]/[KEY]/mods/<mod>`): the app it folded into.
@@ -284,7 +288,8 @@ const keyOf = (itemRef: string) => itemRef.slice(0, itemRef.lastIndexOf("-"));
 
 /**
  * The settings sections whose names changed (plan O §4.3), under `/[org]/settings/<id>`: the org dialog's old ids and
- * the account dialog's old tabs (one flat list of ids now, so the person's own GitHub and API keys took new names).
+ * the account dialog's old tabs. A topic has one section now, with a part for the person and a part for the org, so the
+ * person's own sections (`my-features`, `logins`, …) are the topic's.
  */
 export const SETTINGS_SECTION_RENAMES: Readonly<Record<string, string>> = {
 	vault: "secrets",
@@ -292,6 +297,12 @@ export const SETTINGS_SECTION_RENAMES: Readonly<Record<string, string>> = {
 	profile: "account",
 	email: "notifications",
 	context: "agent-context",
+	"my-features": "features",
+	"personal-mods": "mods",
+	"github-accounts": "github",
+	logins: "integrations",
+	"personal-api-keys": "api-keys",
+	models: "agents",
 };
 
 /** The account dialog's tabs (`?account=<tab>`, `/settings/account?tab=<tab>`) and the section each is now. */
@@ -304,9 +315,9 @@ export const ACCOUNT_TAB_SECTIONS: Readonly<Record<string, string>> = {
 	email: "notifications",
 	agents: "agents",
 	accounts: "agents",
-	github: "github-accounts",
-	integrations: "logins",
-	"api-keys": "personal-api-keys",
+	github: "github",
+	integrations: "integrations",
+	"api-keys": "api-keys",
 };
 
 /** A workspace settings dialog's tabs (`?settings=<tab>`) and the project section each is now. */
@@ -351,6 +362,7 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 	const at = (app: string, tail = "", q = "") => `/${org}/${key}${app ? `/${app}` : ""}${tail ? `/${tail}` : ""}${q}`;
 	const [page = "", a, b] = rest;
 	const go = (row: RedirectRowId, place: string, href: string): Redirect => ({ row, place, href });
+	if (REMOVED_APPS.has(page === "mods" ? (a ?? "") : page)) return go("removed-app", "home", at(""));
 
 	switch (page) {
 		case "":
@@ -382,11 +394,6 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("tickets", "items", at("items"));
 		case "projects":
 			return go("projects", "items", at("items", "", params.has("closed") ? query([["status", "done"]]) : ""));
-		case "canvases": {
-			if (!a || a === "main") return go("canvas", "canvas", at("canvas"));
-			const name = (await lookups.canvasName?.(workspace, a)) ?? a;
-			return go("canvas", "canvas", at("canvas", enc(name)));
-		}
 		case "docs": {
 			const doc = a ?? params.get("doc");
 			if (!doc) return go("doc", "docs", at("docs"));
@@ -475,10 +482,8 @@ async function workspaceRedirect(org: string, workspace: string, rest: string[],
 			return go("files", "files", at("files", rest[2] === "uploads" ? "uploads" : ""));
 		case "search":
 			return go("search", "files", at("files", "", query([["q", params.get("q")]])));
-		case "calendar":
-		case "studio":
 		case "feedback":
-			// The kept mods' pages: under the project, where the shell draws a mod's page (`[scope]/[app]/[...rest]`).
+			// A kept mod's page: under the project, where the shell draws a mod's page (`[scope]/[app]/[...rest]`).
 			return go("mod-page", "mods", at(encPath(rest.join("/"))));
 		case "settings":
 			return go("settings-project", "settings", at("settings", a ? (PROJECT_TAB_SECTIONS[a] ?? enc(a)) : ""));

@@ -5,7 +5,7 @@ description: Comment on any item, doc, file, run, prototype or photo, or on a pl
 section: How-to
 group: Plan in docs
 order: 13
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/comments/**
   - packages/shared/ui/comments/**
@@ -26,7 +26,7 @@ Some pages put a thread at a place in the object:
 | --- | --- |
 | A doc | Select a passage and pick **Comment** in the menu over it. The thread quotes the passage, and the passage is underlined. See [Docs](docs.md#comments). |
 | A file or a diff | Lines of the file, shown as "Line 7" or "Lines 12–14". On a diff, see [repositories and git](repositories-and-git.md#comments-on-lines). |
-| A canvas, a picture or a photo | A point or an area you drag out, shown as a pin. See [Photos](photos.md). |
+| A picture or a photo | A point or an area you drag out, shown as a pin. See [Photos](photos.md). |
 | A prototype | A point on a screen. See [prototypes](prototypes.md#comment). |
 
 A thread at a place says where it is above its comments; click that to go there.

@@ -2,7 +2,7 @@
 	import { formatFilter, parseFilter } from "@yard/shared/item";
 	import type { ItemSummary } from "@yard/shared/contract";
 	import { AgentMark, agentMarkFor, Avatar, Button, Icon, Menu, MenuDivider, MenuItem, SearchField, Select } from "@yard/shared/ui";
-	import { agentBadge, PRIORITY_MARKS, shortAgo, statusMark } from "../format.ts";
+	import { agentBadge, PRIORITY_MARKS, runLabel, shortAgo, stateWords, statusMark } from "../format.ts";
 	import {
 		ALL_COLUMNS,
 		type AllItemsDirectory,
@@ -94,6 +94,10 @@
 	const sortOptions = (Object.keys(SORT_WORDS) as AllItemsSort[]).map((value) => ({ value, label: SORT_WORDS[value] }));
 	const COLUMN_WORDS: Record<AllItemsColumn, string> = { key: "ID", project: "Project", status: "Status", priority: "Priority", assignee: "Assignee", due: "Due date", updated: "Updated" };
 	const shows = (column: AllItemsColumn) => display.columns.includes(column);
+	/** Every row has the same columns, whatever it holds: an empty one keeps its place. */
+	const template = $derived(
+		[shows("status") && "16px", shows("key") && "76px", "minmax(0, 1fr)", shows("project") && "88px", shows("status") && "150px", "22px", shows("assignee") && "22px", shows("due") && "84px", shows("priority") && "16px", shows("updated") && "52px"].filter(Boolean).join(" "),
+	);
 
 	const projects = $derived(new Map(directory.projects.map((p) => [p.id, p])));
 	const people = $derived(new Map(directory.members.map((m) => [m.id, m.name])));
@@ -188,27 +192,28 @@
 						{@const busy = agentBadge(item.agentState)}
 						{@const person = item.assigneeUserId ? people.get(item.assigneeUserId) : undefined}
 						{@const proj = projects.get(item.projectId)}
-						<a class="p-row" href={href(item.key)} data-key={item.key}>
-							{#if shows("priority")}<span class="cell-icon" title={prio.label}>{#if prio.icon}<Icon name={prio.icon} size={14} class={`p-i p-t-${prio.tone}`} />{/if}</span>{/if}
-							{#if shows("key")}<span class="p-row-meta key">{item.key}</span>{/if}
+						<a class="p-row item" href={href(item.key)} data-key={item.key} style:--cols={template}>
 							{#if shows("status")}<Icon name={mark.icon} size={14} class={`p-i p-t-${mark.tone}`} label={mark.label} />{/if}
-							<span class="p-row-title">{item.title}</span>
-							{#if parent}<span class="links p-c3 p-sm" title={parent === "parent" ? "Part of another item" : `Part of ${parent}`} data-row-relation><Icon name="corner-down-right" size={13} class="p-i" />{parent === "parent" ? "sub-item" : parent}</span>{/if}
+							{#if shows("key")}<span class="p-row-meta p-mono p-ell">{item.key}</span>{/if}
+							<span class="name">
+								<span class="p-ell" title={item.title}>{item.title}</span>
+								{#if parent}<span class="links p-c3 p-sm" title={parent === "parent" ? "Part of another item" : `Part of ${parent}`} data-row-relation><Icon name="corner-down-right" size={13} class="p-i" />{parent === "parent" ? "sub-item" : parent}</span>{/if}
+							</span>
 							{#if shows("project")}
-								{#if proj}<span class="p-proj" title={proj.name}>{#if proj.hue}<span class="p-pdot p-hue{proj.hue}" aria-hidden="true"></span>{/if}{proj.key ?? proj.name}</span>
-								{:else}<span class="p-row-meta">{projectName(item.projectId)}</span>{/if}
+								{#if proj}<span class="p-proj wide" title={proj.name}>{#if proj.hue}<span class="p-pdot p-hue{proj.hue}" aria-hidden="true"></span>{/if}{proj.key ?? proj.name}</span>
+								{:else}<span class="p-row-meta p-ell wide">{projectName(item.projectId)}</span>{/if}
 							{/if}
-							{#if named || busy}
-								<span class="p-avatars" title={[named?.name, busy?.label].filter(Boolean).join(" · ")} data-row-agent>
-									{#if named}<AgentMark {...agentMarkFor(named.provider)} size="sm" title={named.name} />
-									{:else}<Icon name={busy?.pulse ? "loader-circle" : "bot"} size={14} class={`p-i p-t-${busy?.tone}`} label={busy?.label} />{/if}
-								</span>
+							{#if shows("status")}<span class={["p-sm p-ell wide", item.status === "planned" || item.status === "done" ? "p-c3" : `p-t-${mark.tone}`]} title={runLabel(item.run) ?? undefined} data-row-state>{stateWords(item)}</span>{/if}
+							<span class="p-avatars wide" title={[named?.name, busy?.label].filter(Boolean).join(" · ") || undefined} data-row-agent={named || busy ? "" : undefined}>
+								{#if named}<AgentMark {...agentMarkFor(named.provider)} size="sm" title={named.name} />
+								{:else if busy}<Icon name={busy.pulse ? "loader-circle" : "bot"} size={14} class={`p-i p-t-${busy.tone}`} label={busy.label} />{/if}
+							</span>
+							{#if shows("assignee")}
+								<span class="p-avatars wide" title={item.assigneeUserId ? (person ?? "Assigned") : undefined} data-row-assignee={item.assigneeUserId ? "" : undefined}>{#if item.assigneeUserId}<Avatar name={person ?? "?"} seed={item.assigneeUserId} size={20} />{/if}</span>
 							{/if}
-							{#if shows("assignee") && item.assigneeUserId}
-								<span class="p-avatars" title={person ?? "Assigned"} data-row-assignee><Avatar name={person ?? "?"} seed={item.assigneeUserId} size={20} /></span>
-							{/if}
-							{#if shows("due") && item.dueOn}<span class="p-row-meta">{item.dueOn}</span>{/if}
-							{#if shows("updated")}<span class="p-row-meta">{shortAgo(item.updatedAt)}</span>{/if}
+							{#if shows("due")}<span class="p-row-meta wide">{item.dueOn ?? ""}</span>{/if}
+							{#if shows("priority")}<span class="cell-icon wide" title={prio.label}>{#if prio.icon}<Icon name={prio.icon} size={14} class={`p-i p-t-${prio.tone}`} />{/if}</span>{/if}
+							{#if shows("updated")}<span class="p-row-meta end">{shortAgo(item.updatedAt)}</span>{/if}
 						</a>
 					{/each}
 					{#if display.group !== "none" && group.items.length && group.count > group.items.length}
@@ -265,11 +270,34 @@
 		flex: none;
 		white-space: nowrap;
 	}
-	.p-row :global(.p-proj) {
-		flex: none;
+	.p-row.item {
+		display: grid;
+		grid-template-columns: var(--cols);
+		align-items: center;
+		column-gap: var(--s2);
 	}
-	/* Phone: the title keeps the room; the relation chip goes. */
-	@media (max-width: 480px) {
+	.p-row.item > :global(*) {
+		min-width: 0;
+		margin: 0;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: var(--s2);
+	}
+	.end {
+		text-align: right;
+		white-space: nowrap;
+	}
+	/* Phone: the title keeps the room; what is not its state's mark, key or time goes. */
+	@media (max-width: 640px) {
+		.p-row.item {
+			display: flex;
+		}
+		.name {
+			flex: 1;
+		}
+		.p-row.item > :global(.wide),
 		.links {
 			display: none;
 		}
@@ -282,9 +310,7 @@
 		display: inline-flex;
 		width: 14px;
 	}
-	.key {
-		width: 72px;
-	}
+
 	.more-in {
 		padding-left: 32px;
 	}

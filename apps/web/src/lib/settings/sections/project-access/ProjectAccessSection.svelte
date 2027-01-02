@@ -1,5 +1,5 @@
 <script lang="ts">
-	/* Project → Access to org resources (O25): machines, secrets and logins. Stateless: the system is `./project-access.svelte.ts`. */
+	/* Project → Access to org resources (O25): machines, secrets and integrations. Stateless: the system is `./project-access.svelte.ts`. */
 	import { onMount } from "svelte";
 	import { Alert, Badge, Button, Icon, Skeleton } from "@yard/shared/ui";
 	import SecretsTable from "./SecretsTable.svelte";
@@ -52,11 +52,11 @@
 			<SecretsTable secrets={system.secrets} canEdit={system.canEdit} onset={system.openSet} />
 		</section>
 
-		<section class="p-setgroup" aria-labelledby="pa-logins">
-			<div class="p-setgroup-head"><h2 id="pa-logins">Logins</h2></div>
+		<section class="p-setgroup" aria-labelledby="pa-integrations">
+			<div class="p-setgroup-head"><h2 id="pa-integrations">Integrations</h2></div>
 			<div class="p-setgroup-body">
 				<div class="p-setting">
-					<div class="p-setting-text"><span class="p-setting-label">Integrations & logins</span><div class="p-setting-desc">Services the project's agents and automations sign in to are the organization's</div></div>
+					<div class="p-setting-text"><span class="p-setting-label">Outside services</span><div class="p-setting-desc">The project's agents and automations use the services connected for you and the org</div></div>
 					<div class="p-setting-ctl"><Button size="sm" href={`/${org}/settings/integrations`}>Open Integrations</Button></div>
 				</div>
 			</div>

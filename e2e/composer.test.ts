@@ -28,7 +28,7 @@ const field = (c: Locator) => c.locator("[data-composer-field]");
 beforeAll(async () => {
 	e2e = await startE2E();
 	project = await seededProject(e2e);
-	const context = await e2e.context("alex", undefined, { docs: true });
+	const context = await e2e.context("alex");
 	alex = await context.newPage();
 }, 180_000);
 

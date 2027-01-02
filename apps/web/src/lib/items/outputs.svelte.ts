@@ -115,6 +115,8 @@ export class ItemOutputsView {
 	/** The set open to compare. */
 	comparing = $state<OutputShotSet | null>(null);
 	commenting = $state(false);
+	/** The container what shows was read from. */
+	#of: string | null = null;
 	form = $state<CaptureForm>({ url: "http://localhost:3000", viewport: "desktop", fullPage: false, seconds: 10, busy: null, error: null, warnings: [] });
 
 	constructor(
@@ -143,12 +145,20 @@ export class ItemOutputsView {
 		const t = this.target();
 		if (!t) return;
 		this.error = null;
+		// Read again (a newer report), what shows stays until the new one is there; another item starts over.
+		if (this.#of !== t.containerId) {
+			this.#of = t.containerId;
+			this.paths = [];
+			this.report = null;
+			this.threads = [];
+			this.loaded = false;
+		}
 		const files = this.api.files(t.workspaceId, t.container).then(
 			(paths) => (this.paths = paths),
 			(err) => (this.error = err instanceof Error ? err.message : "The project's files could not be read."),
 		);
 		const report = t.reportAt
-			? ((this.reportState = "loading"),
+			? ((this.reportState = this.report ? "read" : "loading"),
 				this.api.report(t.containerId).then(
 					(text) => {
 						this.report = text;

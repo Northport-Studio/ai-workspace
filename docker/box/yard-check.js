@@ -126,9 +126,9 @@ function getHtmlValueAtPath(node, path) {
     if (part === "text")
       return current.text;
     if (part === "attrs") {
-      const nextPart = parts[i + 1];
-      if (nextPart)
-        return current.attrs[nextPart];
+      const nextPart2 = parts[i + 1];
+      if (nextPart2)
+        return current.attrs[nextPart2];
       return current.attrs;
     }
     const matchingChildren = current.children.filter((c) => c.tag === part.toLowerCase());
@@ -261,9 +261,9 @@ function getXmlValueAtPath(node, path) {
     if (part === "value")
       return current.value;
     if (part === "attrs") {
-      const nextPart = parts[i + 1];
-      if (nextPart)
-        return current.attrs[nextPart];
+      const nextPart2 = parts[i + 1];
+      if (nextPart2)
+        return current.attrs[nextPart2];
       return current.attrs;
     }
     const matchingChildren = current.children.filter((c) => c.tag === part);
@@ -1864,7 +1864,7 @@ async function flow(job, secrets) {
       networkPolicy: policy,
       probeEgress,
       secrets,
-      onStep: (step) => write({ type: "step", step })
+      onStep: (step2) => write({ type: "step", step: step2 })
     });
     write({ type: "result", result });
     return;
@@ -1923,14 +1923,14 @@ async function sql2(job) {
   });
   try {
     if (job.mode === "introspect") {
-      const columns = await client.unsafe(`SELECT c.table_schema, c.table_name, c.column_name, c.data_type, c.is_nullable = 'YES' AS nullable
+      const columns2 = await client.unsafe(`SELECT c.table_schema, c.table_name, c.column_name, c.data_type, c.is_nullable = 'YES' AS nullable
 				   FROM information_schema.columns c
 				   JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
 				  WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
 				  ORDER BY c.table_schema, c.table_name, c.ordinal_position
 				  LIMIT 5000`);
       const tables = new Map;
-      for (const c of columns) {
+      for (const c of columns2) {
         const key = `${c.table_schema}.${c.table_name}`;
         if (!tables.has(key))
           tables.set(key, { schema: c.table_schema, name: c.table_name, columns: [] });

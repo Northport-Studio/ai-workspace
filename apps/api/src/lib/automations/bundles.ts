@@ -1,8 +1,8 @@
 /**
  * Writing indexed automations out as `.flow` bundles (DM20): the API serialises each pending row's flow to YAML and
  * asks the project's runner (`automations.writeBundles`) to write it. The runner owns the files and never overwrites a
- * bundle that has a `flow.yaml`. Only layout v2 projects on an online runner; an old runner without the method leaves
- * the rows pending (tried again later).
+ * bundle that has a `flow.yaml`. Only projects on an online runner; an old runner without the method, or one that
+ * writes none on a layout v1 home (before 0.78), leaves the rows pending (tried again later).
  */
 import { FLOW_WRITE_MAX, type FlowBundleWrite } from "@yard/shared/protocol";
 import { eq, inArray } from "drizzle-orm";
@@ -33,9 +33,9 @@ export function bundleWriteOf(row: AutomationRow, actionSlugs: ReadonlyMap<strin
 
 /** Writes a project's pending bundles; how many were written. Leaves rows pending when the runner cannot. */
 export async function writePendingBundles(deps: Deps, projectId: string): Promise<{ written: number; pending: number }> {
-	const [ws] = await deps.db.select({ runnerId: workspace.runnerId, layoutVersion: workspace.layoutVersion }).from(workspace).where(eq(workspace.id, projectId));
+	const [ws] = await deps.db.select({ runnerId: workspace.runnerId }).from(workspace).where(eq(workspace.id, projectId));
 	const rows = await pendingBundles(deps.db, projectId);
-	if (!ws?.runnerId || ws.layoutVersion !== 2 || rows.length === 0) return { written: 0, pending: rows.length };
+	if (!ws?.runnerId || rows.length === 0) return { written: 0, pending: rows.length };
 	const actionIds = rows.flatMap((r) => r.legacyIds.filter((id) => id.startsWith("act_")));
 	const actionSlugs = new Map(actionIds.length ? (await deps.db.select({ id: action.id, slug: action.slug }).from(action).where(inArray(action.id, actionIds))).map((a) => [a.id, a.slug] as const) : []);
 	let written = 0;

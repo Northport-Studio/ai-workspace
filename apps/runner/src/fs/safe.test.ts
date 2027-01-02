@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { copyFileSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "@yard/shared/testing";
-import { type ReplaceIo, replaceWith, safeWrite, safeWriteStream } from "./safe.ts";
+import { moveDir, type ReplaceIo, replaceWith, safeWrite, safeWriteStream } from "./safe.ts";
 
 const fresh = () => tempDir("yard-safe-");
 
@@ -36,6 +36,29 @@ describe("safeWrite", () => {
 		})());
 		expect(readFileSync(join(root, ".git/info/blob"), "utf8")).toBe("abc");
 		expect(leftovers(join(root, ".git/info"))).toEqual([]);
+	});
+});
+
+describe("moving a directory", () => {
+	const busy = (times: number, code = "EPERM") => {
+		let tries = 0;
+		const waited: number[] = [];
+		return { waited, tries: () => tries, io: (platform: string) => ({ platform, rename: () => { if (++tries <= times) throw Object.assign(new Error(code), { code }); }, sleep: async (ms: number) => void waited.push(ms) }) };
+	};
+
+	test("Windows: a folder in use is tried again, and one that stays in use says so", async () => {
+		const brief = busy(2);
+		await moveDir("a", "b", brief.io("win32"));
+		expect([brief.tries(), brief.waited]).toEqual([3, [50, 100]]);
+		const stuck = busy(99);
+		await expect(moveDir("a", "b", stuck.io("win32"))).rejects.toThrow("could not move a (another program");
+	});
+
+	test("anything else fails at once: another error, or another system", async () => {
+		for (const [io, tries] of [[busy(1, "ENOENT"), "win32"], [busy(1), "linux"]] as const) {
+			await expect(moveDir("a", "b", io.io(tries))).rejects.toThrow();
+			expect(io.tries()).toBe(1);
+		}
 	});
 });
 

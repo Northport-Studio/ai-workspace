@@ -57,8 +57,6 @@ export interface CaptureTarget {
 	marketing?: string;
 	/** The browser has no first place of its own: the bare workspace address opens Home, as for someone new. */
 	home?: boolean;
-	/** A board as its docs. Without it a board shows its old canvas (`?canvas=1`), which the canvas shots are of. */
-	docs?: boolean;
 }
 
 export const VIEWPORTS = [
@@ -335,28 +333,21 @@ const PAGES: [id: string, path: string, waitFor: string][] = [
 	["org-settings-members", "/:org/settings/members", "[data-page='settings'][data-section='members'] [data-person]"],
 	["org-settings-storage", "/:org/settings/storage", "[data-page='settings'][data-section='storage'] [role='radiogroup']"],
 	["org-settings-usage", "/:org/settings/usage", "[data-page='settings'][data-section='usage'] .p-setgroup"],
-	["org-settings-api-keys", "/:org/settings/api-keys", "[data-api-keys='organization']"],
-	["settings-models", "/:org/settings/models", "[data-page='settings'][data-section='models'] [data-roster-account], [data-page='settings'][data-section='models'] .p-setgroup"],
+	["org-settings-api-keys", "/:org/settings/api-keys", "[data-settings-part='org'] [data-api-keys='organization']"],
 	// The old Account pages are the You sections of Settings now (the old `/:org` and `/:org/runners` pages are
 	// `org-home` and `settings-machines`).
 	["account", "/:org/settings/account", "[data-page='settings'][data-section='account'] input[name='name']"],
 	["account-email", "/:org/settings/notifications", "[data-page='settings'][data-section='notifications'] [data-notif-event]"],
-	["account-api-keys", "/:org/settings/personal-api-keys", "[data-page='settings'][data-section='personal-api-keys'] [data-api-keys='personal']"],
-	["account-connections", "/:org/settings/agents", "[data-page='settings'][data-section='agents'] :is([data-agent-account], [data-agent-group])"],
-	["account-github", "/:org/settings/github-accounts", "[data-page='settings'][data-section='github-accounts'] .p-setgroup"],
+	["settings-agents", "/:org/settings/agents", "[data-page='settings'][data-section='agents'] :is([data-agent-account], [data-agent-group])"],
+	["settings-integrations", "/:org/settings/integrations", "[data-page='settings'][data-section='integrations'] [data-integrations]"],
+	["settings-github", "/:org/settings/github", "[data-page='settings'][data-section='github'] .p-setgroup"],
 	["account-appearance", "/:org/settings/appearance", "[data-page='settings'][data-section='appearance'] input[type='radio']"],
-	["account-features", "/:org/settings/my-features", "[data-page='settings'][data-section='my-features'] [data-hide-feature]"],
 	// What the old workspace pages (`/:org/w/:workspace/…`, now redirects) showed, at the places they moved to. Home,
-	// the canvas, Everything, Projects, Apps, Runners and the spec tab are the project's home, `a-canvas`, `w-items`,
+	// Everything, Projects, Apps, Runners and the spec tab are the project's home, `w-items`,
 	// `a-apps`, `settings-machines` and the item page (wave 10) already.
 	["mods", "/:org/mods", "[data-view='mods']"],
-	["mod-page", "/:org/mods/studio", "[data-view='mod'] h1"],
+	["mod-page", "/:org/mods/jira", "[data-view='mod'] h1"],
 	["insights", "/:org/:project/insights", "[data-view='insights'] h1"],
-	["studio-pipeline", "/:org/:project/studio", "[data-view='studio'] [data-studio-showcase]"],
-	["studio-videos", "/:org/:project/studio?tab=videos", "[data-view='studio'] [data-studio-video-row]"],
-	["studio-templates", "/:org/:project/studio?tab=templates", "[data-view='studio'] [data-studio-template]"],
-	["studio-library", "/:org/:project/studio?tab=library", "[data-view='studio'] [data-studio-phrase]"],
-	["studio-brief", "/:org/:project/studio?tab=brief", "[data-view='studio'] [data-studio-brief] [data-studio-swatch]"],
 	["files-conflicts-empty", "/:org/:project/files/~conflicts", "[data-files-conflicts]"],
 	["feedback-empty", "/:org/:project/feedback", "[data-view='feedback'][data-feedback-loaded='true'] [data-feedback-settings]"],
 	["checks-empty", "/:org/:project/automations/checks", "[data-automations-health]"],
@@ -420,7 +411,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "terms", path: "/terms", waitFor: "article h1" },
 	{ id: "docs", path: "/docs", waitFor: "#docs-hub" },
 	{ id: "docs-mods", path: "/docs/mods/mods", waitFor: "article h1" },
-	{ id: "docs-page", path: "/docs/features/canvas", waitFor: "article h1" },
+	{ id: "docs-page", path: "/docs/features/docs", waitFor: "article h1" },
 	{ id: "docs-tutorial", path: "/docs/tutorials/first-project", waitFor: "[data-demo]" },
 	{ id: "docs-api", path: "/docs/api", waitFor: "#schemas" },
 	{ id: "signin", path: "/signin", waitFor: "form[data-page='signin'] button[type='submit']" },
@@ -432,14 +423,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "invite", path: "/invite/:inviteToken", waitFor: "[data-page='invite'] h1", needsStack: true },
 	{ id: "admin-claim", path: "/admin", waitFor: "[data-page='admin-claim']", needsStack: true, as: "sam" },
 	...PAGES.map(([id, path, waitFor]): CaptureTarget => ({ id, path, waitFor, needsStack: true, as: "alex", ...(id === "item-tab-changes" ? { only: "desktop" as const } : {}) })),
-	{ id: "studio-video", path: "/:org/:project/studio?tab=videos", waitFor: "[data-studio-outputs] [data-needs-look]", steps: [{ click: "[data-studio-video-row]:has-text('Devlog #12')" }], needsStack: true, as: "alex" },
-	{ id: "studio-uses", path: "/:org/:project/items/:item?tab=mod:studio/uses", waitFor: "table >> text=Bulk select and Undo", needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-music", path: "/:org/:project/studio?tab=library", waitFor: "[data-view='studio'] [data-studio-clip-panel]", steps: [{ click: "[data-studio-filter='music']" }, { waitFor: "[data-studio-clip-panel]" }], needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-make", path: "/:org/:project/studio?tab=templates", waitFor: "[data-view='studio'] [data-studio-plan]", steps: [{ click: "[data-studio-make]" }], needsStack: true, as: "alex", only: "desktop" },
-	{ id: "studio-suggestions", path: "/:org/:project/studio", waitFor: "[data-view='studio'] [data-studio-showcase]", steps: [{ click: "[data-studio-suggest]" }, { waitFor: "[data-studio-suggestions] [data-studio-suggestion]" }], needsStack: true, as: "alex" },
-	// ── Wave 7: calendar, onboarding, connect a machine and the admin sections ──
-	{ id: "calendar", path: "/:org/:project/calendar", waitFor: "[data-calendar]", needsStack: true, as: "alex" },
-	{ id: "calendar-month", path: "/:org/:project/calendar", waitFor: "[data-calendar]", steps: [{ clickIfPresent: "button:text-is('Month')" }, { waitFor: "[data-calendar-month]" }], needsStack: true, as: "alex" },
+	// ── Wave 7: onboarding, connect a machine and the admin sections ──
 	...([1, 2, 3] as const).map(
 		(step): CaptureTarget => ({
 			id: `onboarding-${step}`,
@@ -462,7 +446,7 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "admin-feedback", path: "/admin/feedback", waitFor: "[data-admin-feedback-workspace]", needsStack: true, as: "alex" },
 	{ id: "admin-usage", path: "/admin/usage", waitFor: "[data-page='admin'] h1", needsStack: true, as: "alex" },
 	// ── Wave 9: the mod editor in the new shell (O33) ──
-	{ id: "mod-editor", path: "/:org/mods/studio/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
+	{ id: "mod-editor", path: "/:org/mods/jira/edit", waitFor: "[data-view='mod-editor'] [data-mod-editor-chat], [data-view='mod-editor'] [data-mod-editor-phone]", needsStack: true, as: "alex" },
 	// ── Wave 9: the org home (O3) and New project (O5) ──
 	// With its New menu open: what can be made from the org's home.
 	{ id: "org-home", path: "/:org/all", waitFor: ":is([menu='m-new'], [role='menu'][aria-label='New'])", steps: [{ waitFor: "[data-page='org-home'] [data-project], [data-page='org-home'] [data-home-empty]" }, { click: "[data-home-new]" }], needsStack: true, as: "alex" },
@@ -493,7 +477,6 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 			["a-code", "/:org/:project/code", "[data-code-app]"],
 			["a-photos", "/:org/:project/photos", "[data-photos-app]"],
 			["a-prototypes", "/:org/:project/prototypes", "[data-prototypes-page]"],
-			["a-canvas", "/:org/:project/canvas", "[data-canvas-app] [data-canvas]"],
 			["a-automations", "/:org/:project/automations", "[data-automations-page]"],
 			["a-apps", "/:org/:project/apps", "[data-apps-page]"],
 		] as const
@@ -602,8 +585,8 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	},
 	// A doc bundle in Raw: its files and the Markdown open.
 	{ id: "files-raw", path: "/:org/:project/docs/release-notes", waitFor: "[data-object-page='raw'] [data-raw-view] >> text=Asset library 1.4", steps: [{ click: "[role='group'][aria-label='View or raw'] button:text-is('Raw')" }, { click: "[data-raw-view] :text-is('index.md') >> nth=0" }], mocks: DOC_BUNDLE_MOCKS, needsStack: true, as: "alex", only: "desktop" },
-	// A prototype opened from Files, its first screen live.
-	{ id: "files-open", path: "/:org/:project/prototypes/bulk-bar", waitFor: "[data-proto-player] [data-proto-frame]", steps: [{ waitFor: "[data-proto-player]" }, { clickIfVisible: "[data-proto-live]" }], mocks: PROTO_MOCKS, needsStack: true, as: "alex" },
+	// A prototype opened from Files: its first screen has no picture, so its page shows.
+	{ id: "files-open", path: "/:org/:project/prototypes/bulk-bar", waitFor: "[data-proto-stage] [data-proto-frame]", mocks: PROTO_MOCKS, needsStack: true, as: "alex" },
 	// Photos: a range picked with Shift (the bulk bar), and one open in the lightbox.
 	{ id: "photos-bulk", path: "/:org/:project/photos", waitFor: "[data-photos-bulk]", steps: [{ shiftClick: "[data-photo='ph_dock']" }, { shiftClick: "[data-photo='ph_stack']" }, { shiftClick: "[data-photo='ph_dusk']" }], mocks: PHOTO_MOCKS, needsStack: true, as: "alex" },
 	{ id: "photos-lightbox", path: "/:org/:project/photos", waitFor: "[data-lightbox='ph_crane'] [data-lightbox-image]", steps: [{ click: "[data-photo='ph_crane']" }], mocks: PHOTO_MOCKS, needsStack: true, as: "alex" },
@@ -612,9 +595,9 @@ export const CAPTURE_TARGETS: CaptureTarget[] = [
 	{ id: "settings-work", path: "/:org/:project/settings/work", waitFor: "[data-project-section='general'] [data-verification-depth]", needsStack: true, as: "alex" },
 	{ id: "settings-machines", path: "/:org/settings/machines", waitFor: "[data-machines-table] [data-machine], [data-add-machine]", needsStack: true, as: "alex" },
 	{ id: "settings-machines-remote-prompt", path: "/:org/settings/machines", waitFor: "[data-remote-prompt='rrn_capture01']", mocks: REMOTE_PROMPT_MOCKS, needsStack: true, as: "alex" },
-	// Settings › Features (D5): calendar, insights, feedback and preview, for the org and for a project.
-	{ id: "settings-features", path: "/:org/settings/features", waitFor: "[data-features-section='org'] [data-feature='calendar']", needsStack: true, as: "alex" },
-	{ id: "project-settings-features", path: "/:org/:project/settings/features", waitFor: "[data-features-section='project'] [data-feature='calendar']", needsStack: true, as: "alex" },
+	// Settings › Features (D5): insights, feedback, preview, research and photos, for the org and for a project.
+	{ id: "settings-features", path: "/:org/settings/features", waitFor: "[data-features-section='org'] [data-feature='photos']", needsStack: true, as: "alex" },
+	{ id: "project-settings-features", path: "/:org/:project/settings/features", waitFor: "[data-features-section='project'] [data-feature='photos']", needsStack: true, as: "alex" },
 	// Automations: the flow editor, the org's integrations, and a failed run on a phone.
 	{ id: "automation-editor", path: "/:org/:project/automations/auto_nightly/edit", waitFor: "[data-flow-editor] [data-flow-steps]", mocks: AUTOMATION_MOCKS, needsStack: true, as: "alex", only: "desktop" },
 	{ id: "automation-integrations", path: "/:org/automations/integrations", waitFor: ".p-empty-title, [data-mount='main'] table", needsStack: true, as: "alex" },

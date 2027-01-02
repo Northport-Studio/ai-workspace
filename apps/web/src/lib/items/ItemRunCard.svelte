@@ -4,6 +4,7 @@
 	import { goto } from "$app/navigation";
 	import { Button, TurnRunCard, agentMarkFor, type RunMenuActions, type TurnRunTool } from "@yard/shared/ui";
 	import type { RunCardView } from "#lib/runs/run-card.ts";
+	import { stepPath, type StepFolder } from "./step-path.ts";
 
 	interface Props {
 		card: RunCardView;
@@ -17,15 +18,17 @@
 		onfollowup?: () => void;
 		/** A running turn: the step it is on now ("Editing src/app.ts"), shown before the counts. */
 		step?: string | null;
+		/** The item's folder: the files of its calls are named from there. */
+		folder?: StepFolder | null;
 	}
 
-	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges, onfollowup, step = null }: Props = $props();
+	let { card, title, href, onapprovediff, diffHref = "?tab=changes", onrequestchanges, onfollowup, step = null, folder = null }: Props = $props();
 
 	const sub = $derived(card.status === "running" && step ? [step, card.sub].filter(Boolean).join(" · ") : card.sub);
 
 	const agent = $derived(agentMarkFor(card.provider ?? "claude"));
 	const tools = $derived<TurnRunTool[]>(
-		card.tools.map((t) => ({ id: t.id, kind: t.kind, arg: t.detail || t.label, status: t.status, added: t.added, removed: t.removed })),
+		card.tools.map((t) => ({ id: t.id, kind: t.kind, arg: t.kind === "read" || t.kind === "edit" ? stepPath(t.detail || t.label, folder) : t.detail || t.label, status: t.status, added: t.added, removed: t.removed })),
 	);
 	const tests = $derived(card.tests ? { passed: card.tests.passed, failed: card.tests.failed, skipped: card.tests.skipped, command: card.tests.command } : null);
 	const acting = $derived(card.diff && card.status !== "running");

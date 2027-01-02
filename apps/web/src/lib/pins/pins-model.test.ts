@@ -19,6 +19,9 @@ describe("the Pinned page's groups", () => {
 		expect(groups[0]!.rows[0]).toMatchObject({ label: "NP-12", href: "/northport/NP/items/NP-12", icon: "circle-dot" });
 		expect(groups[1]!.rows[1]).toMatchObject({ href: "/northport/NP/docs/handbook", icon: "file-text" });
 	});
+	test("a pin of something whose app was removed is not shown", () => {
+		expect(pinGroups([pin("a", "canvas:sht_1", 0), pin("b", "calendar-entry:ce_1", 1), pin("c", "doc:x", 2)], "northport", projects).map((g) => g.rows.map((r) => r.id))).toEqual([["c"]]);
+	});
 	test("a pin of a project no longer in the list shows with the org's", () => {
 		expect(pinGroups([pin("a", "doc:x", 0, "gone")], "northport", projects).map((g) => g.rows.length)).toEqual([1]);
 	});

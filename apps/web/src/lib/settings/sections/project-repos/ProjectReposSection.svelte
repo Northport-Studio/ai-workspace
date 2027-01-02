@@ -259,7 +259,7 @@
 	<ConfirmDialog
 		tone="danger"
 		title={`Remove ${list.removing.entry.repo.fullName}?`}
-		body="The project's copy goes; its blocks stay on the canvases. It can be added again later. Refused while work runs in it."
+		body="The project's copy goes. It can be added again later. Refused while work runs in it."
 		confirmLabel="Remove"
 		busy={list.removing.busy}
 		onconfirm={() => void list.confirmRemove()}
@@ -272,13 +272,14 @@
 	.pr-cols {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 0 24px;
+		gap: var(--s5) 24px;
 	}
 
 	.pr-col {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
+		gap: var(--s5);
 	}
 	.pr-scroll {
 		overflow-x: auto;

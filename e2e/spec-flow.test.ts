@@ -121,14 +121,14 @@ describe("the spec flow on an item", () => {
 	);
 
 	test(
-		"Close project from the bar: the confirm says what happens, the item reads closed, and Reopen brings the box back",
+		"Mark done from the bar: the confirm says what happens, the item reads closed, and Reopen brings the box back",
 		journey("spec-close", pages, async () => {
 			await openItem(key);
 			await alex.locator("[data-item-next-step] [data-next-action='close'] button").first().click();
-			const confirm = alex.getByRole("dialog", { name: "Close this work?" });
+			const confirm = alex.getByRole("dialog", { name: "Mark it done?" });
 			await confirm.waitFor(T);
 			await expect(confirm.innerText()).resolves.toContain("can be reopened later");
-			await confirm.getByRole("button", { name: "Close", exact: true }).click();
+			await confirm.getByRole("button", { name: "Mark done", exact: true }).click();
 			await alex.locator("[data-item-closed]").waitFor(T);
 			const { containerId } = await byRef(key);
 			await until("the box to be closed", () => containerOf(containerId!), (c) => !!c.closedAt);

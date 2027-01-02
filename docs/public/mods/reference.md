@@ -5,7 +5,7 @@ description: Every field of mod.json, every kind of step in an action or a syste
 section: Reference
 group: Mods
 order: 3
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - packages/shared/src/contract/mod.ts
   - packages/shared/src/mod/index.ts
@@ -116,7 +116,7 @@ A peek opens after a moment on the row and stays while the pointer is on the row
 
 It shows as a **bar** the page's height just right of the sidebar, over the page (the default), or as a **card** beside the row. The switch is in the peek's head, next to its name, which opens the row's page; each person's pick is kept per peek on their device. Peeks are not shown on a phone.
 
-For example, a peek can be a `tabs` element of lists, such as New and Open feedback. Yard's own Items has its hover card on the rail: Needs you, In progress and Backlog.
+For example, a peek can be a `tabs` element of lists, such as New and Open feedback. Yard's own Items has its hover card on the rail: Needs you, In progress and Planned.
 
 ```json
 {

@@ -6,7 +6,7 @@ import { journey, keepShot, makeItem, panelTab, seededProject, WIDE } from "./he
 /**
  * Ask (plan W39, docs/architecture.md "Ask context"): on an item's page the right panel's Ask tab is "Looking at"
  * the item (`item:<KEY>`, once, though the page and the panel both name it). A chip dropped for the next question is
- * struck through and comes back on a click. A question goes to the person's Ask conversation and shows in the panel.
+ * struck through and comes back on a click. The first question makes an agent chat (no item) and shows in the panel.
  * On the Inbox, a thread made by the mail hook is what Ask looks at instead.
  */
 let e2e: E2E;
@@ -59,7 +59,9 @@ describe("ask", () => {
 			const question = `What is left on ${item.key}?`;
 			await panel.locator("[data-composer-field]").fill(question);
 			await panel.locator("[data-composer-send]").click();
-			await panel.locator("[data-message='person']", { hasText: question }).waitFor(T);
+			await panel.locator("[data-agent-message='user']", { hasText: question }).waitFor(T);
+			await panel.locator("[data-agent-message='agent']").first().waitFor({ timeout: 60_000 });
+			await panel.locator("[data-ask='open-in-chat']").waitFor(T);
 		}),
 		120_000,
 	);

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { formatBytes } from "@yard/shared";
 	import { Icon, keyOf, selectionClick, selectionKey, type Selection } from "@yard/shared/ui";
-	import { isHidden } from "./hidden.ts";
+	import { isTucked } from "./hidden.ts";
 	import InlineRename from "./InlineRename.svelte";
-	import type { FolderRow } from "./listing.ts";
+	import { type FolderRow, rowName } from "./listing.ts";
 	import { bundleType, extLabel, iconOf, modifiedText, nameSplit } from "./row-look.ts";
 	import { FILES_DRAG, dragPaths } from "./move-drag.ts";
 	import type { SyncLook } from "./sync.ts";
@@ -11,7 +11,7 @@
 	/**
 	 * One folder as Pane's thumbnail grid (A7): a tile per entry, an image's thumbnail from the runner's cache
 	 * (`.yard/.runtime/thumbs`), every other entry its icon and ending. Click selects (⌘ adds, ⇧ a range), double-click
-	 * or Enter opens, F2 renames; tiles drag onto a folder tile to move there (A8). Stateless: the rows, the selection,
+	 * or Enter opens, and so does a click on the name, F2 renames; tiles drag onto a folder tile to move there (A8). Stateless: the rows, the selection,
 	 * the thumbnails and the rename come in; every change goes out.
 	 */
 	let {
@@ -27,9 +27,12 @@
 		onrenamecommit,
 		onrenamecancel,
 		onmove,
+		href = () => null,
 		sync = null,
 		syncOf = null,
 	}: {
+		/** Where a tile's name leads. */
+		href?: (row: FolderRow) => string | null;
 		rows: FolderRow[];
 		/** Where the open folder is kept: on each tile's meta line (`sync.ts`). */
 		sync?: SyncLook | null;
@@ -41,7 +44,7 @@
 		renaming?: { path: string; error: string | null } | null;
 		busy?: boolean;
 		onselectionchange: (selection: Selection) => void;
-		/** Double-click or Enter: a folder opens in place, a bundle on its object's page, a file in the inspector. */
+		/** Double-click or Enter: a folder opens in place, a bundle on its object's page, a file full width. */
 		onopen: (row: FolderRow) => void;
 		/** A tile came on screen: its thumbnail can be asked for. */
 		onvisible: (row: FolderRow) => void;
@@ -83,6 +86,7 @@
 	function keydown(event: KeyboardEvent) {
 		if (renaming) return;
 		const cursor = selection.cursor ? rows.find((r) => r.id === selection.cursor) : undefined;
+		if (event.key === "Enter" && (event.target as Element).closest("a")) return;
 		if (event.key === "Enter" && cursor) {
 			event.preventDefault();
 			open(cursor);
@@ -106,7 +110,7 @@
 		const paths = selection.ids.includes(row.id) ? selection.ids : [row.id];
 		event.dataTransfer?.setData(FILES_DRAG, JSON.stringify(paths));
 		event.dataTransfer?.setData("text/plain", paths.join("\n"));
-		if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = "all";
 	}
 
 	function drop(event: DragEvent, row: FolderRow) {
@@ -122,14 +126,15 @@
 <div class="p-tiles" role="listbox" aria-multiselectable="true" aria-label="Files" tabindex="0" onkeydown={keydown} data-files-grid>
 	{#each rows as row (row.id)}
 		{@const src = thumb(row)}
-		{@const [name, ext] = nameSplit(row)}
+		{@const [name, ext] = nameSplit({ bundle: row.bundle, name: rowName(row) })}
+		{@const to = href(row)}
 		{@const picked = selection.ids.includes(row.id)}
 		<!-- svelte-ignore a11y_click_events_have_key_events -->
 		<div
 			class="p-tile"
 			class:is-selected={picked}
 			class:is-hover={over === row.id}
-			class:meta={isHidden(row.path)}
+			class:meta={isTucked(row)}
 			role="option"
 			aria-selected={picked}
 			tabindex="-1"
@@ -181,7 +186,7 @@
 			{#if renaming?.path === row.path}
 				<InlineRename name={row.name} dir={row.dir} error={renaming.error} {busy} onsubmit={onrenamecommit} oncancel={onrenamecancel} />
 			{:else}
-				<span class="p-tile-name">{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</span>
+				<svelte:element this={to ? "a" : "span"} class="p-tile-name" href={to ?? undefined} tabindex={to ? -1 : undefined} draggable={to ? "false" : undefined}>{name}{#if ext}<span class="p-ext">{ext}</span>{/if}</svelte:element>
 				<span class="p-tile-meta">{#if (syncOf ?? (() => sync))(row.path)}{@const look = (syncOf ?? (() => sync))(row.path)!}<span class="p-where {look.where}" title={look.label} data-files-tile-sync={look.key}><Icon name={look.icon} size="sm" />{look.key === "synced" ? "" : look.label}</span>{/if}{row.kind}{#if !row.dir}<span>·</span>{formatBytes(row.size, "0 B")}{:else if row.mtimeMs > 0}<span>·</span>{modifiedText(row.mtimeMs)}{/if}</span>
 			{/if}
 		</div>
@@ -200,6 +205,18 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
+	}
+	.p-tile {
+		cursor: default;
+		user-select: none;
+	}
+	a.p-tile-name {
+		color: inherit;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	a.p-tile-name:hover {
+		text-decoration: underline;
 	}
 	.p-tile.meta .p-tile-name {
 		color: var(--text-3);

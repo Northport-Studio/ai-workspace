@@ -49,13 +49,15 @@ export class FileProvenance {
 	loaded = $state(false);
 
 	readonly #client: ProvenanceClient;
+	readonly #made: () => boolean;
 	#seq = 0;
 
 	constructor(
 		private readonly org: () => string | null,
 		private readonly object: () => string | null,
-		deps: { client?: ProvenanceClient } = {},
+		deps: { client?: ProvenanceClient; /** Whether it is a bundle: only those say what made them, a plain file has no answer to ask for. */ made?: () => boolean } = {},
 	) {
+		this.#made = deps.made ?? (() => true);
 		this.#client = deps.client ?? viaApi;
 	}
 
@@ -69,7 +71,7 @@ export class FileProvenance {
 			this.attachedTo = [];
 			return;
 		}
-		const [madeBy, attachedTo] = await Promise.all([this.#client.madeBy(object).catch(() => []), this.#client.attachedTo(org, object).catch(() => [])]);
+		const [madeBy, attachedTo] = await Promise.all([this.#made() ? this.#client.madeBy(object).catch(() => []) : [], this.#client.attachedTo(org, object).catch(() => [])]);
 		if (seq !== this.#seq) return;
 		this.madeBy = madeBy;
 		this.attachedTo = attachedTo;

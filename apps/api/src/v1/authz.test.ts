@@ -9,7 +9,7 @@
  * in `409 runner_offline`: that still proves it got past the gate.
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, calendarEntry, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, label, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
+import { action, actionFolder, actionRun, actionSecret, actionTool, actionVersion, appEnvironment, crewRule, workspaceAgent, canvasSheet, chat, modDraft, modRevision, modSource, comment, commentThread, container, cronMonitor, feedbackEntry, feedbackForm, fileConflict, flow, flowRun, githubInstallation, goal, insightBoard, insightCard, insightSource, incidentDraft, incidentEvidence, monitorAlertChannel, monitorEnvironment, monitorEnvVar, monitorSource, notification, repo, statusSubscriber, workspaceMember, workspaceRepo, docEdit, entityLink, conversation, conversationMember, conversationMessage, agentProposal, approvalRule, cycle, cycleGoal, task, secretName, savedView, pin, inboxFolder, inboxThread, inboxSource, inboxRule, item, itemRelation, itemQueue, label, run, object, automation, automationRun, loginVaultEntry, photo, projectTemplate, research, researchExample, integration, app as hostedApp } from "../db/schema/index.ts";
 import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { EMPTY_ALERT_STATE } from "../db/schema/monitors.ts";
 import { DEFAULT_ALERT_SETTINGS, FlowBundle, FlowStep } from "@yard/shared/contract";
@@ -775,11 +775,6 @@ const ROUTES: Record<string, Route> = {
 	"GET /v1/tasks/{id}": { policy: "ws.view" },
 	"PATCH /v1/tasks/{id}": { policy: "ws.edit", body: { status: "doing" } },
 	"DELETE /v1/tasks/{id}": { policy: "ws.edit" },
-	"GET /v1/workspaces/{ws}/calendar": { policy: "ws.view", query: "from=2026-12-01&to=2026-12-31" },
-	"POST /v1/workspaces/{ws}/calendar/entries": { policy: "ws.view", body: { title: "Dentist", startsAt: "2026-12-16T09:00:00Z", endsAt: "2026-12-16T10:00:00Z" } },
-	"GET /v1/calendar-entries/{id}": { policy: "mine" },
-	"PATCH /v1/calendar-entries/{id}": { policy: "mine", body: { title: "Moved" } },
-	"DELETE /v1/calendar-entries/{id}": { policy: "mine", skipAllowed: true },
 	"GET /v1/workspaces/{ws}/conversations": { policy: "ws.view" },
 	"POST /v1/workspaces/{ws}/conversations": { policy: "ws.view", body: { kind: "channel", name: "design" } },
 	"GET /v1/workspaces/{ws}/inbox": { policy: "ws.view" },
@@ -1169,6 +1164,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/objects/{id}/restore": { policy: "ws.edit" },
 	// Files, history and trash (plan A6, A12): read with the project, changed by its editors. No runner: 409.
 	"GET /v1/projects/{project}/files": { policy: "ws.view", query: "path=shed&hidden=1" },
+	"GET /v1/projects/{project}/files/items": { policy: "ws.view" },
 	"GET /v1/projects/{project}/files/trash": { policy: "ws.view" },
 	"POST /v1/projects/{project}/files/trash": { policy: "ws.edit", body: { paths: ["shed/old.md"] } },
 	"POST /v1/projects/{project}/files/restore": { policy: "ws.edit", body: { ids: ["old.md-1767000000000"] } },
@@ -1254,6 +1250,7 @@ const ROUTES: Record<string, Route> = {
 	"POST /v1/objects/{id}/prototype/items": { policy: "ws.edit", body: { threadIds: ["cth_missing"] }, skipAllowed: true },
 	// Automations (A54, DM20): the project's index, read with the project.
 	"GET /v1/projects/{project}/automations": { policy: "ws.view" },
+	"GET /v1/projects/{project}/agent-work": { policy: "ws.view" },
 	"POST /v1/projects/{project}/automations/write-bundles": { policy: "ws.edit" },
 	"GET /v1/automations/{id}": { policy: "ws.view" },
 	// A58: the flow editor makes automations and saves their flows with edit access.
@@ -1303,7 +1300,7 @@ const SELF_AUTHENTICATING = [
 ];
 
 /** 404s that mean "you may not know this exists", as opposed to "the thing you named is not there". */
-const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "calendar_entry_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found", "label_not_found"]);
+const HIDDEN = new Set(["action_not_found", "version_not_found", "secret_not_found", "flow_not_found", "run_not_found", "environment_not_found", "channel_not_found", "cron_not_found", "source_not_found", "board_not_found", "card_not_found", "status_page_not_found", "incident_not_found", "component_not_found", "maintenance_not_found", "draft_not_found", "feedback_not_found", "sheet_not_found", "org_not_found", "workspace_not_found", "chat_not_found", "container_not_found", "agent_account_not_found", "runner_not_found", "goal_not_found", "conversation_not_found", "cycle_not_found", "task_not_found", "message_not_found", "proposal_not_found", "rule_not_found", "not_found", "view_not_found", "pin_not_found", "thread_not_found", "offer_not_found", "folder_not_found", "item_not_found", "object_not_found", "relation_not_found", "queue_entry_not_found", "project_not_found", "photo_not_found", "album_not_found", "automation_not_found", "login_not_found", "research_not_found", "example_not_found", "label_not_found"]);
 
 let t: TestApp;
 const people = {} as Record<Exclude<Actor, "anon">, TestUser>;
@@ -1357,8 +1354,6 @@ beforeAll(async () => {
 	ids["id@cycle-goals"] = await add(cycleGoal, { cycleId: cyc, area: "Frontend", title: "Ship it", position: 0 });
 	const ent = await createEntity(db, { orgId, workspaceId: ws, kind: "doc", components: { Title: { text: "Entity" }, Tags: { tags: ["a"] } }, by: owner.id, createdBy: owner.id });
 	const tsk = await add(task, { workspaceId: ws, number: 1, title: "First task", position: 0, createdBy: owner.id });
-	// The member's private calendar entry: everyone else is told it does not exist.
-	ids["id@calendar-entries"] = await add(calendarEntry, { workspaceId: ws, ownerId: member, title: "Dentist", startsAt: new Date("2026-12-16T09:00:00Z"), endsAt: new Date("2026-12-16T10:00:00Z") });
 	ids["id@links"] = await add(entityLink, { workspaceId: ws, fromKey: "doc:doc_a", fromKind: "doc", toKey: "file:uploads/a.pdf", toKind: "file", relation: "attached", originKey: "doc:doc_a", createdBy: owner.id });
 	ids["id@comments"] = await add(comment, { threadId: thread, userId: owner.id, body: "First" });
 	ids["id@sheets"] = await add(canvasSheet, { workspaceId: ws, name: "Creative", kind: "tab", createdBy: owner.id });
@@ -1665,7 +1660,7 @@ describe("a feature that is off", () => {
 	};
 
 	test("every feature with routes has some in the table", () => {
-		for (const feature of ["calendar", "insights", "feedback"] as const) expect(FEATURE_DEFS[feature].routes.length).toBeGreaterThan(0);
+		for (const feature of ["insights", "feedback", "photos"] as const) expect(FEATURE_DEFS[feature].routes.length).toBeGreaterThan(0);
 		for (const feature of FEATURES) if (FEATURE_DEFS[feature].routes.length) expect(routesOf(feature).length).toBeGreaterThan(0);
 	});
 

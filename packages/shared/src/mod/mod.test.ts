@@ -86,17 +86,6 @@ describe("checkModFiles", () => {
 		expect(checkModFiles(files("steps: []", false), parse).problems[0]?.message).toContain("one that reads never asks");
 	});
 
-	test("the studio mod's actions do not ask first, and its page, Uses from Studio and hover card views are there", () => {
-		const checked = checkModFiles(readFolder(join(import.meta.dir, "../../../../mods/studio")), parse, "studio");
-		expect(checked.problems).toEqual([]);
-		expect(Object.entries(checked.manifest?.actions ?? {}).filter(([, a]) => a.asks).map(([name]) => name)).toEqual([]);
-		expect(Object.keys(checked.manifest?.entities ?? {}).sort()).toEqual(["studio.clip", "studio.output", "studio.phrase", "studio.showcase", "studio.template", "studio.video"]);
-		// One hover card per entity kind (O36), the page and the item tab.
-		const hovers = ["clip", "output", "phrase", "showcase", "template", "video"].map((k) => `views/hover-${k}.json`);
-		expect(checked.views.map((v) => v.path).sort()).toEqual([...hovers, "views/page.json", "views/uses.yaml"]);
-		expect(checked.rules).toContain("studio.link");
-	});
-
 	test("a manifest that does not parse or does not fit is a problem with a path", () => {
 		expect(checkModFiles({ "mod.json": "{" }, parse).problems[0]?.path).toBe("mod.json");
 		expect(checkModFiles({}, parse).problems[0]?.message).toContain("not in the mod");

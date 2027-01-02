@@ -106,7 +106,6 @@
       "name": "@yard/mods",
       "dependencies": {
         "@yard/shared": "workspace:*",
-        "@yard/web": "workspace:*",
         "drizzle-orm": "^0.45.3",
         "svelte": "^5.57.1",
       },

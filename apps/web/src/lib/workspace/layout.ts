@@ -280,6 +280,13 @@ export function moveTab(node: PaneNode, key: string, paneId: string, beforeKey?:
 	);
 }
 
+/** The tab `from` becomes `to`, in its place in its pane's strip (the pane keeps showing it when it did). */
+export function renameTab(node: PaneNode, from: string, to: string): PaneNode {
+	const pane = paneOfTab(node, from);
+	if (!pane || from === to) return node;
+	return updatePane(node, pane.id, (at) => ({ ...at, tabs: at.tabs.map((key) => (key === from ? to : key)), active: at.active === from ? to : at.active })) ?? node;
+}
+
 export function setActive(node: PaneNode, paneId: string, key: string | null): PaneNode {
 	return updatePane(node, paneId, (pane) => (pane.active === key ? pane : { ...pane, active: key, tabs: key && !pane.tabs.includes(key) ? [...pane.tabs, key] : pane.tabs })) ?? node;
 }

@@ -10,14 +10,17 @@ import { RequestError } from "@yard/shared";
 import { type FlowEvent, eventMatches, newTriggerToken, nextRunOf, triggerProblems } from "@yard/monitors";
 import type { AutomationTriggers } from "@yard/shared/contract";
 import type { EntityEvent } from "@yard/shared/entity";
-import { and, eq, isNotNull, lte } from "drizzle-orm";
-import { automation } from "../../db/schema/index.ts";
+import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
+import { automation, object } from "../../db/schema/index.ts";
 import type { AppDeps } from "../../deps.ts";
 import { registerApiSystem } from "../entities/systems.ts";
 import type { AutomationRow } from "./index.ts";
 import { engineRuns, startAutomationRun } from "./run.ts";
 
 type Deps = Parameters<typeof startAutomationRun>[0] & Pick<AppDeps, "scheduler">;
+
+/** An automation in the trash starts nothing, whatever it was set to. */
+const notTrashed = sql`not exists (select 1 from ${object} where ${object.id} = ${automation.objectId} and ${object.deletedAt} is not null)`;
 
 /** The tokens and next run a row should have for its triggers; null for what stays as it is. */
 export function triggerColumns(row: Pick<AutomationRow, "trigger" | "webhookToken" | "pingToken">, now = new Date()): { nextRunAt: Date | null; webhookToken?: string; pingToken?: string } {
@@ -53,7 +56,7 @@ export function triggersView(deps: Pick<AppDeps, "env">, row: AutomationRow): Au
 /** A webhook call: the row whose token it is, if it is enabled and has a webhook trigger. 404 for anything else. */
 export async function fireWebhook(deps: Deps, token: string, body: unknown): Promise<{ runId: string }> {
 	if (!/^whk_[A-Za-z0-9]{32}$|^[A-Za-z0-9_-]{16,80}$/.test(token)) throw new RequestError(404, "not_found", "Not found.");
-	const [row] = await deps.db.select().from(automation).where(eq(automation.webhookToken, token));
+	const [row] = await deps.db.select().from(automation).where(and(eq(automation.webhookToken, token), notTrashed));
 	if (!row || !row.enabled || !row.trigger.some((t) => t.type === "webhook")) throw new RequestError(404, "not_found", "Not found.");
 	if (!engineRuns(deps, row)) throw new RequestError(404, "not_found", "Not found.");
 	const payload = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
@@ -63,7 +66,7 @@ export async function fireWebhook(deps: Deps, token: string, body: unknown): Pro
 
 /** An event of a project: every enabled automation with an event trigger that matches it starts a run. */
 export async function fireEvent(deps: Deps, projectId: string, event: FlowEvent): Promise<string[]> {
-	const rows = await deps.db.select().from(automation).where(and(eq(automation.projectId, projectId), eq(automation.enabled, true)));
+	const rows = await deps.db.select().from(automation).where(and(eq(automation.projectId, projectId), eq(automation.enabled, true), notTrashed));
 	const started: string[] = [];
 	for (const row of rows) {
 		if (!engineRuns(deps, row) || !row.trigger.some((t) => eventMatches(t, event))) continue;
@@ -88,7 +91,7 @@ export async function tickSchedules(deps: Deps, now = new Date()): Promise<numbe
 	const due = await deps.db
 		.select()
 		.from(automation)
-		.where(and(eq(automation.enabled, true), isNotNull(automation.nextRunAt), lte(automation.nextRunAt, now)))
+		.where(and(eq(automation.enabled, true), isNotNull(automation.nextRunAt), lte(automation.nextRunAt, now), notTrashed))
 		.limit(100);
 	let started = 0;
 	for (const row of due) {

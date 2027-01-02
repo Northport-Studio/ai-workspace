@@ -25,7 +25,7 @@
 	let anchor = $state<HTMLSpanElement>(); // ui-state: the reference picker's anchor element
 
 	const scope = $derived(picker.scope);
-	const said = $derived(references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this project." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing on the canvas to reference yet." }));
+	const said = $derived(references.prompt?.(scope) ?? (scope === "repo" ? { label: "Mention a repository", placeholder: "Search repositories…", empty: "No repository is attached to this project." } : { label: "Reference a block", placeholder: "Search blocks…", empty: "There is nothing to reference yet." }));
 	const back = $derived(picker.trail.at(-1));
 </script>
 

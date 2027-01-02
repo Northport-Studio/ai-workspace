@@ -432,31 +432,31 @@ describe("the old workspace tabs, as project sections", () => {
 	);
 
 	test(
-		"Settings › Features turns calendar off for the org and keeps it; a project follows the org or sets its own (D5)",
+		"Settings › Features turns insights off for the org and keeps it; a project follows the org or sets its own (D5)",
 		journey("settings-features", pages, async () => {
 			type States = { features: { key: string; enabled: boolean; org: boolean; project: boolean | null }[] };
-			const calendar = async (project?: string) => (await e2e.api<States>("alex", `/v1/orgs/${e2e.seeded.org.id}/features${project ? `?project=${project}` : ""}`)).features.find((f) => f.key === "calendar")!;
+			const insights = async (project?: string) => (await e2e.api<States>("alex", `/v1/orgs/${e2e.seeded.org.id}/features${project ? `?project=${project}` : ""}`)).features.find((f) => f.key === "insights")!;
 			await alex.goto(`${e2e.baseUrl}/${org}/settings/features`, { waitUntil: "domcontentloaded" });
 			const orgRows = alex.locator("[data-features-section='org']");
-			const row = orgRows.locator("[data-feature='calendar']");
+			const row = orgRows.locator("[data-feature='insights']");
 			await row.waitFor({ timeout: 20_000 });
-			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["calendar", "insights", "feedback", "preview", "research"]);
+			expect(await orgRows.locator("[data-feature]").evaluateAll((els) => els.map((e) => e.getAttribute("data-feature")))).toEqual(["insights", "feedback", "preview", "research", "photos"]);
 			// The composer, sidebar, messages and checklist are always on: not switches.
 			expect(await orgRows.locator("[data-feature='composer'], [data-feature='checklist']").count()).toBe(0);
 			await row.getByRole("switch").click();
-			await until("calendar is off for the org", () => calendar(), (f) => !f.enabled && !f.org);
-			await alex.locator("[data-features-section='org'] [data-feature='calendar'][data-feature-on='false']").waitFor(T);
+			await until("insights is off for the org", () => insights(), (f) => !f.enabled && !f.org);
+			await alex.locator("[data-features-section='org'] [data-feature='insights'][data-feature-on='false']").waitFor(T);
 
 			// The project follows the org until it says otherwise.
 			await alex.goto(`${e2e.baseUrl}/${org}/${key}/settings/features`, { waitUntil: "domcontentloaded" });
-			const projectRow = alex.locator("[data-features-section='project'] [data-feature='calendar']");
+			const projectRow = alex.locator("[data-features-section='project'] [data-feature='insights']");
 			await projectRow.waitFor({ timeout: 20_000 });
 			expect(await projectRow.getAttribute("data-feature-on")).toBe("false");
-			expect((await calendar(workspaceId)).project).toBeNull();
+			expect((await insights(workspaceId)).project).toBeNull();
 
 			// Back on for the org: nothing it kept was removed.
-			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/features/calendar`, { method: "PUT", json: { enabled: true } });
-			expect((await calendar()).enabled).toBe(true);
+			await e2e.api("alex", `/v1/orgs/${e2e.seeded.org.id}/features/insights`, { method: "PUT", json: { enabled: true } });
+			expect((await insights()).enabled).toBe(true);
 		}),
 		60_000,
 	);

@@ -4,13 +4,19 @@
  * view's tokens and what the person types. The keyboard of 2.1 (J/K or arrows move, ↵ opens the split detail, ⇧↵ the
  * page, X selects, ⌘A all, Esc clears, C a new item, / the filter) and the bulk bar's actions work on it. Moves are a
  * person's (`ItemMove`), never start an agent, and go on the Undo stack. The board (`board.svelte.ts`) reads the same
- * rows. Realtime `item.*` events of the project read the list again.
+ * rows.
+ *
+ * Nothing moves by itself while the list is looked at: a realtime `item.*` event refreshes the rows where they stand
+ * (`refresh`), each in the group it was read in, and `held` counts what would move, come or go. `arrange` (the
+ * list's "Updated order") puts them in their places; so does reading the list again (another view, coming back). What
+ * the person does themselves (a move, a new item) shows where it belongs at once.
  */
 import type { Item, ItemCreate, ItemList, ItemQuery, ItemStatus, ItemStoredStatus, ItemSummary } from "@yard/shared/contract";
 import type { BulkSpec } from "#lib/patterns/selection.svelte.ts";
 import { bulkActions, Selection } from "#lib/patterns/selection.svelte.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { ITEM_PRIORITIES } from "@yard/shared/item";
+import { recall, remember } from "#lib/state/recall.ts";
 import { COLUMN_MOVES, movedLabel, PRIORITY_MARKS, queryOf, STATUS_MARKS, STATUS_ORDER, statusAfterMove, viewOf, type ItemsView } from "./format.ts";
 
 /** What the list's groups are (the head's Group by menu): the agent state (the status), the agent, the person, the priority or none. */
@@ -55,6 +61,8 @@ export interface ItemGroupRows {
 }
 
 const PAGE = 100;
+/** The most rows one read may ask for (the API's limit). */
+const MAX_READ = 200;
 const COLLAPSE_KEY = "yard.items.collapsed:";
 const GROUP_BY_KEY = "yard.items.groupBy:";
 const message = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
@@ -91,7 +99,19 @@ export class ItemsListState {
 	adding = $state<ItemStatus | null>(null);
 	readonly selection = new Selection<string>();
 
+	/** Live changes stay in place until `arrange` (the list); off, they show where they belong at once (the board). */
+	holds = true;
+	/** How many rows would move, come or go if the list were arranged now. */
+	held = $state(0);
+	/** The rows that left the filter or were deleted since the list was read: still shown, dimmed, until `arrange`. */
+	left = $state.raw<ReadonlySet<string>>(new Set());
+	/** The group each row was read in, where that is no longer its status. */
+	#places = $state.raw<ReadonlyMap<string, ItemStatus>>(new Map());
+	/** The newest answer, applied whole by `arrange`. */
+	#newest: ItemList | null = null;
+
 	#request = 0;
+	#refresh = 0;
 	#scopeKey = "";
 
 	constructor(
@@ -105,12 +125,12 @@ export class ItemsListState {
 		if (this.groupBy === "status") {
 			return STATUS_ORDER.filter((id) => !only || only.includes(id))
 				.map((id) => {
-					const items = this.items.filter((item) => item.status === id);
+					const items = this.items.filter((item) => this.#placeOf(item) === id);
 					return { id, status: id, label: STATUS_MARKS[id].label, count: this.counts[id] ?? items.length, collapsed: this.collapsed.has(id), items };
 				})
 				.filter((group) => group.items.length > 0 || (group.count > 0 && !this.typed));
 		}
-		const rows = only ? this.items.filter((item) => only.includes(item.status)) : this.items;
+		const rows = only ? this.items.filter((item) => only.includes(this.#placeOf(item))) : this.items;
 		if (this.groupBy === "none") {
 			const id = "all";
 			return rows.length ? [{ id, status: null, label: "All items", count: only ? rows.length : Math.max(this.total, rows.length), collapsed: this.collapsed.has(id), items: rows }] : [];
@@ -130,6 +150,11 @@ export class ItemsListState {
 			return { id, status: null, label: bucket.label, count: bucket.items.length, collapsed: this.collapsed.has(id), items: bucket.items };
 		});
 	});
+
+	/** The status a row is listed under: its own, or the one it had when the list was arranged. */
+	#placeOf(item: Pick<ItemSummary, "id" | "status">): ItemStatus {
+		return this.#places.get(item.id) ?? item.status;
+	}
 
 	/** A row's group with another grouping than status: its id and label. */
 	#bucketOf(item: ItemSummary): [string, string] {
@@ -169,9 +194,19 @@ export class ItemsListState {
 		if (!org) return;
 		this.#restoreCollapsed(project ?? "all");
 		const request = ++this.#request;
+		this.#refresh++;
+		const query = this.#query;
+		const key = `items:${org}:${project ?? "all"}:${query.q ?? ""}`;
+		// What this view showed last time, until the answer is there: coming back never starts from a blank list.
+		const last = recall<ItemList>(key);
+		if (last && this.#shown !== key) {
+			this.#take(last, false);
+			this.loaded = true;
+		}
+		this.#shown = key;
 		this.loading = true;
 		try {
-			const list = await this.deps.list({ org, project }, this.#query);
+			const list = remember(key, await this.deps.list({ org, project }, query));
 			if (request !== this.#request) return;
 			this.#take(list, false);
 			this.error = null;
@@ -183,6 +218,75 @@ export class ItemsListState {
 				this.loaded = true;
 			}
 		}
+	}
+
+	/** The view whose rows are on screen (its recall key). */
+	#shown = "";
+
+	/**
+	 * Reads the rows again where they stand: each is brought up to date in its place. What would move, come or go is
+	 * counted (`held`) for `arrange`, but for the items in `own` (the person's own act), which go where they belong.
+	 */
+	async refresh(own: readonly string[] = []): Promise<void> {
+		const { org, project } = this.scope();
+		if (!org) return;
+		if (!this.loaded || this.loading) return this.load();
+		const [request, refresh] = [this.#request, ++this.#refresh];
+		let list: ItemList;
+		try {
+			list = await this.deps.list({ org, project }, { ...this.#query, limit: Math.min(MAX_READ, Math.max(PAGE, this.items.length)) });
+		} catch {
+			return; // The rows on screen stand; the next event reads again.
+		}
+		if (request !== this.#request || refresh !== this.#refresh) return;
+		const fresh = new Map(list.items.map((item) => [item.id, item]));
+		const had = new Set(this.items.map((item) => item.id));
+		const mine = new Set(own);
+		const now = (id: string) => !this.holds || mine.has(id);
+		// A row that is not in a cut answer may only be further down it.
+		const gone = this.items.filter((item) => !fresh.has(item.id) && !list.nextCursor);
+		const isNew = list.items.filter((item) => !had.has(item.id) && (!this.nextCursor || now(item.id)));
+		const places = new Map<string, ItemStatus>();
+		for (const item of this.items) {
+			const next = fresh.get(item.id);
+			const place = this.#placeOf(item);
+			if (next && next.status !== place && !now(item.id)) places.set(item.id, place);
+		}
+		const goes = new Set(gone.filter((item) => now(item.id)).map((item) => item.id));
+		const comes = isNew.filter((item) => now(item.id));
+		this.items = [...comes, ...this.items.filter((item) => !goes.has(item.id)).map((item) => fresh.get(item.id) ?? item)];
+		this.#places = places;
+		this.left = new Set(gone.filter((item) => !goes.has(item.id)).map((item) => item.id));
+		this.held = places.size + this.left.size + (isNew.length - comes.length);
+		this.#newest = list;
+		// The counts are of what is shown: they follow when nothing is held back.
+		if (!this.held) this.#count(list);
+		else if (comes.length || goes.size || mine.size) this.#recount(list);
+	}
+
+	#count(list: ItemList): void {
+		this.counts = Object.fromEntries(list.groups.map((g) => [g.id, g.count]));
+		this.total = list.total;
+	}
+
+	/** The counts while some rows are held where they were: the answer's, with those rows still in their old groups. */
+	#recount(list: ItemList): void {
+		const counts: Partial<Record<ItemStatus, number>> = Object.fromEntries(list.groups.map((g) => [g.id, g.count]));
+		for (const item of this.items) {
+			const place = this.#places.get(item.id);
+			if (place) {
+				counts[item.status] = Math.max(0, (counts[item.status] ?? 0) - 1);
+				counts[place] = (counts[place] ?? 0) + 1;
+			} else if (this.left.has(item.id)) counts[item.status] = (counts[item.status] ?? 0) + 1;
+		}
+		this.counts = counts;
+		this.total = list.total + this.left.size;
+	}
+
+	/** "Updated order": the rows go where they belong now, from what was read last (no wait). */
+	arrange(): void {
+		const list = this.#newest;
+		if (list) this.#take(list, false);
 	}
 
 	/** The next page, after the last row. */
@@ -204,8 +308,13 @@ export class ItemsListState {
 	#take(list: ItemList, append: boolean): void {
 		const items = append ? [...this.items, ...list.items.filter((row) => !this.items.some((have) => have.id === row.id))] : list.items;
 		this.items = items;
-		this.counts = Object.fromEntries(list.groups.map((g) => [g.id, g.count]));
-		this.total = list.total;
+		this.#count(list);
+		if (!append) {
+			this.#places = new Map();
+			this.left = new Set();
+			this.held = 0;
+			this.#newest = null;
+		}
 		this.nextCursor = list.nextCursor;
 		this.invalid = list.invalid;
 		this.selection.prune(items.map((item) => item.key));
@@ -221,14 +330,14 @@ export class ItemsListState {
 		this.view = view;
 	}
 
-	/** Reads the list again on the project's item events while the page shows. Returns what stops it. */
+	/** Brings the rows up to date on the project's item events while the page shows. Returns what stops it. */
 	follow(): () => void {
 		const project = this.scope().project;
 		if (!project || !this.deps.follow) return () => {};
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		const off = this.deps.follow(project, () => {
 			if (timer) clearTimeout(timer);
-			timer = setTimeout(() => void this.load(), 250);
+			timer = setTimeout(() => void this.refresh(), 250);
 		});
 		return () => {
 			if (timer) clearTimeout(timer);
@@ -236,8 +345,20 @@ export class ItemsListState {
 		};
 	}
 
-	/** Puts a row the server sent back in place (a move, a rename). */
+	/** Puts a row in its place after the person's own act (a move, a rename, a new item): its group's count follows. */
 	put(row: ItemSummary): void {
+		const had = this.items.find((item) => item.id === row.id);
+		const from = had ? this.#placeOf(had) : null;
+		if (from !== row.status) {
+			const counts = { ...this.counts, [row.status]: (this.counts[row.status] ?? 0) + 1 };
+			if (from) counts[from] = Math.max(0, (counts[from] ?? 1) - 1);
+			else this.total += 1;
+			this.counts = counts;
+		}
+		if (this.#places.has(row.id)) {
+			this.#places = new Map([...this.#places].filter(([id]) => id !== row.id));
+			this.held = Math.max(0, this.held - 1);
+		}
 		this.items = this.items.some((item) => item.id === row.id) ? this.items.map((item) => (item.id === row.id ? { ...item, ...row } : item)) : [row, ...this.items];
 	}
 
@@ -403,6 +524,10 @@ export class ItemsListState {
 		}
 		if (!gone.length) return 0;
 		const ids = new Set(gone.map((row) => row.id));
+		const counts = { ...this.counts };
+		for (const row of gone) counts[this.#placeOf(row)] = Math.max(0, (counts[this.#placeOf(row)] ?? 1) - 1);
+		this.counts = counts;
+		this.total = Math.max(0, this.total - gone.length);
 		this.items = this.items.filter((item) => !ids.has(item.id));
 		this.selection.prune(this.items.map((item) => item.key));
 		if (this.open && gone.some((row) => row.key === this.open)) this.open = null;

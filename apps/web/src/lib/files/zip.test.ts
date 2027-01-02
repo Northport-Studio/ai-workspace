@@ -15,7 +15,7 @@ describe("zipStore", () => {
 			{ name: "site/index.html", data: enc.encode("<h1>Hi</h1>") },
 			{ name: "site/notes.txt", data: enc.encode("ünïcode") },
 		]);
-		const dir = `${process.env.TMPDIR ?? "/tmp"}/zip-test-${Date.now()}`;
+		const dir = `${process.env.TMPDIR ?? process.env.TEMP?.replaceAll("\\", "/") ?? "/tmp"}/zip-test-${Date.now()}`;
 		await Bun.write(`${dir}/a.zip`, zip);
 		const run = Bun.spawnSync(["unzip", "-o", "-q", `${dir}/a.zip`, "-d", `${dir}/out`]);
 		if (run.exitCode === null || (run.exitCode !== 0 && run.stderr.toString().includes("not found"))) return; // no unzip here

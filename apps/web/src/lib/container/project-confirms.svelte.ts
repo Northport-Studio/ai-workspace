@@ -7,7 +7,7 @@ import type { ProjectContext } from "#lib/project/project-context.svelte.ts";
 import { agentAtWork } from "./progress.ts";
 
 export const CLOSE_BODY = "It moves to Done on the Projects page, where its spec, its context and what it made stay readable and it can be reopened. Its worktrees and its box are removed until then.";
-export const DELETE_BODY = "This cannot be undone: its files, worktrees and project shell are removed. Linked blocks stay on the workspace canvas. Open PRs are not affected.\nTo keep it, close it instead: a closed project is archived and can be reopened.";
+export const DELETE_BODY = "This cannot be undone: its files, worktrees and project shell are removed. Open PRs are not affected.\nTo keep it, close it instead: a closed project is archived and can be reopened.";
 
 /** Refusals the next press overrides (the API said why; the person confirms again). */
 const FORCEABLE = new Set(["unpushed_changes", "runner_offline"]);

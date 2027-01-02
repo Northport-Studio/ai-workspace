@@ -1,8 +1,8 @@
 import type { Project } from "@yard/shared/contract";
 import { foldOf } from "@yard/shared/mod";
-import { type Redirect, type RedirectLookups, resolveRedirect } from "@yard/shared/redirects";
+import { type Redirect, type RedirectLookups, REMOVED_APPS, resolveRedirect } from "@yard/shared/redirects";
 import { api, unwrap } from "#lib/api.ts";
-import { placeById } from "./places.ts";
+import { isScope, placeById } from "./places.ts";
 
 /**
  * Old addresses to new ones in the browser (plan DM40). The table is `@yard/shared/redirects`; this applies it.
@@ -20,9 +20,13 @@ const BUILT_EXTRA: ReadonlySet<string> = new Set<string>(["settings", "mods"]);
 
 export const placeBuilt = (place: string): boolean => placeById(place)?.built ?? BUILT_EXTRA.has(place);
 
-/** Whether an address is a folded mod's old page: `/[org]/w/<ws>/<mod>…`, `…/mods/<mod>…` or `/[org]/<KEY>/mods/<mod>`. */
+/**
+ * Whether an address is a folded mod's old page (`/[org]/w/<ws>/<mod>…`, `…/mods/<mod>…` or `/[org]/<KEY>/mods/<mod>`),
+ * or a removed app's (`/[org]/<KEY>/calendar`).
+ */
 export function maybeFolded(org: string, url: Pick<URL, "pathname">): boolean {
 	const [first, second, third, fourth] = url.pathname.split("/").filter(Boolean).slice(1);
+	if (first && isScope(first) && second && REMOVED_APPS.has(second === "mods" ? (third ?? "") : second)) return true;
 	if (first === "w" && second) return !!third && (!!foldOf(third) || (third === "mods" && !!fourth && !!foldOf(fourth)));
 	return !!first && second === "mods" && !!third && !!foldOf(third);
 }

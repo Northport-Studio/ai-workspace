@@ -7,7 +7,7 @@ import { chat, type ChatCliSession, workspace } from "../../../db/schema/index.t
 import type { RunnerStreamHandle } from "../../link-registry.ts";
 import { redact } from "@yard/shared/redact";
 import { ChatEngineTerminal } from "./terminal.ts";
-import { type ChatRow, MAX_ACTIVITY, MAX_TOOL_TEXT, MAX_SUBAGENTS, TURN_RECONNECT_MS, YARD_PROMPT, MAX_AUTO_RESUMES, LOAD_NOTICE_MS, loadText, usageKey, commandText, LOST_CONNECTION, type LiveTurn, type TurnEnd, withStatsLine, shownModel, agentKey } from "./helpers.ts";
+import { type ChatRow, MAX_ACTIVITY, MAX_TOOL_TEXT, MAX_SUBAGENTS, TURN_RECONNECT_MS, YARD_PROMPT, MAX_AUTO_RESUMES, LOAD_NOTICE_MS, loadText, usageKey, commandText, LOST_CONNECTION, type LiveTurn, type TurnEnd, closingWords, withStatsLine, shownModel, agentKey } from "./helpers.ts";
 
 /** A running turn: the runner's stream of events, and the turn's end. */
 export abstract class ChatEngineEvents extends ChatEngineTerminal {
@@ -137,6 +137,7 @@ export abstract class ChatEngineEvents extends ChatEngineTerminal {
 					const input = kept(event.input);
 					if (input) entry.input = input;
 					turn.activity.push(entry);
+					if (!event.parent) turn.answerFrom = turn.blocks.length + (turn.partial ? 1 : 0);
 				}
 				if (event.phase === "end") {
 					Object.assign(entry, { done: true, ok: event.ok ?? true, label: event.label || entry.label });
@@ -333,7 +334,7 @@ export abstract class ChatEngineEvents extends ChatEngineTerminal {
 			await this.setStatus(row, error && !continues ? "error" : questions.length ? "awaiting_input" : background.some(waitsOn) ? "background" : "idle");
 
 			if (turn.agent) await this.recordUsage(turn, error ? "error" : cancelled ? "cancelled" : "ok").catch((err) => console.error(JSON.stringify({ tag: "usage_record_failed", chatId: row.id, error: String(err) })));
-			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false, ...this.turnRef(turn), background };
+			const end: TurnEnd = { chat: row, mode: turn.mode, userId: turn.userId, ok: !error && !cancelled, cancelled, questions, error, todos: turn.todos, continues, held: false, ...this.turnRef(turn), background, provider: turn.agent?.provider, answer: closingWords(turn) };
 			for (const hook of this.turnEnded) await hook(end).catch((err) => console.error(JSON.stringify({ tag: "turn_end_hook_failed", chatId: row.id, error: String(err) })));
 		} catch (err) {
 			console.error(JSON.stringify({ tag: "turn_finish_failed", chatId: row.id, error: String(err) }));

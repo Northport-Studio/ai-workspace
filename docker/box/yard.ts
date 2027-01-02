@@ -137,6 +137,8 @@ const USAGE = `yard — this Yard workspace, from inside its box
   yard proposal project|change --file <json>     propose a project (or a change to someone else's project) in that
                                                  conversation; nothing happens until a person confirms it
   yard proposal update <prp_…> --file <json>     new fields for a waiting proposal (all of them); the card shows a diff
+  yard doc create "<title>" [--file <page.md>|-]  make a doc in Docs, with the page in the file (Markdown). Answers
+                                                 with its id, its file and the link to put in your reply
   yard doc edit <doc> --after <file|-> [--before <file>]
                                                  edit a doc: --before's text becomes --after's (it may be copied
                                                  from the doc's file, title line included). Applied at once when the
@@ -1442,6 +1444,21 @@ if (group === "agent" || group === "agents") {
 }
 
 if (group === "doc" || group === "docs") {
+	if (command === "create" || command === "new" || command === "add") {
+		const usage = 'usage: yard doc create "<title>" [--file <page.md>|-]   (makes a doc in Docs; the file is its page in Markdown, without the title)';
+		if (!target?.trim() || target.startsWith("--")) fail(usage);
+		const from = flag("--file");
+		let markdown = "";
+		if (from) {
+			try {
+				markdown = from === "-" ? await new Response(Bun.stdin.stream()).text() : readFileSync(resolve(from), "utf8");
+			} catch (err) {
+				fail(`cannot read ${from === "-" ? "stdin" : from}: ${err.message ?? err}`);
+			}
+		}
+		if (markdown.length > 200_000) fail("The page is over 200000 characters: split it into several docs.");
+		done(await ask({ op: "docs.create", title: target, markdown }), (d) => console.log(`Made the doc "${d.title}" (${d.id})${d.file ? `\n  file: ~/workspace/${d.file}` : ""}\n  link: ${d.link}`));
+	}
 	if (command === "edit") {
 		const usage = "usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]   (applied with Undo when asked for, else proposed; without --before it is added after this turn's previous edit, else at the end)";
 		const beforeFile = flag("--before");
@@ -1458,7 +1475,7 @@ if (group === "doc" || group === "docs") {
 		const after = await readOf(afterFile);
 		done(await ask({ op: "docs.edit", doc: target, before, after }), (d) => console.log(d.mode === "direct" ? `Edited ${d.doc} (edit ${d.edit}): it is in the doc now; Undo is in the chat.` : `Proposed edit ${d.edit} to ${d.doc}: it applies when someone accepts it.`));
 	}
-	fail("usage: yard doc edit <doc id or title> --after <file|-> [--before <file>]");
+	fail('usage: yard doc create "<title>" [--file <page.md>|-]  |  yard doc edit <doc id or title> --after <file|-> [--before <file>]');
 }
 
 if (group === "project" || group === "projects") {
@@ -2090,7 +2107,7 @@ if (group === "context") {
 	}
 	if (command === "add") {
 		const paths = positional.slice(2);
-		if (!paths.length) fail("usage: yard context add <path>…  (a file of the workspace home: docs/<slug>.md, canvas/<note>.md, prototypes/<slug>/…, uploads/…)");
+		if (!paths.length) fail("usage: yard context add <path>…  (a file of the workspace home: a doc's file as .yard/docs.json lists it, canvas/<note>.md, prototypes/<slug>/…, uploads/…)");
 		done(await ask({ op: "context.add", ...scoped, paths }), (d: { copied: number; added: Entry[] }) => {
 			if (!d.added.length) return console.log("Nothing new: that is in this project's context already (yard context show).");
 			console.log(`Added to this project, with what it depends on${d.copied ? ` (${d.copied} ${d.copied === 1 ? "block" : "blocks"} on its canvas)` : ""}:`);

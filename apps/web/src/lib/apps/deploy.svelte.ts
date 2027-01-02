@@ -67,6 +67,8 @@ export class DeployState {
 	steps = $state.raw<DeployStep[]>([]);
 	result = $state.raw<HostedApp | null>(null);
 	error = $state<string | null>(null);
+	/** The project's computer runs a Yard too old for this: updating it is the next step. */
+	outdated = $state(false);
 
 	readonly #client: HostingClient;
 	readonly #notify: Notice;
@@ -129,6 +131,7 @@ export class DeployState {
 		this.steps = [];
 		this.result = null;
 		this.error = null;
+		this.outdated = false;
 		this.password = "";
 		this.availability = null;
 		const first = this.runners.find((r) => this.pickable(r));
@@ -316,6 +319,7 @@ export class DeployState {
 		const project = this.target().project;
 		this.busy = true;
 		this.error = null;
+		this.outdated = false;
 		this.result = null;
 		this.steps = PLANNED_STEPS.map((s, i) => (i === 0 ? { ...s, state: "running" } : s));
 		try {
@@ -330,6 +334,7 @@ export class DeployState {
 		} catch (err) {
 			this.steps = [];
 			this.error = errorText(err);
+			this.outdated = ["layout_v1", "runner_outdated"].includes((err as { code?: string }).code ?? "");
 		} finally {
 			this.busy = false;
 		}

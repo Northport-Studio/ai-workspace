@@ -5,7 +5,7 @@ description: Find anything in your organization from the palette (⌘K), switch 
 section: How-to
 group: Plan in docs
 order: 16
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/commands/palette.svelte.ts
   - apps/web/src/lib/commands/PaletteHost.svelte
@@ -18,7 +18,7 @@ covers:
 ---
 
 One palette finds everything you may open in your organization: items,
-docs, files, runs, automations, prototypes, canvases, photos, apps,
+docs, files, runs, automations, prototypes, photos, apps,
 repositories, chats and messages, people and agents.
 
 ## From anywhere: ⌘K

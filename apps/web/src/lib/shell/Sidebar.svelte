@@ -24,11 +24,9 @@
 		run?: (id: string) => void;
 		/** A command's key as this machine writes it. */
 		keysOf?: (id: string) => string | undefined;
-		/** The org's computers: how many are online of how many; unset leaves the foot's row out. */
-		machines?: { online: number; total: number } | null;
 	}
 
-	let { shell, pathname, style, run, keysOf = () => undefined, machines = null }: Props = $props();
+	let { shell, pathname, style, run, keysOf = () => undefined }: Props = $props();
 
 	const chrome = getChromeSlots();
 	const app = $derived(shell.app ? placeById(shell.app) : undefined);
@@ -36,17 +34,19 @@
 	const admin = $derived(shell.org?.role === "owner" || shell.org?.role === "admin");
 	const scopeName = $derived(shell.currentScope.name);
 
+	const places = (current: string | null): NavItem[] =>
+		homePlaces(shell.frame.hiddenRail, shell.frame.featuresOff).map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) : undefined, strong: p.id === "inbox", current: p.id === current }));
 	const nav: NavItem[] = $derived.by(() => {
-		if (!app || app.id === "home") {
-			return homePlaces(shell.frame.hiddenRail, shell.frame.featuresOff).map((p) => ({ id: p.id, label: p.label, icon: p.icon, href: shell.hrefOf(p.id), count: p.count ? shell.count(p.id) : undefined, strong: p.id === "inbox", current: false }));
-		}
+		if (!app || app.id === "home") return places(null);
+		// An app with one list and no views: the project's places with their names, this one marked, not a single row.
+		if (!shell.placeViews.length && app.level === "scope") return places(app.id);
 		const own = app.views?.some((v) => v.id === "") ? [] : [{ id: "", label: `All ${app.label.toLowerCase()}`, icon: app.icon, href: shell.hrefOf(app.id), count: app.count ? shell.count(app.id) : undefined, current: !shell.placeViews.some((v) => v.current && v.id) }];
 		return [...own, ...shell.placeViews.map((v) => ({ ...v, icon: v.icon ?? app.icon, strong: app.id === "inbox" && v.id === "" }))];
 	});
 
 	/** The head's New: what `compose` makes in this app (`shell-commands.ts` `newHereHref`). */
 	const newLabel = $derived(app?.id === "docs" ? "New doc" : app?.id === "automations" ? "New automation" : "New item");
-	const navLabel = $derived(inApp && app ? (shell.project ? `${app.label} in ${scopeName}` : app.label) : undefined);
+	const navLabel = $derived(inApp && app && shell.placeViews.length ? (shell.project ? `${app.label} in ${scopeName}` : app.label) : undefined);
 	const searchLabel = $derived(inApp && app ? `Search ${scopeName} ${app.label.toLowerCase()}` : `Search ${scopeName}`);
 
 	// At All projects, an app of the projects (level "scope") is shown by project: each opens the app in that project.
@@ -56,10 +56,10 @@
 	const foot: SidebarRow[] = $derived.by(() => {
 		const project = shell.project;
 		const rows: SidebarRow[] = [...(chrome?.foot ?? [])];
+		// The settings' own list is the sidebar there: no row to where you are.
+		if (shell.app === "settings") return rows;
 		if (project) rows.push({ key: "project-settings", label: `${project.name} project settings`, icon: "settings", href: `/${shell.slug}/${project.key}/settings/general` });
 		else rows.push({ key: "org-settings", label: "Org settings", icon: "settings", href: `/${shell.slug}/settings/general` });
-		if (machines && machines.total) rows.push({ key: "machines", label: "Machines", icon: "monitor", href: `/${shell.slug}/settings/machines`, count: `${machines.online} online`, status: machines.online ? "ok" : "warn" });
-		if (admin) rows.push({ key: "invite", label: "Invite people", icon: "user-plus", href: `/${shell.slug}/settings/members` });
 		return rows;
 	});
 </script>
@@ -86,16 +86,21 @@
 				}
 			: undefined}
 	/>
-	{#if run}
+	<!-- Chat and Settings search their own list in this place; Ctrl K still searches everything. -->
+	{#if run && !((shell.app === "chat" || shell.app === "settings") && chrome?.side)}
 		<button type="button" class="p-search sm side-search" aria-label={searchLabel} aria-keyshortcuts="Meta+K" onclick={() => run("palette.search")}>
 			<Icon name="search" class="p-i" />
-			<span class="side-search-text">{searchLabel}</span>
+			<span class="side-search-text">Search</span>
 			{#if keysOf("palette.search")}<kbd class="p-kbd">{keysOf("palette.search")}</kbd>{/if}
 		</button>
 	{/if}
 	<div class="scroll">
-		<Nav label={navLabel} items={nav} />
-		{#if byProjectRows.length}
+		{#if chrome?.side}
+			<div class="contents" data-slot="page.side">{@render chrome.side()}</div>
+		{:else}
+			<Nav label={navLabel} items={nav} />
+		{/if}
+		{#if byProjectRows.length && !chrome?.side}
 			<SidebarGroup label="By project">
 				{#each byProjectRows as choice (choice.scope)}
 					<SidebarItem label={choice.name} href={app ? shell.hrefOf(app.id, choice.scope) : undefined} dot={choice.hue ? (choice.hue as 1) : undefined} icon={choice.hue ? undefined : "box"} />
@@ -128,7 +133,7 @@
 				</SidebarGroup>
 			</div>
 		{/each}
-		<Pinned pins={shell.pinRows} current={pathname} href={`/${shell.slug}/pinned`} onunpin={(id) => void shell.pins.unpin(id)} onmove={(id, to) => void shell.pins.move(id, to)} />
+		{#if shell.pinRows.length}<Pinned pins={shell.pinRows} current={pathname} href={`/${shell.slug}/pinned`} onunpin={(id) => void shell.pins.unpin(id)} onmove={(id, to) => void shell.pins.move(id, to)} />{/if}
 		<div class="p-side-foot">
 			{#each foot as r (r.key)}{@render row(r)}{/each}
 		</div>

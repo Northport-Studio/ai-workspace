@@ -82,7 +82,6 @@ export const NAV_LINKS: NavLink[] = [
 	{ label: "Docs", href: "/docs" },
 	{ label: "Pricing", href: "/pricing" },
 	{ label: "Changelog", href: "/#whats-new" },
-	{ label: "Studio", href: "/docs/features/studio" },
 ];
 
 export const DOWNLOAD = { label: "Download", href: "/download" };

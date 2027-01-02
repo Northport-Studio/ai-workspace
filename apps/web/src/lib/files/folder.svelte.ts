@@ -9,7 +9,8 @@ import { errorText } from "#lib/format/nav.ts";
 import { filesApi, type FilesClient } from "./client.ts";
 import type { SyncFilter } from "./filters.ts";
 import { hiddenCount, visibleEntries } from "./hidden.ts";
-import { type FilesSort, type FilesSortKey, type FolderRow, filterRows, nextSort, sortRows, toRow } from "./listing.ts";
+import { type FilesSort, type FilesSortKey, type FolderRow, filterRows, nextSort, rowName, sortRows, toRow } from "./listing.ts";
+import type { Place, Placeable } from "./organize.ts";
 import { join, nameParts, parentOf, planMove, renamed, renameRefusal, untitledName } from "./rename.ts";
 
 /** A row being renamed in place (A8): which, and why the typed name can not be used yet. */
@@ -34,6 +35,10 @@ export interface FolderDeps {
 	starred?: () => ReadonlySet<string>;
 	/** A row's state in the Sync column, for `sync:` in the filter bar (`sync.ts` rowSync). */
 	syncOf?: (path: string) => SyncFilter | null;
+	/** Whose folder an entry is (`organize.ts` classify); without it every entry is the person's. */
+	placeOf?: (entry: Placeable) => Place;
+	/** A folder as it was last read, shown at once while it is read again (`listings.svelte.ts`). */
+	cached?: (project: string, path: string) => FolderListing | null;
 }
 
 export const NO_SELECTION: Selection = { ids: [], anchor: null, cursor: null };
@@ -71,6 +76,12 @@ export class FolderState {
 	readonly #remember: NonNullable<FolderDeps["remember"]>;
 	readonly #starred: NonNullable<FolderDeps["starred"]>;
 	readonly #syncOf: NonNullable<FolderDeps["syncOf"]>;
+	readonly #placeOf: FolderDeps["placeOf"];
+	readonly #cached: NonNullable<FolderDeps["cached"]>;
+	/** What was selected in each folder left, put back when it is opened again. */
+	readonly #picked = new Map<string, Selection>();
+	/** The project the listing is of. */
+	#of: string | null = null;
 	#seq = 0;
 
 	constructor(
@@ -83,12 +94,20 @@ export class FolderState {
 		this.#remember = deps.remember ?? storage;
 		this.#starred = deps.starred ?? (() => new Set());
 		this.#syncOf = deps.syncOf ?? (() => null);
+		this.#placeOf = deps.placeOf;
+		this.#cached = deps.cached ?? (() => null);
 		this.showHidden = this.#remember.get();
 	}
 
 	/** Every entry of the folder, hidden ones too, as table rows. */
 	get all(): FolderRow[] {
-		return (this.listing?.entries ?? []).map(toRow);
+		const placeOf = this.#placeOf;
+		return (this.listing?.entries ?? []).map((entry) => (placeOf ? { ...toRow(entry), place: placeOf(entry) } : toRow(entry)));
+	}
+
+	/** Another folder is open and what is shown is still the one before it: its rows stay until the new ones are there. */
+	get turning(): boolean {
+		return !!this.listing && this.listing.path !== this.path();
 	}
 
 	/** What the table shows: hidden entries only with the switch on, then the filter, then the sort. */
@@ -110,17 +129,36 @@ export class FolderState {
 		return !!this.listing && this.listing.entries.length === 0;
 	}
 
+	/** Another folder's rows take the place of the ones shown: its own selection comes back, the filter starts over. */
+	#show(project: string, listing: FolderListing): void {
+		const before = this.listing;
+		this.listing = listing;
+		this.error = null;
+		if (before && this.#of === project && before.path === listing.path) return this.#keepVisibleSelection();
+		if (before) {
+			this.#picked.set(`${this.#of}:${before.path}`, this.selection);
+			this.filter = "";
+			this.renaming = null;
+			this.selection = this.#picked.get(`${project}:${listing.path}`) ?? NO_SELECTION;
+		}
+		this.#of = project;
+		this.#keepVisibleSelection();
+	}
+
 	async load(): Promise<void> {
 		const project = this.project();
 		if (!project) return;
 		const seq = ++this.#seq;
+		const path = this.path();
+		const known = this.#cached(project, path);
+		if (known && (this.#of !== project || this.listing?.path !== path)) this.#show(project, known);
+		// Another project's rows are never shown under this one's name.
+		else if (this.#of !== project) this.listing = null;
 		this.loading = true;
 		try {
-			const listing = await this.#client.folder(project, this.path());
+			const listing = await this.#client.folder(project, path);
 			if (seq !== this.#seq) return;
-			this.listing = listing;
-			this.error = null;
-			this.#keepVisibleSelection();
+			this.#show(project, listing);
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);
 		} finally {
@@ -160,10 +198,19 @@ export class FolderState {
 		this.selection = { ids, anchor, cursor };
 	}
 
+	/** The paths without the folders Yard finds by their path: those are not renamed, moved or trashed from here. */
+	#movable(paths: readonly string[]): string[] {
+		const kept = this.all.filter((row) => row.place?.kept && paths.includes(row.path));
+		if (kept.length) this.#notify(`${kept.length === 1 ? rowName(kept[0]!) : `${kept.length} folders`} ${kept.length === 1 ? "is" : "are"} kept by Yard and can not be renamed, moved or deleted here.`, "error");
+		return paths.filter((path) => !kept.some((row) => row.path === path));
+	}
+
 	/** Moves the selection (or the given paths) to the project's trash; Undo puts it back. */
-	async trash(paths: string[] = this.selected): Promise<void> {
+	async trash(asked: string[] = this.selected): Promise<void> {
 		const project = this.project();
-		if (!project || !paths.length || this.busy) return;
+		if (!project || !asked.length || this.busy) return;
+		const paths = this.#movable(asked);
+		if (!paths.length) return;
 		this.busy = true;
 		try {
 			const { trashed, failed } = await this.#client.putInTrash(project, paths);
@@ -184,7 +231,7 @@ export class FolderState {
 
 	/** F2 or Rename: the row (the one selection by default) takes an input on its name. */
 	startRename(path: string | undefined = this.selection.cursor ?? this.selected[0]): void {
-		if (!path || !this.all.some((row) => row.path === path)) return;
+		if (!path || !this.all.some((row) => row.path === path) || !this.#movable([path]).length) return;
 		this.renaming = { path, error: null };
 	}
 
@@ -239,8 +286,9 @@ export class FolderState {
 	}
 
 	/** Drag onto a folder, or Move to…: each path under its own name in `folder`; a name taken there is refused, never replaced. */
-	async moveTo(folder: string, paths: string[] = this.selected): Promise<boolean> {
+	async moveTo(folder: string, asked: string[] = this.selected): Promise<boolean> {
 		const project = this.project();
+		const paths = this.#movable(asked);
 		if (!project || !paths.length) return false;
 		const plan = planMove(paths, folder, folder === this.path() ? this.all.map((r) => r.name) : []);
 		for (const r of plan.refused) this.#notify(r.reason, "error");

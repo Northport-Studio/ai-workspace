@@ -43,7 +43,6 @@ const APP: Record<string, string> = {
 	run: "runs",
 	automation: "automations",
 	prototype: "prototypes",
-	canvas: "canvas",
 	photo: "photos",
 	album: "photos",
 	app: "apps",
@@ -76,7 +75,7 @@ export function objectHref(org: string, hit: Pick<ObjectSearchHit, "kind" | "id"
 }
 
 /** The registry kind an app's object page shows (`/[org]/[scope]/docs/<id>`); apps whose pages are not objects are left out. */
-const KIND_OF_APP: Record<string, string> = { docs: "doc", automations: "automation", prototypes: "prototype", canvas: "canvas", photos: "photo", apps: "app", runs: "run", people: "person", agents: "agent" };
+const KIND_OF_APP: Record<string, string> = { docs: "doc", automations: "automation", prototypes: "prototype", photos: "photo", apps: "app", runs: "run", people: "person", agents: "agent" };
 const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}$/;
 
 /**
@@ -84,12 +83,13 @@ const ITEM_KEY = /^[A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}$/;
  * or `kind:refId` (`doc:doc_…`). Null when the page is not one object (an app's list, a file, a view).
  */
 export function objectAddressOf(app: string, rest: string[]): string | null {
+	if (app === "chat" && rest.length === 2 && rest[0] === "agent" && /^cht_[A-Za-z0-9_-]{1,60}$/.test(rest[1]!)) return `conversation:${rest[1]}`;
 	if (rest.length !== 1 || !rest[0] || rest[0].startsWith("~")) return null;
 	const ref = rest[0];
 	// The research library is a page of Docs, not a doc.
 	if (app === "docs" && ref === "research") return null;
 	if (app === "items") return ITEM_KEY.test(ref) ? ref.toUpperCase() : null;
-	// A conversation is not a registry object: the shell names its tab from Chat (`tab-titles.svelte.ts`).
+	// A conversation or a chat with an agent is not a registry object: the shell names its tab from Chat (`tab-titles.svelte.ts`).
 	if (app === "chat") return /^cnv_[A-Za-z0-9_-]{1,60}$/.test(ref) ? `conversation:${ref}` : null;
 	const kind = KIND_OF_APP[app];
 	const address = kind ? `${kind}:${ref}` : null;

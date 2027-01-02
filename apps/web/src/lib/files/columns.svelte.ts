@@ -1,13 +1,13 @@
 /**
  * The Columns view (A7): the folders above the one open, each as a column with the next one's name picked, as in
- * the Finder. The open folder's own column is `FolderState`'s rows; these are the ones to its left, read once per
- * folder and kept while the project is open. Made by the Files route.
+ * the Finder. The open folder's own column is `FolderState`'s rows; these are the ones to its left, from the folders
+ * the page has read (`FolderListings`), the missing ones read once. Made by the Files route.
  */
-import type { FolderListing } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
-import { filesApi, type FilesClient } from "./client.ts";
 import { visibleEntries } from "./hidden.ts";
+import type { FolderListings } from "./listings.svelte.ts";
 import { type FolderRow, sortRows, toRow } from "./listing.ts";
+import type { Place, Placeable } from "./organize.ts";
 
 export interface FilesColumn {
 	/** The folder this column lists (`""` for the project's top). */
@@ -27,62 +27,50 @@ export function ancestorsOf(path: string): string[] {
 }
 
 export class ColumnsState {
-	#listings = $state.raw<Record<string, FolderListing | { error: string } | undefined>>({});
-	#project: string | null = null;
-	readonly #client: Pick<FilesClient, "folder">;
+	#errors = $state.raw<Record<string, string>>({});
 
 	constructor(
 		private readonly project: () => string | null,
 		private readonly path: () => string,
 		private readonly showHidden: () => boolean,
-		deps: { client?: Pick<FilesClient, "folder"> } = {},
-	) {
-		this.#client = deps.client ?? filesApi;
-	}
+		private readonly listings: FolderListings,
+		private readonly placeOf: (entry: Placeable) => Place,
+	) {}
 
-	/** The columns left of the open folder's, top first. */
+	/** The columns left of the open folder's, top first. The way to the open folder always shows, hidden or an item's. */
 	get columns(): FilesColumn[] {
+		const project = this.project();
 		const path = this.path();
 		const parts = path.split("/").filter(Boolean);
 		return ancestorsOf(path).map((folder, i) => {
-			const got = this.#listings[folder];
-			const listing = got && "entries" in got ? got : null;
+			const listing = this.listings.of(project, folder);
 			const picked = parts.slice(0, i + 1).join("/");
+			const all = (listing?.entries ?? []).map((entry): FolderRow => ({ ...toRow(entry), place: this.placeOf(entry) }));
+			const shown = visibleEntries(all, this.showHidden());
+			const way = all.find((row) => row.path === picked);
+			const error = listing ? null : (this.#errors[`${project}:${folder}`] ?? null);
 			return {
 				path: folder,
 				name: folder.split("/").pop() || "Files",
-				rows: listing ? sortRows(visibleEntries(listing.entries.map(toRow), this.showHidden() || picked.split("/").some((p) => p.startsWith("."))), { key: "name", dir: "asc" }) : [],
+				rows: sortRows(way && !shown.includes(way) ? [...shown, way] : shown, { key: "name", dir: "asc" }),
 				picked,
-				loading: !got,
-				error: got && "error" in got ? got.error : null,
+				loading: !listing && !error,
+				error,
 			};
 		});
 	}
 
-	/** Reads the columns not read yet; a new project starts over. */
+	/** Reads the columns not read yet. */
 	async load(): Promise<void> {
 		const project = this.project();
 		if (!project) return;
-		if (project !== this.#project) {
-			this.#project = project;
-			this.#listings = {};
-		}
-		const missing = ancestorsOf(this.path()).filter((folder) => !this.#listings[folder]);
 		await Promise.all(
-			missing.map(async (folder) => {
-				try {
-					const listing = await this.#client.folder(project, folder);
-					if (this.#project === project) this.#listings = { ...this.#listings, [folder]: listing };
-				} catch (err) {
-					if (this.#project === project) this.#listings = { ...this.#listings, [folder]: { error: errorText(err) } };
-				}
-			}),
+			ancestorsOf(this.path()).map((folder) =>
+				this.listings.once(project, folder).then(
+					() => {},
+					(err) => void (this.#errors = { ...this.#errors, [`${project}:${folder}`]: errorText(err) }),
+				),
+			),
 		);
-	}
-
-	/** After a rename, move or new folder: the columns are read again. */
-	refresh(): Promise<void> {
-		this.#listings = {};
-		return this.load();
 	}
 }

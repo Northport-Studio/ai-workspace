@@ -185,7 +185,8 @@ export function registerPhotoRoutes(v1: App, deps: AppDeps): void {
 		if (q.before) {
 			const [ms, id] = [Number(q.before.slice(0, q.before.indexOf("."))), q.before.slice(q.before.indexOf(".") + 1)];
 			if (!Number.isFinite(ms) || !id) throw new RequestError(400, "invalid_cursor", "That page cursor is not one of ours.");
-			const at = new Date(ms);
+			// Compared with an expression, which drizzle does not encode: postgres-js refuses a `Date` there.
+			const at = sql`${new Date(ms).toISOString()}::timestamptz`;
 			where.push(or(lt(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`, at), and(eq(sql`coalesce(${photo.takenAt}, 'epoch'::timestamptz)`, at), lt(photo.id, id)))!);
 		}
 		const rows = await db

@@ -62,14 +62,11 @@ export function blockShown(block: Block, look: BlockLookup): ReferenceShown {
 	}
 }
 
-/** Where pressing a block's embed goes: a link's page, a file or picture as the project serves it, else the canvas it is on. */
-export function blockTarget(block: Block, look: Pick<BlockLookup, "fileUrl">, canvasHref: string): { href: string; external: boolean } {
-	if (block.type === "link") return { href: block.url, external: true };
-	if (block.type === "image" || block.type === "file") {
-		const url = look.fileUrl(block.file);
-		if (url) return { href: url, external: true };
-	}
-	return { href: canvasHref, external: false };
+/** The page pressing a block's embed opens: a link's, or a file or picture as the project serves it; null for the rest, which have no page. */
+export function blockTarget(block: Block, look: Pick<BlockLookup, "fileUrl">): string | null {
+	if (block.type === "link") return block.url;
+	if (block.type === "image" || block.type === "file") return look.fileUrl(block.file) ?? null;
+	return null;
 }
 
 /**
@@ -127,14 +124,14 @@ export class ProjectBlocks {
 		const block = doc ? getBlock(doc, blockId) : null;
 		if (block) return blockShown(block, this.#look(doc!));
 		if (!doc || !this.#synced) return { kind: "block", title: label || "Block", label: "Block" };
-		return { kind: "block", title: label || "Block", label: "Block", meta: "Not on this project's canvas any more", missing: true };
+		return { kind: "block", title: label || "Block", label: "Block", meta: "Not in this project any more", missing: true };
 	}
 
-	/** Where pressing it goes, or null while it is not known. */
-	target(blockId: string, canvasHref: string): { href: string; external: boolean } | null {
+	/** The page pressing it opens, or null while it is not known (or it has none). */
+	target(blockId: string): string | null {
 		const doc = this.#doc();
 		const block = doc ? getBlock(doc, blockId) : null;
-		return block ? blockTarget(block, { fileUrl: this.#fileUrl }, canvasHref) : null;
+		return block ? blockTarget(block, { fileUrl: this.#fileUrl }) : null;
 	}
 
 	dispose(): void {

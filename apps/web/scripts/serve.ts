@@ -3,7 +3,7 @@
  * static host does in production. Used by e2e and screenshot capture.
  *   bun apps/web/scripts/serve.ts [--port 4173] [--api-url https://api.example.com]
  */
-import { join, normalize } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** The view frame shell's own policy, as deploy/Caddyfile.web sends it (plus plain http, for local mod files). */
@@ -19,14 +19,15 @@ export function serveBuild(dir: string, listenPort: number, config: { apiUrl?: s
 	return Bun.serve({
 		port: listenPort,
 		async fetch(req) {
-			const path = normalize(decodeURIComponent(new URL(req.url).pathname));
+			// An address, not a file path: its separators are `/` on Windows too.
+			const path = posix.normalize(decodeURIComponent(new URL(req.url).pathname).replaceAll("\\", "/"));
 			if (path === "/config.js" && config.apiUrl) {
 				return new Response(`window.__YARD_CONFIG__ = ${JSON.stringify({ apiUrl: config.apiUrl })};\n`, {
 					headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-cache" },
 				});
 			}
 			if (path.includes("..")) return new Response("bad path", { status: 400 });
-			for (const candidate of [path, `${path}.html`, join(path, "index.html")]) {
+			for (const candidate of [path, `${path}.html`, posix.join(path, "index.html")]) {
 				const file = Bun.file(join(dir, candidate));
 				if ((await file.exists()) && (await file.stat()).isFile()) {
 					const immutable = candidate.includes("/_app/immutable/");

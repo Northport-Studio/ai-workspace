@@ -6,10 +6,9 @@ import { gotoScope, journey, keepShot, makeItem, makePrototype, seededProject, W
 
 /**
  * The project a prototype is in (A44): a prototype is an object of its project, so the project's Prototypes list holds
- * it. One made in an item says so on its tile ("Made by KEY-n") and is found by that key; one still kept as a block of
- * the project's canvas (as `yard-canvas prototype` left it before bundles) is listed beside the bundles with a Canvas
- * badge, the "Kept as" filter splits the two, and its page plays it and says it is on the canvas. Another project's
- * list does not hold them, and the org-wide scope asks for a project.
+ * it. One made in an item names it on its card and is found by its key; one made before bundles (a folder of the
+ * workspace, as `yard-canvas prototype` left it) is listed beside them, and its page shows it but takes no comments.
+ * Another project's list does not hold them, and the org-wide scope asks for a project.
  */
 let e2e: E2E;
 let alex: Page;
@@ -53,25 +52,13 @@ describe("the project a prototype is in", () => {
 	const tile = (key: string) => list().locator(`[data-prototype-row='${key}']`);
 
 	test(
-		"the project's list holds its bundle, made in an item, and its canvas prototype; Kept as splits them",
+		"the project's list holds its bundle, made in an item, and the one made before bundles",
 		journey("prototype-project-list", () => [alex], async () => {
 			await tile(bundle.name).waitFor(T);
 			await tile(canvasId).waitFor(T);
-			expect(await tile(bundle.name).getAttribute("data-source")).toBe("bundle");
-			expect(await tile(bundle.name).innerText()).toContain(`Made by ${item.key}`);
-			expect(await tile(canvasId).getAttribute("data-source")).toBe("canvas");
-			expect(await tile(canvasId).innerText()).toContain("Canvas");
+			expect(await tile(bundle.name).innerText()).toContain(item.key);
+			expect(await tile(canvasId).innerText()).toContain("1 round");
 			await keepShot(alex, "prototypes-list");
-
-			// Kept as: only the bundles, then only the canvas's.
-			const keptAs = list().getByRole("radiogroup", { name: "Kept as" });
-			await keptAs.getByRole("radio", { name: /^Bundles/ }).click();
-			await tile(canvasId).waitFor({ state: "detached", ...T });
-			await tile(bundle.name).waitFor(T);
-			await keptAs.getByRole("radio", { name: /^On the canvas/ }).click();
-			await tile(bundle.name).waitFor({ state: "detached", ...T });
-			await tile(canvasId).waitFor(T);
-			await keptAs.getByRole("radio", { name: /^All/ }).click();
 
 			// The item it was made in finds it.
 			await list().getByRole("searchbox").or(list().locator("input[type='search']")).first().fill(item.key);
@@ -82,12 +69,14 @@ describe("the project a prototype is in", () => {
 	);
 
 	test(
-		"a canvas prototype's page plays it and says it is on the canvas; comments wait for bundles",
+		"the page of one made before bundles shows it, and takes no comments",
 		journey("prototype-project-canvas", () => [alex], async () => {
 			await gotoScope(e2e, alex, project.key, `/prototypes/${canvasId}`);
 			const page = alex.locator(`[data-prototype-page='${canvasId}']`);
-			await page.locator("[data-proto-player]").waitFor(T);
-			await page.getByText("On the canvas", { exact: true }).first().waitFor(T);
+			// The stand-in picture is text, so the stage says it cannot be read; the screen is in the strip by name.
+			await page.locator("[data-proto-stage]").waitFor(T);
+			await page.getByText("Home", { exact: true }).first().waitFor(T);
+			await page.getByText("takes no comments").waitFor(T);
 			expect(await page.locator("[data-proto-composer]").count()).toBe(0);
 			// Its back link is the project's list.
 			await page.getByRole("link", { name: "Prototypes" }).first().click();

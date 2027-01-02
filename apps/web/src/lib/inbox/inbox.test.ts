@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { InboxRule, InboxRulePreviewResult, InboxThread } from "@yard/shared/contract";
 import { AskContextRegistry } from "#lib/ask/ask-context.svelte.ts";
-import { askBody, plainBody } from "#lib/ask/ask-panel.svelte.ts";
+
 import { bellItem } from "#lib/shell/notify/inbox-bell.svelte.ts";
 import type { InboxClient } from "./inbox-client.ts";
 import { belongs, InboxSystem, placeThread } from "./inbox.svelte.ts";
@@ -170,9 +170,5 @@ describe("ask", () => {
 		off();
 		expect(r.sources).toEqual(["files.selection"]);
 	});
-	test("the question names what it is about", () => {
-		const body = askBody("what is left?", [{ ref: "item:ENG-1", label: "Fix [login]" }]);
-		expect(body).toBe("@claude what is left?\n\nAbout [[item:ENG-1]](Fix login)");
-		expect(plainBody(body)).toBe("@claude what is left?\n\nAbout Fix login");
-	});
+
 });

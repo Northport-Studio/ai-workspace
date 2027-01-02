@@ -3,9 +3,9 @@
  * is live again in the object registry), and the history (diff of a commit, revert or restore as the caller).
  */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ProjectHistory, TrashList, TrashRestoreResult } from "@yard/shared/contract";
+import type { FileCopies, FileMoveResult, FileVersionContent, FileVersions, FolderListing, HistoryDiff, ItemFolders, ProjectHistory, TrashList, TrashRestoreResult } from "@yard/shared/contract";
 import { eq, inArray } from "drizzle-orm";
-import { item, object, objectLink } from "../db/schema/index.ts";
+import { alias, container, item, object, objectLink, project } from "../db/schema/index.ts";
 import { fakeRunner } from "../testing/fake-runner.ts";
 import { fileCopy } from "./files.ts";
 import { caps, createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
@@ -18,6 +18,10 @@ let features: string[] = ["objects@1", "trash@1"];
 const calls: { method: string; params: Record<string, unknown> }[] = [];
 /** What the fake runner's disk has, for fs.stat (moves and new folders check it first). */
 const disk = new Set(["shed/plan.md", "shed/notes.md", "shed/taken.md", ".yard/docs/brief.ydoc", "shed/sub"]);
+
+/** Folders with entries of their own, by path: a name that ends in `/` is a folder. Any other path lists the same three. */
+const tree: Record<string, string[]> = {};
+const listed = (path: string, name: string) => ({ path: [path, name.replace(/\/$/, "")].filter(Boolean).join("/"), name: name.replace(/\/$/, ""), dir: name.endsWith("/"), size: 0, mtimeMs: 1 });
 
 beforeAll(async () => {
 	t = await createTestApp();
@@ -35,6 +39,7 @@ beforeAll(async () => {
 		}
 		if (method === "fs.list" && String(params.path).endsWith("/.meta/history"))
 			return { entries: [{ path: ".yard/docs/brief.ydoc/.meta/history/2026-12-29T12-00-00.md", name: "2026-12-29T12-00-00.md", dir: false, size: 40, mtimeMs: Date.parse("2026-12-29T12:00:00Z") }], truncated: false };
+		if (method === "fs.list" && tree[params.path as string]) return { entries: tree[params.path as string]!.map((name) => listed(params.path as string, name)), truncated: false };
 		if (method === "git.show") return { exists: true, text: "# Brief, as it was\n", size: 19, truncated: false, sha: params.ref };
 		if (method === "fs.read") return { content: "# Brief, a snapshot\n", encoding: "utf8", size: 20, truncated: false };
 		if (method === "fs.list")
@@ -71,6 +76,54 @@ describe("GET /v1/projects/{project}/files", () => {
 	});
 	test("a path out of the project is refused before the runner sees it", async () => {
 		expect((await ada.get(`/v1/projects/${wsId}/files?path=../etc`)).status).toBe(400);
+	});
+});
+
+describe("what is in the folders", () => {
+	test("inside=1 says what each plain folder holds, and nothing for a bundle or a file", async () => {
+		tree.look = ["docs/", "plan.ydoc/", "notes.md"];
+		tree["look/docs"] = ["a.md", ".env", "sub/"];
+		const plain = (await (await ada.get(`/v1/projects/${wsId}/files?path=look`)).json()) as FolderListing;
+		expect(plain.entries.some((e) => e.inside)).toBe(false);
+		calls.length = 0;
+		const got = (await (await ada.get(`/v1/projects/${wsId}/files?path=look&inside=1`)).json()) as FolderListing;
+		expect(got.entries.map((e) => e.inside ?? null)).toEqual([{ names: ["a.md", ".env", "sub/"], total: 3 }, null, null]);
+		expect(calls.filter((c) => c.method === "fs.list").map((c) => c.params.path)).toEqual(["look", "look/docs"]);
+	});
+
+	test("items: each item's folder with its key and title, open ones first; a folder that is no item's is left out", async () => {
+		const { db } = t.deps;
+		await db.update(project).set({ key: "SHED", layoutVersion: 2 }).where(eq(project.id, wsId));
+		const box = async (slug: string, title: string, over: Partial<typeof container.$inferInsert> = {}) => (await db.insert(container).values({ workspaceId: wsId, slug, title, instructions: title, status: "ready", createdBy: ada.id, ...over }).returning({ id: container.id }))[0]!.id;
+		const make = async (number: number, title: string, over: Partial<typeof item.$inferInsert> = {}) => (await db.insert(item).values({ orgId, projectId: wsId, number, title, ...over }).returning({ id: item.id }))[0]!.id;
+		await make(101, "Bulk select", { containerId: await box("bulk-select", "Bulk select"), derivedStatus: "agents_working" });
+		await make(102, "Old work", { containerId: await box("old-work", "Old work", { closedAt: new Date() }), derivedStatus: "done" });
+		await make(103, "A bundle", { derivedStatus: "queued" });
+		const moved = await make(104, "Renamed since");
+		await db.insert(alias).values({ orgId, kind: "container_slug", scopeId: wsId, oldValue: "first-name", targetKind: "item", targetId: moved });
+		tree[""] = ["bulk-select/", "first-name/", "docs/", "readme.md"];
+		tree[".archived"] = ["old-work/", "nobody-knows/"];
+		tree[".yard/items"] = ["SHED-103.item/"];
+		tree[".yard/archive/items"] = [];
+		tree[".yard/worktrees"] = ["SHED-103--atlas/", "SHED-103--site--f2/"];
+		const { folders } = (await (await ada.get(`/v1/projects/${wsId}/files/items`)).json()) as ItemFolders;
+		expect(folders.map((f) => [f.path, f.item?.key ?? null, f.title, f.open])).toEqual([
+			["first-name", "SHED-104", "Renamed since", true],
+			[".yard/items/SHED-103.item", "SHED-103", "A bundle", true],
+			["bulk-select", "SHED-101", "Bulk select", true],
+			[".archived/old-work", "SHED-102", "Old work", false],
+			[".archived/nobody-knows", null, "nobody-knows", false],
+		]);
+		expect(folders[1]!.checkouts).toEqual([
+			{ repo: "atlas", path: ".yard/worktrees/SHED-103--atlas" },
+			{ repo: "site", path: ".yard/worktrees/SHED-103--site--f2" },
+		]);
+		delete tree[""];
+	});
+
+	test("another org's project has no folders to tell of", async () => {
+		const eve = await t.signUp("eve@elsewhere.dev", "Eve");
+		expect((await eve.get(`/v1/projects/${wsId}/files/items`)).status).toBe(404);
 	});
 });
 

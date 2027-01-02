@@ -862,7 +862,7 @@ A project home (`<dataDir>/home/yws-<id>/`) is laid out one of two ways. v1 is t
 files, one `<slug>/` directory per item's box with its worktrees. v2 keeps the runtime state under
 `.yard/runtime/`, docs as `.ydoc` bundles, the canvas as a `.ycanvas` bundle, each item's box as an item bundle
 with its worktrees under `.yard/worktrees/`, and writes `.yard/layout.json` (`{"v":2}`) last. The apps of the new
-shell that keep objects as bundles (Photos albums, hosted Apps) need v2 and answer `409 layout_v1` on a v1 home.
+shell that keep objects as bundles (Photos albums, hosted Apps) live in folders of their own under `.yard/` on either layout (before 0.78 a v1 home answered `409 layout_v1`).
 
 `RUNNER_LAYOUT_V2_NEW_HOMES=1` makes new homes on v2; a home that has files already keeps its layout until
 `layout.migrate` moves it (backed up, journalled and resumable; `rollbackProjectLayout` puts it back). The flag stays

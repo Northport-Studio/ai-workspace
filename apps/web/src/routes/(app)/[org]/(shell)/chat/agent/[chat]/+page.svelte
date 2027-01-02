@@ -9,6 +9,7 @@
 	import AgentDm from "#lib/chat-web/AgentDm.svelte";
 	import { AgentDmSystem } from "#lib/chat-web/agent-dm.svelte.ts";
 	import { getChat } from "#lib/chat-web/chat.svelte.ts";
+	import { composerModel } from "#lib/composer/sources.svelte.ts";
 	import { agentDmKey, headTitle } from "#lib/chat-web/chat-model.ts";
 	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { uploadFile } from "#lib/uploads.ts";
@@ -32,6 +33,7 @@
 		},
 		storage: chat.deps.storage,
 		org: () => chat.deps.org()?.id ?? null,
+		choice: () => composerModel().choice,
 	});
 
 	$effect(() => {

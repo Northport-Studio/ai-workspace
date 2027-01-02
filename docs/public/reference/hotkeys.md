@@ -1,10 +1,10 @@
 ---
 title: Hotkeys
 slug: reference/hotkeys
-description: Every keyboard shortcut in Yard, in the app's frame and its palette, on a canvas, in docs, in chat, in files and in terminals.
+description: Every keyboard shortcut in Yard, in the app's frame and its palette, in docs, in chat, in files and in terminals.
 section: Reference
 order: 3
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/commands/defaults.ts
   - apps/web/src/lib/commands/shell-commands.ts
@@ -14,9 +14,6 @@ covers:
   - apps/web/src/lib/commands/ShortcutsSheet.svelte
   - apps/web/src/lib/commands/registry.svelte.ts
   - apps/web/src/lib/hotkey-match.ts
-  - apps/web/src/lib/canvas/gestures.ts
-  - apps/web/src/lib/canvas/canvas-keys.ts
-  - apps/web/src/lib/canvas/toolbar.svelte.ts
   - apps/web/src/lib/editor/RichEditor.svelte
   - packages/shared/src/doc/schema.ts
   - packages/shared/ui/app/Composer.svelte
@@ -106,59 +103,9 @@ File, Edit, View, Item, Agent, Window, Help) that runs the same commands.
 | `⌘N` | New in this app (**File**, **New in this app**). |
 | `⇧⌘N` | New window. |
 
-## On a canvas
+## In docs and specs
 
-A canvas takes these keys while focus is on it (or on nothing in
-particular). They do nothing while you are typing in a note, a field or the
-chat.
-
-| Keys | What they do |
-| --- | --- |
-| `V` | Select mode: click blocks to select them, drag to box-select. |
-| `H` | Hand mode: drag anywhere to move around. |
-| `R` | Open the work composer with nothing selected. With blocks selected it is already open, with them as context. |
-| `Shift+A` | Open the **Add** menu: note, files, link, repository, spec, monitor. |
-| `N` | Add a note. |
-| `Shift+R` | Add a repository. |
-| `U` | Upload files. |
-| `Shift+O` | Organize the canvas. |
-| `Shift+S` | Open the canvas's settings. |
-| `Shift+1` | Fit everything in view. |
-| `Shift+2` | Go to the nearest block. |
-| `?` | Show the list of keyboard shortcuts for the page you are on. |
-| hold `Space` | Pan while held, in either mode. |
-| `⌘/Ctrl+A` | Select every block. |
-| `Esc` | Clear the selection, or close an expanded block. |
-| `Enter` | Open the one selected block: a note to write in, a group, a picture, a repository; a link or a file expands in a panel over the canvas. |
-| `Delete` or `Backspace` | Delete the selected blocks (Yard asks first). |
-| arrow keys | Nudge the selection by 1 pixel. |
-| `Shift` + arrow keys | Nudge by 10 pixels. |
-| `⌘/Ctrl+G` | Group the selected blocks. |
-| `⌘/Ctrl+Shift+G` | Ungroup the selected group. |
-| `⌘/Ctrl+Z` | Undo. |
-| `⌘/Ctrl+Shift+Z` or `Ctrl+Y` | Redo. |
-| `Shift` + click | Add a block to the selection, or take it out. |
-| `Shift+W` | Show who made what on a canvas several people made blocks on, or hide it. |
-| hold `Alt` (`Option`) while dragging | Over a note, put the dragged image, file, link or note block into it when you let go. Without it a drag only moves the block. |
-| `⌘/Ctrl` + wheel, or pinch | Zoom. |
-| wheel | Pan; over a selected block that scrolls, scroll it. A sideways swipe on a trackpad pans too: on a canvas it never goes Back or Forward in the browser. |
-
-On a touch screen:
-
-| Gesture | What it does |
-| --- | --- |
-| one finger, drag | Pan the canvas; on a selected block, move it; up and down on text longer than its block, scroll it. |
-| tap | Select a block, or clear the selection on empty canvas. |
-| two fingers, pinch | Zoom. |
-| long press on empty canvas, then drag | Select the blocks the box crosses. |
-| long press on a block | Open its menu. |
-
-Try the selection and group keys in the [canvas basics
-tutorial](../tutorials/canvas-basics.md).
-
-## In notes and specs
-
-Notes and specs use the same editor. Besides the usual text keys:
+Docs and specs use the same editor. Besides the usual text keys:
 
 | Keys | What they do |
 | --- | --- |
@@ -169,7 +116,7 @@ Notes and specs use the same editor. Besides the usual text keys:
 | `⌘/Ctrl+Shift+↑` / `↓` | Move the block the caret is in up or down. |
 | `⌘/Ctrl+B`, `⌘/Ctrl+I` | Bold, italic. |
 | `⌘/Ctrl+Z`, `⌘/Ctrl+Shift+Z` | Undo and redo your own changes (other people's edits stay). |
-| `Esc` | Close a note that is open in the panel over the canvas; while dragging a block of the note, cancel the drag. |
+| `Esc` | While dragging a block, cancel the drag. |
 
 Markdown shortcuts work as you type: `# ` to `### ` for headings, `- ` or
 `* ` for a list, `1. ` for a numbered list, `[ ] ` for a checklist, `> ` for
@@ -184,7 +131,7 @@ a quote and ` ``` ` for code.
 | `Shift+Enter` | A new line in the message. |
 | `Enter` / `Esc` | In the picker over a conversation dropped on the box: add the messages chosen, or take the conversation back out. See [a conversation as context](../features/chat.md#attachments). |
 | `←` `→` `↑` `↓` | On a resize handle of the chat window (its top edge, left edge or top-left corner): resize it by 20 pixels. |
-| `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home, a canvas): start the work. `Enter` is a new line there. |
+| `⌘/Ctrl+Enter` | In a work composer (**Start work**, Home): start the work. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the work composer (Home's, or a board's): start what it is set to, such as a project. `Enter` is a new line there. |
 | `⌘/Ctrl+Enter` | In the note under the agent's questions: send the answers. `Enter` is a new line there. |
 

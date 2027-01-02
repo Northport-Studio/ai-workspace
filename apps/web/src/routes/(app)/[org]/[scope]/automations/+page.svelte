@@ -9,7 +9,7 @@
 	 */
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { BottomSheet, Button, EmptyState, Icon, Menu, MenuDivider, MenuItem, PageShell, SearchField, Segmented, SplitButton } from "@yard/shared/ui";
+	import { BottomSheet, Button, EmptyState, Icon, Menu, MenuDivider, MenuItem, PageShell, SearchField, Segmented, SidebarGroup, SidebarItem, SplitButton } from "@yard/shared/ui";
 	import AutomationInspector from "#lib/automations/AutomationInspector.svelte";
 	import AutomationsList from "#lib/automations/AutomationsList.svelte";
 	import ChecksView from "#lib/automations/ChecksView.svelte";
@@ -24,6 +24,10 @@
 	import { TestRunState } from "#lib/automations/test-run.svelte.ts";
 	import { AutomationsState, FLAG_WORDS, KIND_WORDS, OWNER_FILTERS, TRIGGER_FILTERS, type FlagFilter, type SortBy } from "#lib/automations/automations.svelte.ts";
 	import { AutomationHealthState } from "#lib/automations/checks.svelte.ts";
+	import { AgentWorkState, type MakingRow } from "#lib/automations/agent-work.svelte.ts";
+	import BeingMade from "#lib/automations/BeingMade.svelte";
+	import SecretsNeeded from "#lib/automations/SecretsNeeded.svelte";
+	import TurnOnDialog from "#lib/automations/TurnOnDialog.svelte";
 	import { untrack } from "svelte";
 	import { RUN_PARAM } from "#lib/commands/automation-buttons.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
@@ -31,7 +35,7 @@
 	import { scopeOf } from "#lib/files/scope.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { hueOf } from "#lib/shell/shell.svelte.ts";
-	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { pageChrome, type SidebarSection } from "#lib/shell/panel/slots.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -84,7 +88,8 @@
 		filterMenu = filterMenu?.which === which ? null : { which, anchor: e.currentTarget as HTMLElement };
 	};
 	const selected = $derived(autos.selectedAutomation);
-	const selectedId = $derived(selected?.indexed ? selected.id : null);
+	// A draft's row follows its file: there is nothing of the agent's to keep apart from it.
+	const selectedId = $derived(selected?.indexed && !selected.draft ? selected.id : null);
 	$effect(() => {
 		const id = selectedId;
 		untrack(() => void drafts.loadChanges(id));
@@ -97,9 +102,18 @@
 	});
 	$effect(() => {
 		if (!scopes.loaded || project === undefined) return;
-		void autos.load();
 		if (project) void health.load();
+		// Read, and read again behind it when a flow or the work on one changes.
+		return autos.follow();
 	});
+	/** The projects shown; the same list again is no change (the live rows would subscribe anew). */
+	const shownProjects = $derived(scopes.loaded && project !== undefined ? (project ? [project.id] : scopes.projects.map((p) => p.id)) : []);
+	const making = new AgentWorkState("automation", () => shownProjects);
+	$effect(() => making.follow());
+	const makingHref = (r: MakingRow) => {
+		const p = projectById(r.project);
+		return r.key ? `/${page.params.org}/${p ? scopeOf(p) : scope}/items/${r.key}` : r.chatId ? `/${page.params.org}/chat/agent/${r.chatId}` : null;
+	};
 	$effect(() => {
 		const t = setInterval(() => (now = Date.now()), 60_000);
 		return () => clearInterval(t);
@@ -189,7 +203,8 @@
 	const ownerName = (id: string | null) => (!id ? null : id === auth.user?.id ? "You" : (org.members.find((m) => m.userId === id)?.name ?? "A former member"));
 	const owner = (id: string | null) => {
 		const name = ownerName(id);
-		return name ? { name, agent: false } : null;
+		const person = org.members.find((m) => m.userId === id)?.name ?? (id === auth.user?.id ? auth.user?.name : undefined);
+		return name ? { name, person: person ?? name, agent: false } : null;
 	};
 	/** A group's head: the project's name, folder key and dot. */
 	const groupProject = (id: string | null) => {
@@ -213,17 +228,20 @@
 		set();
 		if (tab !== "list") void goto(`/${page.params.org}/${scope}/automations`);
 	};
-	pageChrome("automations", () => {
+	const automationHref = (a: { id: string }) => `/${page.params.org}/${scopeOfAuto(a.id)}/automations/${a.id}`;
+	const madeByHref = (a: { id: string; madeBy: { key: string } | null }) => (a.madeBy ? `/${page.params.org}/${scopeOfAuto(a.id)}/items/${a.madeBy.key}` : null);
+	const copyLink = (a: { id: string }) => void copyText(new URL(automationHref(a), location.origin).href).then((ok) => (ok ? notify("Link copied") : notify("Could not copy the link", "error")));
+	/** The sidebar's one list: what the automations are, where they run, and at All projects each project's. */
+	const sideGroups = $derived.by(() => {
 		const all = autos.automations;
 		const clean = !autos.filtered;
 		const failing = all.filter((a) => a.health === "down" || a.health === "degraded").length;
 		const runsOn = [...new Set(all.map((a) => a.runsOn ?? ""))];
-		const projectRows = scopes.projects.map((p) => {
-			const n = allProjects ? all.filter((a) => autos.projectOf[a.id] === p.id).length : p.id === project?.id ? all.length : undefined;
-			return { key: p.id, label: p.name, hue: hueOf(p.colour), href: `/${page.params.org}/${scopeOf(p)}/automations`, current: p.id === project?.id, ...(n !== undefined ? { count: n } : {}) };
-		});
-		return {
-			sections: [
+		const projectRows = allProjects
+			? scopes.projects.map((p) => ({ key: p.id, label: p.name, icon: undefined, status: undefined, hue: hueOf(p.colour), href: `/${page.params.org}/${scopeOf(p)}/automations`, current: false, onpress: undefined, count: all.filter((a) => autos.projectOf[a.id] === p.id).length }))
+			: [];
+		const drafts = all.filter((a) => a.draft).length;
+		const groups: SidebarSection[] = [
 				{
 					key: "automations-views",
 					label: "Automations",
@@ -232,11 +250,12 @@
 						{ key: "mine", label: "Mine", icon: "user", count: all.filter((a) => autos.ownedBy(a, "mine")).length, current: autos.owner === "mine", onpress: only(() => autos.setOwner("mine")) },
 						{ key: "agents", label: "Run by agents", icon: "bot", count: all.filter((a) => autos.ownedBy(a, "agents")).length, current: autos.owner === "agents", onpress: only(() => autos.setOwner("agents")) },
 						{ key: "failing", label: "Failing", status: failing ? "danger" : "ok", count: failing, current: autos.flags.includes("failing"), onpress: only(() => autos.toggleFlag("failing")) },
+						{ key: "drafts", label: "Drafts", icon: "pen-line", count: drafts, current: autos.flags.includes("drafts"), onpress: only(() => autos.toggleFlag("drafts")) },
+						{ key: "integrations", label: "Integrations", icon: "puzzle", href: `/${page.params.org}/automations/integrations` },
 					],
 				},
 				...(projectRows.length ? [{ key: "automations-projects", label: "By project", rows: projectRows }] : []),
-				{ key: "automations-blocks", label: "Building blocks", rows: [{ key: "integrations", label: "Integrations", icon: "puzzle", href: `/${page.params.org}/automations/integrations` }] },
-				...(runsOn.length
+				...(runsOn.length > 1
 					? [
 							{
 								key: "automations-runners",
@@ -245,11 +264,24 @@
 							},
 						]
 					: []),
-			],
-			items: autos.nextRun ? [{ key: "automations-next", label: `next ${clockText(autos.nextRun)}`, icon: "clock" }] : [],
-		};
+		];
+		return groups;
 	});
+	pageChrome("automations", () => ({
+		side: viewport.phone ? null : side,
+		items: autos.nextRun ? [{ key: "automations-next", label: `next ${clockText(autos.nextRun)}`, icon: "clock" }] : [],
+	}));
 </script>
+
+{#snippet side()}
+	{#each sideGroups as g, i (g.key)}
+		<SidebarGroup label={i ? g.label : undefined} aria-label={g.label}>
+			{#each g.rows as r (r.key)}
+				<SidebarItem label={r.label} icon={r.icon} href={r.href} onpress={r.onpress} count={r.count || undefined} active={r.current} status={r.status} dot={r.hue ? (r.hue as 1) : undefined} data-automations-view={r.key} />
+			{/each}
+		</SidebarGroup>
+	{/each}
+{/snippet}
 
 <svelte:head><title>Automations · Yard</title></svelte:head>
 
@@ -261,7 +293,7 @@
 		{/snippet}
 		{#snippet actions()}
 			{#if !viewport.phone}<Segmented items={TABS} value={tab} onchange={setTab} size="sm" role="tabs" label="View" />{/if}
-			<Button size="sm" icon="puzzle" href={`/${page.params.org}/automations/integrations`} label="Integrations" data-automations-integrations>{viewport.phone ? "" : "Integrations"}</Button>
+			{#if viewport.phone}<Button size="sm" icon="puzzle" href={`/${page.params.org}/automations/integrations`} label="Integrations" data-automations-integrations>{""}</Button>{/if}
 			{#if home}
 				<SplitButton variant={viewport.phone ? "secondary" : "primary"} size="sm" icon="plus" label={viewport.phone ? "New" : "New automation"} menuLabel="Choose a trigger" items={NEW_ITEMS} onclick={() => void goto(newHref())} onselect={newFrom} />
 			{/if}
@@ -290,6 +322,7 @@
 				{#if testRun.view}
 					<TestRunBanner view={testRun.view} by="You" runner={autos.runnerName(testOf)} busy={testRun.busy} onstop={() => void testRun.stop()} ondismiss={() => testRun.dismiss()} />
 				{/if}
+				<BeingMade rows={making.rows} href={makingHref} />
 				<div class="bar" data-automations-filters>
 					<div class="search"><SearchField value={autos.query} onchange={(q) => autos.setQuery(q)} placeholder="Filter by name or step" /></div>
 					<button type="button" class="p-filter" class:on={autos.trigger !== "any"} aria-haspopup="menu" onclick={(e) => openFilter("trigger", e)} data-filter="trigger"><span class="p-c2">Trigger</span> {TRIGGER_FILTERS.find((t) => t.value === autos.trigger)?.label}<Icon name="chevron-down" size="sm" /></button>
@@ -328,7 +361,7 @@
 					project={groupProject}
 					{owner}
 					selected={autos.selected}
-					loading={autos.loading || !autos.loaded}
+					loading={!autos.loaded}
 					error={autos.error}
 					busy={autos.busy}
 					filtered={autos.filtered}
@@ -337,6 +370,10 @@
 					onselect={(id) => autos.select(id)}
 					onrun={(a) => autos.startRun(a)}
 					ontoggle={(a, on) => void autos.setEnabled(a, on)}
+					editHref={(a) => `${automationHref(a)}/edit`}
+					itemHref={madeByHref}
+					oncopylink={copyLink}
+					onremove={(a) => void autos.remove(a)}
 					onclear={() => autos.clearFilters()}
 				/>
 				{#if home}
@@ -383,6 +420,7 @@
 			folder={folderText(selected.id, selected.path)}
 			filesHref={flowFolder(selected.id, selected.path)}
 			editHref={`/${page.params.org}/${s}/automations/${selected.id}/edit`}
+			itemHref={madeByHref(selected)}
 			{now}
 			onrun={() => autos.startRun(selected)}
 			ontest={() => autos.startRun(selected, true)}
@@ -393,6 +431,9 @@
 			onclose={() => autos.select(null)}
 			runHref={(run) => `/${page.params.org}/${s}/automations/${selected.id}/runs/${run}`}
 		>
+			{#snippet needs()}
+				{#if selected.needs.length}<SecretsNeeded names={selected.needs} busy={autos.busy === selected.id} onsave={(name, value) => autos.saveSecret(selected, name, value)} />{/if}
+			{/snippet}
 			{#snippet changes()}
 				{#if drafts.changes && drafts.pending && drafts.changesOf === selected.id}
 					<AgentChanges changes={drafts.changes} busy={drafts.keeping} rawHref={`/${page.params.org}/${s}/automations/${selected.id}/edit?raw=1`} onkeep={() => void drafts.keep()} />
@@ -406,6 +447,9 @@
 {/if}
 {#if autos.moving}
 	<MoveAutomationDialog automation={autos.moving} runners={autos.runners} value={autos.moveTo} busy={autos.busy === autos.moving.id} onpick={(id) => autos.pickMove(id)} onmove={() => void autos.move()} onclose={() => autos.closeMove()} />
+{/if}
+{#if autos.asking}
+	<TurnOnDialog automation={autos.asking} busy={autos.busy === autos.asking.id} onsubmit={(values) => void autos.turnOnWith(values)} onclose={() => autos.closeAsk()} />
 {/if}
 
 <style>

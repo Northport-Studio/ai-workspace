@@ -1,47 +1,12 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
-import type { ProtoClip } from "@yard/shared/objects";
-import { bundleSize, filterClips, insideText, kindCounts, kindItems, protoSubtitle, roundSummary, screensFolder, stageBadges } from "./proto-details.ts";
+import { bundleSize, insideText } from "./proto-details.ts";
 import { ProtoDetails } from "./proto-details.svelte.ts";
 
-const clip = (id: string, kind: ProtoClip["kind"], src: string, startMs = 0): ProtoClip => ({ id, kind, src, startMs, durationMs: 1000 }) as ProtoClip;
-const screens = [clip("a", "html", "round-1/welcome.html"), clip("b", "html", "round-1/record.html", 1000), clip("c", "html", "round-1/done.html", 2000)];
-const card = clip("t", "image", "title-card.png");
-
-describe("the round's kinds", () => {
-	test("counts, Segmented items and the filter", () => {
-		const counts = kindCounts([...screens, card]);
-		expect(counts.all).toBe(4);
-		expect(counts.html).toBe(3);
-		expect(kindItems(counts).map((i) => i.label)).toContain("HTML 3");
-		expect(filterClips([...screens, card], "image")).toEqual([card]);
-		expect(filterClips([...screens, card], "all")).toHaveLength(4);
-	});
-
-	test("the summary reads as a sentence", () => {
-		expect(roundSummary(kindCounts([...screens, card]))).toBe("3 HTML screens and an image");
-		expect(roundSummary(kindCounts([]))).toBe("Nothing in this round yet");
-	});
-});
-
-describe("Inside and the filmstrip's folder", () => {
+describe("Inside", () => {
 	test("a folder by its count, a loose file by its name", () => {
-		expect(insideText([...screens, card])).toBe("round-1/ 3 · title-card.png");
+		expect(insideText([{ src: "round-1/welcome.html" }, { src: "round-1/record.html" }, { src: "round-1/done.html" }, { src: "title-card.png" }])).toBe("round-1/ 3 · title-card.png");
 		expect(insideText([])).toBe("Nothing yet");
-	});
-
-	test("one folder for all the screens, or none", () => {
-		expect(screensFolder(screens)).toBe("round-1/");
-		expect(screensFolder([...screens, card])).toBeNull();
-	});
-});
-
-describe("stage badges", () => {
-	test("the step of the screen, after the recordings playing", () => {
-		const rec = clip("v", "video", "rec.mp4");
-		expect(stageBadges(screens[1]!, screens, [{ clip: rec }])).toEqual(["rec.mp4", "Step 2 of 3 · record.html"]);
-		expect(stageBadges(screens[0]!, [screens[0]!], [])).toEqual(["welcome.html"]);
-		expect(stageBadges(null, screens, [])).toEqual([]);
 	});
 });
 
@@ -58,12 +23,6 @@ describe("bundle size", () => {
 		expect(s.bytes).toBe(6154);
 		expect(s.breakdown.startsWith("images")).toBe(true);
 		expect(s.editedMs).toBe(30);
-	});
-
-	test("the subtitle", () => {
-		expect(protoSubtitle(1, 2, 9, null)).toBe("Prototype · round 1 of 2 · 9 files");
-		expect(protoSubtitle(1, 1, 1, "Ingrid")).toBe("Prototype · round 1 · 1 file · by Ingrid");
-		expect(protoSubtitle(null, 0, null, null)).toBe("Prototype");
 	});
 });
 

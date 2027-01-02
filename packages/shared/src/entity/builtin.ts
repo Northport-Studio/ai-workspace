@@ -13,7 +13,7 @@ const ALL_OBJECTS: readonly EntityKind[] = ["doc", "prototype", "project", "rese
 const NOTHING: readonly EntityKind[] = [];
 /** A canvas, and an investigation's sheet, open on the workspace's address: `?sheet=<id>`. */
 const sheetHref = (ref: EntityRef): string => `?sheet=${encodeURIComponent(ref.id)}`;
-/** Where the found things of the plan, the calendar and the inbox open: their page, on them. */
+/** Where the found things of the plan and the inbox open: their page, on them. */
 const keyed = (page: string, param = "ref") => (ref: EntityRef): string => `/${page}?${param}=${encodeURIComponent(param === "ref" ? `${ref.kind}:${ref.id}` : ref.id)}`;
 
 /** The top-level kinds. */
@@ -68,16 +68,17 @@ export const BUILTIN_ENTITY_KINDS: EntityKindDescriptor[] = [
 	{ kind: "action", label: "Action", icon: "zap", accepts: NOTHING, becomes: linked },
 	{ kind: "goal", inPlace: "goal", label: "Goal", icon: "target", accepts: NOTHING, expandable: true, becomes: linked },
 	{ kind: "url", label: "Link", icon: "link", accepts: NOTHING, becomes: urlBecomes },
-	// The plan, the calendar and messages: anything can be attached to a task, a cycle or a calendar entry.
+	// The plan and messages: anything can be attached to a task or a cycle.
 	{ kind: "task", label: "Task", icon: "circle-check", accepts: ALL_OBJECTS, href: keyed("plan"), becomes: linked },
 	{ kind: "cycle", label: "Cycle", icon: "refresh-cw", accepts: ALL_OBJECTS, expandable: true, href: keyed("plan"), becomes: linked },
-	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: ALL_OBJECTS, href: keyed("calendar"), becomes: linked },
+	// The calendar was removed: its entries stay in the database, and a mention of one in old text still reads, opening nothing.
+	{ kind: "calendar-entry", label: "Calendar entry", icon: "clock", accepts: NOTHING, openable: false, becomes: linked },
 	{ kind: "conversation", label: "Conversation", icon: "message-square", accepts: ALL_OBJECTS, href: keyed("inbox", "c"), becomes: linked },
 	{ kind: "conversation-message", label: "Message", icon: "message-circle", accepts: NOTHING, keptAs: ["copy", "link"], href: keyed("inbox"), becomes: linked },
 	{ kind: "person", label: "Person", icon: "user", accepts: NOTHING, becomes: linked },
 	// An agent of the workspace's crew: free or busy now, as the crew lists it.
 	{ kind: "agent", label: "Agent", icon: "users", accepts: NOTHING, openable: false, becomes: linked },
-	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, href: keyed("calendar", "day"), becomes: linked },
+	{ kind: "date", label: "Date", icon: "clock", accepts: NOTHING, openable: false, becomes: linked },
 	// An entry of the workspace's feedback inbox: dragged from its sidebar peek onto a ticket, it opens in the inbox.
 	{ kind: "feedback", label: "Feedback", icon: "message-square-text", accepts: NOTHING, keptAs: ["link", "copy"], href: keyed("feedback", "entry"), becomes: linked },
 ];

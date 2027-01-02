@@ -64,8 +64,7 @@
 		onrun?: (id: string) => void;
 		/** A command's key as this machine writes it. */
 		keysOf?: (id: string) => string | undefined;
-		/** The org's computers online, for the sidebar's foot. */
-		machines?: { online: number; total: number } | null;
+
 		/**
 		 * Below an app's page on a phone: the page's own name (its object's title, or what the page says through
 		 * `pageChrome` `title`) and its actions, for the top bar's ⋯ (what the desktop's top bar shows as buttons).
@@ -74,7 +73,7 @@
 		pageActions?: readonly PageAction[];
 	}
 
-	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard, onrun, keysOf, machines = null, pageTitle = null, pageActions = [] }: Props = $props();
+	let { shell, pathname, children, panes, rightPanel, rightWidth = 360, bottom, status, top, statusBar, overlays, contained = false, onsearch, fab = null, railHover, railCard, onrun, keysOf, pageTitle = null, pageActions = [] }: Props = $props();
 
 	const frame = $derived(shell.frame);
 	const mode = $derived(frame.mode);
@@ -124,9 +123,9 @@
 {/snippet}
 
 {#snippet sidebar(style?: string)}
-	<Sidebar {shell} {pathname} {style} run={onrun} {keysOf} {machines} />
+	<Sidebar {shell} {pathname} {style} run={onrun} {keysOf} />
 {/snippet}
-{#snippet phoneSidebar()}<Sidebar {shell} {pathname} run={onrun} {keysOf} {machines} />{/snippet}
+{#snippet phoneSidebar()}<Sidebar {shell} {pathname} run={onrun} {keysOf} />{/snippet}
 
 {#if mode === "phone"}
 	<PhoneShell

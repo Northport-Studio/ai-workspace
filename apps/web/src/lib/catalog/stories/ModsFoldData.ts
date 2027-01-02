@@ -29,7 +29,6 @@ const mod = (id: string, name: string, icon: string, description: string, over: 
 });
 
 export const FOLD_MODS: ModSummary[] = [
-	mod("studio", "Studio", "film", "Videos, clips and posts about what the projects make.", { surfaces: ["pane.tab", "item.tab", "entity.hover"] }),
 	mod("jira", "Jira", "plug", "Two-way sync between a Jira project and the project's items.", { surfaces: ["item.tab", "agent.tools"] }),
 	mod("local-models", "Local models", "cpu", "Run agents on models served from your own machines.", { on: false, installs: [{ scope: "workspace", scopeId: "ws_demo", enabled: false, version: "1.0.0", settings: null }], surfaces: ["agent.tools"] }),
 	mod("payouts", "Stripe payouts", "credit-card", "A card for each payout in chats, and a weekly total.", { source: "project", home: "project", by: "Mia", surfaces: ["chat.card", "home.card"] }),

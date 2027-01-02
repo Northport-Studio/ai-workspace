@@ -4,7 +4,7 @@
 	 * the messages mod off, only agents can be talked to, and it says so.
 	 */
 	import { untrack } from "svelte";
-	import { EmptyState } from "@yard/shared/ui";
+	import { EmptyState, platformKeys } from "@yard/shared/ui";
 	import { getChat } from "#lib/chat-web/chat.svelte.ts";
 
 	const chat = getChat();
@@ -19,7 +19,7 @@
 	{:else if chat.loaded && !chat.conversations.length}
 		<EmptyState title="Start a channel" icon="hash" size="page">Channels are where the org talks. Make one from the list, or send someone a message.</EmptyState>
 	{:else}
-		<EmptyState title="Pick a conversation" icon="messages-square" size="page">⌥↑ and ⌥↓ move through the list; ⌥⇧ the unread ones.</EmptyState>
+		<EmptyState title="Pick a conversation" icon="messages-square" size="page">{platformKeys("⌥↑ and ⌥↓ move through the list; with ⇧, through the unread ones.")}</EmptyState>
 	{/if}
 </div>
 

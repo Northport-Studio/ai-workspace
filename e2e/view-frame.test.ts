@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
 import { FRAME_SANDBOX, FRAME_SHELL, frameDocument, frameShellMessage } from "../packages/shared/src/view/index.ts";
 import { serveBuild } from "../apps/web/scripts/serve.ts";
-import { browserPath, smallDevShm } from "./harness.ts";
+import { browserPath, startChromium } from "./harness.ts";
 
 /**
  * A view's `frame` in the built app, under the app's real content security policy: the shell page (its own policy,
@@ -20,7 +20,7 @@ const T = { timeout: 15_000 };
 beforeAll(async () => {
 	server = serveBuild(join(import.meta.dir, "..", "apps", "web", "build"), 0, { apiUrl: "http://127.0.0.1:9" });
 	base = `http://localhost:${server.port}`;
-	browser = await chromium.launch({ executablePath: browserPath(), args: ["--no-sandbox", "--disable-gpu", ...(smallDevShm() ? ["--disable-dev-shm-usage"] : [])] });
+	browser = await startChromium(browserPath());
 	page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 }, 60_000);
 afterAll(async () => {

@@ -5,14 +5,16 @@
 import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
 import type { FolderEntry } from "@yard/shared/contract";
 import { datePasses, parseFileFilter, type RowKind, type SyncFilter } from "./filters.ts";
+import type { Place } from "./organize.ts";
 
 /**
- * A folder, or one of the places beside it: `~history`, `~trash`, `~conflicts` (the open conflicts, A23), and the
- * gathered lists `~recent`, `~starred`, `~tray` (A14).
+ * A folder, or one of the places beside it: `~items` (the items' folders), `~repos` (the clones), `~history`, `~trash`,
+ * `~conflicts` (the open conflicts, A23), and the gathered lists `~recent`, `~starred`, `~tray` (A14).
  */
-export type FilesView = { view: "folder"; path: string } | { view: "history" } | { view: "trash" } | { view: "conflicts" } | { view: "recent" } | { view: "starred" } | { view: "tray" };
-
-const SIDE_VIEWS = ["history", "trash", "conflicts", "recent", "starred", "tray"] as const;
+const SIDE_VIEWS = ["items", "repos", "history", "trash", "conflicts", "recent", "starred", "tray"] as const;
+export type FilesSideView = (typeof SIDE_VIEWS)[number];
+export const SIDE_TITLES: Record<FilesSideView, string> = { items: "Items", repos: "Repositories", history: "History", trash: "Trash", conflicts: "Conflicts", recent: "Recent", starred: "Starred", tray: "Tray" };
+export type FilesView = { view: "folder"; path: string } | { view: FilesSideView };
 
 /** The `[...path]` param as the page reads it: `docs/specs` is a folder, `~history` and `~trash` the two side views. */
 export function parseFilesPath(param: string | undefined): FilesView {
@@ -30,18 +32,8 @@ export function filesHref(org: string, scope: string, to: string): string {
 	return `/${org}/${scope}/files${tail ? `/${tail}` : ""}`;
 }
 
-export interface FilesCrumb {
-	label: string;
-	href?: string;
-}
-
-/** Files › docs › specs: each folder above a link, the folder itself not. */
-export function crumbsOf(path: string, href: (path: string) => string, root = "Files"): FilesCrumb[] {
-	const parts = path.split("/").filter(Boolean);
-	const crumbs: FilesCrumb[] = [{ label: root, ...(parts.length ? { href: href("") } : {}) }];
-	parts.forEach((part, i) => crumbs.push({ label: part, ...(i < parts.length - 1 ? { href: href(parts.slice(0, i + 1).join("/")) } : {}) }));
-	return crumbs;
-}
+/** The address a file opens at, full width: its own, so Back, a tab and a shared link all work. */
+export const viewHref = (fileHref: string): string => `${fileHref}?view`;
 
 export type FilesSortKey = "name" | "kind" | "size" | "modified";
 export interface FilesSort {
@@ -55,7 +47,12 @@ export interface FolderRow extends FolderEntry {
 	kind: string;
 	/** A Yard object's bundle (`plan.ydoc`): opens as the object, not as a folder. */
 	bundle: boolean;
+	/** Whose folder it is and what it is called here (`organize.ts`). */
+	place?: Place;
 }
+
+/** What a row is called: Yard's folders go by a readable name, everything else by its name on disk. */
+export const rowName = (row: Pick<FolderRow, "name" | "place">): string => row.place?.label ?? row.name;
 
 const KIND_WORDS: Record<string, string> = {
 	md: "Markdown",
@@ -113,7 +110,7 @@ export function sortRows(rows: readonly FolderRow[], sort: FilesSort): FolderRow
 	return [...rows].sort((a, b) => {
 		const folders = Number(b.dir && !b.bundle) - Number(a.dir && !a.bundle);
 		if (folders) return folders;
-		return sign * (by(a, b) || collator.compare(a.name, b.name));
+		return sign * (by(a, b) || collator.compare(rowName(a), rowName(b)));
 	});
 }
 
@@ -142,7 +139,7 @@ export function filterRows(rows: readonly FolderRow[], typed: string, starred: R
 			datePasses(new Date(row.mtimeMs).toISOString(), filter.modified, now) &&
 			(!filter.starred || starred.has(row.path)) &&
 			(!filter.sync || syncOf(row.path) === filter.sync) &&
-			words.every((word) => row.name.toLowerCase().includes(word)),
+			words.every((word) => row.name.toLowerCase().includes(word) || rowName(row).toLowerCase().includes(word)),
 	);
 }
 

@@ -54,28 +54,9 @@ describe("counts", () => {
 		expect((await get(owner, "scope=all&app=feedback")).counts).toEqual({ feedback: { "": 2, new: 2 } });
 	});
 
-	test("studio counts new Worth showing and videos that need review, in projects the caller can open", async () => {
-		let n = 0;
-		const add = async (workspaceId: string, kind: string, state: string, deleted = false) => {
-			const id = `${kind}:ent_counts${++n}`;
-			await t.deps.db.insert(entity).values({ id, kind, orgId, workspaceId, ownerMod: "studio", deletedAt: deleted ? new Date() : null });
-			await t.deps.db.insert(entityComponent).values({ entityId: id, type: "Status", data: { state } });
-		};
-		await add(open, "studio.showcase", "new");
-		await add(open, "studio.showcase", "new");
-		await add(open, "studio.showcase", "drafting");
-		await add(open, "studio.showcase", "new", true);
-		await add(open, "studio.video", "needs review");
-		await add(open, "studio.video", "drafting");
-		await add(closed, "studio.showcase", "new");
-		expect((await get(member, "scope=all")).counts.studio).toEqual({ "": 3, new: 2, review: 1 });
-		expect((await get(member, "scope=SHED&app=studio")).counts).toEqual({ studio: { "": 3, new: 2, review: 1 } });
-		expect((await get(owner, "scope=all&app=studio")).counts.studio).toEqual({ "": 4, new: 3, review: 1 });
-	});
-
-	test("apps not built yet count 0, and every place answers", async () => {
+	test("apps without a counter count 0, and every place answers", async () => {
 		const { counts } = await get(member, "scope=all");
-		expect(counts.canvas).toEqual({ "": 0 });
+		expect(counts.docs).toEqual({ "": 0 });
 		expect(counts.runs).toEqual({ "": 0, running: 0, failed: 0 });
 		expect(Object.keys(counts)).toContain("home");
 		expect((await get(member, "app=someone-elses")).counts).toEqual({ "someone-elses": { "": 0 } });
@@ -102,20 +83,5 @@ describe("counts", () => {
 		const views = seen.map((s) => s.payload as { scope: string; app: string; view: string; n: number });
 		expect(views.every((v) => v.scope === "SHED" && v.app === "items")).toBe(true);
 		expect(Object.fromEntries(views.map((v) => [v.view, v.n]))).toEqual({ "": 2, active: 1, backlog: 2 });
-	});
-
-	test("a Studio entity change sends the project's studio counts", async () => {
-		const seen: { app: string; view: string; n: number }[] = [];
-		const untap = t.deps.broker.tap((channel, name, payload) => {
-			if (channel === channels.org(orgId) && name === "counts") seen.push(payload as { app: string; view: string; n: number });
-		});
-		const stop = watchCounts(t.deps.db, t.deps.broker, 10);
-		t.deps.broker.publish(`ws:${open}`, "entity.changed", { workspaceId: open, entityId: "x", kind: "studio.showcase", event: "component.set" });
-		t.deps.broker.publish(`ws:${open}`, "entity.changed", { workspaceId: open, entityId: "y", kind: "notes.note", event: "component.set" });
-		await new Promise((r) => setTimeout(r, 80));
-		stop();
-		untap();
-		expect(seen.every((v) => v.app === "studio")).toBe(true);
-		expect(Object.fromEntries(seen.map((v) => [v.view, v.n]))).toEqual({ "": 3, new: 2, review: 1 });
 	});
 });

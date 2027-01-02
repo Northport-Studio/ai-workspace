@@ -38,15 +38,15 @@ goes to the Yard team", not what an instance admin sees.
 
 ```markdown
 ---
-title: The canvas
-slug: features/canvas
-description: Blocks, selection, groups and moving around the canvas.
+title: Docs
+slug: features/docs
+description: Write together, with agents, in one live document.
 section: How-to
 group: Plan in docs
 order: 1
 updated: 2026-10-03
 covers:
-  - apps/web/src/lib/canvas/**
+  - apps/web/src/lib/docs/**
 ---
 ```
 
@@ -59,7 +59,7 @@ list; a heading gets an id from its text, or an explicit one with
 `## Groups {#groups}`.
 
 Link to another page by its file, relative to this one:
-`[the canvas](../features/canvas.md#groups)`. A link to a page that does not
+`[Docs](../features/docs.md#groups)`. A link to a page that does not
 exist fails the build.
 
 Code blocks next to each other that each name a tab after the language
@@ -80,7 +80,7 @@ The demos run on sample data in the page; `desktop-downloads` is live, the
 desktop app's downloads read from this Yard's public releases:
 
 ````markdown
-```demo canvas-select
+```demo desktop-downloads
 ```
 ````
 

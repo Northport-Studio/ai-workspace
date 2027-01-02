@@ -1,11 +1,12 @@
 /**
  * The Runs overview (W41, `/[org]/[scope]/runs`): the range and kind filters, the KPI tiles (`KpisState`), the recent
- * runs, the machines, the failure diagnoses, the person's pins and the saved runs views. Made by the route's page, it
+ * runs, the machines, the failure diagnoses and the saved runs views. Made by the route's page, it
  * follows `run.started` / `run.ended` on the org's channel and reads again, a little after a burst.
  */
-import type { MachineRow, Pin, Run, RunKind, RunMinutes, RunStatus, SavedView } from "@yard/shared/contract";
+import type { MachineRow, Run, RunKind, RunKpis, RunMinutes, RunStatus, SavedView } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import { diagnosed, filterKinds, KIND_LABEL, periodOf, quietSpans, todayOf, viewQueryOf, type RangeDays, type TileId } from "./kpis.ts";
 import { KpisState } from "./kpis.svelte.ts";
 import type { MachineLoad, RunsApi } from "./runs-api.ts";
@@ -25,11 +26,20 @@ export interface OverviewArgs {
 
 const RECENT = 12;
 
+/** What the page showed of one range and place, for the next time it is opened. */
+interface Shown {
+	runs: Run[];
+	complete: boolean;
+	machines: MachineRow[];
+	views: SavedView[];
+	kpis: RunKpis | null;
+}
+
 export class RunsOverview {
 	runs = $state.raw<Run[]>([]);
 	machines = $state.raw<MachineRow[]>([]);
 	views = $state.raw<SavedView[]>([]);
-	pins = $state.raw<Pin[]>([]);
+
 	/** Diagnoses dismissed on this visit. */
 	dismissed = $state.raw<ReadonlySet<string>>(new Set());
 	/** The tile that filters the recent runs, if one was clicked. */
@@ -49,12 +59,16 @@ export class RunsOverview {
 	expanded = $state(false);
 	readonly kpis: KpisState;
 	#seq = 0;
+	/** The range and place on screen (`recall`'s key). */
+	#shown = "";
 	#timer: ReturnType<typeof setTimeout> | null = null;
 
 	constructor(
 		private readonly http: RunsApi,
 		private readonly args: () => OverviewArgs,
 		private readonly now: () => Date = () => new Date(),
+		/** Starts from what this range showed last time (`recall`): on in the app. */
+		private readonly keep = false,
 	) {
 		this.kpis = new KpisState(http, args, now);
 	}
@@ -93,12 +107,15 @@ export class RunsOverview {
 		const { org, project, days, where, admin } = this.args();
 		if (!org) return;
 		const seq = ++this.#seq;
+		const key = `runs-overview:${org}|${project}|${days}|${where}`;
+		const before = this.keep && key !== this.#shown ? recall<Shown>(key) : undefined;
+		if (before) [this.runs, this.complete, this.machines, this.views, this.kpis.answer, this.kpis.loaded, this.loaded] = [before.runs, before.complete, before.machines, before.views, before.kpis, true, true];
+		this.#shown = key;
 		const query = { ...periodOf(days, this.now()), ...(project ? { project } : {}), ...(where ? { machine: where } : {}), limit: 100 };
-		const [runs, machines, views, pins, , minutes] = await Promise.allSettled([
+		const [runs, machines, views, , minutes] = await Promise.allSettled([
 			this.http.runs(org, query),
 			this.http.machines(org),
 			this.http.views(org, project),
-			this.http.pins(org),
 			this.kpis.load(),
 			admin && this.http.minutes ? this.http.minutes(org) : Promise.resolve(null),
 		]);
@@ -112,8 +129,8 @@ export class RunsOverview {
 		} else this.error = errorText(runs.reason);
 		if (machines.status === "fulfilled") this.machines = machines.value;
 		if (views.status === "fulfilled") this.views = views.value;
-		if (pins.status === "fulfilled") this.pins = [...pins.value].sort((a, b) => a.position - b.position);
 		this.loaded = true;
+		if (this.keep && !this.error) remember(key, { runs: this.runs, complete: this.complete, machines: this.machines, views: this.views, kpis: this.kpis.answer } satisfies Shown);
 		this.updatedAt = this.now().getTime();
 	}
 
@@ -122,7 +139,7 @@ export class RunsOverview {
 		const read = this.http.load;
 		if (!read) return;
 		const online = machines.filter((m) => m.online && m.kind !== "phone").slice(0, 5);
-		const got = await Promise.allSettled(online.map((m) => read(org, m.id)));
+		const got = await Promise.allSettled(online.map((m) => read(org, m)));
 		if (seq !== this.#seq) return;
 		const loads = new Map<string, MachineLoad>();
 		got.forEach((g, i) => {
@@ -133,7 +150,13 @@ export class RunsOverview {
 
 	/** Follows the org's runs; returns the stop. */
 	watch(orgId: string): () => void {
-		const off = subscribeTopic("org", orgId, ["run.started", "run.ended"], () => this.#soon(), { onReady: () => this.#soon() });
+		// The channel opening the first time says nothing new: the page reads on its own. Opening again, it missed some.
+		let opened = false;
+		const onReady = () => {
+			if (opened) this.#soon();
+			opened = true;
+		};
+		const off = subscribeTopic("org", orgId, ["run.started", "run.ended"], () => this.#soon(), { onReady });
 		return () => {
 			off();
 			if (this.#timer) clearTimeout(this.#timer);

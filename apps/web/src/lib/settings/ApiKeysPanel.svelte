@@ -1,27 +1,28 @@
 <script lang="ts">
-	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingsHeading, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
+	import { ApiKeySecret, Banner, Button, Checkbox, ConfirmDialog, DialogBody, DialogFooter, DialogHeader, EmptyState, Modal, Select, SettingRow, Skeleton, Status, TextField } from "@yard/shared/ui";
 	import { EXPIRY_OPTIONS, GRACE_OPTIONS, SCOPE_INFO } from "#lib/format/api-keys.ts";
 	import type { ApiKeysState } from "#lib/state/api-keys.svelte.ts";
 	import { apiKeysPanel } from "./api-keys-panel.svelte.ts";
 
 	interface Props {
 		keys: ApiKeysState;
-		/** "personal" on Account, "organization" in an org's settings. */
+		/** The part of Settings › API keys: yours, or the org's. */
 		kind: "personal" | "organization";
-		description: string;
+		title: string;
+		hint: string;
 	}
 
-	let { keys, kind, description }: Props = $props();
+	let { keys, kind, title, hint }: Props = $props();
 
 	const { meta, copySecret } = apiKeysPanel(() => ({ keys, kind }));
 </script>
 
 <div class="contents" data-api-keys={kind}>
-	<SettingsHeading first title="API keys" {description}>
-		{#snippet aside()}
-			<Button variant="secondary" size="sm" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>Create key</Button>
-		{/snippet}
-	</SettingsHeading>
+	<div class="p-setgroup-head">
+		<h2>{title}</h2>
+		<span class="p-c3">{hint}</span>
+		<Button class="p-ml-auto" size="sm" icon="plus" disabled={keys.busy !== null} onclick={() => keys.openCreate()}>Create key</Button>
+	</div>
 
 	{#if keys.revealed}
 		<ApiKeySecret name={keys.revealed.name} secret={keys.revealed.secret} graceUntil={keys.revealed.graceUntil} oncopy={copySecret} ondone={() => (keys.revealed = null)} />

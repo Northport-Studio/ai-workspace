@@ -4,6 +4,7 @@
  */
 import type { Project } from "@yard/shared/contract";
 import { errorText } from "#lib/format/nav.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import { filesApi } from "./client.ts";
 import { projectOfScope } from "./scope.ts";
 
@@ -27,8 +28,12 @@ export class ScopeProjects {
 		const org = this.orgId();
 		if (!org) return;
 		const seq = ++this.#seq;
+		const key = this.read === filesApi.projects ? `scope-projects:${org}` : null;
+		const before = key && !this.loaded ? recall<Project[]>(key) : undefined;
+		if (before) [this.projects, this.loaded] = [before, true];
 		try {
 			const projects = await this.read(org);
+			if (key) remember(key, projects);
 			if (seq !== this.#seq) return;
 			this.projects = projects;
 			this.error = null;

@@ -40,13 +40,20 @@ export function clock(seconds: number): string {
 	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Where a prototype comment is, in words: "0:12 in round 2", "pin on screen `s1` (40%, 25%) at 0:12 in round 3". */
+/**
+ * Where a prototype comment is, in words: "screen `s1` in round 2", "pin on screen `s1` (40%, 25%) in round 3",
+ * "area on screen `s1` (40%, 25% to 60%, 50%) in round 3"; an older one's moment too ("0:12 in round 2").
+ */
 export function placeOf(anchor: CommentAnchor): string {
 	const round = "round" in anchor && anchor.round ? ` in round ${anchor.round}` : "";
 	if (anchor.kind === "time") return `${clock(anchor.at)}${anchor.end !== undefined ? `–${clock(anchor.end)}` : ""}${round}`;
 	if (anchor.kind === "frame") {
-		const point = anchor.x !== undefined && anchor.y !== undefined ? ` (${Math.round(anchor.x * 100)}%, ${Math.round(anchor.y * 100)}%)` : "";
-		return `pin on screen \`${anchor.frameId}\`${point}${anchor.at !== undefined ? ` at ${clock(anchor.at)}` : ""}${round}`;
+		const { x, y, w, h } = anchor;
+		const at = (px: number, py: number) => `${Math.round(px * 100)}%, ${Math.round(py * 100)}%`;
+		const moment = `${anchor.at !== undefined ? ` at ${clock(anchor.at)}` : ""}${round}`;
+		if (x === undefined || y === undefined) return `screen \`${anchor.frameId}\`${moment}`;
+		if (w && h) return `area on screen \`${anchor.frameId}\` (${at(x, y)} to ${at(x + w, y + h)})${moment}`;
+		return `pin on screen \`${anchor.frameId}\` (${at(x, y)})${moment}`;
 	}
 	return "the prototype";
 }
@@ -62,9 +69,9 @@ export interface ProtoNote {
 /** The instructions for the next round, from the comments still open. */
 export function refineInstructions(proto: { title: string; path: string }, round: number, notes: ProtoNote[], prompt?: string): string {
 	return [
-		`Refine the prototype "${proto.title}" (\`${proto.path}\`): add round ${round + 1} after round ${round}.`,
+		`Refine the prototype "${proto.title}" (\`${proto.path}\`): add its next round, starting from round ${round}.`,
 		"",
-		`Edit \`${proto.path}/prototype.json\` (yard/proto@2): append a round numbered ${round + 1}, keep the earlier rounds as they are, and put the new screens' files in the bundle.`,
+		`Edit \`${proto.path}/prototype.json\` (yard/proto@2): append a round numbered one above the highest there (round ${round} may not be the last), keep every round it has as it is, and put the new screens' files in the bundle.`,
 		"Fill the round's `changes`: what changed and why (naming the screens), and what was kept as it was.",
 		...(prompt?.trim() ? ["", prompt.trim()] : []),
 		"",
@@ -120,8 +127,9 @@ export function registerPrototypeRoutes(v1: App, deps: AppDeps): void {
 		const round = body.round ?? Math.max(1, latest);
 		const proto = { title: row.title ?? row.path.slice(row.path.lastIndexOf("/") + 1).replace(/\.yproto$/, ""), path: row.path };
 		const result = await agentItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, scope.auth.user, {
-			title: kind === "refine" ? `Refine ${proto.title}: round ${round + 1}` : `Implement ${proto.title} (round ${round})`,
+			title: kind === "refine" ? `Refine ${proto.title} (from round ${round})` : `Implement ${proto.title} (round ${round})`,
 			body: kind === "refine" ? refineInstructions(proto, round, notes, body.prompt) : implementInstructions(proto, round, notes, body.prompt),
+			...(kind === "refine" ? { makes: "prototype" as const } : {}),
 			start: { agentAccountId: body.agentAccountId ?? null, planFirst: false, mode: "work", runOn: body.runOn ?? null },
 		});
 		const itemObject = await ensureObject(db, { kind: "item", refId: result.itemId, orgId: scope.org.id, projectId: scope.workspace.id, title: result.title });

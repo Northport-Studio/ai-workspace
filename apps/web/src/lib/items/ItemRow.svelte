@@ -1,10 +1,11 @@
 <script lang="ts">
 	/*
-	 * One item in the list (step W6, round 3): the agent's mark (or the person's), the key and title, and under them
-	 * what the agent does now with its progress, or why it waits; at the end its diff or the one action it waits on
-	 * (Review, Answer, Approve). Queued and planned rows are one line, with their place in the queue or "no agent yet"
-	 * and an inline Start work. A click opens the split detail (⌘/⇧ select), the checkbox selects, and it drags as an
-	 * item, so it can be dropped on a link zone or another app.
+	 * One item in the list: a line of fixed columns, the same on every row whatever its title: select, status, key,
+	 * title (cut when long), its state in plain words, the agent or person on it, the diff, the one thing to do (Review,
+	 * Answer, Approve, or Start while nobody works on it), priority and when it changed. What its agent does right now is
+	 * the state's tooltip, so a row never grows or reflows while it is looked at. A narrow list folds columns from the
+	 * least needed; a phone gives the title the row and puts the key, state and time under it. A click opens the split
+	 * detail (⌘/⇧ select), the checkbox selects, a right-click has the item's actions, and it drags as an item.
 	 *
 	 * A grid row with Pane's row look, not Pane's Row (an option): the checkbox, the action and the inline Start work
 	 * are controls of their own, which an option may not hold. The list is a grid (ItemsList): the checked rows are its
@@ -12,10 +13,10 @@
 	 */
 	import type { Snippet } from "svelte";
 	import type { ItemSummary } from "@yard/shared/contract";
-	import { AgentMark, agentMarkFor, agentName, Avatar, Badge, Button, Icon, IconButton, Progress, setItemDrag } from "@yard/shared/ui";
+	import { AgentMark, agentMarkFor, agentName, Avatar, Button, Icon, IconButton, setItemDrag } from "@yard/shared/ui";
 	import ItemMarks from "./ItemMarks.svelte";
 	import ItemStatusIcon from "./ItemStatusIcon.svelte";
-	import { agentBadge, itemEntity, PRIORITY_MARKS, runLabel, shortAgo } from "./format.ts";
+	import { itemEntity, PRIORITY_MARKS, runLabel, shortAgo, stateWords, STATUS_MARKS } from "./format.ts";
 	import type { RowWork } from "./row-work.ts";
 	import type { ItemTab } from "./tabs.ts";
 
@@ -24,13 +25,16 @@
 		selected?: boolean;
 		focused?: boolean;
 		checked?: boolean;
+		/** It left this view since the list was read: shown dimmed until the list is arranged again. */
+		left?: boolean;
 		now?: number;
-		/** What its work says (`row-work.ts`); without it the row is one line. */
+		/** What its work says (`row-work.ts`). */
 		work?: RowWork | null;
 		/** The person it is assigned to, by name. */
 		assignee?: string | null;
 		onpress: (event: MouseEvent) => void;
 		oncheck: (checked: boolean) => void;
+		onmenu?: (event: MouseEvent) => void;
 		/** The row's action (Review, Answer, Approve): opens the item on that tab. */
 		onaction?: (tab: ItemTab) => void;
 		/** Inline Start work (W7): the list's `StartWork`, shown on the row while it is not worked on. */
@@ -39,17 +43,15 @@
 		onstart?: () => void;
 	}
 
-	let { item, selected = false, focused = false, checked = false, now, work = null, assignee = null, onpress, oncheck, onaction, start, onstart }: Props = $props();
+	let { item, selected = false, focused = false, checked = false, left = false, now, work = null, assignee = null, onpress, oncheck, onmenu, onaction, start, onstart }: Props = $props();
 
-	const agent = $derived(agentBadge(item.agentState));
 	const priority = $derived(PRIORITY_MARKS[item.priority]);
 	const entity = $derived(itemEntity(item));
 	const mark = $derived(work?.provider ? agentMarkFor(work.provider) : null);
-	/** Two lines while there is something to say under the title; queued and planned rows are one. */
-	const multi = $derived(!!work?.step || work?.progress != null);
-	/** "run #1201 · gpu-box": its latest run and where it ran. */
-	const run = $derived(runLabel(item.run));
-	const startable = $derived(!agent && item.status !== "done" && item.status !== "agents_working" && !item.deletedAt);
+	const state = $derived(left ? "Left this view" : (work?.state ?? stateWords(item)));
+	/** What it does now and its latest run ("run #1201 · gpu-box"): the state's tooltip. */
+	const more = $derived([work?.step ?? work?.note, runLabel(item.run)].filter(Boolean).join(" · "));
+	const startable = $derived((item.status === "planned" || item.status === "needs_you") && !work?.action && !item.agentState && !item.deletedAt && !left);
 
 	function dragstart(event: DragEvent) {
 		const label = `${item.key} ${item.title}`;
@@ -60,7 +62,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events (the list handles the keys) -->
 <div
-	class={["p-row", { multi, "is-selected": selected, "is-checked": checked, "is-cursor": focused && !selected }]}
+	class={["p-row", { "is-selected": selected, "is-checked": checked, "is-cursor": focused && !selected, left }]}
 	role="row"
 	aria-selected={checked}
 	aria-current={selected || undefined}
@@ -70,127 +72,152 @@
 	data-id={`item-${item.key}`}
 	draggable="true"
 	onclick={onpress}
+	oncontextmenu={onmenu}
 	ondragstart={dragstart}
 	data-item-row={item.key}
 >
-	<span class="cell" role="gridcell">
+	<span class="check" role="gridcell">
 		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 		<label class="p-check" onclick={(e) => e.stopPropagation()}>
 			<input type="checkbox" {checked} aria-label={`Select ${item.key}`} onchange={(e) => oncheck(e.currentTarget.checked)} /><span class="p-box"></span>
 		</label>
 	</span>
-	<span class="lead" role="gridcell">
-		{#if mark}<AgentMark {...mark} size={multi ? "md" : "sm"} title={agentName(work!.provider!)} />
-		{:else if assignee}<Avatar name={assignee} size={multi ? 28 : 20} />
-		{:else}<ItemStatusIcon status={item.status} />{/if}
+	<span class="status" role="gridcell"><ItemStatusIcon status={item.status} /></span>
+	<span class="key p-mono p-c3" role="gridcell">{item.key}</span>
+	<span class="title" role="gridcell">
+		<span class="text" class:gone={!!item.deletedAt} title={item.title}>{item.title}</span>
+		<ItemMarks {item} />
 	</span>
-	<span class="main p-row-main" role="gridcell">
-		<span class="p-row-line">
-			{#if mark || assignee}<ItemStatusIcon status={item.status} />{/if}
-			<span class="key p-mono p-c3">{item.key}</span>
-			<span class="title p-ell" class:gone={!!item.deletedAt}>{item.title}</span>
-			<ItemMarks {item} />
-			{#if !multi && work?.note}<span class="note p-c3" data-item-row-note>{work.note}</span>
-			{:else if !multi && run}<span class="note p-c3" data-item-row-run>{run}</span>{/if}
-		</span>
-		{#if multi}
-			<span class="p-row-line step p-c3" data-item-row-step>
-				{#if work?.step}<span class="p-ell">{work.step}</span>{/if}
-				{#if run}<span class="run p-num" data-item-row-run>{run}</span>{/if}
-				{#if work?.progress != null}<Progress value={work.progress} label={`${item.key} progress`} class="bar" />{/if}
-				<span class="when p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>
-			</span>
-		{/if}
+	<span class={["state", STATUS_MARKS[item.status].tone]} role="gridcell" title={more || undefined} data-item-row-state>{state}</span>
+	<span class="who" role="gridcell">
+		{#if mark}<AgentMark {...mark} size="sm" title={agentName(work!.provider!)} />
+		{:else if assignee}<Avatar name={assignee} size={20} />{/if}
 	</span>
-	<span class="end" role="gridcell">
-		{#if work?.action && onaction}
-			<Button size="sm" variant={work.action.primary ? "primary" : "secondary"} onclick={(e: MouseEvent) => { e.stopPropagation(); onaction(work!.action!.tab); }} data-item-row-action={work.action.label}>{work.action.label}</Button>
-		{/if}
-		{#if start && startable}
-			<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-			<span class="start" onclick={(e) => e.stopPropagation()} data-item-row-start>{@render start()}</span>
-		{/if}
-		{#if onstart && startable}
-			<!-- An icon on a phone (its name is its label): the title keeps the row's width. -->
-			<span class="start-phone"><IconButton label={`Start ${item.key}`} variant="outline" size={44} onclick={(e: MouseEvent) => { e.stopPropagation(); onstart(); }} data-item-row-start-phone><Icon name="play" class="p-i" /></IconButton></span>
-		{/if}
+	<span class="diff" role="gridcell">
 		{#if work?.diff}<span class="p-diffstat" title={`${work.diff.additions} added, ${work.diff.deletions} removed`}><b class="add">+{work.diff.additions}</b><b class="del">−{work.diff.deletions}</b></span>{/if}
-		{#if agent && !work?.action && !multi}<Badge tone={agent.tone === "neutral" ? "neutral" : agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
-		{#if priority.icon}<span class={["prio", priority.tone]} title={priority.label}><Icon name={priority.icon} size={14} label={priority.label} /></span>{/if}
-		{#if !multi}<span class="when p-c3 p-num" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>{/if}
 	</span>
+	<span class="act" role="gridcell">
+		{#if work?.action && onaction && !left}
+			<Button size="sm" variant={work.action.primary ? "primary" : "secondary"} onclick={(e: MouseEvent) => { e.stopPropagation(); onaction(work!.action!.tab); }} data-item-row-action={work.action.label}>{work.action.label}</Button>
+		{:else if startable}
+			{#if start}
+				<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+				<span class="start" onclick={(e) => e.stopPropagation()} data-item-row-start>{@render start()}</span>
+			{/if}
+			{#if onstart}
+				<!-- An icon on a phone (its name is its label): the title keeps the row's width. -->
+				<span class="start-phone"><IconButton label={`Start ${item.key}`} variant="outline" size={44} onclick={(e: MouseEvent) => { e.stopPropagation(); onstart(); }} data-item-row-start-phone><Icon name="play" class="p-i" /></IconButton></span>
+			{/if}
+		{/if}
+	</span>
+	<span class={["prio", priority.tone]} role="gridcell" title={priority.label}>{#if priority.icon}<Icon name={priority.icon} size={14} label={priority.label} />{/if}</span>
+	<span class="when p-c3 p-num" role="gridcell" title={item.updatedAt}>{shortAgo(item.updatedAt, now)}</span>
 </div>
 
 <style>
-	.cell,
-	.lead {
-		display: inline-flex;
-		flex: none;
+	.p-row {
+		display: grid;
+		grid-template-columns: 18px 18px 72px minmax(0, 1fr) 176px 22px 92px 84px 16px 52px;
+		grid-template-areas: "check status key title state who diff act prio when";
 		align-items: center;
+		column-gap: var(--s2);
+		height: 34px;
 	}
-	.main {
+	.p-row > span {
 		display: flex;
-		flex: 1;
-		flex-direction: column;
-		gap: 2px;
+		align-items: center;
 		min-width: 0;
 	}
-	.main > .p-row-line:first-child {
-		gap: var(--s2);
+	.check {
+		grid-area: check;
 	}
-	.end {
-		display: flex;
-		flex: none;
-		align-items: center;
-		gap: var(--s2);
+	.status {
+		grid-area: status;
 	}
 	.key {
-		flex: none;
-		min-width: 5.5em;
+		grid-area: key;
+		overflow: hidden;
 		font-size: var(--text-sm);
+		white-space: nowrap;
 	}
-	@media (max-width: 640px) {
-		.key {
-			min-width: 4em;
-		}
-	}
-	/* It keeps a few letters however narrow the list: the end folds first (below). */
 	.title {
-		flex: 1;
-		min-width: 4em;
+		grid-area: title;
+		gap: var(--s2);
+		overflow: hidden;
 	}
-	.title.gone {
+	.title :global(.label),
+	.title :global(.wk-blocked) {
+		flex: none;
+	}
+	.text {
+		overflow: hidden;
+		min-width: 4em;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.text.gone {
 		color: var(--text-3);
 		text-decoration: line-through;
 	}
-	.note {
-		flex: none;
+	.p-row > .state {
+		display: block;
+		grid-area: state;
+		overflow: hidden;
+		color: var(--text-2);
 		font-size: var(--text-sm);
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
-	.step {
+	.p-row.is-selected > .state {
+		color: inherit;
+	}
+	.p-row:not(.is-selected) > .state.warning {
+		color: var(--warning-text);
+	}
+	.p-row:not(.is-selected) > .state.accent {
+		color: var(--accent-text);
+	}
+	.p-row > .who {
+		grid-area: who;
+		justify-content: center;
+	}
+	.p-row > .diff {
+		grid-area: diff;
+		justify-content: flex-end;
+		overflow: hidden;
+	}
+	.p-row > .act {
+		grid-area: act;
+		justify-content: flex-end;
+	}
+	.prio {
+		grid-area: prio;
+		color: var(--text-3);
+	}
+	.prio.warning {
+		color: var(--warning);
+	}
+	.prio.danger {
+		color: var(--danger);
+	}
+	.p-row > .when {
+		grid-area: when;
+		justify-content: flex-end;
 		font-size: var(--text-sm);
+		white-space: nowrap;
 	}
-	.run {
-		flex: none;
+	.left > :not(.check) {
+		opacity: 0.5;
 	}
-	.main :global(.label) {
-		flex: none;
-	}
-	@container items-list (max-width: 460px) {
-		.main :global(.label),
-		.main :global(.wk-blocked) {
-			display: none;
-		}
-	}
-	.step :global(.bar) {
-		flex: none;
-		width: 72px;
-	}
-	/* Hidden, it takes no press: a tap on the row opens the item, not Start. */
+	/* Its name is its label and tooltip; hidden, it takes no press: a tap on the row opens the item, not Start. */
 	.start {
 		display: inline-flex;
 		opacity: 0;
 		pointer-events: none;
+	}
+	.start :global(.p-startwork .p-sw-text),
+	.start :global(.p-startwork .p-acct) {
+		display: none;
 	}
 	[data-item-row]:hover .start,
 	[data-item-row]:focus-within .start,
@@ -205,39 +232,51 @@
 	.start-phone {
 		display: none;
 	}
-	/*
-	 * A narrow list (beside the detail on a tablet or a small laptop): the title always shows. Start work folds to its
-	 * icon and caret (its name stays its label and tooltip), then the "no agent yet" note and the time go.
-	 */
+	/* A narrow list (beside the detail, a small laptop): the diff and the time go, then the agent, then the state's words. */
+	@container items-list (max-width: 860px) {
+		.p-row {
+			grid-template-columns: 18px 18px 72px minmax(0, 1fr) 148px 22px 84px 16px;
+			grid-template-areas: "check status key title state who act prio";
+		}
+		.p-row > .diff,
+		.p-row > .when {
+			display: none;
+		}
+	}
 	@container items-list (max-width: 620px) {
-		.start :global(.p-startwork .p-sw-text),
-		.start :global(.p-startwork .p-acct) {
+		.p-row {
+			grid-template-columns: 18px 18px 64px minmax(0, 1fr) 120px 84px;
+			grid-template-areas: "check status key title state act";
+		}
+		.p-row > .who,
+		.p-row > .prio,
+		.title :global(.label),
+		.title :global(.wk-blocked) {
 			display: none;
 		}
 	}
-	@container items-list (max-width: 460px) {
-		.note {
+	@container items-list (max-width: 480px) {
+		.p-row {
+			grid-template-columns: 18px 18px 64px minmax(0, 1fr) 84px;
+			grid-template-areas: "check status key title act";
+		}
+		.p-row > .state {
 			display: none;
 		}
 	}
-	@container items-list (max-width: 360px) {
-		.end > .when {
-			display: none;
-		}
-	}
-	/* A phone has no hover and too little width: its Start is a button that opens the Start work sheet. */
+	/* A phone: the title over the key, the state and the time; Start is a button that opens the Start work sheet. */
 	@media (max-width: 640px) {
-		.start {
-			display: none;
+		.p-row {
+			grid-template-columns: 24px 18px max-content minmax(0, 1fr) auto;
+			grid-template-areas: "check status title title act" "check status key state act";
+			row-gap: 2px;
+			height: auto;
+			padding-block: var(--s1);
 		}
-		.start-phone {
-			display: inline-flex;
+		.p-row > .state {
+			display: block;
 		}
-		.step :global(.bar) {
-			display: none;
-		}
-		/* A phone's title gets the row: it wraps to two lines before it cuts, and the "no agent yet" note goes. */
-		.title {
+		.text {
 			display: -webkit-box;
 			-webkit-box-orient: vertical;
 			-webkit-line-clamp: 2;
@@ -245,24 +284,11 @@
 			white-space: normal;
 			overflow-wrap: anywhere;
 		}
-		.note {
+		.start {
 			display: none;
 		}
-	}
-	.prio {
-		display: inline-flex;
-		color: var(--text-3);
-	}
-	.prio.warning {
-		color: var(--warning);
-	}
-	.prio.danger {
-		color: var(--danger);
-	}
-	.when {
-		flex: none;
-		min-width: 3em;
-		font-size: var(--text-sm);
-		text-align: right;
+		.start-phone {
+			display: inline-flex;
+		}
 	}
 </style>

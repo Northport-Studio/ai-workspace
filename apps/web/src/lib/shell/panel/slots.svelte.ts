@@ -6,7 +6,7 @@
 import { getContext, setContext, untrack, type Snippet } from "svelte";
 import type { IconName } from "@yard/shared/ui/icons.ts";
 
-export type ChromeSlot = "topbar.action" | "panel.tab" | "statusbar.item" | "sidebar.section" | "sidebar.foot" | "topbar.head";
+export type ChromeSlot = "topbar.action" | "panel.tab" | "statusbar.item" | "sidebar.section" | "sidebar.foot";
 
 /** A button in the top bar, before Share. */
 export interface TopbarAction {
@@ -63,17 +63,21 @@ export interface ChromeEntries {
 	items?: StatusbarItem[];
 	/** The app's own sidebar groups, after its views. */
 	sections?: SidebarSection[];
+	/**
+	 * The app's own list (Chat's conversations, Docs' tree, the settings sections), drawn in the sidebar in place of the
+	 * app's views: one column of navigation, never a second one beside it. Not for a phone, where the sidebar is a drawer.
+	 */
+	side?: Snippet | null;
 	/** Rows at the sidebar's foot (`.p-side-foot`): "Open folder", "Sources and rules". */
 	foot?: SidebarRow[];
-	/** The page head's own part, beside the crumbs: a title count, List/Board segments. */
-	head?: Snippet | null;
+
 	/** The git branch the page is on (a worktree, a repo), for the status bar. */
 	branch?: string | null;
 	/** The page's own name (a thread's, a run's), for a phone's top bar below an app's page; its object's title when unset. */
 	title?: string | null;
 }
 
-type Entries = Required<Omit<ChromeEntries, "head" | "branch" | "title">> & { head: Snippet | null; branch: string | null; title: string | null };
+type Entries = Required<Omit<ChromeEntries, "side" | "branch" | "title">> & { side: Snippet | null; branch: string | null; title: string | null };
 
 export class ChromeSlots {
 	#by = $state.raw<Record<string, Entries>>({});
@@ -98,6 +102,15 @@ export class ChromeSlots {
 		return Object.values(this.#by).flatMap((e) => e.foot);
 	}
 
+	/** The last source's own list for the sidebar. */
+	get side(): Snippet | null {
+		return (
+			Object.values(this.#by)
+				.map((e) => e.side)
+				.findLast((s) => s !== null) ?? null
+		);
+	}
+
 	/** The last source's branch. */
 	get branch(): string | null {
 		return (
@@ -116,18 +129,10 @@ export class ChromeSlots {
 		);
 	}
 
-	/** The last source's head part: one page fills the head at a time. */
-	get head(): Snippet | null {
-		return (
-			Object.values(this.#by)
-				.map((e) => e.head)
-				.findLast((h) => h !== null) ?? null
-		);
-	}
 
 	/** Puts `source`'s entries in, in place of what it gave before. Returns the take-back. */
 	set(source: string, entries: ChromeEntries): () => void {
-		const mine: Entries = { actions: entries.actions ?? [], tabs: entries.tabs ?? [], items: entries.items ?? [], sections: entries.sections ?? [], foot: entries.foot ?? [], head: entries.head ?? null, branch: entries.branch ?? null, title: entries.title ?? null };
+		const mine: Entries = { actions: entries.actions ?? [], tabs: entries.tabs ?? [], items: entries.items ?? [], sections: entries.sections ?? [], foot: entries.foot ?? [], side: entries.side ?? null, branch: entries.branch ?? null, title: entries.title ?? null };
 		this.#by = { ...this.#by, [source]: mine };
 		return () => {
 			if (this.#by[source] !== mine) return;

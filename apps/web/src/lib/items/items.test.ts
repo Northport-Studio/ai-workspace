@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import type { Item, ItemList, ItemStoredStatus, ItemSummary } from "@yard/shared/contract";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { BoardState } from "./board.svelte.ts";
+import { forget } from "#lib/state/recall.ts";
 import { statusAfterMove } from "./format.ts";
+import { itemMenu } from "./item-menu.ts";
 import { ItemsListState, type ItemsDeps } from "./items.svelte.ts";
 
 function row(n: number, over: Partial<ItemSummary> = {}): ItemSummary {
@@ -76,6 +78,76 @@ function setup(rows: ItemSummary[], opts: { failMove?: boolean } = {}) {
 }
 
 const key = (k: string, more: Partial<KeyboardEvent> = {}) => ({ key: k, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...more });
+
+describe("live changes", () => {
+	const groupsOf = (list: ItemsListState) => list.groups.map((g) => [g.id, g.items.map((i) => i.key), g.count]);
+
+	test("a row is brought up to date where it stands; Update order moves it", async () => {
+		forget();
+		const { list, store } = setup([row(1), row(2)]);
+		await list.load();
+		const before = groupsOf(list);
+		store.set("i2", row(2, { status: "needs_you", statusReason: "review" }));
+		store.set("i3", row(3));
+		await list.refresh();
+		expect(groupsOf(list)).toEqual(before);
+		expect(list.byKey("ACME-2")?.statusReason).toBe("review");
+		expect(list.held).toBe(2); // one moved, one new
+		list.arrange();
+		expect(list.groups.map((g) => [g.id, g.items.map((i) => i.key)])).toEqual([["needs_you", ["ACME-2"]], ["planned", ["ACME-1", "ACME-3"]]]);
+		expect(list.held).toBe(0);
+	});
+
+	test("a row that is gone stays, marked, until the list is arranged", async () => {
+		forget();
+		const { list, store } = setup([row(1), row(2)]);
+		await list.load();
+		store.delete("i1");
+		await list.refresh();
+		expect(list.items.map((i) => i.key)).toEqual(["ACME-1", "ACME-2"]);
+		expect([...list.left]).toEqual(["i1"]);
+		list.arrange();
+		expect(list.items.map((i) => i.key)).toEqual(["ACME-2"]);
+	});
+
+	test("the person's own act, and the board, show a row where it belongs at once", async () => {
+		forget();
+		const { list, store } = setup([row(1), row(2)]);
+		await list.load();
+		store.set("i2", row(2, { status: "agents_working", statusReason: "running" }));
+		await list.refresh(["i2"]);
+		expect(list.groups.find((g) => g.id === "agents_working")?.items.map((i) => i.key)).toEqual(["ACME-2"]);
+		expect(list.held).toBe(0);
+		await list.move(["ACME-1"], "done");
+		expect(list.groups.find((g) => g.id === "done")?.count).toBe(1);
+		list.holds = false;
+		store.set("i2", row(2, { status: "needs_you", statusReason: "review" }));
+		await list.refresh();
+		expect(list.held).toBe(0);
+		expect(list.groups.some((g) => g.id === "needs_you")).toBe(true);
+	});
+
+	test("coming back shows what the view showed last, before the answer", async () => {
+		forget();
+		const first = setup([row(1)]);
+		await first.list.load();
+		const again = setup([row(1), row(2)]);
+		const loading = again.list.load();
+		expect(again.list.loaded).toBe(true);
+		expect(again.list.items.map((i) => i.key)).toEqual(["ACME-1"]);
+		await loading;
+		expect(again.list.items.map((i) => i.key)).toEqual(["ACME-1", "ACME-2"]);
+	});
+});
+
+describe("the right-click menu", () => {
+	const ids = (r: ItemSummary, on = {}) => itemMenu(r, on).filter((m) => !m.separator).map((m) => m.id);
+	test("offers what the item can do now", () => {
+		expect(ids(row(1), { split: true, start: true, select: true })).toEqual(["open", "page", "tab", "start", "select", "done", "copy-link", "copy-key", "delete"]);
+		expect(ids(row(1, { status: "done", statusOverride: "done" }))).toEqual(["open", "tab", "derived", "copy-link", "copy-key", "delete"]);
+		expect(ids(row(1, { deletedAt: "2026-03-02T00:00:00Z" }), { start: true })).toEqual(["open", "tab", "copy-link", "copy-key"]);
+	});
+});
 
 describe("the items list", () => {
 	test("groups rows in status order and walks them with J/K", async () => {
@@ -201,7 +273,7 @@ describe("the board", () => {
 	test("the roster names each card's agent and fills the agents strip", async () => {
 		const { list } = setup([row(1, { status: "agents_working" })]);
 		await list.load();
-		const run = { id: "r1", number: 7, kind: "agent", sourceTable: "x", sourceId: "x", projectId: "p1", itemId: "i1", title: "t", status: "running", agentAccountId: "a1", startedBy: null, machineId: "m1", location: "local", queuedAt: null, startedAt: new Date().toISOString(), endedAt: null, durationMs: null, testsPassed: 3, testsFailed: 2, costCents: null, tokensIn: null, tokensOut: null, diagnosis: null } as const;
+		const run = { id: "r1", number: 7, kind: "agent", sourceTable: "x", sourceId: "x", projectId: "p1", itemId: "i1", title: "t", status: "running", agentAccountId: "a1", agentProvider: null, startedBy: null, machineId: "m1", location: "local", queuedAt: null, startedAt: new Date().toISOString(), endedAt: null, durationMs: null, testsPassed: 3, testsFailed: 2, costCents: null, tokensIn: null, tokensOut: null, diagnosis: null, chatId: null, about: null } as const;
 		const board = new BoardState(list, null, {
 			roster: async () => ({ members: [], agents: [], accounts: [{ id: "a1", provider: "codex" }], machines: [{ id: "m1", name: "gpu-box" }], runs: [run] }),
 		});

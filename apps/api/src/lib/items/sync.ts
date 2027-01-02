@@ -166,6 +166,8 @@ export const OWNED_FIELDS = ["title", "kind", "assigneeUserId", "milestoneId", "
 function followed(fields: ReturnType<typeof itemFromLegacy>, existing: { ownsFields: boolean }, hasTask: boolean): Partial<typeof fields> {
 	const out: Partial<typeof fields> = { ...fields };
 	if (existing.ownsFields) for (const k of OWNED_FIELDS) delete out[k];
+	// Only a task says it: a container has none, and what the item was started to make (`agent-work.ts`) stays.
+	if (!hasTask) delete out.agentPref;
 	if (!hasTask) delete out.status;
 	return out;
 }

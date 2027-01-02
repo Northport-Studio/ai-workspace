@@ -1,90 +1,57 @@
 /**
- * Folders read without opening them (A6): for the words after a folder's name, the counts in the column, and the
- * entries a folder shows under it when expanded in place. Each folder is read once per project (at most `PEEK_MAX`
- * of them); `refresh` reads the ones asked again after a change. Pure shaping is `peek.ts`.
+ * The folders opened in place, in the list and in the sidebar's tree (A6): which are open, and their entries. A folder
+ * is read when it is opened; what the page read already (`FolderListings`) is used as it is, and read again behind it.
  */
-import { errorText } from "#lib/format/nav.ts";
-import { type FilesClient, filesApi } from "./client.ts";
+import { untrack } from "svelte";
+import type { FolderListings } from "./listings.svelte.ts";
 import { type FolderRow, toRow } from "./listing.ts";
-
-/** At most this many folders are read for their summaries; expanding one reads it whatever the count. */
-export const PEEK_MAX = 40;
+import type { Place, Placeable } from "./organize.ts";
+import { parentOf } from "./rename.ts";
 
 export class FolderPeek {
-	/** What each folder read holds, by its path. */
-	children = $state.raw<Record<string, FolderRow[]>>({});
-	/** The folders expanded in place. */
-	expanded = $state.raw<ReadonlySet<string>>(new Set());
-	error = $state<string | null>(null);
-
-	readonly #client: Pick<FilesClient, "folder">;
-	#asked = new Set<string>();
-	#project: string | null = null;
+	#open = $state.raw<{ project: string | null; paths: ReadonlySet<string> }>({ project: null, paths: new Set() });
 
 	constructor(
 		private readonly project: () => string | null,
-		deps: { client?: Pick<FilesClient, "folder"> } = {},
-	) {
-		this.#client = deps.client ?? filesApi;
+		private readonly listings: FolderListings,
+		private readonly placeOf: (entry: Placeable) => Place,
+	) {}
+
+	/** The folders expanded in place. */
+	get expanded(): ReadonlySet<string> {
+		return this.#open.project === this.project() ? this.#open.paths : new Set();
 	}
 
-	/** Another project: nothing read so far is its. */
-	#check(): string | null {
+	/** A folder's entries, once read. */
+	rows(path: string): FolderRow[] | null {
+		const listing = this.listings.of(this.project(), path);
+		return listing && listing.entries.map((entry) => ({ ...toRow(entry), place: this.placeOf(entry) }));
+	}
+
+	/** The entries of each expanded folder (`treeRows`). */
+	readonly children: Record<string, FolderRow[]> = $derived.by(() => Object.fromEntries([...this.expanded].flatMap((path) => {
+		const rows = this.rows(path);
+		return rows ? [[path, rows] as const] : [];
+	})));
+
+	/** Opens folders in place, reading them; with `once`, only those not read before. */
+	open(paths: readonly string[], once = false): void {
 		const project = this.project();
-		if (project !== this.#project) {
-			this.#project = project;
-			this.#asked = new Set();
-			this.children = {};
-			this.expanded = new Set();
-		}
-		return project;
-	}
-
-	/** Reads the folders not read yet, up to `PEEK_MAX` in all. */
-	async want(paths: readonly string[]): Promise<void> {
-		const project = this.#check();
 		if (!project) return;
-		const fresh = paths.filter((p) => p && !this.#asked.has(p)).slice(0, Math.max(0, PEEK_MAX - this.#asked.size));
-		await Promise.all(fresh.map((path) => this.#read(project, path)));
+		untrack(() => {
+			if (paths.some((path) => !this.expanded.has(path))) this.#open = { project, paths: new Set([...this.expanded, ...paths]) };
+			for (const path of paths) void (once ? this.listings.once(project, path) : this.listings.read(project, path)).catch(() => null);
+		});
 	}
 
-	async #read(project: string, path: string): Promise<void> {
-		this.#asked.add(path);
-		try {
-			const listing = await this.#client.folder(project, path);
-			if (this.#project !== project) return;
-			this.children = { ...this.children, [path]: listing.entries.map(toRow) };
-		} catch (err) {
-			this.error = errorText(err);
-		}
-	}
-
-	/** Expands a folder in place (reading it first when need be), or folds it. */
-	async toggle(path: string): Promise<void> {
-		const project = this.#check();
-		if (!project) return;
-		const next = new Set(this.expanded);
-		if (next.has(path)) {
-			for (const p of next) if (p === path || p.startsWith(`${path}/`)) next.delete(p);
-			this.expanded = next;
-			return;
-		}
-		next.add(path);
-		this.expanded = next;
-		if (!this.children[path]) await this.#read(project, path);
-	}
-
-	/** Reads again what was read (after a move, a rename, an upload). */
-	async refresh(): Promise<void> {
-		const project = this.#check();
-		if (!project) return;
-		const paths = [...this.#asked];
-		await Promise.all(paths.map((path) => this.#read(project, path)));
+	/** Expands a folder in place, or folds it with everything open under it. */
+	toggle(path: string): void {
+		if (!this.expanded.has(path)) return this.open([path]);
+		this.#open = { project: this.project(), paths: new Set([...this.expanded].filter((p) => p !== path && !p.startsWith(`${path}/`))) };
 	}
 
 	/** An entry read inside a folder, by its path: a row selected under an expanded folder. */
 	rowOf(path: string): FolderRow | null {
-		const parent = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-		return this.children[parent]?.find((row) => row.path === path) ?? null;
+		return this.rows(parentOf(path))?.find((row) => row.path === path) ?? null;
 	}
 }

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { IconName } from "@yard/shared/ui/icons.ts";
 
-	export type NewKind = "doc" | "proto" | "item" | "flow" | "canvas" | "folder" | "upload" | "repo";
+	export type NewKind = "doc" | "proto" | "item" | "flow" | "folder" | "upload" | "repo";
 
 	/** Yard's own objects: made by their app, saved as a bundle in `.yard/`. */
 	export const NEW_OBJECTS: { kind: NewKind; label: string; suffix: string; icon: IconName; type: string }[] = [
@@ -9,7 +9,6 @@
 		{ kind: "proto", label: "Prototype", suffix: ".yproto", icon: "frame", type: "proto" },
 		{ kind: "item", label: "Item", suffix: ".item", icon: "circle-dot", type: "item" },
 		{ kind: "flow", label: "Automation", suffix: ".flow", icon: "workflow", type: "flow" },
-		{ kind: "canvas", label: "Canvas", suffix: ".ycanvas", icon: "layout-template", type: "canvas" },
 	];
 </script>
 

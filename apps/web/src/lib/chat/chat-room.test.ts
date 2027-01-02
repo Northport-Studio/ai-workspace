@@ -12,9 +12,9 @@ describe("roomOf", () => {
 	});
 
 	test("a page with an agent of its own names the room", () => {
-		const room = roomOf({ workspace, page: { tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", intro: "The Studio agent answers." } });
-		expect(room).toMatchObject({ kind: "project", id: null, tag: "Studio agent", name: "Studio", subtitle: "Works in studio/", intro: "The Studio agent answers." });
-		expect(roomOf({ workspace, project: { id: "ctr_1", title: "Fix" }, page: { tag: "Studio agent", name: "Studio", intro: "" } })).toMatchObject({ tag: "Project", id: "ctr_1" });
+		const room = roomOf({ workspace, page: { tag: "Payouts agent", name: "Payouts", subtitle: "Works in payouts/", intro: "The Payouts agent answers." } });
+		expect(room).toMatchObject({ kind: "project", id: null, tag: "Payouts agent", name: "Payouts", subtitle: "Works in payouts/", intro: "The Payouts agent answers." });
+		expect(roomOf({ workspace, project: { id: "ctr_1", title: "Fix" }, page: { tag: "Payouts agent", name: "Payouts", intro: "" } })).toMatchObject({ tag: "Project", id: "ctr_1" });
 	});
 
 	test("a project is its own room", () => {
@@ -32,7 +32,7 @@ describe("roomOf", () => {
 	test("a block's chat beats the place and goes back; an investigation's is pinned to its page, with no back arrow", () => {
 		const prototype = roomOf({ workspace, log: { blockId: "b1", kind: "prototype", title: "Onboarding flow" } });
 		expect(prototype).toMatchObject({ kind: "prototype", tag: "Prototype", back: true, placeholder: "Message the Onboarding flow prototype…" });
-		expect(prototype.path.map((p) => p.label)).toEqual(["useyard.app", "Canvas", "Onboarding flow"]);
+		expect(prototype.path.map((p) => p.label)).toEqual(["useyard.app", "Prototypes", "Onboarding flow"]);
 		expect(roomOf({ workspace, log: { blockId: "b2", kind: "stat", title: "Runs" } })).toMatchObject({ kind: "canvas", tag: "Stat", back: true });
 		expect(roomOf({ workspace, log: { blockId: "investigation:sht_2", kind: "investigation", title: "Why?" } })).toMatchObject({ tag: "Research project", back: false });
 	});
@@ -64,6 +64,6 @@ describe("inRoom", () => {
 		expect(inRoom({ kind: "canvas", id: "sht_1" }, { kind: "doc", id: "doc_1" })).toBe(false);
 		expect(sectionOf("doc")).toBe("Docs");
 		expect(sectionOf("project")).toBe("Projects");
-		expect(sectionOf("block")).toBe("Canvas");
+		expect(sectionOf("block")).toBe("the workspace");
 	});
 });

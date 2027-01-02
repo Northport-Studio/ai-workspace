@@ -15,6 +15,7 @@ export { default as TextField } from "./TextField.svelte";
 export { default as Toggle } from "./Toggle.svelte";
 export { ICON_MAP, ICON_NAMES, ICON_SIZE, iconId, iconSvg, INLINE_ICONS, isIconName, type IconName, type IconSize, type LucideId } from "./icons.ts";
 export { cx } from "./cx.ts";
+export { platformKeys } from "./keys.ts";
 export { STATUS_TONES, statusTone, toneNamed, TONE_BG, TONE_CHIP, TONE_TEXT } from "./tone.ts";
 export { anchorTo, clickOutside, portal, type Placement } from "./anchor.ts";
 export { installTooltips } from "./tooltips.ts";

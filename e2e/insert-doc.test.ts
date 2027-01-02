@@ -20,7 +20,7 @@ beforeAll(async () => {
 	if (!spec) throw new Error("Missing seeded project home");
 	home = dirname(dirname(spec));
 	writeFileSync(join(home, "insert-reference.txt"), "An agent's saved file\n");
-	page = await (await e2e.context("alex", undefined, { docs: true })).newPage();
+	page = await (await e2e.context("alex")).newPage();
 }, 180_000);
 afterAll(() => e2e?.stop());
 
@@ -35,6 +35,7 @@ test("Files and Chat insert persisted reference cards into a doc", journey("inse
 	await page.locator("[data-doc-page] input[aria-label='Title']").press("Enter");
 	await page.goto(`${base}/${key}/files`, { waitUntil: "domcontentloaded" });
 	await page.locator("[data-files-table] tr[data-id='insert-reference.txt'] td").nth(2).click();
+	if (!(await page.locator("[data-files-inspector]").count())) await page.locator("[data-files-inspector-toggle]").click();
 	await page.locator("[data-files-inspector] [data-insert-into-doc]").click();
 	await until("the inserted file reaches the bundle", saved, (text) => text.includes("[[file:insert-reference.txt]]"), 20_000);
 	await page.goto(`${base}/chat`, { waitUntil: "domcontentloaded" });

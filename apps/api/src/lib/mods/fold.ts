@@ -67,17 +67,6 @@ export async function foldMods(db: Db, orgId: string, by: string | null,options:
 					.values({ orgId, modId: id, scope: "org", scopeId: orgId, source: "byyard", version, enabled: true, foldedInto: into, settings: { foldedBy: FOLD_MARK }, installedBy: by })
 					.onConflictDoNothing();
 			}
-			if (id === "plan") {
-				// The calendar left plan as its own mod: it stays where plan was, on or off as plan was.
-				const calendar = await tx.select().from(modInstall).where(and(eq(modInstall.orgId, orgId), eq(modInstall.modId, "calendar")));
-				const calendarVersion = byYardMods().get("calendar")?.checked.manifest?.version ?? "1.0.0";
-				const orgRow = rows.some((r) => r.scope === "org" && r.scopeId === orgId) ? [] : [{ scope: "org" as const, scopeId: orgId, enabled: true }];
-				const places: Pick<InstallRow, "scope" | "scopeId" | "enabled">[] = [...rows, ...orgRow];
-				const values = places
-					.filter((p) => !calendar.some((c) => c.scope === p.scope && c.scopeId === p.scopeId))
-					.map((p) => ({ orgId, modId: "calendar", scope: p.scope, scopeId: p.scopeId, itemId: modItemId(p.scope, p.scopeId), source: "byyard" as const, version: calendarVersion, enabled: p.enabled, settings: { foldedBy: FOLD_MARK }, installedBy: by }));
-				if (values.length) await tx.insert(modInstall).values(values).onConflictDoNothing();
-			}
 			const now = await tx.select({ id: modInstall.id }).from(modInstall).where(and(eq(modInstall.orgId, orgId), eq(modInstall.modId, id)));
 			folded.push({ id, into, installs: now.length });
 		}

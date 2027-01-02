@@ -23,6 +23,9 @@
 		changed: number | null;
 	}
 
+	/** What a file or folder of the tree offers on a right-click. */
+	export type RowAction = "open" | "split" | "compare" | "files" | "copy-path" | "copy-link";
+
 	/** The item the column is showing the worktrees of. */
 	export interface ColumnItem {
 		key: string;
@@ -42,6 +45,7 @@
 	 * and at the foot the Changes count with a commit message and Commit. Stateless: rows in, picks out.
 	 */
 	import { Button, Icon, IconButton, Menu, MenuDivider, MenuItem, SidebarGroup, SidebarItem, Spinner } from "@yard/shared/ui";
+	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
 	import { changeClass, type CodeRootOption, type WorktreeRef } from "./code-app.svelte.ts";
 	import type { WorktreeAction } from "./worktree-actions.svelte.ts";
 	import { fileIcon } from "#lib/files/repo-nodes.ts";
@@ -75,13 +79,32 @@
 		onroot?: (key: string) => void;
 		/** Give the item's project a worktree of this repository. */
 		onaddworktree?: (repoId: string) => void;
+		/** What a right-click on a file or folder offers; without it the browser's own menu opens. */
+		onrow?: (action: RowAction, row: CodeTreeRow) => void;
+		/** Changed files can be compared with the base branch (a worktree). */
+		canCompare?: boolean;
+		/** Drawn in the shell's sidebar, which scrolls it and gives it its ground: no column of its own. */
+		inShell?: boolean;
 	}
 
-	let { roots, root, rootHref, rows, loading, error = null, active, changes, changesText, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit, onworktree, item = null, onroot, onaddworktree }: Props = $props();
+	let { roots, root, rootHref, rows, loading, error = null, active, changes, changesText, canCommit, message, committing, ontoggle, onopen, onmessage, oncommit, onworktree, item = null, onroot, onaddworktree, onrow, canCompare = false, inShell = false }: Props = $props();
 
 	let menu = $state<{ key: string; anchor: HTMLElement } | null>(null); // ui-state: the worktree whose ⋯ menu is open
 	let switcher = $state<HTMLElement | null>(null); // ui-state: the branch row whose worktree switcher is open
 	let adder = $state<HTMLElement | null>(null); // ui-state: the + whose "add a worktree" menu is open
+	let context = $state<{ row: CodeTreeRow; el: HTMLElement; point: MenuPoint | null } | null>(null); // ui-state: the row that was right-clicked, and where
+
+	function oncontextmenu(event: MouseEvent) {
+		if (!onrow) return;
+		const el = (event.target as Element | null)?.closest<HTMLElement>("[data-code-row]");
+		const row = el && rows.find((r) => r.path === el.dataset.codeRow);
+		const at = row ? contextMenuAt(event) : null;
+		if (el && row && at) context = { row, el, point: at.point ?? null };
+	}
+	function pick(action: RowAction) {
+		if (context) onrow?.(action, context.row);
+		context = null;
+	}
 	const inItem = $derived(item ? item.worktrees.some((w) => w.key === root) : false);
 	const menuWorktree = $derived(menu ? (roots.find((r) => r.key === menu!.key)?.worktree ?? null) : null);
 
@@ -105,7 +128,7 @@
 	{#each rows as row (row.path)}
 		<button
 			type="button"
-			class={["p-row", row.path === active && "is-selected"]}
+			class={["p-row", row.path === active && "is-selected", context?.row.path === row.path && "is-context"]}
 			role="treeitem"
 			aria-selected={row.path === active}
 			aria-expanded={row.dir ? !!row.open : undefined}
@@ -126,7 +149,8 @@
 	{/each}
 {/snippet}
 
-<nav class="code-col" aria-label="Code" data-code-column data-code-item={item?.key}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (the menu is the rows': each is a button, and the menu key opens it there) -->
+<nav class={["code-col", inShell && "in-shell"]} aria-label="Code" data-code-column data-code-item={item?.key} {oncontextmenu}>
 	{#if item}
 		{@const it = item}
 		<div class="p-side-label" data-code-item-worktrees>
@@ -214,7 +238,7 @@
 	{/if}
 	<div class="foot" data-code-changes={changes}>
 		<div class="changes p-sm"><Icon name="git-commit-horizontal" class="p-i" /><span>Changes</span><span class="p-num p-c3">{changesText ?? `${changes} ${changes === 1 ? "file" : "files"}`}</span></div>
-		{#if canCommit}
+		{#if canCommit && (changes || message)}
 			<textarea class="msg p-sm" rows="2" placeholder="Commit message" aria-label="Commit message" value={message} oninput={(e) => onmessage(e.currentTarget.value)} onkeydown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && oncommit()}></textarea>
 			<Button class="commit" variant="primary" size="sm" disabled={!changes || !message.trim()} loading={committing} onclick={oncommit}>Commit</Button>
 		{/if}
@@ -224,7 +248,44 @@
 	</div>
 </nav>
 
+{#if context}
+	{@const row = context.row}
+	<Menu anchor={context.el} point={context.point} label={row.name} class="p-ctx" data={{ "data-code-row-menu": row.path }} onclose={() => (context = null)}>
+		{#if !row.dir}
+			<MenuItem icon="file" onselect={() => pick("open")}>Open</MenuItem>
+			<MenuItem icon="columns-2" onselect={() => pick("split")}>Open to the side</MenuItem>
+			{#if canCompare && row.badge}<MenuItem icon="git-compare" onselect={() => pick("compare")}>Show its changes</MenuItem>{/if}
+			<MenuDivider />
+		{/if}
+		<MenuItem icon="folder-tree" onselect={() => pick("files")}>Show in Files</MenuItem>
+		<MenuItem icon="copy" onselect={() => pick("copy-path")}>Copy path</MenuItem>
+		{#if !row.dir}<MenuItem icon="link" onselect={() => pick("copy-link")}>Copy link</MenuItem>{/if}
+	</Menu>
+{/if}
+
 <style>
+	/* In the sidebar: as long as its tree is, with the commit box held at the foot of the view. */
+	.code-col.in-shell {
+		flex: 1 0 auto;
+		border-right: 0;
+		background: none;
+	}
+	.in-shell .roots {
+		max-height: none;
+		padding: 0 0 var(--s2);
+	}
+	.in-shell .tree {
+		flex: 1 0 auto;
+		overflow: visible;
+	}
+	.in-shell .foot {
+		position: sticky;
+		bottom: 0;
+		background: var(--panel);
+	}
+	.tree .p-row.is-context {
+		background: var(--hover);
+	}
 	.code-col {
 		display: flex;
 		flex-direction: column;

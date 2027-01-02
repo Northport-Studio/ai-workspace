@@ -5,6 +5,7 @@
 	 */
 	import type { HTMLAttributes } from "svelte/elements";
 	import { cx } from "../cx.ts";
+	import { platformKeys } from "../keys.ts";
 	import Icon from "../Icon.svelte";
 
 	interface Props extends Omit<HTMLAttributes<HTMLDivElement>, "class" | "onchange"> {
@@ -21,5 +22,5 @@
 
 <div {...rest} class={cx("p-seg", klass)} role="group" aria-label="View or raw">
 	<button type="button" aria-pressed={!raw} {disabled} onclick={() => onchange(false)}><Icon name="eye" class="p-i sm" />View</button>
-	<button type="button" aria-pressed={raw} {disabled} title={keys ? `Raw (${keys})` : "Raw"} onclick={() => onchange(true)}><Icon name="code" class="p-i sm" />Raw</button>
+	<button type="button" aria-pressed={raw} {disabled} title={keys ? `Raw (${platformKeys(keys)})` : "Raw"} onclick={() => onchange(true)}><Icon name="code" class="p-i sm" />Raw</button>
 </div>

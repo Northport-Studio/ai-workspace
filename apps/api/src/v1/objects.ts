@@ -29,6 +29,8 @@ import type { Context } from "hono";
 import type { App, AppEnv } from "../app.ts";
 import { item, object } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { madeInItem, makersOf } from "../lib/agent-work.ts";
+import { type DocFacts, docFacts } from "../lib/doc-facts.ts";
 import { requireFeatureOn } from "../lib/features.ts";
 import { projectKeys } from "../lib/items/query.ts";
 import { itemOfKey, linkMadeBy } from "../lib/made-by.ts";
@@ -77,7 +79,9 @@ export async function runnerCall<T>(call: () => Promise<T>): Promise<T> {
 	} catch (err) {
 		const code = (err as { code?: string }).code;
 		const message = err instanceof Error ? err.message : "The computer refused.";
-		if (code === "exists" || code === "managed_elsewhere" || code === "layout_v1") throw new RequestError(409, code, message);
+		// A runner before 0.78 keeps no bundles on a layout v1 home; a newer one does, on either layout.
+		if (code === "layout_v1") throw new RequestError(409, code, "This project's computer runs an older Yard that cannot keep this here: update it, then try again.");
+		if (code === "exists" || code === "managed_elsewhere") throw new RequestError(409, code, message);
 		if (code === "read_only") throw new RequestError(403, code, message);
 		if (code === "unknown_method") throw outdated();
 		throw err;
@@ -128,7 +132,7 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 		return views.map((v) => ({ ...v.object, path: pathOf.get(v.object.id) ?? null, key: keys.get(v.object.refId) ?? null }));
 	}
 
-	const summary = (row: ObjectRow, madeBy: string | null, broken = false, movedTo: BundleInfo["movedTo"] = null): ObjectSummary => {
+	const summary = (row: ObjectRow, madeBy: string | null, broken = false, movedTo: BundleInfo["movedTo"] = null, facts?: DocFacts): ObjectSummary => {
 		const path = row.path ?? "";
 		const name = path.slice(path.lastIndexOf("/") + 1);
 		return {
@@ -146,6 +150,9 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 			deleted: row.deletedAt !== null,
 			archived: row.archivedAt !== null,
 			movedTo: row.archivedAt !== null ? (movedTo ?? null) : null,
+			excerpt: facts?.excerpt ?? null,
+			author: facts?.author ?? null,
+			research: facts?.research ?? false,
 		};
 	};
 
@@ -161,8 +168,9 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 	/**
 	 * Upserts the rows of bundles the runner listed: one statement per 500. A bundle the runner says is archived keeps
 	 * (or gets) `archived_at`; one it says is not loses it. A runner too old to say leaves `archived_at` as it was.
+	 * `updated_at` is when the thing changed (`changedAt`, else its folder's time), not when somebody listed it.
 	 */
-	async function upsertBundles(orgId: string, projectId: string, bundles: BundleInfo[]): Promise<Map<string, ObjectRow>> {
+	async function upsertBundles(orgId: string, projectId: string, bundles: BundleInfo[], changedAt?: (b: BundleInfo) => Date | null): Promise<Map<string, ObjectRow>> {
 		const out = new Map<string, ObjectRow>();
 		const archivedAt = sql`case when excluded.archived_at is null then null else coalesce("object"."archived_at", excluded.archived_at) end`;
 		for (let i = 0; i < bundles.length; i += 500) {
@@ -170,8 +178,8 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 			const says = chunk.some((b) => b.archived !== undefined);
 			const rows = await db
 				.insert(object)
-				.values(chunk.map((b) => ({ orgId, projectId, kind: BUNDLE_KINDS[b.kind].objectKind, refId: b.id ?? b.path, path: b.path, title: b.title, archivedAt: b.archived ? new Date() : null })))
-				.onConflictDoUpdate({ target: [object.orgId, object.kind, object.refId], set: { path: sql`excluded.path`, title: sql`excluded.title`, deletedAt: null, ...(says ? { archivedAt } : {}), updatedAt: sql`now()` } })
+				.values(chunk.map((b) => ({ orgId, projectId, kind: BUNDLE_KINDS[b.kind].objectKind, refId: b.id ?? b.path, path: b.path, title: b.title, archivedAt: b.archived ? new Date() : null, updatedAt: changedAt?.(b) ?? (b.mtimeMs ? new Date(b.mtimeMs) : new Date()) })))
+				.onConflictDoUpdate({ target: [object.orgId, object.kind, object.refId], set: { path: sql`excluded.path`, title: sql`excluded.title`, deletedAt: null, ...(says ? { archivedAt } : {}), updatedAt: sql`excluded.updated_at` } })
 				.returning();
 			for (const r of rows) out.set(r.path ?? "", r);
 		}
@@ -186,10 +194,17 @@ export function registerObjectRoutes(v1: App, deps: AppDeps): void {
 		if (kind && !LISTED.includes(kind)) return c.json({ objects: [], truncated: false }, 200);
 		const listed = await runnerCall(() => links.call(runnerId, "objects.list", { workspaceId: scope.workspace.id, ...(kind ? { kind } : {}) }, { timeoutMs: 60_000 }));
 		const bundles = listed.bundles.filter((b) => LISTED.includes(b.kind));
-		const rows = await upsertBundles(scope.org.id, scope.workspace.id, bundles);
+		const docs = bundles.flatMap((b) => (b.kind === "doc" && b.id ? [b.id] : []));
+		const facts = await docFacts(deps, { projectId: scope.workspace.id, runnerId, userId: scope.auth.user.id, docs });
+		const factsOf = (b: BundleInfo) => (b.kind === "doc" && b.id ? facts.get(b.id) : undefined);
+		const rows = await upsertBundles(scope.org.id, scope.workspace.id, bundles, (b) => factsOf(b)?.updatedAt ?? null);
+		// Brought home from an item's folder: made in that item (once per object).
+		const brought = bundles.flatMap((b) => (b.from && rows.get(b.path) ? [{ from: b.from, id: rows.get(b.path)!.id }] : []));
+		for (const b of brought) await (await madeInItem(db, scope.workspace.id, b.from))?.link(b.id);
+		const makers = await makersOf(db, scope.workspace.id, brought.map((b) => b.id));
 		const objects = bundles.flatMap((b) => {
 			const row = rows.get(b.path);
-			return row ? [summary(row, b.madeBy?.item ?? null, b.broken, b.movedTo)] : [];
+			return row ? [summary(row, b.madeBy?.item ?? makers.get(row.id)?.key ?? null, b.broken, b.movedTo, factsOf(b))] : [];
 		});
 		return c.json({ objects, truncated: listed.truncated }, 200);
 	});

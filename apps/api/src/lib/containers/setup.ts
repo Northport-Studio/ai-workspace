@@ -15,6 +15,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { z } from "zod";
 import { CreateContainerBody } from "@yard/shared/contract";
 import { syncLinks } from "../links.ts";
+import { adoptContainer } from "../items/sync.ts";
 import { container, containerRepo, repo, user, workspaceRepo, workspaceRunner } from "../../db/schema/index.ts";
 import { readOnlyError } from "../repos.ts";
 import type { TurnMode } from "../../db/schema/index.ts";
@@ -31,7 +32,7 @@ import { ContainersCriteria } from "./criteria.ts";
 export abstract class ContainersSetup extends ContainersCriteria {
 	// ---- creating ----------------------------------------------------------------------
 
-	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean; /** The caller made each `base` on GitHub itself just now (a goal's base branches): not checked again. */ basesMade?: boolean; /** Asked from a box (`yard project create`, `yard goal project add`): GitHub is read with the installation's token only, never the person's (`repos.boxReadToken`). */ fromBox?: boolean } = {}): Promise<ContainerRow> {
+	async create(ws: WorkspaceRow, creator: UserRef, body: z.infer<typeof CreateContainerBody>, opts: { /** spec.md starts as the instructions, the draft people see before the project starts (`yard project create`). */ instructionsAsSpec?: boolean; /** The caller made each `base` on GitHub itself just now (a goal's base branches): not checked again. */ basesMade?: boolean; /** Asked from a box (`yard project create`, `yard goal project add`): GitHub is read with the installation's token only, never the person's (`repos.boxReadToken`). */ fromBox?: boolean; /** The item whose work starts: it takes the container, so none is made for it and no number is used up. */ itemId?: string } = {}): Promise<ContainerRow> {
 		const { db, rooms, chats, agents } = this.deps;
 		const runnerId = this.runnerOf(ws);
 		const start = body.start !== false;
@@ -180,6 +181,7 @@ export abstract class ContainersSetup extends ContainersCriteria {
 			await db.delete(container).where(eq(container.id, row!.id));
 			throw new RequestError(409, "repo_held_direct", `${r.row.slug} is checked out directly by “${holder?.title ?? "another project"}”. Use a worktree for this project, or wait.`);
 		}
+		if (opts.itemId) await adoptContainer(db, opts.itemId, row!.id);
 		await chats.ensure(ws.id, row!.id, creator.id);
 		await this.followItem(row!.id);
 		// Started from a doc: the project links to it (`started_from`), with the passage it was started from.

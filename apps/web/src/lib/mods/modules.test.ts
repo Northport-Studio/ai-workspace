@@ -20,8 +20,8 @@ function scan(dir: string) {
 }
 
 describe("modules from the mods' own folders", () => {
-	// Mods are add-ons (D5): the parts of Yard (plan, calendar, actions, monitors…) are core pages now, so the
-	// route shapes below come from a folder made up for the test; the real folder still gives Studio its page.
+	// Mods are add-ons (D5): the parts of Yard (plan, actions, monitors…) are core pages now, so the
+	// route shapes below come from a folder made up for the test; in the real folder nothing has a page.
 	const page = () => Promise.reject(new Error("not loaded"));
 	const modules = modulesOf({
 		"../../../../../mods/actions/pages/actions.svelte": page,
@@ -33,9 +33,7 @@ describe("modules from the mods' own folders", () => {
 
 	test("each mod with a pages/ folder is a module named by its folder; the page itself comes first", () => {
 		const real = scan(root);
-		expect(moduleRoutes(real, "yard:studio")).toEqual(["/studio"]);
 		expect(moduleRoutes(real, "yard:plan")).toEqual([]);
-		expect(moduleRoutes(real, "yard:calendar")).toEqual([]);
 		expect(moduleRoutes(modules, "yard:actions")[0]).toBe("/actions");
 		expect(moduleRoutes(modules, "yard:monitors")[0]).toBe("/monitors");
 		expect(moduleRoutes(modules, "yard:monitors")).toContain("/monitors/flows/[id]/edit");

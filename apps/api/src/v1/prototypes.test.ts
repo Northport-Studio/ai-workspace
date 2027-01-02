@@ -49,8 +49,8 @@ describe("prototype review (A47)", () => {
 		expect(out.item.key).toMatch(/^SHED-\d+$/);
 		expect(out.item.notStarted?.code).toBe("runner_offline");
 		const [row] = await t.deps.db.select().from(item).where(eq(item.id, out.item.itemId));
-		expect(row!.title).toBe("Refine Onboarding: round 4");
-		expect(row!.instructions).toContain("round 4");
+		expect(row!.title).toBe("Refine Onboarding (from round 3)");
+		expect(row!.instructions).toContain("starting from round 3");
 		expect(row!.instructions).toContain("0:12 in round 3: The welcome copy is too long");
 		expect(row!.instructions).toContain("pin on screen `welcome` (40%, 80%) at 0:04 in round 3");
 		expect(row!.instructions).not.toContain("Old round note");
@@ -93,12 +93,16 @@ describe("helpers", () => {
 	test("clock and placeOf say where a comment is", () => {
 		expect(clock(72.4)).toBe("1:12");
 		expect(placeOf({ kind: "time", at: 5, end: 9 })).toBe("0:05–0:09");
-		expect(placeOf({ kind: "frame", frameId: "a" })).toBe("pin on screen `a`");
+		expect(placeOf({ kind: "frame", frameId: "a" })).toBe("screen `a`");
+		expect(placeOf({ kind: "frame", frameId: "a", x: 0.1, y: 0.2, w: 0.3, h: 0.25, round: 2 })).toBe("area on screen `a` (10%, 20% to 40%, 45%) in round 2");
 	});
 
 	test("refine with no comments asks for what the prompt says", () => {
 		const text = refineInstructions({ title: "P", path: ".yard/prototypes/p.yproto" }, 1, [], "Bigger type");
-		expect(text).toContain("add round 2 after round 1");
+		expect(text).toContain("add its next round, starting from round 1");
+		// A later round may be there already: it is never written over.
+		expect(text).toContain("one above the highest there");
+		expect(text).toContain("keep every round it has as it is");
 		expect(text).toContain("There are no open comments");
 	});
 });

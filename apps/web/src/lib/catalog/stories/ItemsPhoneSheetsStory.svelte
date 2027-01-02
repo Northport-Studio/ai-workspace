@@ -22,8 +22,7 @@
 		{ value: "list", label: "List", icon: "list" as const },
 		{ value: "board", label: "Board", icon: "layout-dashboard" as const },
 		{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
-		{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
-		{ value: "projects", label: "Projects table", icon: "table" as const, hint: "Items with work: agent, branch, PR, checks" },
+
 		{ value: "ready", label: "Ready to ship", icon: "upload" as const },
 	];
 </script>

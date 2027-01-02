@@ -136,7 +136,7 @@
 	<ConfirmDialog
 		tone="danger"
 		title={`Remove ${list.removing.entry.repo.fullName}?`}
-		body="The workspace's copy goes; its blocks stay on the canvases. It can be added again later. Refused while a project works in it."
+		body="The workspace's copy goes. It can be added again later. Refused while a project works in it."
 		confirmLabel="Remove"
 		busy={list.removing.busy}
 		onconfirm={() => void changed(list.confirmRemove())}

@@ -45,6 +45,14 @@ export const AutomationSummary = z
 		/** The runner it is pinned to; null runs on the project's own computer. */
 		runsOn: z.string().nullable(),
 		lastRunAt: z.string().nullable(),
+		/** What is wrong with it: its `flow.yaml` does not parse, or its folder could not be written or is gone. */
+		problems: z.array(z.string()),
+		/** Secrets its steps name that have no value yet: a step that needs one cannot run. */
+		needs: z.array(z.string()),
+		/** Why its last run failed; null when it passed or it never ran. */
+		lastError: z.string().nullable(),
+		/** The item it was made in. */
+		madeBy: z.object({ id: z.string(), key: z.string(), title: z.string() }).nullable(),
 	})
 	.meta({ id: "AutomationSummary" });
 export type AutomationSummary = z.infer<typeof AutomationSummary>;

@@ -49,6 +49,8 @@ export function httpItemPr(org: () => string): ItemPrDeps {
 		retry: (projectId, runId) => unwrap(api.POST("/v1/workspaces/{ws}/merge-queue/{containerId}/retry", { params: { path: { ws: projectId, containerId: runId } } })),
 		accept: (id) => unwrap(api.POST("/v1/containers/{id}/accept-criteria", { params: { path: { id } } })),
 		close: (id) => unwrap(api.POST("/v1/containers/{id}/close", { params: { path: { id } } })),
+		ready: (id, on) => unwrap(api.PATCH("/v1/containers/{id}", { params: { path: { id } }, body: { readyToMerge: on } })),
+		pause: (ws, on) => unwrap(on ? api.POST("/v1/workspaces/{ws}/merge-queue/pause", { params: { path: { ws } } }) : api.POST("/v1/workspaces/{ws}/merge-queue/resume", { params: { path: { ws } } })),
 		relations: async (id) => (await unwrap(api.GET("/v1/items/{id}/relations", { params: { path: { id } } }))) as ItemRelationList,
 		async lookup(key) {
 			const found = (await unwrap(api.GET("/v1/orgs/{org}/items/{ref}", { params: { path: { org: org(), ref: key } } }))) as ItemLookup;

@@ -26,6 +26,8 @@ const git = (args: string[]): string | null => {
 	const run = Bun.spawnSync(["git", "-c", `safe.directory=${root}`, ...args], { cwd: root, stdout: "pipe", stderr: "pipe" });
 	return run.exitCode === 0 ? run.stdout.toString().trim() : null;
 };
+/** A `covers` path as a git glob. An escaped bracket is written as a set (`[[]org[]]`): git on Windows reads `\` as a folder separator. */
+const pathspec = (path: string) => `:(glob)${path.replace(/\\([[\]])/g, "[$1]")}`;
 let history = existsSync(publicDir) && git(["rev-parse", "--is-shallow-repository"]) === "false";
 
 /** The same small part of YAML the web app reads (apps/web/src/lib/marketing/markdown.ts). */
@@ -60,13 +62,13 @@ if (existsSync(publicDir)) {
 			continue;
 		}
 		for (const entry of covers) {
-			const tracked = git(["ls-files", "--cached", "--others", "--exclude-standard", "--", `:(glob)${entry}`]);
+			const tracked = git(["ls-files", "--cached", "--others", "--exclude-standard", "--", pathspec(entry)]);
 			// Without git (an exported tree) the paths cannot be checked against what is tracked.
 			if (tracked === null) break;
 			if (!tracked) problems.push(`${file}: covers \`${entry}\`, which matches no file in the repository`);
 		}
 		if (!history || typeof updated !== "string") continue;
-		const changed = git(["log", "-1", "--format=%cs", "--", ...covers.map((c) => `:(glob)${c}`)]);
+		const changed = git(["log", "-1", "--format=%cs", "--", ...covers.map(pathspec)]);
 		if (changed === null) {
 			history = false;
 			continue;

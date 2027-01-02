@@ -5,7 +5,7 @@ description: Show a list, a chart, stat boxes, a drawing, a laid-out dashboard, 
 section: Reference
 group: Mods
 order: 4
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/shell/mod-slots.svelte.ts
   - apps/web/src/lib/shell/chip/hover-views.ts
@@ -68,13 +68,13 @@ A view says which slots it fits with `slot`. A slot no view fills draws nothing.
 | `home.card` | A card on the org's Home. |
 | `doc.block` | A block in a doc (see [below](#doc-block)). |
 | `chat.card` | A card in a chat. |
-| `canvas.block` | A block on a canvas. |
+| `canvas.block` | A block on a canvas. Canvases have no page now, so a view in this slot is not shown; `doc.block` is the slot for a card in a doc. |
 | `entity.hover` | The card shown while you rest on a thing's chip or link. |
 | `nav.hover` | The card shown while you rest on a mod's sidebar row. |
 | `research.example` | A viewer for research examples, for the formats or kinds it names in `for` (see [below](#research-example)). |
 | `settings.section` | A section under **Mods** in a project's Settings. |
 
-A mod's page is its view `views/page.json` with the slot `pane.tab`. It opens at the mod's address, such as `/<org>/<project>/calendar`, and is not a tab of the right panel.
+A mod's page is its view `views/page.json` with the slot `pane.tab`. It opens at the mod's address, such as `/<org>/<project>/board`, and is not a tab of the right panel.
 
 Four slots were renamed. A view that still says the old name fits the new slot, and the Mods page notes the old name:
 

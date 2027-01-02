@@ -4,8 +4,9 @@
  * A doc's items name the doc (`item.doc_id`), so the doc lists the work made from it.
  */
 import { RequestError } from "@yard/shared";
-import type { AgentItemResult, StartWork } from "@yard/shared/contract";
+import type { AgentItemResult, AgentWorkKind, StartWork } from "@yard/shared/contract";
 import type { AppDeps } from "../deps.ts";
+import { makesPref } from "./agent-work.ts";
 import { startWork, type WorkDeps } from "./items/work.ts";
 import { createItem } from "./items/write.ts";
 
@@ -16,6 +17,8 @@ export interface AgentItemInput {
 	/** What the agent is asked to do: the item's body, and so its first turn's instructions. */
 	body: string;
 	docId?: string | null;
+	/** What the item is for, so that app shows it being made (`lib/agent-work.ts`); nothing for work on code. */
+	makes?: AgentWorkKind;
 	/** Null: only the item is made (an issue from a selection); else the agent starts on it. */
 	start: StartWork | null;
 }
@@ -31,7 +34,7 @@ export function titleOf(text: string, fallback = "Untitled"): string {
 
 export async function agentItem(deps: AgentItemDeps, scope: { orgId: string; projectId: string }, actor: { id: string; name: string; email: string }, input: AgentItemInput): Promise<AgentItemResult> {
 	const title = titleOf(input.title);
-	const { row, key } = await createItem(deps, scope, { title, body: input.body, instructions: input.body, docId: input.docId ?? null, createdBy: actor.id });
+	const { row, key } = await createItem(deps, scope, { title, body: input.body, instructions: input.body, ...(input.makes ? { agentPref: makesPref(input.makes) } : {}), docId: input.docId ?? null, createdBy: actor.id });
 	if (!input.start) return { itemId: row.id, key, title, work: null, notStarted: null };
 	try {
 		return { itemId: row.id, key, title, work: await startWork(deps, row, actor, input.start), notStarted: null };
@@ -66,15 +69,62 @@ export function prototypeFromDocInstructions(doc: { title: string; path: string 
 	].join("\n");
 }
 
+/** A whole `flow.yaml` an agent can copy; the test parses it, so it stays what the schema takes. */
+export const FLOW_EXAMPLE = `# yard/flow@1
+schema: yard/flow@1
+name: site-check            # the folder's name: <name>.flow
+title: Site check
+description: Fetches a page every morning and posts its status.
+triggers:
+  - type: schedule
+    cron: "0 8 * * *"       # or every: 30m
+    timezone: Europe/Berlin
+inputs:
+  - name: url
+    type: text
+    default: https://example.com
+steps:
+  - id: check
+    name: Fetch and post
+    type: script
+    run: python3 scripts/check.py "{{inputs.url}}"
+    secrets: [WEBHOOK_URL]  # a name; the script reads it from its environment
+    retries: 2
+  - id: tell
+    name: Tell the team
+    type: notify
+    message: "Status: {{steps.check.status}}"
+    to: [inbox]`;
+
+const TRIGGER_KINDS = "`schedule` (`cron` or `every`, `timezone`), `webhook`, `event` (`on: [item.created]`), `tag` (`repo`, `pattern`), `files` (`folder`, `glob`), `ping` (`schedule`), `manual`";
+const STEP_KINDS = "`script` (`run`), `agent` (`prompt`), `notify` (`message`, `to`), `http` (`request`: `method`, `url`, `headers`, `body`), `approval` (`approvers`), `wait` (`wait.label`), `branch` (`if`), `automation` (`run`, `with`), `browser` (`url`), `assert` (`left`, `operator`, `right`), `health`";
+
+/** The flow format, short: enough to write one without looking it up. */
+const flowFormat = (): string[] => [
+	"This is the whole format; do not look it up elsewhere:",
+	"",
+	"```yaml",
+	FLOW_EXAMPLE,
+	"```",
+	"",
+	`Triggers: ${TRIGGER_KINDS}.`,
+	`Steps, run in order, each with \`id\`, \`name\` and \`type\`: ${STEP_KINDS}. Any step may have \`if\`, \`secrets\`, \`timeoutMs\`, \`retries\`, \`alwaysRun\`.`,
+	"Input types: `text`, `number`, `bool`, `choice` (with `options`), `files`.",
+	"A script step starts in the `.flow` folder. A script's last output line, when it is a JSON object (`{\"status\": \"ok\"}`), is what later steps read as `{{steps.<id>.status}}`.",
+];
+
 /** The instructions for drafting an automation, new or changed. */
 export function draftAutomationInstructions(prompt: string, target: { slug: string; path: string } | null, folder: string): string {
 	return [
 		target ? `Change the automation \`${target.path}\`: ${prompt}` : `Draft an automation: ${prompt}`,
 		"",
 		target
-			? `Edit \`${target.path}/flow.yaml\` (and its \`scripts/\` when a step needs one). Keep its name.`
-			: `Write it as a new bundle \`${folder}/<slug>.flow/\` with a \`flow.yaml\` that starts with \`# yard/flow@1\`.`,
-		"The flow must validate against yard/flow@1 (triggers, steps, inputs). Use secret names only, never secret values.",
-		"Leave it off: nothing runs until a person turns it on. Say in your last message what it does and what it needs.",
+			? `Edit \`flow.yaml\` of that automation in the project's home folder (and its \`scripts/\` when a step needs one), not a copy in this item's folder. Keep its name.`
+			: `Write it as a new bundle \`${folder}/<slug>.flow/\` in your working folder, with a \`flow.yaml\` that starts with \`# yard/flow@1\` and the scripts its steps run in \`scripts/\`. Yard brings it into the project and lists it under Automations as a draft.`,
+		"",
+		...flowFormat(),
+		"",
+		"Use secret names only (uppercase, `WEBHOOK_URL`), never secret values. There is no command to check the file: Yard checks it when your turn ends and shows what is wrong with it under Automations.",
+		"Leave it off: nothing runs until a person turns it on. You may try a script by hand with a stand-in for its secrets, but post nothing for real. Say in your last message what it does and what it needs.",
 	].join("\n");
 }

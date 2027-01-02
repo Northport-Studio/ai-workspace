@@ -31,6 +31,5 @@ export const ENTITY_SEARCH_FILTERS: { id: string; label: string; kinds: string[]
 	{ id: "messages", label: "Messages", kinds: ["conversation", "conversation-message", "comment"] },
 	{ id: "projects", label: "Projects", kinds: ["project", "pr"] },
 	{ id: "files", label: "Files", kinds: ["file"] },
-	{ id: "calendar", label: "Calendar", kinds: ["calendar-entry"] },
 	{ id: "monitors", label: "Monitors", kinds: ["monitor"] },
 ];

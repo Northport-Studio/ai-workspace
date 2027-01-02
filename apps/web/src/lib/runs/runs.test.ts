@@ -9,7 +9,8 @@ const NOW = new Date("2026-12-30T12:00:00Z");
 const run = (id: string, over: Partial<Run> = {}): Run =>
 	({ id, number: 1, kind: "agent", status: "succeeded", title: id, projectId: "p1", startedAt: "2026-12-30T10:00:00Z", queuedAt: null, durationMs: 1000, diagnosis: null, ...over }) as Run;
 const totals = { total: 0, succeeded: 0, failed: 0, successRate: null, medianDurationMs: null, costCents: 0 };
-const kpis = (total: number): RunKpis => ({ since: "", until: "", current: { ...totals, total }, previous: { ...totals, total: 1 }, series: [{ day: "2026-12-30", runs: total, failed: 1 }] });
+const part = (total: number) => ({ current: { ...totals, total }, previous: { ...totals, total: 1 }, series: [{ day: "2026-12-30", runs: total, failed: 1 }] });
+const KPIS: RunKpis = { since: "", until: "", ...part(8), kinds: [{ kind: "agent", ...part(5) }, { kind: "deploy", ...part(3) }] };
 
 function fakeRuns(runs: Run[]) {
 	const calls: { kpis: unknown[]; saved: unknown[] } = { kpis: [], saved: [] };
@@ -17,7 +18,7 @@ function fakeRuns(runs: Run[]) {
 		runs: async () => ({ runs, nextBefore: null }),
 		kpis: async (_org, q) => {
 			calls.kpis.push(q);
-			return kpis(q.kind === "deploy" ? 3 : 5);
+			return KPIS;
 		},
 		machines: async () => [],
 		views: async () => [],
@@ -25,26 +26,23 @@ function fakeRuns(runs: Run[]) {
 			calls.saved.push(body);
 			return { id: "v1", ...body } as never;
 		},
-		pins: async () => [
-			{ id: "b", orgId: "o", projectId: null, entityKey: "doc:b", position: 2, createdAt: "" },
-			{ id: "a", orgId: "o", projectId: null, entityKey: "doc:a", position: 1, createdAt: "" },
-		],
+
 		exportUrl: (org, q) => `/x/${org}?${new URLSearchParams(q as Record<string, string>)}`,
 	};
 	return { http, calls };
 }
 
 describe("RunsOverview", () => {
-	test("reads the runs, the four KPI queries and the pins in order", async () => {
+	test("reads the runs, and every tile from one KPI answer", async () => {
 		const { http, calls } = fakeRuns([run("a"), run("b", { kind: "test" })]);
 		const o = new RunsOverview(http, () => ({ org: "o", project: "p1", days: 7, kinds: [] }), () => NOW);
 		await o.load();
 		expect(o.runs.length).toBe(2);
-		expect(calls.kpis.map((q) => (q as { kind?: string }).kind ?? "all")).toEqual(["all", "agent", "deploy", "test"]);
-		expect((calls.kpis[0] as { project: string }).project).toBe("p1");
-		expect(o.kpis.tiles[0]!.value).toBe("3");
+		expect(calls.kpis).toEqual([expect.objectContaining({ project: "p1" })]);
+		expect(calls.kpis[0]).not.toHaveProperty("kind");
+		expect(o.kpis.tiles.map((t) => t.value)).toEqual(["3", "—", "5", "—"]);
 		expect(o.kpis.days[0]).toMatchObject({ label: "Today, so far", succeeded: 4, failed: 1 });
-		expect(o.pins.map((p) => p.id)).toEqual(["a", "b"]);
+
 	});
 
 	test("a tile filters the recent runs to its kind, a second click clears it; a day narrows them too", async () => {

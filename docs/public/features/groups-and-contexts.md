@@ -1,30 +1,15 @@
 ---
-title: Canvas and context
+title: Context
 slug: features/groups-and-contexts
-description: Gather things on a project's canvas and decide what an agent sees as context.
+description: What an agent sees as context, on a project's pages and on an item.
 section: How-to
 group: Plan in docs
 order: 10
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - packages/shared/src/entity/resolve.ts
-  - apps/web/src/lib/canvas/canvas.svelte.ts
-  - apps/web/src/lib/canvas/canvas-moves.svelte.ts
-  - apps/web/src/lib/canvas/ExpandOverlay.svelte
-  - packages/shared/src/canvas/ops.ts
   - apps/web/src/lib/items/**
 ---
-
-A project's **canvas** (`/<org>/<project>/canvas`) is a quick group of
-things that sit where you put them. Trees and automatic layouts are gone from
-canvases: a frame or group from before keeps its blocks where they were, and
-a tree became a note that holds its outline.
-
-## Gathering on the canvas
-
-Paste files, images, links and text onto the canvas, or drag anything in
-from the sidebar, a list or a chat. Agents add to it with `yard-canvas`. See
-[the canvas](canvas.md).
 
 ## An item's own context
 
@@ -36,13 +21,13 @@ back into the project with **Take into workspace**. See [items](items.md).
 
 Agents work from context: what you point them at.
 
-- **Your selection.** Select blocks on a canvas and the chat's context line
-  and the composer use them: they show as its chips. See
+- **Your selection.** What you select in a doc or a prototype, or attach in
+  the composer, shows as chips over your message. See
   [start from a selection](start-from-a-selection.md).
-- **Nothing selected.** On the project's docs and canvas the chat gets your
+- **Nothing selected.** On a project's pages the chat gets your
   message alone, and work you start goes from its instructions alone. On an
   item, everything linked to it is the context. For the chat, you can choose
-  the other for your account: the whole project on its docs and canvas, or
+  the other for your account: the whole project on its pages, or
   only the plan on an item
   ([account preferences](account-preferences.md#default-context)).
 - An archived block is never context, even when it is selected.

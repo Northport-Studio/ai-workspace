@@ -6,17 +6,18 @@
  *   bun run build:web && bun run e2e:changed     (or `bun run e2e` for every file)
  *
  * The browser is Playwright's own Chromium (`bunx playwright install chromium`);
- * `CHROMIUM_PATH` picks another binary instead. When a test fails, what each of its
+ * `CHROMIUM_PATH` picks another binary instead. On Windows it also needs Node (`node-driver.ts`). When a test fails, what each of its
  * pages showed and logged, and what the API and runner logged, go to
  * `test-results/e2e-failures/` (not tracked; CI keeps it as an artifact).
  */
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, statfsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, chromium, type Locator, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
 import type { Seeded } from "../apps/web/scripts/seed.ts";
 import { serveBuild } from "../apps/web/scripts/serve.ts";
 import { bootDemoStack, type DemoStack } from "../apps/web/scripts/stack.ts";
+import { nodeChromium } from "./node-driver.ts";
 
 // The stack runs in this process: its times are UTC like the browser's (below), on any machine.
 process.env.TZ = "UTC";
@@ -46,7 +47,7 @@ export function browserPath(): string | undefined {
  * by side (`e2e:changed --jobs`, which sets `E2E_JOBS`) each start a browser on the same `/dev/shm`: a Yard box's
  * 1 GB is enough for one or two, and eight of them crash ("Target crashed").
  */
-export function smallDevShm(min = 512 * 1024 ** 2): boolean {
+function smallDevShm(min = 512 * 1024 ** 2): boolean {
 	const jobs = Math.max(1, Math.floor(Number(process.env.E2E_JOBS)) || 1);
 	try {
 		const fs = statfsSync("/dev/shm");
@@ -59,12 +60,27 @@ export function smallDevShm(min = 512 * 1024 ** 2): boolean {
 /** The next context is made as a new browser would be: the workspace opens on Home, then on the last place. */
 let keepPlaces = false;
 
+/** Starts Chromium: Playwright's own, on Windows through Node (`node-driver.ts`). */
+export async function startChromium(executablePath?: string): Promise<Browser> {
+	const driver = process.platform === "win32" ? await nodeChromium() : null;
+	const browser = await (driver?.chromium ?? chromium).launch({ executablePath, args: ["--no-sandbox", "--disable-gpu", ...(smallDevShm() ? ["--disable-dev-shm-usage"] : []), "--hide-scrollbars"] });
+	if (driver) {
+		// The driver ends once the browser said it is closed, not before: the answer comes through it.
+		const close = browser.close.bind(browser);
+		browser.close = async (options) => {
+			await close(options);
+			void driver.stop().catch(() => {});
+		};
+	}
+	return browser;
+}
+
 async function launchBrowser(apiUrl: string): Promise<Browser> {
 	const named = process.env.CHROMIUM_PATH || process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
 	if (named && !existsSync(named)) throw new Error(`CHROMIUM_PATH is ${named}, and there is no such file. Unset it to use Playwright's Chromium.`);
 	try {
 		// Without a path Playwright starts its own headless Chromium.
-		const browser = await chromium.launch({ executablePath: named, args: ["--no-sandbox", "--disable-gpu", ...(smallDevShm() ? ["--disable-dev-shm-usage"] : []), "--hide-scrollbars"] });
+		const browser = await startChromium(named);
 		// Pages show dates and numbers in the browser's language and time zone: the same on every machine, whatever it is set to.
 		// Every page of every context (also those a test makes itself) has its console kept for a failure.
 		const newContext = browser.newContext.bind(browser);
@@ -141,7 +157,7 @@ function recordPage(page: Page, apiUrl: string): void {
 }
 
 /** The name of the test file that is running, for file names of what a failure leaves behind. */
-const testFile = () => (Bun.main.split("/").pop() ?? "e2e").replace(/\.test\.ts$/, "");
+const testFile = () => (Bun.main.split(/[\\/]/).pop() ?? "e2e").replace(/\.test\.ts$/, "");
 
 export type Who = "alex" | "hannah" | "sam";
 
@@ -154,11 +170,9 @@ export interface E2E {
 	/** Console errors and uncaught exceptions seen on any page, most recent last. */
 	errors: string[];
 	/** A fresh browser context, signed in as a seeded person (or signed out). `touch`: a phone's (a touch screen, `isMobile`). */
-	/** `places`: as a new browser, where the bare workspace address opens Home and later the place visited last (not the board). */
-	/** `docs`: boards open on their docs, as for everyone. Without it a board shows its old canvas (`?canvas=1`), which the canvas journeys drive. */
-	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean; docs?: boolean }): Promise<BrowserContext>;
+	context(who?: Who, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean }): Promise<BrowserContext>;
 	/** A page signed in as `who`, already at `path`. `:org`, `:workspace` and `:container` are filled from the seed. */
-	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean; places?: boolean; docs?: boolean }): Promise<Page>;
+	open(who: Who | null, path: string, viewport?: { width: number; height: number }, options?: { touch?: boolean }): Promise<Page>;
 	/** Resolves `:org` etc. in a path. */
 	path(path: string): string;
 	/** Calls the API as a seeded person. */
@@ -230,18 +244,6 @@ async function boot(): Promise<E2E> {
 					if (process.env.E2E_TRACE) console.log("E2E_TRACE pageerror", page.url(), err.stack);
 				});
 			});
-			// Every journey but the docs journeys drives a board's old canvas.
-			// The script runs in every frame too; a sandboxed one (a preview, a webview) has no storage.
-			if (!options.docs) {
-				const toCanvas = !options.places;
-				await context.addInitScript((toCanvas) => {
-					try {
-						localStorage.setItem("yard:library-canvas", "1");
-						// Journeys that open the bare workspace address are about its canvas: the address is Home now, whose own journeys ask for `?home` or `places`.
-						if (toCanvas && /^\/[^/]+\/w\/[^/]+\/?$/.test(location.pathname) && !location.search) history.replaceState(null, "", `${location.pathname.replace(/\/$/, "")}/canvases/main`);
-					} catch {}
-				}, toCanvas);
-			}
 			contexts.push(context);
 			return context;
 		},
@@ -347,42 +349,4 @@ export async function snapshotFailure(name: string, pages: Page[]): Promise<void
 			await Bun.write(`${base}-${i}.hung.txt`, `${lines.join("\n")}\n`);
 		}),
 	);
-}
-
-/**
- * A block's action by name: an icon button in its action bar (named by its
- * tooltip), or an entry in the bar's "…" menu.
- */
-export async function blockAction(bar: Locator, name: string): Promise<void> {
-	const direct = bar.getByRole("button", { name, exact: true });
-	if (await direct.count()) return direct.click();
-	await bar.getByRole("button", { name: "More actions" }).click();
-	await bar.page().getByRole("menu", { name: "More block actions" }).getByRole("menuitem", { name, exact: true }).click();
-}
-
-/**
- * Everything a block's action bar offers: its "…" menu, which lists them all (the bar's buttons first), or, for a bar
- * without one, its buttons (by name).
- */
-export async function blockActionNames(bar: Locator): Promise<string[]> {
-	const more = bar.getByRole("button", { name: "More actions" });
-	if (await more.count()) {
-		await more.click();
-		const menu = bar.page().getByRole("menu", { name: "More block actions" });
-		const names = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim());
-		await bar.page().keyboard.press("Escape");
-		await menu.waitFor({ state: "detached", timeout: 5000 });
-		return names;
-	}
-	const buttons = bar.getByRole("button");
-	const names: string[] = [];
-	for (let i = 0; i < (await buttons.count()); i++) names.push((await buttons.nth(i).getAttribute("aria-label")) ?? (await buttons.nth(i).innerText()).trim());
-	return names;
-}
-
-/** "Add ▾" in a canvas toolbar, then what to add from its tiles: Note, Upload (the file chooser), Link, Repository, Spec, Frame or Tree. */
-export async function addOnCanvas(tools: Locator, what: "Note" | "Upload" | "Link" | "Repository" | "Spec" | "Frame" | "Tree"): Promise<void> {
-	const kind = { Note: "note", Upload: "upload", Link: "link", Repository: "repo", Spec: "spec", Frame: "group", Tree: "tree" }[what];
-	await tools.locator("[data-tool='add']").click();
-	await tools.page().locator(`[data-add-menu] [data-add='${kind}']`).click();
 }

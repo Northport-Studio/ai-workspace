@@ -40,11 +40,11 @@
 	});
 
 	const rows: RunsTableRow[] = [
-		{ id: "1", number: 1204, status: "running", title: "Add the ferry timetable import", agent: true, project: "FERRY", ranOn: { where: "remote", label: "gpu-box" }, started: "11:02 · running" },
+		{ id: "1", number: 1204, status: "running", title: "Add the ferry timetable import", agent: "claude", href: "#chat", runHref: "#run", about: { icon: "circle-dot", type: "issue", id: "FERRY-12", title: "Import the timetable", href: "#item" }, project: "FERRY", ranOn: { where: "remote", label: "gpu-box" }, started: "11:02 · running" },
 		{ id: "2", number: 1203, status: "failed", title: "unit, typecheck", project: "SHED", ranOn: { where: "local", label: "alex-mbp" }, started: "10:40 · 2m 14s", detail: "212 passed · 3 failed" },
 		{ id: "3", number: 1202, status: "succeeded", title: "Deploy web to production", project: "SHED", ranOn: { where: "web", label: "Web" }, started: "10:12 · 4m 12s" },
 		{ id: "4", number: 1201, status: "warning", title: "Nightly link check", project: "DOCS", ranOn: { where: "remote", label: "box-eu-2", offline: true }, started: "09:00 · 38s" },
-		{ id: "5", number: 1200, status: "cancelled", title: "Reply to the tide-table thread", agent: true, project: "FERRY", ranOn: null, started: "Dec 29 · 1m 2s" },
+		{ id: "5", number: 1200, status: "cancelled", title: "Reply to the tide-table thread", agent: "codex", project: "FERRY", ranOn: null, started: "Dec 29 · 1m 2s" },
 	];
 
 	let pins = $state<PinnedRow[]>([

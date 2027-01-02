@@ -43,7 +43,7 @@ export const automation = pgTable(
 		legacyIds: text("legacy_ids").array().notNull().default(sql`'{}'::text[]`),
 		/** `.yard/automations/<slug>.flow`. */
 		path: text("path").notNull(),
-		/** `pending` until the runner wrote the bundle, then `written`; `failed` keeps its reason. */
+		/** `pending` until the runner wrote the bundle, then `written`; `failed` keeps its reason, `written` what is wrong with the `flow.yaml` there (a line each). */
 		bundleState: text("bundle_state", { enum: ["pending", "written", "failed"] }).notNull().default("pending"),
 		bundleError: text("bundle_error"),
 		bundleWrittenAt: ts("bundle_written_at"),

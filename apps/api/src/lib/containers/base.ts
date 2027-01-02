@@ -406,10 +406,11 @@ export abstract class ContainersBase {
 		return byContainer;
 	}
 
-	/** The project's "needs your input" and "stopped with an error" notifications no longer need anyone. */
+	/** The project's "needs your input", "stopped with an error" and "ready for review" notifications no longer need anyone. */
 	protected async settleAsks(containerId: string): Promise<void> {
 		await settle(this.deps, subjects.containerInput(containerId));
 		await settle(this.deps, subjects.containerError(containerId));
+		await settle(this.deps, subjects.containerDone(containerId));
 	}
 
 	/** Keeps the canvas block's title in step with the row. */

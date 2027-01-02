@@ -62,6 +62,7 @@ export function registerDocWorkRoutes(v1: App, deps: AppDeps): void {
 			title: prototype ? `Prototype of ${doc.title}` : `Plan from ${doc.title}`,
 			body: prototype ? prototypeFromDocInstructions(doc) : planFromDocInstructions(doc),
 			docId: doc.docId,
+			...(prototype ? { makes: "prototype" as const } : {}),
 			start: { agentAccountId: body.agentAccountId ?? null, planFirst: prototype ? false : body.planFirst, mode: "work", runOn: body.runOn ?? null },
 		});
 		return c.json(result, 200);

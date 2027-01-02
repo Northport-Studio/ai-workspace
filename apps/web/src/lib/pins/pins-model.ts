@@ -5,7 +5,7 @@
  */
 import type { Pin } from "@yard/shared/contract";
 import type { IconName, PinnedRow } from "@yard/shared/ui";
-import { orgPinRow } from "#lib/shell/places.ts";
+import { orgPinRow, pinShown } from "#lib/shell/places.ts";
 
 export interface PinProject {
 	id: string;
@@ -27,7 +27,6 @@ const ICON: Record<string, IconName> = {
 	run: "play",
 	automation: "zap",
 	app: "app-window",
-	canvas: "pen-tool",
 	prototype: "layout-template",
 	photo: "image",
 	channel: "hash",
@@ -36,7 +35,7 @@ const ICON: Record<string, IconName> = {
 
 /** The pins in groups, each in its saved order: the org's first, then the projects' in the scope's order. */
 export function pinGroups(pins: readonly Pin[], org: string, projects: readonly PinProject[]): PinGroup[] {
-	const sorted = pins.toSorted((a, b) => a.position - b.position);
+	const sorted = pins.filter(pinShown).toSorted((a, b) => a.position - b.position);
 	const rowOf = (pin: Pin, scope: string | null): PinnedRow => {
 		const row = orgPinRow(pin, org, scope);
 		return { id: row.id, label: row.label, href: row.href, icon: ICON[row.kind] ?? "pin" };
@@ -65,7 +64,7 @@ export function movedOrder(all: readonly string[], group: readonly string[], id:
 	return all.map((x, i) => (slots[i] ? next[k++]! : x));
 }
 
-const PLACE_KIND: Record<string, string> = { docs: "doc", files: "file", runs: "run", automations: "automation", apps: "app", canvas: "canvas", prototypes: "prototype", photos: "photo" };
+const PLACE_KIND: Record<string, string> = { docs: "doc", files: "file", runs: "run", automations: "automation", apps: "app", prototypes: "prototype", photos: "photo" };
 
 /**
  * What a drop pins: an object's key as it is (`item:NP-12`), or a Yard link of this org (`/northport/NP/items/NP-12`,

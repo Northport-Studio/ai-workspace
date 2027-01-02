@@ -6,7 +6,11 @@
 	 */
 	import { tick, type Snippet } from "svelte";
 	import type { ItemStatus, ItemSummary } from "@yard/shared/contract";
+	import { plural } from "@yard/shared";
 	import { Button, EmptyState, IconButton, Icon, SelectionBar, Skeleton } from "@yard/shared/ui";
+	import { contextMenuAt, type MenuPoint } from "@yard/shared/ui/controls/context-menu.ts";
+	import { itemMenu, type ItemMenuAct } from "./item-menu.ts";
+	import ItemMenu from "./ItemMenu.svelte";
 	import ItemRow from "./ItemRow.svelte";
 	import type { ItemGroupRows, ItemsListState } from "./items.svelte.ts";
 	import type { RowWork } from "./row-work.ts";
@@ -35,9 +39,19 @@
 		assigneeOf?: (item: ItemSummary) => string | null;
 		/** A row's action (Review, Answer, Approve): the item on that tab. */
 		onaction?: (item: ItemSummary, tab: ItemTab) => void;
+		/** Chosen in a row's right-click menu; what the list itself can do (select) it does. */
+		onmenu?: (item: ItemSummary, act: ItemMenuAct) => void;
 	}
 
-	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter, head, rowStart, onrowstart, workOf, assigneeOf, onaction }: Props = $props();
+	let { list, canCreate, scopeName, now, onpage, onclearfilter, onfilter, head, rowStart, onrowstart, workOf, assigneeOf, onaction, onmenu }: Props = $props();
+
+	let menu = $state<{ item: ItemSummary; anchor: HTMLElement; point?: MenuPoint } | null>(null); // ui-state: the row whose right-click menu is open
+
+	function openMenu(event: MouseEvent, item: ItemSummary) {
+		const anchor = event.currentTarget as HTMLElement;
+		const at = contextMenuAt(event);
+		if (at) menu = { item, anchor, point: at.point };
+	}
 
 	let draft = $state(""); // ui-state: the quick add's text, until it is made
 	let addInput = $state<HTMLInputElement | null>(null); // ui-state: the quick add's field, focused when it opens
@@ -45,16 +59,16 @@
 	let opened = $state<ReadonlySet<string>>(new Set()); // ui-state: which long groups show all their rows
 	const rows = $derived(list.loaded && !list.empty && !(list.error && !list.items.length));
 
-	/** Planned is the long tail: past `PEEK + 2` rows it shows its first few and "N more planned". */
-	const PEEK = 3;
+	/** Planned is the long tail: it shows its first few and "N more planned". */
+	const PEEK = 8;
 	const WEEK = 7 * 24 * 3600 * 1000;
 	const NOTES: Partial<Record<ItemStatus, string>> = {
-		needs_you: "review, answer or approve",
-		planned: "no agent yet · Start work picks one",
+		needs_you: "waiting for a person",
+		planned: "not started",
 	};
 
 	function shown(group: ItemGroupRows): ItemSummary[] {
-		if (group.status !== "planned" || opened.has(group.id) || group.items.length <= PEEK + 2) return group.items;
+		if (group.status !== "planned" || opened.has(group.id) || group.items.length <= PEEK) return group.items;
 		return group.items.slice(0, PEEK);
 	}
 
@@ -173,6 +187,8 @@
 							selected={list.open === item.key}
 							focused={list.focused === item.key}
 							checked={list.selection.has(item.key)}
+							left={list.left.has(item.id)}
+							onmenu={onmenu ? (event) => openMenu(event, item) : undefined}
 							onpress={(event) => list.press(item.key, event)}
 							oncheck={() => list.selection.toggle(item.key)}
 						/>
@@ -196,6 +212,23 @@
 		{/if}
 	{/if}
 </div>
+
+{#if menu && onmenu}
+	{@const at = menu}
+	<ItemMenu
+		label={`${at.item.key} actions`}
+		items={itemMenu(at.item, { split: true, start: !!rowStart, select: true })}
+		anchor={at.anchor}
+		point={at.point}
+		onpick={(act) => (act === "select" ? list.selection.toggle(at.item.key) : onmenu(at.item, act))}
+		onclose={() => (menu = null)}
+	/>
+{/if}
+
+<!-- Rows never move under the pointer: what changed meanwhile waits here (over the list, so it takes no room). -->
+{#if list.held && !list.selection.any}
+	<div class="held"><Button size="sm" variant="secondary" icon="refresh-cw" onclick={() => list.arrange()} data-items-held={list.held}>{plural(list.held, "item")} moved · Update order</Button></div>
+{/if}
 
 {#if list.selection.any}
 	<SelectionBar
@@ -224,6 +257,20 @@
 		padding-bottom: var(--s6);
 		overflow: auto;
 		outline: none;
+	}
+	.held {
+		position: sticky;
+		bottom: var(--s3);
+		z-index: 2;
+		display: flex;
+		justify-content: center;
+		height: 0;
+		pointer-events: none;
+	}
+	.held :global(.p-btn) {
+		box-shadow: var(--shadow-2);
+		transform: translateY(-100%);
+		pointer-events: auto;
 	}
 	.skeleton {
 		display: flex;

@@ -240,6 +240,8 @@ export function tools(project: boolean): string {
 /** The canvas tool (`docker/box/yard-canvas.ts`), in the workspace and in a project: it changes the canvas of the directory it runs in. */
 export const CANVAS = `# Putting things on the canvas
 
+The canvas is where this workspace's blocks are kept. People have no canvas page: they see a doc in Docs, a prototype in Prototypes and a file in Files. Never send a person to the canvas; what they should read goes in a doc, in Files or in your reply.
+
 When asked to extract, pull out, show or bring a file (or some lines of it) from a repository onto the canvas, do not read it and copy it into a note. Run:
 
 - \`yard-canvas extract <repo> <path> [--lines 10-40]\` — \`<repo>\` is the repository's directory (under repos/ in the workspace, in the task directory in a project), \`<path>\` the file inside it. It adds a read-only code block linked to that repository and prints its id. Find the path with \`ls\` or \`rg --files\` first if you are not sure of it.
@@ -261,13 +263,18 @@ A <target> is a block id, a note's file (\`canvas/<name>.md\`) or an image's fil
 
 In a note, name a repository file as a link to it on GitHub (see the rules above), inside a sentence or alone on a line, not as inline code: Yard opens it in the right checkout, the project's worktree when there is one, else the workspace's read-only clone.`;
 
+/** How any chat makes a doc people read in Docs. */
+export const DOCS = `# Docs
+
+To make a doc (a page people read and edit in Docs), write its page to a Markdown file and run \`yard doc create "<title>" --file <page.md>\`; it prints the doc's id, its file and its link \`[[doc:<id>]](Title)\`, which goes in your reply. Do not write a doc's file under \`docs/\` or \`.yard/docs/\` yourself. Change one with \`yard doc edit\`.`;
+
 /** The canvas tool when the person is on the docs: there is no canvas to lay out, only docs, a filed library and Uploads. */
 export function filingSection(library: PromptLibrary): string {
 	return `# Workspace library
 
 On the docs there is no canvas. The workspace has:
 
-- **Docs**: pages that grow downwards, each one a Markdown file \`docs/<id prefix>-<slug>.md\` (its \`# Title\` first, then the page). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. A new doc is still yours to write. The slug follows the doc's title, so someone may rename a doc while you work: what you write to its old path (any file of \`docs/\` that starts with the doc's prefix) still goes into the doc, but read \`.yard/docs.json\` for where each doc's file is now before you edit one again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
+- **Docs**: pages that grow downwards, each one a Markdown file (its \`# Title\` first, then the page); \`.yard/docs.json\` says where each one is. Make a new one with \`yard doc create\` (see "Docs" below). Do not change a doc by editing its file: write what is there now to one file and what it should say to another (copied from the doc's file as it is, its \`# Title\` line included or not), then run \`yard doc edit <doc id or title> --before <file> --after <file>\`. Without \`--before\` the text is added after your previous edit to that doc in this turn, else at the end, so several sections added one after another stay in that order. When the person asked for it here in the doc's chat, or named the doc in their message, the edit is applied at once and the chat shows it with Undo; an edit to any other doc, or to any doc when the workspace or the doc says to ask first, is proposed and changes nothing until someone accepts it. \`yard doc edit\` says which it was. Keep each edit to one part of the doc, so each can be undone on its own. Someone may rename a doc while you work: read \`.yard/docs.json\` for where its file is before you read it again. A block shows in a doc as a line of its own, \`[[block:<id>]](label)\` (an embed), or several of them in a \`\`\`cards\` fence (cards three to a row).
 - **A library**: every block of the workspace, filed by kind and by folder. A filed image or file lives under \`files/<folder>/…\`.
 - **Uploads**: what people dropped into Uploads and nobody filed yet. Leave it there unless you are asked to file it.
 

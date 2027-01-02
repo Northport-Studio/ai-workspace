@@ -2,7 +2,7 @@
 	/*
 	 * An item, as its page and the list's split detail show it (step W9): the head (status, the title edited in place
 	 * with F2, key and why it has its status, Start work, Close or Reopen, ⋯) over the tabs (Conversation, Plan,
-	 * Changes, Outputs, Preview, Terminals, Runs, Canvas, More). The head is a link zone: drop a thing on it to link it.
+	 * Changes, Outputs, Preview, Terminals, Runs, More). The head is a link zone: drop a thing on it to link it.
 	 * Loading, not found, deleted (with Restore) and a setup failure are drawn here too. The page makes the systems.
 	 */
 	import { page as appPage } from "$app/state";
@@ -27,7 +27,9 @@
 	import { readOnlyPlan, type PlanView } from "./plan.svelte.ts";
 	import PreviewTab from "./PreviewTab.svelte";
 	import TerminalsTab from "./TerminalsTab.svelte";
-	import { agentBadge, PRIORITY_MARKS, reasonLabel, runLabel, shortAgo, STATUS_MARKS } from "./format.ts";
+	import { isWorking } from "./item-step.ts";
+	import type { NextStepView } from "./pr.svelte.ts";
+	import { PRIORITY_MARKS, stateWords, runLabel, shortAgo, STATUS_MARKS } from "./format.ts";
 	import ItemLabelsPicker from "./ItemLabelsPicker.svelte";
 	import type { ItemLabels } from "./item-labels.svelte.ts";
 	import type { ItemRepos } from "./item-repos.svelte.ts";
@@ -57,10 +59,11 @@
 		conversation?: Snippet;
 		/** The Plan tab's system (W12, `ItemPlan`); without it the plan is read-only. */
 		plan?: PlanView | null;
-		/** The next step bar and pull request flow (W16, `ItemNextStep`), under the head. */
-		nextStep?: Snippet;
-		/** The Description block (wave 21, `ItemDescription`), over the tabs. */
-		description?: Snippet;
+		/** What the item asks for now (`item-detail.svelte.ts`): the head's one action, on every tab. */
+		next?: NextStepView | null;
+		/** ⋯ Add description, or Edit description once there is one (`described`). */
+		ondescription?: () => void;
+		described?: boolean;
 		/** More › Screens (W19, `ItemScreens`). */
 		screens?: Snippet;
 		/** The Raw view (W19, ⌥R): shown instead of the tabs while `rawOpen`. */
@@ -68,8 +71,6 @@
 		rawOpen?: boolean;
 		/** Jump to the Plan tab from a step that waits on a person. */
 		onanswer?: () => void;
-		/** The Canvas tab's body (A51, `#lib/canvas/ItemCanvas.svelte`), made by the item's page. */
-		canvas?: Snippet;
 		mods?: Snippet;
 		/** The Outputs tab's report, pictures and recordings (W13), and how the last tests went; null leaves only the list. */
 		outputs?: ItemOutputsView | null;
@@ -96,7 +97,7 @@
 		onstopagent?: () => void;
 	}
 
-	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, nextStep, description, screens, raw, rawOpen = false, onanswer, canvas, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
+	let { page, start = null, repos = null, labels = null, reposOpen = false, split = false, fullHref, renameRequest = 0, link = null, childHref, fileHref, filesHref = null, conversation, plan = null, next = null, ondescription, described = false, screens, raw, rawOpen = false, onanswer, mods, outputs = null, tests = null, onfollowup, onmakeitem, ontab, onstart, oncopy, onclose, onerror, onbacktolist, phone = false, onlink, editorHref = null, projects = [], onmoveproject, onstopagent }: Props = $props();
 	let startSheet = $state(false); // ui-state: the phone's Start work sheet is open
 	const planView = $derived(plan ?? readOnlyPlan(page.container));
 
@@ -113,7 +114,7 @@
 	});
 
 	const item = $derived(page.item);
-	const agent = $derived(agentBadge(item?.agentState ?? null));
+	const mark = $derived(STATUS_MARKS[item?.status ?? "planned"]);
 	const priority = $derived(item ? PRIORITY_MARKS[item.priority] : null);
 	// The project's mods: Preview off leaves its tab out (plan 05). No shell (the catalog): every tab.
 	const shellState = getShellState();
@@ -121,8 +122,9 @@
 	// The start menu's "Connect another account…" and "Project default…".
 	const agentHrefs = $derived(agentSettingsHrefs(shellState?.slug ?? "", shellState?.project?.key));
 	const previewOn = $derived(shellFrame?.parts.preview ?? true);
+	const made = $derived(page.detail?.outputs ?? null);
 	const tabs = $derived(
-		shownTabs({ preview: previewOn }).map((id) => ({
+		shownTabs({ preview: previewOn, box: !!item?.containerId, split, outputs: !!(made?.files.length || made?.reportAt), current: page.tab }).map((id) => ({
 			value: id,
 			label: TAB_LABELS[id].label,
 			icon: TAB_LABELS[id].icon,
@@ -153,20 +155,21 @@
 		buttons.forEach((b, i) => (b.hidden = next.includes(order[i] ?? "")));
 		if (next.join() !== cut.join()) cut = next;
 	});
-	const working = $derived(item?.agentState === "running" || item?.agentState === "background");
-	/** "Claude · shed-41-recorder · 18 min · asked by Henrik": who works on it, where, for how long, for whom. */
+	const working = $derived(!!item && isWorking(item));
+	/** Who works on it; the rest (where, for how long, for whom, its last run) is the mark's tooltip. */
 	const box = $derived(page.container);
 	const worktree = $derived(box?.repos.find((r) => r.mode !== "readonly") ?? null);
 	const who = $derived(box?.agent.provider ? agentName(box.agent.provider) : null);
 	const runLine = $derived(
 		box && !box.unstarted
-			? [worktree?.branch, `${shortAgo(box.createdAt)}`, box.createdBy ? `asked by ${box.createdBy.name}` : null].filter((part): part is string => !!part)
+			? [worktree?.branch, `${shortAgo(box.createdAt)}`, box.createdBy ? `asked by ${box.createdBy.name}` : null, item ? runLabel(item.run) : null].filter((part): part is string => !!part)
 			: [],
 	);
 	const otherProjects = $derived(projects.filter((p) => p.id !== item?.projectId));
-	// One primary per view: with a box, the next step bar holds it, so Start work steps back.
-	// The item names its container before the container loads, so Start is secondary from the first paint (no flip).
-	const startPrimary = $derived(!(nextStep && (page.container || page.item?.containerId)));
+	/** The next step's own button, while it has one. */
+	const step = $derived(next?.actions.find((a) => a.primary) ?? null);
+	/** No agent works on it yet: starting one is the head's action. Known before its box has loaded, so nothing flips. */
+	const startNow = $derived(!!start && !(page.container ? !page.container.unstarted : item?.containerId));
 
 	// The box's use and the crew are read when their tab first shows.
 	$effect(() => {
@@ -210,56 +213,35 @@
 		</EmptyState>
 	{:else if item}
 		<DropTarget label={item.key} kind={link ? "link" : undefined} target={link?.target} state={link?.state ?? "idle"} hint={link ? `Link to ${item.key}` : undefined} hintIcon="link" class="head-zone">
+			<!-- Two lines of a fixed height, whatever there is to say: the title with the one action, then the facts. -->
 			<header class="head" data-item-head>
 				<div class="top">
 					<ItemStatusIcon status={item.status} size={18} />
 					<span class="key p-mono p-c3" data-item-key>{item.key}</span>
-					<div class="title p-h2">
+					<div class="title">
 						{#if phone && !phoneRenaming}
 							<!-- A phone: the title wraps to two lines at most; a tap shows all of it (Rename is in ⋯, or F2). -->
 							<button type="button" class="ptitle" class:open={titleOpen} aria-expanded={titleOpen} title={page.title} onclick={() => (titleOpen = !titleOpen)} data-item-title>{page.title}</button>
 						{/if}
 						<!-- Kept mounted on a phone too, hidden until Rename asks for it, so the request opens its edit. -->
-						<div class="edit" hidden={phone && !phoneRenaming} onfocusout={(e) => phone && !(e.currentTarget as HTMLElement).querySelector(".is-error") && (phoneRenaming = false)}>
+						<div class="edit" title={page.title} hidden={phone && !phoneRenaming} onfocusout={(e) => phone && !(e.currentTarget as HTMLElement).querySelector(".is-error") && (phoneRenaming = false)}>
 							<InlineEdit value={page.title} label="Title" requested={renameRequest + menuRename} disabled={page.deleted} validate={(v) => (v.trim() ? (v.length > (page.legacy ? 80 : 300) ? `At most ${page.legacy ? 80 : 300} characters` : null) : "A title is needed")} oncommit={rename} oncancel={() => (phoneRenaming = false)} />
 						</div>
 					</div>
-					<!-- The head's own actions, ⋯ among them: on a phone they stay on the title's row, never a row of their own. -->
 					<div class="actions">
-						{#if split && onlink}<IconButton label="Copy link" size={28} onclick={onlink} data-item-copy-link><Icon name="link" class="p-i" /></IconButton>{/if}
-						<IconButton label="More actions" size={28} haspopup="menu" expanded={!!menuAnchor} onclick={(e) => (menuAnchor = menuAnchor ? null : (e.currentTarget as HTMLElement))} data-item-menu>
-							<Icon name="ellipsis" class="p-i" />
-						</IconButton>
-						{#if split}
-							{#if fullHref}<IconButton label="Open full page (⇧↵)" size={28} onclick={() => fullHref && (location.href = fullHref)} data-item-full><Icon name="maximize-2" class="p-i" /></IconButton>{/if}
-							{#if onclose}<IconButton label="Close (Esc)" size={28} onclick={onclose}><Icon name="x" class="p-i" /></IconButton>{/if}
-						{/if}
-					</div>
-				</div>
-				<!-- A phone: the status and everything about it is one row of chips that scrolls sideways, never a stack. -->
-				<div class="meta" class:chips={phone} data-item-meta>
-					<span class="p-c2">{STATUS_MARKS[item.status].label}</span>
-					<span class="p-c3">· {reasonLabel(item.statusReason)}{item.statusOverride ? " · set by hand" : ""}</span>
-					{#if agent}<Badge tone={agent.tone} icon={agent.pulse ? "loader-circle" : "bot"}>{agent.label}</Badge>{/if}
-					{#if priority?.icon}<Badge tone={priority.tone === "danger" ? "danger" : priority.tone === "warning" ? "warning" : "neutral"} icon={priority.icon}>{priority.label}</Badge>{/if}
-					{#if item.blockedBy?.length}<span class="wk-blocked" title={`Merge waits on ${item.blockedBy.map((b) => b.key).join(", ")}`} data-item-blocked><Icon name="circle-slash" size={12} />Blocked by {item.blockedBy.map((b) => b.key).join(", ")}</span>{/if}
-					{#if labels}<ItemLabelsPicker {labels} />{/if}
-					<span class="grow"></span>
-					{#if item.run}<span class="p-c3 p-sm p-num" data-item-run>{runLabel(item.run)}</span>{/if}
-					{#if phone && (who || runLine.length)}
-						<span class="chip p-c3" data-item-who>{#if box?.agent.provider}<AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{/if}{[who, ...runLine].filter(Boolean).join(" · ")}</span>
-					{/if}
-					{#if phone && worktree}
-						<span class="chip p-c3" title={`Worktree: ${worktree.repoSlug} @ ${worktree.branch}`} data-item-worktree><Icon name="git-branch" size={12} /><span class="p-mono">{worktree.repoSlug} @ {worktree.branch}</span></span>
-					{/if}
-					{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} open={reposOpen} />{/if}
-					{#if !page.deleted && !phone}
-						{#if start && !page.closed && !working}
+						{#if page.deleted}<!-- Restore is in the notice under the head. -->
+						{:else if page.closed}
+							<Button size="sm" icon="rotate-ccw" loading={page.busy === "move"} onclick={() => void (page.container?.closedAt ? page.reopenBox() : page.reopen())} data-item-reopen>Reopen</Button>
+						{:else if working}
+							{#if onstopagent}<Button size="sm" icon="square" onclick={onstopagent} data-item-stop>Stop</Button>{/if}
+						{:else if startNow && start && phone}
+							<Button size="sm" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>{start.planFirst ? "Plan" : "Start"}</Button>
+						{:else if startNow && start}
 							<StartWork
 								agent={start.choice?.agent ?? "claude"}
 								account={start.choice?.account ?? ""}
 								accounts={menuChoices(start.choices)}
-								primary={startPrimary}
+								primary
 								onconnect={() => void goto(agentHrefs.connect)}
 								ondefault={agentHrefs.projectDefault ? () => void goto(agentHrefs.projectDefault!) : undefined}
 								planFirst={start.planFirst}
@@ -272,38 +254,29 @@
 								onplace={(id) => start.pickPlace(id)}
 								data-item-start
 							/>
+						{:else if step && next && page.tab !== "conversation"}
+							<!-- On the conversation the same step is in the bar over the composer. -->
+							<Button size="sm" variant="primary" disabled={!!step.reason || !!step.pending || !!next.busy} loading={step.loading || step.pending} title={step.reason} onclick={() => void next.act(step.id)} data-item-step={step.id}>{step.label}</Button>
 						{/if}
-						{#if page.closed}
-							<Button size="md" icon="rotate-ccw" loading={page.busy === "move"} onclick={() => void page.reopen()} data-item-reopen>Reopen</Button>
-						{:else}
-							<Button size="md" icon="circle-check" loading={page.busy === "move"} onclick={() => void page.close()} data-item-close>Close</Button>
+						<IconButton label="More actions" size={28} haspopup="menu" expanded={!!menuAnchor} onclick={(e) => (menuAnchor = menuAnchor ? null : (e.currentTarget as HTMLElement))} data-item-menu>
+							<Icon name="ellipsis" class="p-i" />
+						</IconButton>
+						{#if split}
+							{#if fullHref}<IconButton label="Open full page (⇧↵)" size={28} onclick={() => fullHref && void goto(fullHref)} data-item-full><Icon name="maximize-2" class="p-i" /></IconButton>{/if}
+							{#if onclose}<IconButton label="Close (Esc)" size={28} onclick={onclose} data-item-close-side><Icon name="x" class="p-i" /></IconButton>{/if}
 						{/if}
+					</div>
+				</div>
+				<div class="meta" data-item-meta>
+					<span class={["state", mark.tone]} title={item.statusOverride ? "Set by hand" : undefined} data-item-state>{stateWords(item)}</span>
+					{#if who && box?.agent.provider}<span class="fact" title={runLine.join(" · ")} data-item-who><AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{who}</span>{/if}
+					{#if priority?.icon}<span class={["fact", priority.tone]} data-item-priority><Icon name={priority.icon} size={13} />{priority.label}</span>{/if}
+					{#if item.blockedBy?.length}<span class="wk-blocked" title={`Merge waits on ${item.blockedBy.map((b) => b.key).join(", ")}`} data-item-blocked><Icon name="circle-slash" size={12} />Blocked by {item.blockedBy.map((b) => b.key).join(", ")}</span>{/if}
+					{#if !split}
+						{#if labels}<ItemLabelsPicker {labels} />{/if}
+						{#if repos && !page.deleted}<ItemReposPicker {repos} org={shellState?.org?.id ?? ""} open={reposOpen} />{/if}
 					{/if}
 				</div>
-				<!-- A phone: Start work is the head's one button, and only while it is the view's primary; else it is in ⋯. -->
-				{#if phone && start && startPrimary && !page.deleted && !page.closed && !working}
-					<Button size="md" variant="primary" icon={start.planFirst ? "list-checks" : "play"} loading={start.starting} onclick={() => (startSheet = true)} data-item-start>
-						{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}
-					</Button>
-				{/if}
-				{#if !phone && (who || runLine.length)}
-					<div class="who p-c3" data-item-run>
-						{#if box?.agent.provider}<AgentMark {...agentMarkFor(box.agent.provider)} size="sm" />{/if}
-						{#if who}<b class="p-c2">{who}</b>{/if}
-						{#each runLine as part, i (i)}<span>{who || i ? "· " : ""}{part}</span>{/each}
-					</div>
-				{/if}
-				{#if !phone && (item.bundlePath || worktree)}
-					<div class="storage" data-item-storage>
-						{#if item.bundlePath}
-							<span class="where"><span class="p-mono p-ell" title={item.bundlePath}>{item.bundlePath}</span>{#if filesHref}<Button size="sm" variant="ghost" icon="folder-open" href={filesHref} data-item-open-folder>Open folder</Button>{/if}</span>
-						{/if}
-						{#if worktree}
-							<span class="where"><span class="p-ell">Worktree: <span class="p-mono">{worktree.repoSlug} @ {worktree.branch}</span></span>{#if editorHref}<Button size="sm" variant="ghost" icon="code" href={editorHref} data-item-open-editor>Open in editor</Button>{/if}</span>
-						{/if}
-					</div>
-				{/if}
-				{#if start?.error}<Alert tone="danger" title="Could not start the work">{start.error}</Alert>{/if}
 			</header>
 		</DropTarget>
 
@@ -321,9 +294,6 @@
 				{/if}
 			</Alert>
 		{/if}
-
-		{#if nextStep && !page.deleted}{@render nextStep()}{/if}
-		{#if description && !rawOpen}{@render description()}{/if}
 
 		{#if rawOpen && raw}
 			{@render raw()}
@@ -364,10 +334,6 @@
 				<TerminalsTab terminals={page.terminals} box={page.box} boxLoaded={page.boxLoaded || !page.container} {onerror} />
 			{:else if page.tab === "runs"}
 				<EmptyState title="No runs yet" icon="play">Runs of this item's checks and automations show here.</EmptyState>
-			{:else if page.tab === "canvas"}
-				{#if canvas}{@render canvas()}{:else}
-					<EmptyState title="The canvas is on the item's page" icon="layout-dashboard">Open the full page to see and draw on this item's canvas.</EmptyState>
-				{/if}
 			{:else if page.tab === "more"}
 				<MoreTab more={page.more ?? "context"} container={page.container} children={page.detail?.children ?? []} crew={page.crew} {childHref} {fileHref} {filesHref} onmore={pickMore} {mods} {screens} />
 			{/if}
@@ -404,9 +370,11 @@
 		<MenuItem icon="pencil" shortcut="F2" disabled={page.deleted} onselect={() => { menuAnchor = null; menuRename += 1; }}>Rename</MenuItem>
 		<MenuItem icon="copy" onselect={() => { menuAnchor = null; oncopy?.(); }}>Copy ID</MenuItem>
 		{#if onlink}<MenuItem icon="link" onselect={() => { menuAnchor = null; onlink(); }}>Copy link</MenuItem>{/if}
-		{#if filesHref}<MenuItem icon="folder" hint={item.bundlePath ?? undefined} onselect={() => { menuAnchor = null; location.href = filesHref; }}>Show in Files</MenuItem>{/if}
-		{#if editorHref}<MenuItem icon="code" onselect={() => { menuAnchor = null; location.href = editorHref; }}>Open worktree in editor</MenuItem>{/if}
-		{#if phone && start && !startPrimary && !page.closed && !page.deleted && !working}
+		{#if ondescription}<MenuItem icon="file-text" onselect={() => { menuAnchor = null; ondescription(); }}>{described ? "Edit description" : "Add description"}</MenuItem>{/if}
+		{#if !split}
+		{#if filesHref}<MenuItem icon="folder" hint={item.bundlePath ?? undefined} onselect={() => { menuAnchor = null; void goto(filesHref); }}>Show in Files</MenuItem>{/if}
+		{#if editorHref}<MenuItem icon="code" hint={worktree ? `${worktree.repoSlug} @ ${worktree.branch}` : undefined} onselect={() => { menuAnchor = null; void goto(editorHref); }}>Open worktree in editor</MenuItem>{/if}
+		{#if phone && start && !startNow && !page.closed && !page.deleted && !working}
 			<MenuItem icon={start.planFirst ? "list-checks" : "play"} onselect={() => { menuAnchor = null; startSheet = true; }}>{start.planFirst ? "Plan" : "Start"} with {agentName(start.choice?.agent ?? "claude")}…</MenuItem>
 		{/if}
 		{#if start && onstart && !page.closed && !page.deleted && start.choices.some((c) => !c.expired)}
@@ -429,12 +397,13 @@
 				{/snippet}
 			</MenuItem>
 		{/if}
+		{/if}
 		{#if onstopagent && working}<MenuItem icon="square" onselect={() => { menuAnchor = null; onstopagent(); }}>Stop the agent</MenuItem>{/if}
 		<MenuDivider />
 		{#if page.closed}
 			<MenuItem icon="rotate-ccw" onselect={() => { menuAnchor = null; void page.reopen(); }}>Reopen</MenuItem>
 		{:else}
-			<MenuItem icon="circle-check" onselect={() => { menuAnchor = null; void page.close(); }}>Close</MenuItem>
+			<MenuItem icon="circle-check" onselect={() => { menuAnchor = null; void page.close(); }}>Mark done</MenuItem>
 		{/if}
 		{#if page.deleted}
 			<MenuItem icon="archive-restore" onselect={() => { menuAnchor = null; void page.restore(); }}>Restore</MenuItem>
@@ -446,6 +415,8 @@
 
 <style>
 	.item {
+		/* What is inside folds by the item's width, not the window's: the side view is narrow on any screen. */
+		container: item / inline-size;
 		display: flex;
 		flex: 1;
 		flex-direction: column;
@@ -461,75 +432,87 @@
 	.head {
 		display: flex;
 		flex-direction: column;
-		gap: var(--s1);
-		padding: var(--s3) var(--s4) var(--s2);
+		padding: var(--s2) var(--s4) var(--s1);
 	}
 	.split .head {
-		padding: var(--s2) var(--s3);
+		padding: var(--s1) var(--s2) 0 var(--s3);
 	}
 	.top {
 		display: flex;
 		align-items: center;
 		gap: var(--s2);
 		min-width: 0;
+		min-height: 32px;
 	}
 	.key {
 		flex: none;
+		font-size: var(--text-sm);
 	}
 	.title {
 		flex: 1;
 		min-width: 0;
+		font-size: var(--text-lg);
+		font-weight: 600;
+	}
+	/* One line: a long title is cut, and read whole in its tooltip or while it is edited. */
+	.title :global(.p-inline-edit) {
+		max-width: 100%;
+	}
+	.title :global(.p-inline-edit:not(.is-editing)) {
+		display: block;
+		overflow: hidden;
+		width: fit-content;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.title :global(.p-inline-edit.is-editing) {
+		display: flex;
 		margin: 0;
 	}
 	.actions {
 		display: flex;
 		flex: none;
-		gap: var(--s-1);
-	}
-	.meta {
-		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--s1);
-		font-size: var(--text-sm);
 	}
-	.grow {
-		flex: 1;
+	/* The account is in the button's menu and its tooltip. */
+	.actions :global(.p-startwork .p-acct) {
+		display: none;
 	}
-	.who {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-		font-size: var(--text-sm);
-	}
-	.who b {
-		font-weight: 500;
-	}
-	.storage {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-		border-radius: var(--r-2);
-		box-shadow: inset 0 0 0 1px var(--line);
-		font-size: var(--text-sm);
-	}
-	.storage .where {
+	/* One line that scrolls sideways when there is more to say than room. */
+	.meta {
 		display: flex;
 		align-items: center;
 		gap: var(--s2);
-		min-width: 0;
-		padding: 2px 4px 2px var(--s2);
+		height: 28px;
+		overflow: auto hidden;
+		scrollbar-width: none;
+		color: var(--text-2);
+		font-size: var(--text-sm);
 	}
-	.storage .where + .where {
-		border-top: 1px solid var(--line);
-	}
-	.storage .p-ell {
-		flex: 1;
-		overflow: hidden;
-		min-width: 0;
-		text-overflow: ellipsis;
+	.meta > :global(*) {
+		flex: none;
 		white-space: nowrap;
+	}
+	.state {
+		font-weight: 500;
+	}
+	.state.warning {
+		color: var(--warning-text);
+	}
+	.state.accent {
+		color: var(--accent-text);
+	}
+	.state.success {
+		color: var(--success-text);
+	}
+	.fact {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+	}
+	.fact.danger {
+		color: var(--danger-text);
 	}
 	.strip {
 		position: relative;
@@ -577,31 +560,6 @@
 			width: 44px;
 			min-height: 44px;
 		}
-		/* One row of chips that scrolls sideways: the status, why, agent, labels, run, who and where. */
-		.meta.chips {
-			flex-wrap: nowrap;
-			overflow-x: auto;
-			scrollbar-width: none;
-			margin: 0 calc(-1 * var(--s2));
-			padding: 0 var(--s2);
-		}
-		.meta.chips > :global(*) {
-			flex: none;
-			white-space: nowrap;
-		}
-		.head > :global([data-item-start]) {
-			width: 100%;
-		}
-	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		height: 24px;
-		padding: 0 var(--s2);
-		border-radius: var(--r-2);
-		box-shadow: inset 0 0 0 1px var(--line);
-		font-size: var(--text-sm);
 	}
 	.ptitle {
 		display: -webkit-box;
@@ -620,8 +578,5 @@
 	}
 	.ptitle.open {
 		display: block;
-	}
-	.title :global(.p-inline-edit) {
-		overflow-wrap: anywhere;
 	}
 </style>

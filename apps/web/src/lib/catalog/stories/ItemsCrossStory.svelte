@@ -63,7 +63,7 @@
 		onmore={noop}
 	/>
 {:else if kind === "CyclesView"}
-	<CyclesView view={variant === "backlog" ? "backlog" : "cycles"} {rows} backlog={items.filter((i) => i.status === "planned")} {href} onimport={noop} />
+	<CyclesView rows={variant === "none" ? [] : rows} backlog={items.filter((i) => i.status === "planned")} {href} onimport={noop} />
 {:else if kind === "ImportDialog"}
 	<ImportDialog text={sheet} preview={previewImport(sheet)} withCycle={variant === "cycle"} cycleName="Cycle 14" startsOn="2027-01-18" endsOn="2027-01-31" ready ontext={noop} oncycle={noop} onsubmit={noop} onclose={noop} />
 {:else if kind === "ItemsNavCard"}

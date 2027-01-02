@@ -5,7 +5,7 @@ description: What already fails on the base branch, so agents fix only the failu
 section: How-to
 group: Run a project
 order: 19
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/api/src/lib/test-baselines.ts
   - apps/api/src/lib/test-runs.ts
@@ -16,7 +16,6 @@ covers:
   - packages/shared/ui/work/CriterionNote.svelte
   - apps/web/src/lib/editor/criteria-notes.ts
   - apps/web/src/lib/code/baseline-line.ts
-  - apps/web/src/lib/canvas/repo-block-menu.ts
   - packages/shared/ui/runs/TestSummary.svelte
   - apps/web/src/lib/runs/TestsView.svelte
   - docker/box/yard.ts
@@ -72,13 +71,11 @@ afterwards; `node_modules` is kept between runs so the setup is quick the
 next time. It is stored in Yard with the commit and the time it was taken.
 
 - **When it is taken.** When the branch moves (a push on GitHub, or a fetch),
-  with "Refresh test baseline" in the repository block's **…** menu, or with
+  with **Retake** under **Runs › Tests › Baselines**, or with
   `yard tests baseline <repo>`. One commit is run once, however many of these
   arrive together, and one computer runs one suite at a time.
 - **Stale.** Once the branch has moved past it, a baseline is stale.
   `yard tests compare` takes a fresh one first and says so.
-- **On the block.** The repository's block on a canvas shows the
-  baseline's commit, age and how many failures it has.
 - **In Runs.** **Runs › Tests › Baselines** lists each repository's latest
   baseline: its status, branch, commit and the failures it already had,
   with **Retake**. **Configs** shows each repository's setup and commands.

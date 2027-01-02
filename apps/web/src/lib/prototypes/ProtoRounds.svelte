@@ -1,19 +1,16 @@
 <!--
-	A prototype's rounds and the Changes of the one looked at (A47). Rounds lists each, newest first: its screens,
-	length, comments and what it changed first; a press opens it. Changes says what the round changed and why and what
-	it kept, as the round's `changes` says; a round that does not say shows its screens against the round before
-	(added, changed, removed). Stateless.
+	A prototype's rounds, newest first (A47): each with its screens and open comments; a press opens it. Under the one
+	looked at, what it changed and why and what it kept, as the round says, and its screens against the round before.
+	Stateless.
 -->
 <script lang="ts">
 	import { plural } from "@yard/shared";
-	import { EmptyState, Icon } from "@yard/shared/ui";
+	import { Icon } from "@yard/shared/ui";
 	import type { ProtoRound } from "@yard/shared/objects";
-	import type { ScreenChange } from "./proto-review.svelte.ts";
-	import { clock } from "./prototypes-list.svelte.ts";
+	import type { RoundRow, ScreenChange } from "./proto-review.svelte.ts";
 
 	interface Props {
-		view: "rounds" | "changes";
-		rounds: readonly { round: number; screens: number; durationMs: number; comments: number; createdAt: string | null; summary: string | null }[];
+		rounds: readonly RoundRow[];
 		current: number | null;
 		said: ProtoRound["changes"] | null;
 		screens: readonly ScreenChange[];
@@ -21,130 +18,118 @@
 		onscreen?: (id: string) => void;
 	}
 
-	let { view, rounds, current, said, screens, onpick, onscreen }: Props = $props();
+	let { rounds, current, said, screens, onpick, onscreen }: Props = $props();
 
 	const ST_WORD = { a: "Added", m: "Changed", d: "Removed" } as const;
 	const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null);
 </script>
 
-{#if view === "rounds"}
-	<ol class="p-steps rounds" aria-label="Rounds" data-proto-rounds>
-		{#each rounds as r (r.round)}
-			<li>
-				<button type="button" class="p-step round" class:is-current={r.round === current} aria-current={r.round === current ? "true" : undefined} onclick={() => onpick?.(r.round)} data-proto-round={r.round}>
-					<span class="p-step-ic"><b>{r.round}</b></span>
-					<span class="p-step-text">
-						<span class="name">Round {r.round}{r.round === current ? " · looking at it" : ""}</span>
-						<span class="p-c3">{plural(r.screens, "screen")} · {clock(r.durationMs)}{r.comments ? ` · ${plural(r.comments, "comment")}` : ""}</span>
-						{#if r.summary}<span class="p-c3 p-ell">{r.summary}</span>{/if}
-					</span>
-					{#if day(r.createdAt)}<span class="p-step-time">{day(r.createdAt)}</span>{/if}
-				</button>
-			</li>
-		{/each}
-	</ol>
-{:else}
-	<div class="changes" data-proto-changes>
-		{#if said && (said.changed.length || said.untouched.length)}
-			{#if said.changed.length}
-				<h3 class="p-field-label">Changed on purpose</h3>
-				<div class="p-changes">
-					{#each said.changed as c, i (i)}
-						<div class="p-change said">
-							<span class="p-change-st m">M</span>
-							<span class="text"><span class="p-change-name">{c.what}</span><span class="p-c3">{c.why}</span></span>
-							{#if c.screens?.length}<button type="button" class="p-badge outline" onclick={() => onscreen?.(c.screens![0]!)}>{plural(c.screens.length, "screen")}</button>{/if}
+<ol class="rounds" aria-label="Rounds" data-proto-rounds>
+	{#each rounds as r (r.round)}
+		{@const on = r.round === current}
+		<li class="round" class:on>
+			<button type="button" class="pick" aria-current={on ? "true" : undefined} onclick={() => onpick?.(r.round)} data-proto-round={r.round}>
+				<b>Round {r.round}</b>
+				{#if day(r.createdAt)}<span class="p-c3 when">{day(r.createdAt)}</span>{/if}
+				<span class="p-c3 meta">{plural(r.screens, "screen")}{r.comments ? ` · ${plural(r.comments, "open comment")}` : ""}</span>
+				{#if r.summary && !on}<span class="p-c3 meta p-ell">{r.summary}</span>{/if}
+			</button>
+			{#if on && (said?.changed.length || said?.untouched.length || screens.length)}
+				<div class="changes" data-proto-changes>
+					{#each said?.changed ?? [] as c, i (i)}
+						<div class="line">
+							<Icon name="pencil" size="xs" />
+							<span class="text">{c.what}<span class="p-c3">{c.why}</span>{#if c.screens?.length}<button type="button" class="see" onclick={() => onscreen?.(c.screens![0]!)}>Show it</button>{/if}</span>
 						</div>
 					{/each}
-				</div>
-			{/if}
-			{#if said.untouched.length}
-				<h3 class="p-field-label">Left as in the app</h3>
-				<div class="p-changes">
-					{#each said.untouched as u, i (i)}
-						<div class="p-change said"><Icon name="check" size="xs" /><span class="text"><span class="p-change-name">{u.what}</span>{#if u.note}<span class="p-c3">{u.note}</span>{/if}</span></div>
+					{#each said?.untouched ?? [] as u, i (i)}
+						<div class="line"><Icon name="check" size="xs" /><span class="text">{u.what}<span class="p-c3">{u.note ?? "left as in the app"}</span></span></div>
 					{/each}
+					{#if screens.length}
+						<div class="p-changes">
+							{#each screens as s (s.id + s.st)}
+								<button type="button" class="p-change" disabled={s.st === "d"} onclick={() => onscreen?.(s.id)}>
+									<span class="p-change-st {s.st}">{s.st.toUpperCase()}</span>
+									<span class="p-change-name">{s.name}</span>
+									<span class="p-change-dir">{ST_WORD[s.st]}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
 				</div>
 			{/if}
-		{/if}
-		{#if screens.length}
-			<h3 class="p-field-label">Screens{said ? "" : " against the round before"}</h3>
-			<div class="p-changes">
-				{#each screens as s (s.id + s.st)}
-					<button type="button" class="p-change" disabled={s.st === "d"} onclick={() => onscreen?.(s.id)} title={ST_WORD[s.st]}>
-						<span class="p-change-st {s.st}">{s.st.toUpperCase()}</span>
-						<span class="p-change-name">{s.name}</span>
-						<span class="p-change-dir">{ST_WORD[s.st]}</span>
-					</button>
-				{/each}
-			</div>
-		{:else if !said}
-			<EmptyState title="Nothing changed" icon="git-compare">This round has the same screens as the one before, and says no more.</EmptyState>
-		{/if}
-	</div>
-{/if}
+		</li>
+	{/each}
+</ol>
 
 <style>
 	.rounds {
 		list-style: none;
 		margin: 0;
 		padding: 0;
+		flex: 1;
+		min-height: 0;
+		overflow: auto;
 	}
 	.round {
-		width: 100%;
-		text-align: left;
-		background: none;
-		border: 0;
-		cursor: pointer;
-		border-radius: var(--r-2);
+		border-bottom: 1px solid var(--line);
 	}
-	.round:hover {
+	.pick {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 2px 8px;
+		width: 100%;
+		padding: 10px 14px;
+		border: 0;
+		background: none;
+		color: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.pick:hover {
 		background: var(--hover);
 	}
-	.round.is-current {
+	.on .pick {
 		background: var(--select-soft);
 	}
-	.name {
-		font-weight: 500;
-	}
-	.p-step-text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
+	.meta {
+		grid-column: 1 / -1;
 	}
 	.changes {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 8px 0;
+		gap: 8px;
+		padding: 10px 14px 12px;
 	}
-	h3 {
-		margin: 4px 12px 0;
-	}
-	.said {
-		height: auto;
-		min-height: var(--row);
-		align-items: flex-start;
-		padding-top: 4px;
-		padding-bottom: 4px;
-		white-space: normal;
+	.line {
+		display: flex;
+		gap: 8px;
+		align-items: baseline;
 	}
 	.text {
 		display: flex;
 		flex-direction: column;
+		align-items: flex-start;
 		min-width: 0;
-		flex: 1;
 	}
-	button.p-change {
-		background: none;
+	.see {
+		padding: 0;
 		border: 0;
-		text-align: left;
-		width: 100%;
-		color: inherit;
+		background: none;
+		color: var(--accent-text);
 		cursor: pointer;
 	}
-	button.p-change:disabled {
-		cursor: default;
-		opacity: 0.7;
+	.see:hover {
+		text-decoration: underline;
+	}
+	.p-change {
+		width: 100%;
+		border: 0;
+		background: none;
+		color: inherit;
+		text-align: left;
+	}
+	.p-change:not(:disabled) {
+		cursor: pointer;
 	}
 </style>

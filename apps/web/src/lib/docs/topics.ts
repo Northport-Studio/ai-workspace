@@ -24,7 +24,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Get started",
 		icon: "home",
 		blurb: "What Yard is, setting up your organization and your first project.",
-		slugs: ["what-is-yard", "getting-started", "tutorials/first-project", "tutorials/canvas-basics", "tutorials/pointing-agents", "examples", "tips"],
+		slugs: ["what-is-yard", "getting-started", "tutorials/first-project", "tutorials/pointing-agents", "examples", "tips"],
 	},
 	{
 		id: "projects",
@@ -56,7 +56,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Context",
 		icon: "layers",
 		blurb: "Give an agent docs, charts, files and other projects, and nothing else.",
-		slugs: ["context/drag-in", "context/charts", "context/what-the-ai-gets", "features/groups-and-contexts", "features/link-blocks"],
+		slugs: ["context/drag-in", "context/charts", "context/what-the-ai-gets", "features/groups-and-contexts"],
 	},
 	{
 		id: "finding",
@@ -92,7 +92,7 @@ export const TOPICS: readonly DocTopic[] = [
 		label: "Docs and plans",
 		icon: "file-text",
 		blurb: "Write together, plan the work and prototype it.",
-		slugs: ["features/canvas", "features/docs", "features/research", "features/notes", "features/plan", "features/prototypes", "features/studio", "features/calendar", "features/comments", "features/photos"],
+		slugs: ["features/docs", "features/research", "features/notes", "features/plan", "features/prototypes", "features/comments", "features/photos"],
 	},
 	{
 		id: "ship",

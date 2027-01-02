@@ -28,7 +28,7 @@ const CATEGORY_TEXT: Record<CatalogCategory, { label?: string; icon?: IconName; 
 	projects: { label: "Projects", empty: "No projects yet." },
 	research: { label: "Research projects", empty: "No research projects yet." },
 	repositories: { label: "Repositories", empty: "No repositories on this workspace yet." },
-	blocks: { label: "Blocks", icon: "layers", empty: "No blocks on a canvas yet." },
+	blocks: { label: "Blocks", icon: "layers", empty: "No blocks yet." },
 	files: { label: "Files", empty: "No files found." },
 	feedback: { label: "Feedback", empty: "No open feedback." },
 	links: { label: "Links", icon: "link", empty: "Paste a link in the search to add it." },
@@ -125,9 +125,9 @@ export function withChosen(items: CatalogItem[], chosen: WorkRef[]): CatalogItem
 export type WholeThing = "repositories" | "monitors" | "insights";
 
 export const WHOLE_THINGS: { id: WholeThing; label: string; icon: "book-marked" | "activity" | "table"; types: readonly string[]; empty: string }[] = [
-	{ id: "repositories", label: "Repositories", icon: "book-marked", types: ["repo"], empty: "No repository is on a canvas yet." },
-	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor is on a canvas yet." },
-	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat is on a canvas yet." },
+	{ id: "repositories", label: "Repositories", icon: "book-marked", types: ["repo"], empty: "No repository yet." },
+	{ id: "monitors", label: "Monitors", icon: "activity", types: ["flow", "cron", "environment"], empty: "No monitor yet." },
+	{ id: "insights", label: "Insights", icon: "table", types: ["stat", "insight"], empty: "No stat yet." },
 ];
 
 /** Where the "Blocks" category looks: a library's items as a list, a canvas as itself, or a whole thing. */

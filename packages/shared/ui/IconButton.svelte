@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import { SHOW_CLASS, type ControlState } from "./Button.svelte";
 	import { cx } from "./cx.ts";
+	import { platformKeys } from "./keys.ts";
 
 	interface Props {
 		/** Accessible name; also the tooltip. */
@@ -40,12 +41,12 @@
 <button
 	{...rest}
 	type="button"
-	aria-label={label}
+	aria-label={platformKeys(label)}
 	aria-pressed={toggle ? active : undefined}
 	aria-haspopup={haspopup}
 	aria-expanded={haspopup ? !!expanded : undefined}
 	aria-keyshortcuts={shortcut ? shortcut.replace("⌘", "Meta+").replace("⇧", "Shift+") : undefined}
-	data-tip={shortcut ? `${label} (${shortcut})` : label}
+	data-tip={platformKeys(shortcut ? `${label} (${shortcut})` : label)}
 	data-show-state={show}
 	{disabled}
 	{onclick}

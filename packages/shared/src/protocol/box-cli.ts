@@ -210,6 +210,8 @@ export const BoxCliOp = z.discriminatedUnion("op", [
 	z.object({ op: z.literal("worktrees.list"), project: Slug.optional() }),
 	/** `yard doc edit <doc> --before <file> --after <file>`: an edit to a doc, applied at once (with Undo) when the person asked for it, else proposed for Accept. */
 	z.object({ op: z.literal("docs.edit"), doc: z.string().trim().min(1).max(200), before: z.string().max(200_000), after: z.string().max(200_000) }),
+	/** `yard doc create "<title>" [--file <page.md>]`: a new doc in the workspace's Docs, from a turn or a terminal. */
+	z.object({ op: z.literal("docs.create"), title: z.string().trim().min(1).max(200), markdown: z.string().max(200_000).default("") }),
 	/** `yard worktree order <repo>…`: the order they deploy and merge in, first first. */
 	z.object({ op: z.literal("worktrees.order"), project: Slug.optional(), repos: z.array(z.string().max(120)).min(1).max(30) }),
 	/** `yard worktree add <repo> [--base <branch>]`: a checkout the project does not have yet starts from `base` (its pull request going into it) instead of the workspace's branch. */

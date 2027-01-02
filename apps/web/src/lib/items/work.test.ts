@@ -99,6 +99,12 @@ describe("Next step bar and PR flow (W16)", () => {
 		expect(actions[1]!.reason).toBeUndefined();
 	});
 
+	test("an item's bar speaks of the item, not of a project", () => {
+		const pr = new ItemPr({} as never, () => ({ id: "i1" }), () => ({ repos: [], closedAt: null, criteria: { done: 0, total: 0, skipped: [], acceptedAt: null } }) as never);
+		expect(pr.actions.map((a) => a.label)).toEqual(["Open its files", "Mark done"]);
+		expect(pr.bar!.text).not.toContain("project");
+	});
+
 	test("open blockers are read; done ones are left out", async () => {
 		const pr = new ItemPr(
 			{ relations: async () => relations, lookup: async (key: string) => ({ title: key, status: key === "INF-7" ? "agents_working" : "done" }) } as never,
@@ -161,7 +167,7 @@ describe("Plan it and Start work on rows (W7)", () => {
 		const made = { id: "i9", key: "AST-9" } as ItemSummary;
 		const work = new ItemWork(
 			{
-				create: async (project, body) => (calls.push(`create ${project} ${body.title}`), made),
+				create: async (project, body) => (calls.push(`create ${project} ${body.title}${body.body ? `: ${body.body}` : ""}`), made),
 				brief: async (id, box, m) => calls.push(`brief ${id} ${box} ${m.text} ${m.links.length}`),
 				start: async (id, body) => (calls.push(`start ${id} ${body.planFirst}`), result()),
 				body: (planFirst) => ({ planFirst, mode: "work" }),
@@ -169,7 +175,7 @@ describe("Plan it and Start work on rows (W7)", () => {
 			() => "p1",
 		);
 		expect(await work.planIt({ text: "Fix login\nOn Safari", files: [], links: [{ type: "doc", ref: "d1", title: "Spec", href: null }] })).toBe(true);
-		expect(calls).toEqual(["create p1 Fix login", "start i9 true", "brief i9 c1 On Safari 1"]);
+		expect(calls).toEqual(["create p1 Fix login: On Safari", "start i9 true", "brief i9 c1 On Safari 1"]);
 		expect(work.last?.item.key).toBe("AST-9");
 		calls.length = 0;
 		await work.planIt({ text: "Just a title", files: [], links: [] });

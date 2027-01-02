@@ -129,7 +129,9 @@ export abstract class ContainersMeasure extends ContainersPulls {
 		// By content: a jsonb column hands keys back in its own order, and a read that always "changed" announces itself for ever.
 		const breakdownChanged = canonical(criteria.breakdown) !== canonical(row.criteriaBreakdown ?? null);
 		const changed = unmanagedChanged || additions !== row.additions || deletions !== row.deletions || filesChanged !== row.filesChanged || criteriaChanged || breakdownChanged || skipsChanged || progress !== undefined || report !== undefined || gitState(rows) !== gitState(await this.reposOf(row.id));
-		const next = await this.set(row.id, { additions, deletions, filesChanged, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}), ...(unmanagedChanged ? { unmanagedWorktrees: unmanaged } : {}) }, { quiet: true });
+		// Nothing new: nothing is written, so nobody is told. Every read measures; a write here would announce the item,
+		// whose readers would read again, for ever.
+		const next = !changed ? ((await this.byId(row.id)) ?? row) : await this.set(row.id, { additions, deletions, filesChanged, criteriaDone: criteria.done, criteriaTotal: criteria.total, criteriaOpen: criteria.open, criteriaBreakdown: criteria.breakdown, ...(skipsChanged ? { criteriaSkipped: skippedKept } : {}), ...(criteriaChanged ? { criteriaAcceptedAt: null } : {}), ...(progress !== undefined ? { progress } : {}), ...(report !== undefined ? { report, reportAt: report === null ? null : new Date() } : {}), ...(unmanagedChanged ? { unmanagedWorktrees: unmanaged } : {}) }, { quiet: true });
 		if (progress !== undefined) this.publishProgress(next);
 		if (report !== undefined) this.reportChanged(row, next);
 		if (changed || adopted) this.announce(next);

@@ -47,8 +47,8 @@ describe("instance settings", () => {
 		expect(row?.value).toEqual({ text: "on" });
 
 		// Lists are written as the variable would be.
-		await alex.put("/v1/admin/instance-settings/NEW_WORKSPACE_MODS", { value: "studio, calendar" });
-		expect(t.deps.env.NEW_WORKSPACE_MODS).toEqual(["studio", "calendar"]);
+		await alex.put("/v1/admin/instance-settings/NEW_WORKSPACE_MODS", { value: "jira, local-models" });
+		expect(t.deps.env.NEW_WORKSPACE_MODS).toEqual(["jira", "local-models"]);
 
 		// A value the variable would not take is refused; so is a key that is not a setting.
 		expect((await alex.put("/v1/admin/instance-settings/AUTOMATIONS_ENGINE", { value: "maybe" })).status).toBe(400);

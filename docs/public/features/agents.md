@@ -5,7 +5,7 @@ description: Connect Claude Code, Codex, Cursor or Grok with your own account, t
 section: How-to
 group: Run a project
 order: 7
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/settings/sections/agent-accounts/**
   - apps/web/src/lib/settings/sections/org-agents/**
@@ -332,10 +332,6 @@ Agents can take screenshots of what they build with a headless browser.
 An item's agent saves them to `.yard/screenshots/`, and the item shows them
 under **More**, **Screens** (see [items](items.md)).
 
-Agents put things on a canvas in a tidy way: a repository file goes on as a
-linked, read-only code block rather than a copy, a note opens sized for what
-it holds (wide when it has pictures or tables).
-
 ## How big an agent's box is
 
 Each box gets the CPU cores, memory and `/dev/shm` (shared memory, which
@@ -477,7 +473,7 @@ into a full plan once you open it and send a message.
 To hand work to another open item, or coordinate work that overlaps, an
 item's agent writes to that item's agent itself with
 [`yard project message`](../reference/cli.md#inside-a-yard-box), or leaves a
-note on its canvas with `yard project note`. A message starts the other
+note in its context with `yard project note`. A message starts the other
 agent on it (after its current turn when it is busy) and the other agent can
 answer the same way; an answer from a turn a message started never wakes
 the sender back, so two agents cannot keep each other running. Inside one chat,
@@ -485,7 +481,7 @@ a message to another agent shows as a card with its attachments, its reply does
 wake the sender, and the exchange stops at the project's **Turn limit** (4 by
 default), or does not start when **Agents can message each other** is off. An
 item whose work has not started only gets the message, and is not started by
-it: the message also lands on its canvas as a note, so its agent has it in full
+it: the message is also kept in its context as a note, so its agent has it in full
 when someone starts the work.
 
 Because each message carries its own context, a conversation can continue
@@ -504,11 +500,11 @@ request:
 
 "The repo" in your message means those. The other repositories of the
 project are named to the agent but it is told not to open, search or quote
-them, and to put nothing from them on a canvas or in a doc. When your request
+them, and to put nothing from them in a doc. When your request
 needs one, the agent asks first with a question card that names it. Once you
 agree, it can use that repository for the rest of the chat. With your
-[context setting](account-preferences.md#default-context) set to the whole project, the repository
-blocks of every canvas count.
+[context setting](account-preferences.md#default-context) set to the whole project, every repository
+of the project counts.
 
 This is an instruction to the agent, not a lock: the project's copies are
 all in the same box. An item's agent only sees the repositories of its item.

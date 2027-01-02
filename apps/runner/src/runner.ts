@@ -62,6 +62,8 @@ import { type StateFile, stateFile } from "./state.ts";
 import type { SyncEngine } from "./sync/engine.ts";
 import { runHousekeeping } from "./trash.ts";
 import { LoopLag } from "./loop-lag.ts";
+import type { BundleKind } from "@yard/shared/objects";
+import { landBundles } from "./objects/land.ts";
 import { setNetworkPool } from "./net-pool.ts";
 import { type LiveTurn, registerAgentHandlers } from "./runner/agent-sessions.ts";
 import { registerContainerHandlers } from "./runner/container-handlers.ts";
@@ -649,6 +651,14 @@ export class Runner {
 	changed(account: WorkspaceAccount, ref: RootRef, relPaths: string[]): void {
 		this.api.emit("fs.changed", { workspaceId: account.workspaceId, container: ref.container ?? null, paths: relPaths });
 		this.sync.schedule(account);
+	}
+
+	/** Bundles agents wrote in their items' folders, copied into the project home (`objects/land.ts`). Not while it is moved. */
+	landBundles(workspaceId: string, kinds: readonly BundleKind[], keep: readonly string[] = []): void {
+		if (this.frozen.has(workspaceId)) return;
+		const account = this.account(workspaceId);
+		const landed = landBundles(account.home, this.owner(account), kinds, keep);
+		if (landed.length) this.changed(account, { workspaceId, scope: "workspace" }, landed.map((l) => l.path));
 	}
 
 	/** Refs or the branch of a checkout moved (a fetch, a pull, a merge): what is shown about it is read again. */

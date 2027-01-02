@@ -42,7 +42,7 @@
 			<div class="p-setgroup-head"><h2 id="oa-roster">Accounts</h2><span class="p-c3">Agents run with each person's own account; the org holds no keys</span></div>
 			<div class="p-setgroup-body" data-agent-roster>
 				{#if system.accounts.length === 0}
-					<div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Nobody has connected an agent yet</span><div class="p-setting-desc">Each person adds theirs under You → Agent accounts</div></div></div>
+					<div class="p-setting"><div class="p-setting-text"><span class="p-setting-label">Nobody has connected an agent yet</span><div class="p-setting-desc">Each person adds theirs on this page, under For you</div></div></div>
 				{/if}
 				{#each system.groups as group (group.provider)}
 					{#each group.accounts as account (account.id)}

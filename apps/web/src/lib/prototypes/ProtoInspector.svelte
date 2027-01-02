@@ -1,10 +1,9 @@
 <!--
 	A prototype's Details (round-3 `files-open`), Pane's `.p-inspector`: Inside / Size / Edited of the bundle, the
-	machines that keep a copy (`.p-syncrow`), what links to it ("Linked in N", object chips) and, under them, the
-	round's comments (the `comments` snippet). Stateless: `ProtoDetails` and `BacklinkList` read what it shows.
+	machines that keep a copy (`.p-syncrow`) and what links to it ("Linked in N", object chips). Stateless:
+	`ProtoDetails` and `BacklinkList` read what it shows.
 -->
 <script lang="ts">
-	import type { Snippet } from "svelte";
 	import type { FileCopy, ObjectBacklinks } from "@yard/shared/contract";
 	import { Badge, Icon, type IconName } from "@yard/shared/ui";
 	import Chip from "#lib/shell/chip/Chip.svelte";
@@ -22,16 +21,15 @@
 		org: string;
 		inProject?: string | null;
 		cache?: ObjectCache;
-		comments?: Snippet;
 	}
 
-	let { inside, size, copies, links, org, inProject = null, cache, comments }: Props = $props();
+	let { inside, size, copies, links, org, inProject = null, cache }: Props = $props();
 
 	const MACHINE_ICON: Record<FileCopy["role"], IconName> = { primary: "monitor", on_demand: "laptop", runner_only: "server" };
 	const copyWords = (c: FileCopy) => (c.state === "on_demand" ? "On demand · streaming" : c.label);
 </script>
 
-<aside class="p-inspector inspector" aria-label="Details" data-proto-details>
+<div class="p-inspector inspector" data-proto-details>
 	<div class="sec">
 		<dl class="p-kv">
 			<dt>Inside</dt><dd>{inside}</dd>
@@ -62,8 +60,7 @@
 			</div>
 		</div>
 	{/if}
-	{#if comments}<div class="sec thread">{@render comments()}</div>{/if}
-</aside>
+</div>
 
 <style>
 	.inspector {
@@ -81,11 +78,7 @@
 	.sec:last-child {
 		border-bottom: 0;
 	}
-	.thread {
-		padding: 0;
-		flex: 1;
-		min-height: 0;
-	}
+
 	.n {
 		font-weight: 400;
 	}
