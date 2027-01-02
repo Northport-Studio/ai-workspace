@@ -25,6 +25,7 @@ import type { ToastAction } from "#lib/state/toasts.svelte.ts";
 import { gitItemRequest, pullRepo, pullSource, type PullRepo } from "#lib/project/start-requests.ts";
 import { StartWorkDialog, type StartWorkDialogDeps } from "#lib/project/start-work-dialog.svelte.ts";
 import { httpStartWorkDialog } from "#lib/project/start-work-dialog-api.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import type { PullRef } from "./message-cards.ts";
 
 export interface ChatDeps {
@@ -338,8 +339,11 @@ export class ChatSystem {
 	async load(): Promise<void> {
 		const org = this.deps.org();
 		if (!org) return;
+		const key = `chat.list.${org.id}`;
+		// Chat opened again shows the list it had at once.
+		if (!this.conversations.length) this.conversations = recall<ConversationDto[]>(key) ?? [];
 		try {
-			this.conversations = sortConversations(await unwrap(api.GET("/v1/orgs/{org}/conversations", { params: { path: { org: org.id }, query: {} } })));
+			this.conversations = remember(key, sortConversations(await unwrap(api.GET("/v1/orgs/{org}/conversations", { params: { path: { org: org.id }, query: {} } }))));
 			this.peopleOff = false;
 			this.error = null;
 			if (!this.loaded) void this.loadMentions(true);
@@ -366,8 +370,10 @@ export class ChatSystem {
 		if (!me) return;
 		// Only the newest call's answer counts (one made before the projects were there answers empty).
 		const request = ++this.#agentDmRequest;
+		const key = `chat.agents.${this.deps.org()?.id}`;
+		if (!this.agentDms.length) this.agentDms = recall<ChatAgentDm[]>(key) ?? [];
 		const dms = await loadAgentDms(this.deps.projects(), me);
-		if (request === this.#agentDmRequest) this.agentDms = dms.map((d) => ({ id: d.id, title: d.title, working: d.working }));
+		if (request === this.#agentDmRequest) this.agentDms = remember(key, dms.map((d) => ({ id: d.id, title: d.title, working: d.working })));
 	}
 
 	byId(id: string): ConversationDto | undefined {

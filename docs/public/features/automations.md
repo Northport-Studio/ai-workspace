@@ -5,7 +5,7 @@ description: Build a flow of steps that runs on a schedule, a webhook, a ping or
 section: How-to
 group: Run a project
 order: 30
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/*/*/automations/**
   - apps/web/src/routes/(app)/*/**/automations/integrations/**
@@ -24,7 +24,11 @@ The page has three tabs: **Automations** (the list), **Health** (checks and hear
 
 ## The list
 
-Each row shows the automation, its **Trigger**, its **Last run** and its **Health**. **Paused** ones are marked, and so is a **Draft** that was never turned on. A row marked **Old** has not moved to the new engine yet; its runs are on its old page.
+Each row shows the automation, its **Trigger**, its **Last run** and its **Health**. **Paused** ones are marked, and so is a **Draft** that was never turned on: it has **Review** and **Turn on**. When something is in an automation's way, the line under its name says what: a problem in its `flow.yaml`, a secret that has no value yet, or how its last run failed. A row marked **Old** has not moved to the new engine yet and runs the old way until then.
+
+While an agent makes or changes an automation, a row above the list says so, with whose turn it is, and opens its item. The same row shows on the Prototypes page.
+
+Right-click a row to run it, turn it on or off, edit it, open the item it was made in, copy its link or delete it.
 
 Select a row and the inspector opens beside the list (in a sheet on a phone). It shows the **Triggers**, the **Next run**, the machine it **Runs on**, the **Owner**, the times of the last runs, and its **Steps**. From there:
 
@@ -37,7 +41,7 @@ Select a row and the inspector opens beside the list (in a sheet on a phone). It
 
 ## Make one
 
-Press **New automation** (`/<org>/<project>/automations/new`) to start from a blank flow, or describe it in the box at the top of the list: "Every morning at 9, check the site is up and post in #shed if it is not", then **Draft the flow**. Claude writes the flow into the project. Nothing runs until you turn it on.
+Press **New automation** (`/<org>/<project>/automations/new`) to start from a blank flow, or describe it in the box at the top of the list: "Every morning at 9, check the site is up and post in #shed if it is not", then **Draft the flow**. Claude writes the flow into the project. It is in the list as a **Draft** when the agent's turn ends, also when any other item or chat wrote it. A draft never runs, not even with **Run now**, until you press **Turn on**. If it needs secrets, **Turn on** asks for their values first. A flow with a problem in it cannot be turned on until it is fixed.
 
 When an agent changes an automation, its edits show on the automation as changed files with their diff. **Keep changes** saves them as the next version.
 

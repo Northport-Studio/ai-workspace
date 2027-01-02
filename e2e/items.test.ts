@@ -86,11 +86,14 @@ describe("items", () => {
 			const item = await made();
 			const pageOf = alex!.locator(`[data-item-page='${item.key}']`);
 			await pageOf.waitFor(T);
-			await pageOf.locator("[data-item-close]").click();
+			const markDone = alex!.getByRole("menuitem", { name: "Mark done" });
+			await pageOf.locator("[data-item-menu]").click();
+			await markDone.click();
 			await until("the item to be done", () => byRef(item.key), (i) => i.status === "done", 20_000);
 			await pageOf.locator("[data-item-reopen]").click();
 			await until("the item to be open again", () => byRef(item.key), (i) => i.status !== "done", 20_000);
-			await pageOf.locator("[data-item-close]").waitFor(T);
+			await pageOf.locator("[data-item-menu]").click();
+			await markDone.waitFor(T);
 		}),
 		90_000,
 	);
@@ -117,7 +120,7 @@ describe("items", () => {
 	);
 
 	test(
-		"Items › Conflicts is a built-in view beside Ready to ship, in a project and on a phone",
+		"Conflicts opens from the page's ⋯, in a project and on a phone; the head only switches List and Board",
 		journey("items-conflicts", () => [alex], async () => {
 			await gotoScope(e2e, alex!, project.key, "/items?view=conflicts");
 			const view = alex!.locator("[data-items-view='conflicts'] [data-items-conflicts]");
@@ -127,9 +130,11 @@ describe("items", () => {
 			for (const row of await view.locator("[data-conflict-row]").all()) expect(await row.locator("[data-conflict-item]").innerText()).not.toBe("");
 			await keepShot(alex!, "items-conflicts");
 
-			// Picked from the view switch too, and drawn on a phone without spilling.
+			// Picked from ⋯ too, and drawn on a phone without spilling.
 			await gotoScope(e2e, alex!, project.key, "/items");
-			await alex!.locator("[data-items-layout]").getByText("Conflicts", { exact: true }).click();
+			expect((await alex!.locator("[data-items-layout]").innerText()).split(/\s+/).filter(Boolean)).toEqual(["List", "Board"]);
+			await alex!.locator("[data-items-more]").click();
+			await alex!.getByRole("menuitem", { name: "Conflicts" }).click();
 			await alex!.waitForURL(/[?&]view=conflicts/, T);
 			await alex!.locator("[data-items-conflicts]").waitFor(T);
 			const small = await e2e.open("alex", `/${e2e.seeded.org.slug}/${project.key}/items?view=conflicts`, { width: 390, height: 844 }, { touch: true });

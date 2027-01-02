@@ -1,4 +1,5 @@
 import { SCRATCH_DIR, WORK_PATHS } from "@yard/shared";
+import { elsewhere, type Place, tucked } from "./organize.ts";
 
 /** Which paths a file tree leaves out: the runner's own bookkeeping always, and dotfiles unless asked for. */
 
@@ -17,18 +18,26 @@ export const INTERNAL = { test: (path: string): boolean => /^\.yard(?:$|\/)/.tes
 /** A dotfile, or anything inside a dot-folder (the report and the agent's work folders are not: they are meant to be seen). */
 export const isHidden = (path: string): boolean => !isWorkPath(path) && path.split("/").some((part) => part.startsWith("."));
 
-/** What a folder's row needs for the toggle: its path in the project. */
+/** What a folder's row needs for the toggle: its path in the project, and what `classify` said of it. */
 interface Pathed {
 	path: string;
+	place?: Place;
 }
 
 /**
- * The rows a Files folder shows (A6): every entry with Show hidden on, else the ones `isHidden` keeps. The listing is
- * read with its hidden entries, so the toggle is instant and does not read the folder again.
+ * Behind the switch in the folder that lists it: a dotfile, or one of Yard's own folders. Only the entry's own name
+ * counts, so opening `.yard` shows what is in it.
+ */
+export const isTucked = (entry: Pathed): boolean => tucked(entry.place) || (entry.path.split("/").pop() ?? "").startsWith(".");
+
+/**
+ * The rows a Files folder shows (A6): every entry with the switch on, else the ones `isTucked` keeps. An item's folder
+ * and the clones are never rows: they are under Items and Repositories. The listing is read with its hidden entries, so
+ * the toggle is instant and does not read the folder again.
  */
 export function visibleEntries<T extends Pathed>(entries: readonly T[], showHidden: boolean): T[] {
-	return showHidden ? [...entries] : entries.filter((entry) => !isHidden(entry.path));
+	return entries.filter((entry) => !elsewhere(entry.place) && (showHidden || !isTucked(entry)));
 }
 
-/** How many entries Show hidden would add: the "3 hidden" next to the toggle. */
-export const hiddenCount = (entries: readonly Pathed[]): number => entries.filter((entry) => isHidden(entry.path)).length;
+/** How many entries the switch would add: the count next to the toggle. */
+export const hiddenCount = (entries: readonly Pathed[]): number => entries.filter((entry) => !elsewhere(entry.place) && isTucked(entry)).length;

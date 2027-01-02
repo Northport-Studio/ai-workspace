@@ -5,11 +5,23 @@
  * workspace. Used by the screenshot capture and by `bun run demo`.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type FakeGithub, startFakeGithub } from "@yard/shared/testing";
 import { seed, seedAgents, seedGithub, seedWorkspace, type Seeded } from "./seed.ts";
+
+/** What `yard runner up` unpacks on Windows (the launchers and Python libraries), for a runner that starts inside a test, and the scripted agent. */
+export async function windowsTools(dataDir: string, config: unknown): Promise<void> {
+	const { prepareDirectWindows } = await import(join(import.meta.dir, "..", "..", "runner", "src", "cli", "setup.ts"));
+	// pywinpty is downloaded once per machine, not once per boot.
+	const kept = join(tmpdir(), "yard-demo-pylib");
+	if (existsSync(kept)) cpSync(kept, join(dataDir, "pylib"), { recursive: true });
+	await prepareDirectWindows(config);
+	if (!existsSync(kept) && existsSync(join(dataDir, "pylib"))) cpSync(join(dataDir, "pylib"), kept, { recursive: true });
+	// The scripted agent is no part of a real runner's tools.
+	for (const name of ["fake-agent.ts", "fake-login.ts"]) cpSync(join(import.meta.dir, "..", "..", "..", "docker", "box", name), join(dataDir, "tools", name));
+}
 
 /** What the live runner reports with its next pongs instead of its own numbers: its machine, and boxes by workspace id. */
 export interface FakeLoad {
@@ -82,6 +94,11 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 		}),
 	});
 	github.installCallback = `${api.url}/v1/github/app/installed`;
+	// Test mode starts no watchers; the pages show what agents make, so these two follow the turns as in production.
+	const { startDiskFlowWatch } = await import(join(apiSrc, "lib", "automations", "disk.ts"));
+	const { startAgentWorkWatch } = await import(join(apiSrc, "lib", "agent-work.ts"));
+	startDiskFlowWatch(api.deps);
+	startAgentWorkWatch(api.deps);
 
 	const seeded = await seed(api.url, options.webUrl);
 	await seedGithub(seeded, options.webUrl, github);
@@ -94,11 +111,14 @@ export async function bootDemoStack(options: { webUrl: string; apiPort?: number 
 	// The real path: on macOS the temporary directory is behind a symlink (/var → /private/var), and paths the runner
 	// hands out (resolved through its jail) must start with the same directory tests look under.
 	const dataDir = realpathSync(mkdtempSync(join(tmpdir(), "yard-demo-")));
+	// Windows has no process driver of its own: commands run as a direct-mode runner's do, through Git Bash and the
+	// launchers `yard runner up` would unpack (here into this stack's own data directory).
+	const windows = process.platform === "win32";
+	const config = () =>
+		loadConfig({ RUNNER_DATA_DIR: dataDir, ...(windows ? { RUNNER_MODE: "direct" } : { RUNNER_DRIVER: "process" }), RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0", ...(process.env.YARD_DEMO_LAYOUT === "1" ? {} : { RUNNER_LAYOUT_V2_NEW_HOMES: "1" }) });
+	if (windows) await windowsTools(dataDir, config());
 	const boot = async () => {
-		const next = new Runner(
-			loadConfig({ RUNNER_DATA_DIR: dataDir, RUNNER_DRIVER: "process", RUNNER_UNSAFE_NO_ISOLATION: "1", RUNNER_POSIX_MODE: "off", RUNNER_BOX_IDLE_MINUTES: "0", RUNNER_ENABLE_FAKE_AGENT: "1", RUNNER_LOAD_GATE: "0", RUNNER_LAYOUT_V2_NEW_HOMES: "1" }),
-			{ docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 },
-		);
+		const next = new Runner(config(), { docTimings: { materializeMs: 100 }, loginTimeScale: 0.05 });
 		// The seeded token is a setup token: after the first connection the runner saved its own token in its place.
 		const link = next.connect(api.url, currentToken(dataDir, seeded.runners.online.token));
 		await link.waitUntilConnected(10_000);

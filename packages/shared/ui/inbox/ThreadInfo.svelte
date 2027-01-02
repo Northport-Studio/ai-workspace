@@ -65,9 +65,11 @@
 		/** More buttons in the actions row, before Done. */
 		actions?: Snippet;
 		ondone?: () => void;
+		/** Only what to do about it: its offers and actions, without the status, the fields and the linked bar. */
+		brief?: boolean;
 	}
 
-	let { source, via = null, status, statuses, fields = [], links = [], offers = [], busy = false, onstatus, onunlink, onlink, ondroplink, dropState = "idle", ontake, actions, ondone }: Props = $props();
+	let { brief = false, source, via = null, status, statuses, fields = [], links = [], offers = [], busy = false, onstatus, onunlink, onlink, ondroplink, dropState = "idle", ontake, actions, ondone }: Props = $props();
 	const OFFER_ICON: Record<ThreadOffer["kind"], IconName> = { approve_diff: "check", answer: "message-circle", confirm_proposal: "check", retry: "rotate-ccw", open: "external-link" };
 </script>
 
@@ -75,9 +77,9 @@
 	<div class="p-iteminfo-head">
 		<span class="p-src"><Icon name={source.icon} class="p-i" />{source.label}</span>
 		{#if via}<span class="p-ell">{via}</span>{/if}
-		<span class="p-ml-auto"><Select size="sm" value={status} options={statuses.map((s) => ({ ...s }))} label="Status" hideLabel onchange={(v) => onstatus?.(v)} /></span>
+		{#if !brief}<span class="p-ml-auto"><Select size="sm" value={status} options={statuses.map((s) => ({ ...s }))} label="Status" hideLabel onchange={(v) => onstatus?.(v)} /></span>{/if}
 	</div>
-	{#if fields.length}
+	{#if fields.length && !brief}
 		<div class="p-iteminfo-fields">
 			{#each fields as f (f.label)}
 				<div class="p-iteminfo-field">
@@ -116,7 +118,9 @@
 		</span>
 		{#if onlink}<Button size="sm" variant="ghost" icon="plus" class="p-linkbar-add" onclick={onlink}>Link object</Button>{/if}
 	{/snippet}
-	{#if ondroplink}
+	{#if brief}
+		<!-- The linked bar is in the details. -->
+	{:else if ondroplink}
 		<DropTarget label="the thread" hint="Drop to link" hintIcon="link" state={dropState} onDrop={ondroplink} class="p-linkbar" data-linkbar>{@render linkbar()}</DropTarget>
 	{:else}
 		<div class="p-linkbar" data-linkbar>{@render linkbar()}</div>

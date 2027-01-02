@@ -146,6 +146,14 @@ export class OrgPins {
 		}, { onReady: () => void this.load() });
 	}
 
+	/** Pins a thing by its key (`doc:<id>`), after the others. */
+	async pin(entityKey: string, projectId: string | null): Promise<void> {
+		const org = this.#org();
+		if (!org || this.pins.some((p) => p.entityKey === entityKey)) return;
+		const pin = await unwrap(api.POST("/v1/orgs/{org}/pins", { params: { path: { org } }, body: { entityKey: entityKey as never, projectId } }));
+		this.pins = [...this.pins.filter((p) => p.id !== pin.id), pin];
+	}
+
 	async unpin(id: string): Promise<void> {
 		const before = this.pins;
 		this.pins = before.filter((p) => p.id !== id);

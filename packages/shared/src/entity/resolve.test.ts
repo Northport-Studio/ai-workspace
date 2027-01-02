@@ -9,8 +9,8 @@ const SHEET = "sht_aaaaaaaaaaaaaaaaaaaaaaaaaa";
 
 describe("paths and things", () => {
 	const lookup: PathLookup = {
-		docOfSlug: (sheetId, slug) => (slug === "abc-plan" ? (sheetId ? "doc_sheet01" : "doc_home01") : undefined),
-		slugOfDoc: (_sheetId, id) => (id === "doc_home01" || id === "doc_sheet01" ? "abc-plan" : undefined),
+		docOfFile: (sheetId, file) => (file === "docs/abc-plan.md" ? (sheetId ? "doc_sheet01" : "doc_home01") : file === ".yard/docs/plan.ydoc/index.md" ? "doc_v2" : undefined),
+		fileOfDoc: (_sheetId, id) => (id === "doc_v2" ? ".yard/docs/plan.ydoc/index.md" : id === "doc_home01" || id === "doc_sheet01" ? "docs/abc-plan.md" : undefined),
 		prototypeOfDir: (dir) => (dir === "prototypes/login" ? { id: "p1", sheetId: null } : undefined),
 		dirOfPrototype: (id) => (id === "p1" ? "prototypes/login" : undefined),
 		repoIdOfSlug: (slug) => (slug === "atlas" ? "rep_atlas" : undefined),
@@ -19,6 +19,7 @@ describe("paths and things", () => {
 	const cases: [string, EntityRef][] = [
 		["canvas/n1.md", { kind: "block", blockType: "note", id: "n1", scope: { sheetId: null } }],
 		["docs/abc-plan.md", { kind: "doc", id: "doc_home01", scope: { sheetId: null } }],
+		[".yard/docs/plan.ydoc/index.md", { kind: "doc", id: "doc_v2", scope: { sheetId: null } }],
 		["prototypes/login/prototype.json", { kind: "block", blockType: "prototype", id: "p1", scope: { sheetId: null } }],
 		["uploads/sketch.png", { kind: "file", id: "uploads/sketch.png" }],
 		["repos/atlas/src/a.ts", { kind: "file", id: "rep_atlas:src/a.ts", repo: { repoId: "rep_atlas", path: "src/a.ts" } }],

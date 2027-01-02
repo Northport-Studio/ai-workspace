@@ -5,9 +5,9 @@
  */
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { type Browser, chromium } from "@playwright/test";
+import type { Browser } from "@playwright/test";
 import { VAULT_TEST_VECTOR } from "../packages/shared/src/vault/vector.ts";
-import { browserPath, smallDevShm } from "./harness.ts";
+import { browserPath, startChromium } from "./harness.ts";
 
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
@@ -25,7 +25,7 @@ beforeAll(async () => {
 				? new Response(script, { headers: { "content-type": "text/javascript" } })
 				: new Response('<!doctype html><script type="module" src="/vector.js"></script>', { headers: { "content-type": "text/html" } }),
 	});
-	browser = await chromium.launch({ executablePath: browserPath(), args: ["--no-sandbox", "--disable-gpu", ...(smallDevShm() ? ["--disable-dev-shm-usage"] : [])] });
+	browser = await startChromium(browserPath());
 });
 
 afterAll(async () => {

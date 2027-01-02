@@ -442,14 +442,14 @@ describe("mods", () => {
 
 	test("a new workspace starts with Yard's add-ons off, unless named or the org decided; Yard's own parts are not seeded", async () => {
 		const orgId = (await t.deps.db.select({ orgId: workspace.orgId }).from(workspace).where(eq(workspace.id, wsId)))[0]!.orgId;
-		await t.deps.db.insert(modInstall).values({ orgId, modId: "studio", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true });
+		await t.deps.db.insert(modInstall).values({ orgId, modId: "jira", scope: "org", scopeId: orgId, source: "byyard", version: "1.0.0", enabled: true });
 		const fresh = await t.addWorkspace(orgId, alex, { slug: "fresh", name: "Fresh" });
 		const NEW_WORKSPACE_MODS = loadEnv({}).NEW_WORKSPACE_MODS;
 		expect(NEW_WORKSPACE_MODS).toEqual([]);
 		await seedWorkspaceMods(t.deps.db, orgId, fresh, alex.id, ["local-models"]);
 		const { mods } = await json<{ mods: ModSummary[] }>(alex.get(`/v1/workspaces/${fresh}/mods`));
 		const byYard = Object.fromEntries(mods.filter((m) => m.source === "byyard").map((m) => [m.id, m.on]));
-		expect(byYard).toMatchObject({ studio: true, "local-models": true, jira: false });
+		expect(byYard).toMatchObject({ "local-models": true, jira: true });
 		const seeded = await t.deps.db.select({ modId: modInstall.modId }).from(modInstall).where(eq(modInstall.scopeId, fresh));
 		expect(seeded.map((r) => r.modId).filter((id) => ["checklist", "calendar", "composer", "sidebar"].includes(id))).toEqual([]);
 	});

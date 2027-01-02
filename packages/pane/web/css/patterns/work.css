@@ -228,7 +228,7 @@
 .p-itemchat-input { display: flex; align-items: center; gap: 2px; height: 32px; margin: 2px 8px 8px; padding: 0 4px 0 10px; border-radius: var(--r-3);
   background: var(--raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .p-itemchat-input:focus-within { box-shadow: var(--focus-in); }
-.p-itemchat-input [contenteditable] { flex: 1; min-width: 0; outline: none; white-space: nowrap; overflow: hidden; }
+.p-itemchat-input [contenteditable] { flex: 1; min-width: 0; outline: none; box-shadow: none; white-space: nowrap; overflow: hidden; }
 .p-itemchat-input [contenteditable]:empty::before { content: attr(data-placeholder); color: var(--text-3); }
 .p-phone .p-iteminfo-fields { grid-template-columns: 1fr 1fr; row-gap: 8px; }
 .p-phone .p-iteminfo-field:nth-child(3) { padding-left: 0; box-shadow: none; }

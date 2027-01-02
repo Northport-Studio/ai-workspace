@@ -54,6 +54,13 @@ export function itemOf(entry: FeedbackEntry, host: string): { title: string; bod
 	return { title, body: feedbackRequestText({ ...entry, host: entry.source === "yard" ? host : null }) };
 }
 
+/** An item about to be made from an entry, as the person edits it: its title, and its description (the agent's prompt). */
+export interface ItemDraft {
+	entryId: string;
+	title: string;
+	body: string;
+}
+
 export interface FormDraft {
 	title: string;
 	slug: string;
@@ -131,6 +138,10 @@ export class FeedbackInbox {
 	/** The form dialog's fields while it is open. */
 	draft = $state<FormDraft | null>(null);
 	draftError = $state<string | null>(null);
+
+	/** The items about to be made, one per entry, while their dialog is open: nothing is made before `makeItems`. */
+	itemDrafts = $state<ItemDraft[] | null>(null);
+	#openItems: () => void = () => {};
 
 	constructor(host: Host) {
 		this.#host = host;
@@ -306,29 +317,46 @@ export class FeedbackInbox {
 	}
 
 	/**
-	 * One item per entry (written through the project's task route, which makes the item): titled after the entry, with its request
-	 * as the body (what was sent stays in its untrusted block, for the agent it is handed to), then listed on the entry,
-	 * which becomes seen. `host` is the site Yard's own feedback was sent from; `open` goes to Items.
+	 * New item: opens one draft per entry, titled after it with its request as the prompt (what was sent stays in its
+	 * untrusted block, for the agent it is handed to), for the person to change. `host` is the site Yard's own feedback
+	 * was sent from; `open` goes to Items.
 	 */
-	makeItems(entries: FeedbackEntry[], host: string, open: () => void): Promise<boolean> {
-		if (entries.length === 0) return Promise.resolve(true);
-		return this.#run(entries.length === 1 ? entries[0]!.id : "selection", async () => {
-			const refs: string[] = [];
+	draftItems(entries: FeedbackEntry[], host: string, open: () => void): void {
+		if (!entries.length) return;
+		this.#openItems = open;
+		this.itemDrafts = entries.map((entry) => ({ entryId: entry.id, ...itemOf(entry, host) }));
+	}
+
+	closeItems(): void {
+		if (this.busy !== "items") this.itemDrafts = null;
+	}
+
+	/**
+	 * Makes the drafted items (through the project's task route), each then listed on its entry, which becomes seen. One
+	 * that fails stays in the dialog with those after it, as the person wrote them.
+	 */
+	makeItems(): Promise<boolean> {
+		const drafts = this.itemDrafts;
+		if (!drafts?.length || drafts.some((d) => !d.title.trim())) return Promise.resolve(false);
+		return this.#run("items", async () => {
+			const made: string[] = [];
 			let unlinked = 0;
-			for (const entry of entries) {
-				const made = await unwrap(api.POST("/v1/workspaces/{ws}/tasks", { params: { path: { ws: this.#host.workspaceId } }, body: itemOf(entry, host) }));
-				refs.push(made.ref);
+			for (const draft of [...drafts]) {
+				const item = await unwrap(api.POST("/v1/workspaces/{ws}/tasks", { params: { path: { ws: this.#host.workspaceId } }, body: { title: draft.title.trim(), body: draft.body } }));
+				made.push(draft.title.trim());
+				this.itemDrafts = this.itemDrafts?.filter((d) => d.entryId !== draft.entryId) ?? null;
 				try {
-					const next = (await unwrap(api.POST("/v1/feedback-entries/{id}/links", { params: { path: { id: entry.id } }, body: { kind: "task", id: made.id } }))) as FeedbackEntry;
-					this.entries = this.entries?.map((e) => (e.id === entry.id ? next : e)) ?? null;
+					const next = (await unwrap(api.POST("/v1/feedback-entries/{id}/links", { params: { path: { id: draft.entryId } }, body: { kind: "task", id: item.id } }))) as FeedbackEntry;
+					this.entries = this.entries?.map((e) => (e.id === draft.entryId ? next : e)) ?? null;
 				} catch {
 					// The item is there either way; only the entry does not list it.
 					unlinked++;
 				}
 			}
-			this.#keepSelected();
-			const said = refs.length === 1 ? `Item ${refs[0]} made` : `${refs.length} items made (${refs.join(", ")})`;
-			this.#host.toast(unlinked ? `${said}; ${unlinked === 1 ? "one entry does" : `${unlinked} entries do`} not list it yet.` : said, "default", { label: "Open items", run: open });
+			this.itemDrafts = null;
+			this.selection.clear();
+			const said = made.length === 1 ? `Made the item "${made[0]}"` : `${made.length} items made`;
+			this.#host.toast(unlinked ? `${said}; ${unlinked === 1 ? "one entry does" : `${unlinked} entries do`} not list it yet.` : said, "default", { label: "Open items", run: this.#openItems });
 		});
 	}
 

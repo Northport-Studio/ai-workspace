@@ -46,11 +46,12 @@ describe("flow bundles", () => {
 		expect(readFileSync(join(home, BUNDLE, "flow.yaml"), "utf8")).toBe("edited\n");
 	});
 
-	it("writes nothing on a layout v1 home", () => {
+	it("writes the bundle and its scripts on a layout v1 home too, and leaves the layout as it is", () => {
 		rmSync(join(home, ".yard/layout.json"));
 		forgetLayoutVersion(home);
-		expect(write().state).toBe("skipped");
-		expect(existsSync(join(home, BUNDLE))).toBe(false);
+		expect(write()).toMatchObject({ state: "written", scripts: 2 });
+		expect(existsSync(join(home, BUNDLE, "scripts/build.sh"))).toBe(true);
+		expect(existsSync(join(home, ".yard/layout.json"))).toBe(false);
 	});
 
 	it("refuses a slug outside the jail", () => {

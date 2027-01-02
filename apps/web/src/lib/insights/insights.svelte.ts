@@ -166,6 +166,26 @@ export class InsightsState {
 		if (ok) this.drafts.delete(card.id);
 	}
 
+	/** "Run again": the approved query, now. */
+	async run(card: InsightCard): Promise<void> {
+		await this.#act(card.id, async () => this.#put(await unwrap(api.POST("/v1/insights/cards/{id}/run", { params: { path: { id: card.id } } }))));
+	}
+
+	/** How often the stat runs by itself; null: only when somebody runs it. */
+	async setRefresh(card: InsightCard, minutes: number | null): Promise<void> {
+		await this.#act(card.id, async () => this.#put(await unwrap(api.PATCH("/v1/insights/cards/{id}", { params: { path: { id: card.id } }, body: { refreshMinutes: minutes as 60 | 1440 | null } }))));
+	}
+
+	/** The stat whose delete is being asked about. */
+	deleting = $state.raw<InsightCard | null>(null);
+	async remove(card: InsightCard): Promise<void> {
+		this.deleting = null;
+		await this.#act(card.id, async () => {
+			await unwrap(api.DELETE("/v1/insights/cards/{id}", { params: { path: { id: card.id } } }));
+			this.stats = this.stats.filter((entry) => entry.id !== card.id);
+		});
+	}
+
 	/** "Ask the agent to fix it": the error goes into the block's chat as a turn. */
 	async fix(card: InsightCard): Promise<void> {
 		this.#expected.add(card.id);
@@ -184,7 +204,7 @@ export class InsightsState {
 	}
 
 	openLog(card: InsightCard): void {
-		if (!card.blockId || !this.host.openLog) return this.host.toast("Its log opens from the stat's block on its canvas.");
+		if (!card.blockId || !this.host.openLog) return this.host.toast("This stat's log cannot be opened here.");
 		this.host.openLog(card.blockId, card.sheetId, this.titleOf(card));
 	}
 

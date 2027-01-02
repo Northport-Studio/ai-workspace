@@ -1,10 +1,11 @@
 /**
- * The Apps page's part of the chrome (cross-screen gaps 1 and 2, round-3 apps-hosting): sidebar sections Status
- * (Live / Failing / Stopped / Waiting for a runner, each filters the list), Runners (each filters the list to its
- * apps), By project (at the All scope), a foot row with the busiest runner's CPU, and the "2 live · 1 crashing" status
- * bar item. The page hands it to `pageChrome`; pure so it can be tested without the shell.
+ * The Apps page's part of the chrome (cross-screen gaps 1 and 2, round-3 apps-hosting): the sidebar's groups (all apps,
+ * then Live / Failing / Stopped / Waiting for a runner, each filters the list; By project at the All scope), a foot row
+ * with the busiest runner's CPU, and the "2 live · 1 crashing" status bar item. The runners are the tiles over the list,
+ * which filter it too. The page draws the groups as the sidebar's one list (`side`); pure so it can be tested without
+ * the shell.
  */
-import { plural } from "@yard/shared";
+
 import type { HostedApp, RunnerTile } from "@yard/shared/contract";
 import type { ChromeEntries, SidebarRow } from "#lib/shell/panel/slots.svelte.ts";
 import type { AppGroup } from "./hosted.svelte.ts";
@@ -17,7 +18,8 @@ export interface AppsChromeInput {
 	runner: string | null;
 	/** At the All scope: each project's link and label hue; null in one project (no By project section). */
 	projects: { id: string; href: string; hue: number | null }[] | null;
-	crashingOf: (runner: string) => number;
+	/** Shows every app again. */
+	onAll: () => void;
 	onGroup: (group: AppGroup) => void;
 	onRunner: (runner: string) => void;
 }
@@ -31,31 +33,11 @@ const GROUPS: { key: AppGroup; label: string; icon: SidebarRow["icon"] }[] = [
 
 export function appsChrome(input: AppsChromeInput): ChromeEntries {
 	const { apps, runners, groups } = input;
-	if (apps.length === 0 && runners.length === 0) return {};
-
-	const status: SidebarRow[] = GROUPS.map((g) => ({
-		key: g.key,
-		label: g.label,
-		icon: g.icon,
-		count: groups[g.key],
-		current: input.group === g.key,
-		onpress: () => input.onGroup(g.key),
-	}));
-
-	const runnerRows: SidebarRow[] = runners.map((r) => {
-		const crashing = input.crashingOf(r.id);
-		return {
-			key: r.id,
-			label: r.name,
-			count: r.online ? (crashing ? `${crashing} crashing` : plural(r.apps, "app")) : "offline",
-			current: input.runner === r.id,
-			onpress: () => input.onRunner(r.id),
-			...(r.online ? { status: crashing ? ("warn" as const) : ("ok" as const) } : { icon: r.where === "local" ? ("laptop" as const) : ("server" as const) }),
-		};
-	});
-
-	const sections: NonNullable<ChromeEntries["sections"]> = [{ key: "apps-status", label: "Status", rows: status }];
-	if (runnerRows.length) sections.push({ key: "apps-runners", label: "Runners", rows: runnerRows });
+	const status: SidebarRow[] = [
+		{ key: "all", label: "All apps", icon: "app-window", count: apps.length, current: input.group === null && input.runner === null, onpress: input.onAll },
+		...GROUPS.map((g) => ({ key: g.key, label: g.label, icon: g.icon, count: groups[g.key], current: input.group === g.key, onpress: () => input.onGroup(g.key) })),
+	];
+	const sections: NonNullable<ChromeEntries["sections"]> = [{ key: "apps-status", label: "Apps", rows: status }];
 
 	if (input.projects) {
 		const byProject = new Map<string, { name: string; count: number }>();

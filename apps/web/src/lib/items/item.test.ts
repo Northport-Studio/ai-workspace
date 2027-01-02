@@ -107,10 +107,12 @@ describe("the item page", () => {
 	});
 
 	test("rename goes through the container while the item follows one", async () => {
-		const { page, calls, undo } = setup(item({ containerId: "c1" }));
+		const whole = `Draft automation: ${"every morning at 8 ".repeat(5)}post the weather`;
+		const { page, calls, undo } = setup(item({ containerId: "c1", title: whole }));
 		await page.load("o1", "ACME-7", null);
 		expect(page.legacy).toBe(true);
-		expect(page.title).toBe("Fix login (box)");
+		// Its own title, whole: the container keeps only the first 80 characters.
+		expect(page.title).toBe(whole);
 		await page.rename("Fix sign in");
 		expect(calls).toContain("rename c1 Fix sign in");
 		expect(page.title).toBe("Fix sign in");

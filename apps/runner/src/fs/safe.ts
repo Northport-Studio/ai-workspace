@@ -281,6 +281,25 @@ export function replaceWith(tmp: string, target: string, io: ReplaceIo = default
 	}
 }
 
+/**
+ * Moves a directory. Windows refuses while any program has something in it open or works in it (an agent that is just
+ * ending, git, a virus scan), so there it is tried again for about 6 s, and then fails saying so.
+ */
+export async function moveDir(from: string, to: string, io: { platform: string; rename: (from: string, to: string) => void; sleep: (ms: number) => Promise<unknown> } = { platform: process.platform, rename: renameSync, sleep: (ms) => Bun.sleep(ms) }): Promise<void> {
+	const waits = [...RETRY_MS, 1500, 3000];
+	for (let attempt = 0; ; attempt++) {
+		try {
+			io.rename(from, to);
+			return;
+		} catch (err) {
+			const code = (err as { code?: string }).code ?? "";
+			if (io.platform !== "win32" || !BUSY.has(code)) throw err;
+			if (attempt >= waits.length) throw Object.assign(new Error(`${code}: could not move ${from} (another program has a file in it open or is running in it; close it and try again)`), { code });
+			await io.sleep(waits[attempt]!);
+		}
+	}
+}
+
 /** Writes a file under `root`, replacing whatever has that name. Returns its path. */
 export function safeWrite(root: string, relPath: string, data: string | Uint8Array, mode = 0o664): string {
 	const abs = assertEntryUnderRoot(root, relPath);

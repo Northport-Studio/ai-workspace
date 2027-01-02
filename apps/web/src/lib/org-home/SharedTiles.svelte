@@ -25,7 +25,7 @@
 		{#if shared.chat}
 			<a class="p-objtile" href={`/${org}/chat`}><span class="p-kind k-http"><Icon name="messages-square" class="p-i" /></span><span class="p-objtile-main"><span>Chat <span class="p-num">{shared.chat.org + shared.chat.project} {shared.chat.org + shared.chat.project === 1 ? "channel" : "channels"}</span></span><span>{line.chat}</span></span></a>
 		{/if}
-		<a class="p-objtile" href={`/${org}/settings/models`}><span class="p-kind k-agent"><Icon name="bot" class="p-i" /></span><span class="p-objtile-main"><span>Agents <span class="p-num">{shared.agents}</span></span><span>{line.agents}</span></span></a>
+		<a class="p-objtile" href={`/${org}/settings/agents`}><span class="p-kind k-agent"><Icon name="bot" class="p-i" /></span><span class="p-objtile-main"><span>Agents <span class="p-num">{shared.agents}</span></span><span>{line.agents}</span></span></a>
 		<a class="p-objtile" href={`/${org}/settings/machines`}><span class="p-kind k-repo"><Icon name="server" class="p-i" /></span><span class="p-objtile-main"><span>Machines <span class="p-num">{shared.machines.total}</span></span><span>{line.machines}</span></span></a>
 		<a class="p-objtile" href={`/${org}/settings/integrations`}><span class="p-kind k-auto"><Icon name="plug" class="p-i" /></span><span class="p-objtile-main"><span>Integrations <span class="p-num">{shared.integrations}</span></span><span class={[shared.logins?.expired && "p-t-warning"]}>{line.integrations}</span></span></a>
 		<a class="p-objtile" href={`/${org}/settings/members`}><span class="p-kind k-people"><Icon name="users" class="p-i" /></span><span class="p-objtile-main"><span>People <span class="p-num">{shared.people}</span></span><span>{line.people}</span></span></a>

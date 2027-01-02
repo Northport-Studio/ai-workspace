@@ -155,7 +155,7 @@ export function newHref(org: string, id: NewChoice): string | null {
 		case "automation":
 			return `/${org}/all/automations?new=1`;
 		case "agent":
-			return `/${org}/settings/models`;
+			return `/${org}/settings/agents`;
 		case "folder":
 		case "upload":
 			return `/${org}/all/files${id === "upload" ? "?upload=1" : "?new=folder"}`;
@@ -225,13 +225,11 @@ export function homeChrome(org: string, home: OrgHome, hue: (colour: string | nu
 		},
 	];
 	const s = home.shared;
+	// Inbox, Chat, People and Agents are among the apps above: only what has no row there is listed here.
 	if (s) {
 		const rows: NonNullable<ChromeEntries["sections"]>[number]["rows"] = [
-			{ key: "inbox", label: "Inbox", icon: "inbox", href: `/${org}/inbox`, count: s.inbox || undefined },
-			...(s.chat ? [{ key: "chat", label: "Chat", icon: "messages-square" as IconName, href: `/${org}/chat`, count: s.chat.org + s.chat.project }] : []),
-			{ key: "agents", label: "Agents", icon: "bot", href: `/${org}/settings/models`, count: s.agents || undefined },
-			{ key: "people", label: "People", icon: "users", href: `/${org}/settings/members`, count: s.people },
-			{ key: "integrations", label: "Integrations and logins", icon: "plug", href: `/${org}/settings/integrations`, count: s.integrations || undefined, ...(s.logins?.expired ? { status: "warn" as const } : {}) },
+
+			{ key: "integrations", label: "Integrations", icon: "plug", href: `/${org}/settings/integrations`, count: s.integrations || undefined, ...(s.logins?.expired ? { status: "warn" as const } : {}) },
 		];
 		if (home.github) rows.push({ key: "github", label: `GitHub · ${home.github.login}`, icon: "folder-git-2", href: `/${org}/settings/integrations`, status: "ok" });
 		sections.push({ key: "home-shared", label: "Shared across the org", rows });

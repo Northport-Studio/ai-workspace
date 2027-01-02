@@ -6,7 +6,6 @@
 	import ItemRawView from "#lib/items/ItemRaw.svelte";
 	import ItemScreens from "#lib/items/ItemScreens.svelte";
 	import ItemView from "#lib/items/ItemView.svelte";
-	import { EmptyState } from "@yard/shared/ui";
 	import { DEMO_PROTOS, DEMO_RAW, demoComposer, demoConversation, demoNextStep, demoPlan } from "../items-convo-demo.ts";
 	import { demoItemPage } from "../items-demo.ts";
 	import type { StreamEntry } from "#lib/items/conversation.svelte.ts";
@@ -14,7 +13,7 @@
 	import { MODEL_EXAMPLE } from "./ResearchExamplesData.ts";
 
 	interface Props {
-		view?: "conversation" | "composer" | "plan" | "next-step" | "screens" | "raw" | "canvas" | "references";
+		view?: "conversation" | "composer" | "plan" | "next-step" | "screens" | "raw" | "references";
 		phone?: boolean;
 		/** The references view: the linked research example starts open. */
 		exampleOpen?: boolean;
@@ -36,7 +35,7 @@
 	};
 
 	// A catalog story stands in for the page: it makes its demo systems from the args.
-	const TABS: Record<string, string> = { conversation: "conversation", composer: "conversation", plan: "plan", "next-step": "plan", screens: "screens", raw: "conversation", canvas: "canvas" };
+	const TABS: Record<string, string> = { conversation: "conversation", composer: "conversation", plan: "plan", "next-step": "conversation", screens: "screens", raw: "conversation" };
 	const item = $derived(demoItemPage("ready", TABS[view] ?? "conversation"));
 	const conv = demoConversation();
 	const composer = demoComposer("", false);
@@ -68,7 +67,7 @@
 			{phone}
 		/>
 	{:else}
-		<ItemView page={item} plan={view === "plan" || view === "next-step" ? plan : null} rawOpen={view === "raw"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} filesHref="#">
+		<ItemView page={item} plan={view === "plan" ? plan : null} next={view === "next-step" ? next : null} rawOpen={view === "raw"} fullHref="#" childHref={() => "#"} ontab={(v) => item.setTab(v)} onclose={() => {}} filesHref="#">
 			{#snippet conversation()}
 				<ItemConversationView
 					entries={conv.stream}
@@ -83,19 +82,17 @@
 					composer={composerProps(composer)}
 					onsend={() => {}}
 					{phone}
-				/>
-			{/snippet}
-			{#snippet nextStep()}
-				{#if view === "next-step"}<ItemNextStep {next} title="Bulk select in the users table" />{/if}
+				>
+					{#snippet bar()}
+						{#if view === "next-step"}<ItemNextStep {next} />{/if}
+					{/snippet}
+				</ItemConversationView>
 			{/snippet}
 			{#snippet screens()}
 				<ItemScreens protos={DEMO_PROTOS} onrefine={() => {}} onimplement={() => {}} />
 			{/snippet}
 			{#snippet raw()}
 				<ItemRawView status="ready" files={DEMO_RAW} onclose={() => {}} />
-			{/snippet}
-			{#snippet canvas()}
-				<EmptyState title="The item's canvas" icon="layout-dashboard">The page embeds the box's canvas (`canvas.ycanvas`) here with its live session; the catalog has none.</EmptyState>
 			{/snippet}
 		</ItemView>
 	{/if}

@@ -11,10 +11,11 @@
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
 	import { untrack } from "svelte";
-	import { Breadcrumbs, DocTabs, IconButton, Icon, Menu, MenuItem, PageShell, RunLog, SplitView, ViewRawToggle } from "@yard/shared/ui";
+	import { Breadcrumbs, DocTabs, IconButton, Icon, Menu, MenuItem, PageShell, RunLog, Skeleton, SplitView, ViewRawToggle } from "@yard/shared/ui";
+	import { benchOf } from "#lib/code/benches.ts";
 	import BottomPanel from "#lib/code/BottomPanel.svelte";
 	import CodeBar from "#lib/code/CodeBar.svelte";
-	import CodeColumn, { type ColumnItem, type CodeTreeRow } from "#lib/code/CodeColumn.svelte";
+	import CodeColumn, { type ColumnItem, type CodeTreeRow, type RowAction } from "#lib/code/CodeColumn.svelte";
 	import CodeItemHead from "#lib/code/CodeItemHead.svelte";
 	import type { LineRange } from "#lib/code/CodeEditor.svelte";
 	import FileEditor from "#lib/code/FileEditor.svelte";
@@ -44,7 +45,7 @@
 	import { terminalTitle } from "#lib/terminal/worktree.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 
-	import { fileTarget, rootKey } from "#lib/code/roots.ts";
+	import { fileTarget, rootKey, rootLabel } from "#lib/code/roots.ts";
 	import { sourcesOf } from "#lib/code/sources.svelte.ts";
 	import { WorkbenchState } from "#lib/code/workbench.svelte.ts";
 	import WorktreeDialog from "#lib/code/WorktreeDialog.svelte";
@@ -64,14 +65,15 @@
 	const sources = $derived(project ? sourcesOf(project.id) : null);
 	const roots = $derived(sources ? codeRoots(sources.repos, sources.containers) : []);
 	const base = $derived(`/${slug}/${scope}/code`);
-	// The project's session (no workspace layout is around this page): the titles of its canvas notes, its file actions.
+	// The project's session (no workspace layout is around this page), a dozen reads, so only once something needs it:
+	// the titles of the canvas notes in the tree, or Git's "Make item".
+	let wantsSession = $state(false);
 	const sessionState = projectContext(() => ({
 		org: page.params.org ?? null,
-		project: project?.slug ?? null,
+		project: wantsSession ? (project?.slug ?? null) : null,
 		user: auth.user ? { id: auth.user.id, name: auth.user.name, email: auth.user.email } : null,
 	}));
 	const session = $derived(sessionState.ctx);
-	const files = $derived(session?.files ?? null);
 
 	const notify = (text: string, tone: "default" | "error" = "default") => toasts.show(text, tone);
 
@@ -85,7 +87,11 @@
 	const itemRootKeys = $derived(itemContainer ? itemWorktrees.map((r) => rootKey({ scope: "worktree", container: itemContainer.slug, repo: r.slug })) : []);
 
 	const rootParam = $derived(page.url.searchParams.get("root") ?? itemRootKeys[0] ?? rootKey({ scope: "workspace" }));
-	const option = $derived(roots.find((r) => r.key === rootParam) ?? roots[0] ?? null);
+	// Known once the project's repositories are: until then a worktree's address waits instead of showing the home first.
+	const settled = $derived(!!sources?.loaded && (!itemKey || !!itemCode.item || !!itemCode.error));
+	const option = $derived(roots.find((r) => r.key === rootParam && (settled || page.url.searchParams.has("root") || !itemKey)) ?? (settled ? roots[0] : null) ?? null);
+	/** The root on screen as a string: what is made for a root is made again when this changes, not at every refresh. */
+	const at = $derived(project && option ? `${project.id}|${option.key}` : null);
 	/** A root's address, keeping the item the page was opened for. */
 	const rootHref = (key: string, path?: string) => {
 		const query = new URLSearchParams({ root: key });
@@ -94,11 +100,11 @@
 		return `${base}?${query}`;
 	};
 
-	// One workbench per root: its tabs and drafts stay with it.
+	// One workbench per root: its tabs, open folders and drafts stay with it, also when the page is left (`benches.ts`).
+	const userId = $derived(auth.user?.id ?? "");
 	const bench = $derived.by(() => {
-		const id = project?.id;
-		const root = option?.root;
-		return id && root ? new WorkbenchState({ workspaceId: id, root, toast: notify, initialPath: fileTarget(page.url.searchParams)?.path ?? null }) : null;
+		const user = userId;
+		return at ? untrack(() => benchOf(user, project!.id, option!.root)) : null;
 	});
 	const commit = new CodeCommit(() => (project && option && !option.readOnly ? { projectId: project.id, root: option.root } : null), { notify, committed: () => bench?.reloadChanges() });
 
@@ -114,16 +120,20 @@
 	// The worktree on screen: its project (container) row and repository.
 	const container = $derived(option?.root.scope === "worktree" ? (sources?.containers.find((c) => c.slug === option.root.container) ?? null) : null);
 	const worktreeRepo = $derived(container ? (container.repos.find((r) => r.slug === option?.root.repo) ?? null) : null);
+	const containerSlug = $derived(container?.slug ?? null);
+	const repoId = $derived(worktreeRepo?.repoId ?? null);
 	const phone = $derived(viewport.phone);
 
 	// Plan A19: an agent's suggestions on the file on screen. "Ask about this" opens the shell's Ask with its lines.
 	const rightPanel = getPanelState();
 	const suggestions = $derived.by(() => {
-		const id = project?.id;
-		const root = option?.root;
-		return id && root ? new CodeSuggestions(id, root, { notify, accepted: (s) => (s.path === bench?.path && bench.reload(), bench?.reloadChanges()), ask: rightPanel ? (s) => rightPanel.askAbout(suggestionQuestion(s)) : undefined }) : null;
+		if (!at) return null;
+		return untrack(() => new CodeSuggestions(project!.id, option!.root, { notify, accepted: (s) => (s.path === bench?.path && bench.reload(), bench?.reloadChanges()), ask: rightPanel ? (s) => rightPanel.askAbout(suggestionQuestion(s)) : undefined }));
 	});
-	$effect(() => suggestions?.use(bench?.path ?? null));
+	$effect(() => {
+		const [list, path] = [suggestions, bench?.path ?? null];
+		untrack(() => list?.use(path));
+	});
 
 	// Plans A20–A22: Problems, Terminal, the agent's run and Git under the editor.
 	const bottom = new CodeBottom();
@@ -133,10 +143,17 @@
 		agent: () => (container?.agentState === "running" ? "The agent" : null),
 		run: () => bottom.run,
 	});
+	let opened = ""; // the address whose file was opened last
 	let problemAt = $state<string | null>(null); // the problem F8 walks from
-	const git = $derived(project && container && worktreeRepo ? new WorktreeGit({ workspaceId: project.id, container: { slug: container.slug, title: container.title }, repo: worktreeRepo, toast: notify }) : null);
+	const gitAt = $derived(project && container && worktreeRepo ? [project.id, container.slug, worktreeRepo.slug, worktreeRepo.branch, worktreeRepo.base].join("|") : null);
+	const git = $derived.by(() => {
+		if (!gitAt) return null;
+		return untrack(() => new WorktreeGit({ workspaceId: project!.id, container: { slug: container!.slug, title: container!.title }, repo: worktreeRepo!, toast: notify }));
+	});
 	// A worktree's shell starts in its repository, not the project's box folder.
-	const terminals = $derived(project ? new TerminalList(project.id, container?.slug ?? null, worktreeRepo?.slug ?? null) : null);
+	const projectId = $derived(project?.id ?? null);
+	const shellIn = $derived(worktreeRepo?.slug ?? null);
+	const terminals = $derived(projectId ? new TerminalList(projectId, containerSlug, shellIn) : null);
 	const termTitle = $derived(terminalTitle({ machine: bottom.machine, container: container?.slug ?? null, repo: worktreeRepo?.slug ?? null, branch: git?.status?.branch ?? null }));
 	let termSend = $state.raw<{ text: string } | null>(null); // what Run tests typed into the terminal
 	const run = new RunPage(httpRun(), () => bottom.run?.id ?? null);
@@ -147,21 +164,24 @@
 	let cursor = $state<{ line: number; col: number } | null>(null); // where the caret is in the file on screen
 	let picked = $state<LineRange | null>(null); // the lines picked in it
 	const symbol = $derived(bench?.file?.kind === "text" && cursor ? enclosingSymbol(bench.draft, cursor.line) : null);
-	const comments = $derived(project && container ? new CommentsState(project.id, container.slug) : null);
-	$effect(() => comments?.start());
+	const comments = $derived(projectId && containerSlug ? new CommentsState(projectId, containerSlug) : null);
+	$effect(() => {
+		const following = comments;
+		return untrack(() => following?.start());
+	});
 	const fileComments = $derived(
 		(comments?.threads ?? []).filter((t) => t.anchor.kind === "diff" && !t.resolved && t.anchor.path === bench?.path && (t.anchor.repo === worktreeRepo?.slug || t.anchor.repo === worktreeRepo?.repoSlug)).length,
 	);
 	let testCommand = $state<string | null>(null); // the repository's first test command, for Run tests
 	$effect(() => {
-		const ws = project?.id;
-		const repoId = worktreeRepo?.repoId;
+		const ws = projectId;
+		const repo = repoId;
 		testCommand = null;
-		if (!ws || !repoId) return;
+		if (!ws || !repo) return;
 		void httpTests()
-			.config(ws, repoId)
+			.config(ws, repo)
 			.then((config) => {
-				if (worktreeRepo?.repoId === repoId) testCommand = config?.commands[0]?.run ?? null;
+				if (repoId === repo) testCommand = config?.commands[0]?.run ?? null;
 			})
 			.catch(() => {});
 	});
@@ -170,11 +190,14 @@
 	let split = $state(false); // the editor is split in two
 	let splitSizes = $state([0.5, 0.5]); // the two editors' shares
 	const second = $derived.by(() => {
-		const id = project?.id;
-		const root = option?.root;
-		return split && id && root ? new WorkbenchState({ workspaceId: id, root, toast: notify, initialPath: untrack(() => bench?.path ?? null) }) : null;
+		if (!split || !at) return null;
+		return untrack(() => new WorkbenchState({ workspaceId: project!.id, root: option!.root, initialPath: beside ?? bench?.path ?? null }));
 	});
-	$effect(() => second?.start());
+	let beside: string | null = null; // the file "Open to the side" asked for, for the split it opens
+	$effect(() => {
+		const following = second;
+		return untrack(() => following?.start());
+	});
 	let fileMenu = $state<HTMLElement | null>(null); // the ⋯ of the file on screen, while its menu is open
 
 	// Phone: the column first, then the file it opens (a list, then its detail).
@@ -183,18 +206,48 @@
 	$effect(() => {
 		if (org.org?.id) void scopes.load();
 	});
-	$effect(() => sources?.use());
-	$effect(() => bench?.start());
-	$effect(() => git?.start());
+	// What each of these reads while it starts is not what starts it: tracked, a worktree's git was read again for as
+	// long as the page was open.
 	$effect(() => {
-		if (project) void bottom.load(project.id, org.org?.id, container?.agentState === "running" || itemContainer?.agentState === "running");
+		const following = sources;
+		return untrack(() => following?.use());
 	});
 	$effect(() => {
-		if (bottom.open && (bottom.tab === "terminal" || (bottom.tab === "problems" && sideBySide))) void terminals?.load();
+		const following = bench;
+		return untrack(() => following?.start());
 	});
 	$effect(() => {
-		void option?.key;
-		void commit.loadWorktrees();
+		const following = git;
+		return untrack(() => following?.start());
+	});
+	const working = $derived(container?.agentState === "running" || itemContainer?.agentState === "running");
+	const orgId = $derived(org.org?.id);
+	$effect(() => {
+		const [id, of, running] = [projectId, orgId, working];
+		if (id) untrack(() => void bottom.load(id, of, running));
+	});
+	$effect(() => {
+		const list = terminals;
+		if (bottom.open && (bottom.tab === "terminal" || (bottom.tab === "problems" && sideBySide))) untrack(() => void list?.load());
+	});
+	$effect(() => {
+		void at;
+		untrack(() => void commit.loadWorktrees());
+	});
+	// The address names a file (a link in a chat, an item's Open in Code): it opens once per address, so coming back to
+	// the page shows the file left open last.
+	$effect(() => {
+		const target = fileTarget(page.url.searchParams);
+		const following = bench;
+		if (!following) return;
+		const address = `${at}|${page.url.search}`;
+		if (address === opened && following.path) return;
+		opened = address;
+		if (target) untrack(() => (target.dir ? following.expand(target.path) : following.show(target.path, target.line ?? null)));
+	});
+	$effect(() => {
+		if (wantsSession) return;
+		wantsSession = (bottom.open && bottom.tab === "git" && !!git) || (option?.root.scope === "workspace" && (!!canvasBlockId(bench?.path ?? "") || (bench?.nodes ?? []).some((n) => !n.dir && canvasBlockId(n.path))));
 	});
 	$effect(() => {
 		if (!bottom.run || !org.org?.id || !bottom.open || bottom.tab !== "run") return;
@@ -215,6 +268,24 @@
 	function openFile(path: string) {
 		bench?.open(path);
 		browsing = false;
+	}
+
+	/** Where a path under the root is in Files. */
+	const inFiles = (path: string) => filesHref(slug, scope, `${option ? rootLabel(option.root).replace(/^~\/?/, "") : ""}/${path}`);
+
+	/** A file or folder's right-click menu. */
+	function onrow(action: RowAction, row: CodeTreeRow) {
+		if (action === "open") openFile(row.path);
+		else if (action === "compare") compareWithMain(row.path);
+		else if (action === "files") void goto(inFiles(row.path));
+		else if (action === "split") {
+			beside = row.path;
+			if (second) second.show(row.path);
+			else split = true;
+		} else {
+			const link = action === "copy-link" ? new URL(rootHref(option!.key, row.path), location.href).href : row.path;
+			void copyText(link).then((ok) => notify(ok ? (action === "copy-link" ? "Copied the link" : "Copied the path") : "The browser did not allow copying", ok ? "default" : "error"));
+		}
 	}
 
 	/** Ask about selection: the lines picked (or the caret's line) with where they are, in Ask's composer. */
@@ -278,7 +349,7 @@
 	// A reference clone reads only, and so does a phone (plan A24).
 	const locked = $derived(!!option?.readOnly || phone);
 	const runHref = $derived(`/${slug}/${scope}/runs?kind=agent`);
-	const crumbs = $derived([...(project ? [{ label: project.name, href: `/${slug}/${scope}` }] : []), { label: "Code", href: base }, ...(bench?.path ? [...bench.path.split("/").slice(0, -1), titleOf(bench.path) ?? bench.path.split("/").pop() ?? ""].map((label) => ({ label })) : [])]);
+	const crumbs = $derived([{ label: "Code", href: base }, ...(bench?.path ? [...bench.path.split("/").slice(0, -1), titleOf(bench.path) ?? bench.path.split("/").pop() ?? ""].map((label) => ({ label })) : [])]);
 	const barParts = $derived(bench?.path ? [...(worktreeRepo ? [worktreeRepo.slug] : []), ...bench.path.split("/").slice(0, -1), titleOf(bench.path) ?? bench.path.split("/").pop() ?? ""] : []);
 
 	const columnItem = $derived.by((): ColumnItem | null => {
@@ -309,10 +380,13 @@
 		}
 		return { items };
 	});
+	// One column of navigation: the project's code in the shell's sidebar. A phone keeps it in the page.
+	pageChrome("code.list", () => ({ side: viewport.phone || scope === "all" ? null : column }));
 
 	function selectTab(id: string) {
 		if (id === "item:md" && itemMd) {
-			void goto(rootHref(workspaceKey, itemMd));
+			if (option?.key === workspaceKey) bench?.open(itemMd);
+			else void goto(rootHref(workspaceKey, itemMd));
 			return;
 		}
 		bench?.open(id);
@@ -387,9 +461,10 @@
 	{/if}
 {/snippet}
 
-<div class={["code-app", phone && "phone", phone && (browsing ? "browsing" : "reading")]} data-code-app>
+{#snippet column()}
 	{#if project && bench && option}
 		<CodeColumn
+			inShell={!phone}
 			{roots}
 			root={option.key}
 			rootHref={(key) => rootHref(key)}
@@ -410,12 +485,18 @@
 			item={columnItem}
 			onroot={(key) => void goto(rootHref(key))}
 			onaddworktree={itemContainer ? (repoId) => void addWorktree(repoId) : undefined}
+			{onrow}
+			canCompare={!!git}
 		/>
-	{:else}
-		<nav class="p-sm p-c3 pick" aria-label="Projects">
-			{#each scopes.projects as p (p.id)}<a class="p-row" href={`/${slug}/${scopeOf(p)}/code`}>{p.name}</a>{/each}
-		</nav>
+	{:else if project !== null}
+		<div class="wait" aria-busy="true" data-code-column-wait>
+			{#each [72, 56, 64, 48, 60, 52] as size (size)}<Skeleton width="{size}%" />{/each}
+		</div>
 	{/if}
+{/snippet}
+
+<div class={["code-app", phone && "phone", phone && bench && (browsing ? "browsing" : "reading")]} data-code-app>
+	{#if phone}{@render column()}{/if}
 	{#snippet lead()}
 		{#if phone && bench}<IconButton label="Files" size={28} onclick={() => (browsing = true)} data-code-back-to-files><Icon name="chevron-left" size={16} /></IconButton>{/if}
 		<Breadcrumbs items={crumbs} label="Path" />
@@ -429,9 +510,11 @@
 		{#if project === undefined}
 			<div class="p-empty"><div class="p-empty-title">{scopes.error ? "Projects could not be read" : scopes.loaded ? `No project ${scope}` : ""}</div></div>
 		{:else if project === null}
-			<div class="p-empty"><div class="p-empty-title">Code lives in projects</div><div class="p-empty-text">Pick a project from the column to read and edit its code.</div></div>
+			<div class="p-empty"><div class="p-empty-title">Code lives in projects</div><div class="p-empty-text">Pick one to read and edit its code.</div></div>
+			<nav class="pick" aria-label="Projects">
+				{#each scopes.projects as p (p.id)}<a class="p-row" href={`/${slug}/${scopeOf(p)}/code`}><Icon name="code" class="p-i" /><span class="p-row-title">{p.name}</span></a>{/each}
+			</nav>
 		{:else if bench && option}
-			{#key bench}
 				<div class="editor">
 					<DocTabs {tabs} active={bench.path ?? ""} closable onselect={selectTab} onclose={(id) => id !== "item:md" && bench.close(id)} {trailing} />
 					{#if bench.path && bench.file?.kind === "text"}
@@ -453,6 +536,7 @@
 						/>
 					{/if}
 					<div class="monaco">
+						{#key bench}
 						{#if second}
 							{@const other = second}
 							<SplitView sizes={splitSizes} min={[240, 240]} label="Resize the editors" onResize={(sizes) => (splitSizes = sizes)}>
@@ -467,6 +551,7 @@
 						{:else}
 							{@render editorOf(bench, true)}
 						{/if}
+						{/key}
 					</div>
 					{#if bottom.open}
 						<BottomPanel
@@ -484,10 +569,12 @@
 						>
 							{#snippet body(tab)}
 								{#snippet terminal()}
+									{#key terminals}
 									{#if terminals}
 										{@const list = terminals}
 										<CodeTerminal {list} title={termTitle} active={bottom.open && (bottom.tab === "terminal" || (bottom.tab === "problems" && sideBySide))} send={termSend} onselect={(key) => (list.active = key)} onadd={() => void list.add().then((err) => err && notify(err, "error"))} />
 									{/if}
+									{/key}
 								{/snippet}
 								{#if tab === "problems"}
 									{@const fixing = problems.fixing}
@@ -510,7 +597,7 @@
 										{/if}
 									</div>
 								{:else if tab === "git" && git}
-									<GitPanel {git} readOnly={locked} {phone} onopenfile={(path) => bench.open(path)} onmakeitem={session ? () => session.startWork.compose(gitItemRequest(git.source)) : undefined} />
+									{#key git}<GitPanel {git} readOnly={locked} {phone} onopenfile={(path) => bench.open(path)} onmakeitem={session ? () => session.startWork.compose(gitItemRequest(git.source)) : undefined} />{/key}
 								{/if}
 							{/snippet}
 						</BottomPanel>
@@ -526,7 +613,6 @@
 						/>
 					{/if}
 				</div>
-			{/key}
 		{/if}
 	</PageShell>
 </div>
@@ -538,9 +624,7 @@
 		<MenuItem icon="save" shortcut="⌘S" disabled={locked || !bench.dirty} onselect={() => void bench.save()}>Save</MenuItem>
 		{#if git}<MenuItem icon="git-compare" onselect={() => compareWithMain(path)}>Compare with {git.status?.base ?? "main"}</MenuItem>{/if}
 		<MenuItem icon="link" onselect={() => void copyText(lineLink(page.url, path, line)).then((ok) => notify(ok ? `Copied a link to line ${line}` : "The browser did not allow copying", ok ? "default" : "error"))}>Copy link to line {line}</MenuItem>
-		{#if files && option}
-			<MenuItem icon="folder-tree" onselect={() => void goto(files.fileHref(option.root, path))}>Show in Files</MenuItem>
-		{/if}
+		<MenuItem icon="folder-tree" onselect={() => void goto(inFiles(path))}>Show in Files</MenuItem>
 	</Menu>
 {/if}
 
@@ -566,14 +650,11 @@
 <style>
 	.code-app {
 		display: grid;
-		grid-template-columns: 260px minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		height: 100%;
 		min-height: 0;
 	}
 	/* A phone: the column, or the file it opened, the whole width. */
-	.code-app.phone {
-		grid-template-columns: minmax(0, 1fr);
-	}
 	.code-app.browsing > :global(.p-main),
 	.code-app.reading > :global([data-code-column]) {
 		display: none;
@@ -591,9 +672,15 @@
 	.pick {
 		display: flex;
 		flex-direction: column;
+		width: min(100%, 360px);
+		margin: 0 auto;
 		padding: var(--s2);
-		border-right: 1px solid var(--line);
-		background: var(--panel);
+	}
+	.wait {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+		padding: var(--s3) var(--s2);
 	}
 	.editor {
 		display: flex;

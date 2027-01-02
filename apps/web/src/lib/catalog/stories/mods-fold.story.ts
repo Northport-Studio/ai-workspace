@@ -9,9 +9,9 @@ export default [
 		note: "the Mods page (D5): add-ons only, From Yard then Added, with Make a mod with AI; with none, it says what a mod is",
 		render: ModsFoldStory,
 		frame: { height: 900 },
-		argTypes: { selected: { control: "select", options: ["", "studio", "payouts", "none"] } },
+		argTypes: { selected: { control: "select", options: ["", "jira", "payouts", "none"] } },
 		args: { kind: "ModsPage", selected: "" },
-		presets: { List: {}, "An add-on": { selected: "studio" }, "No mods yet": { selected: "none" } },
+		presets: { List: {}, "An add-on": { selected: "jira" }, "No mods yet": { selected: "none" } },
 	}),
 	defineStory({
 		component: "ChecklistView",

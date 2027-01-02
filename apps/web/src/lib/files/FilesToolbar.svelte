@@ -16,6 +16,7 @@
 		sort,
 		showHidden,
 		hidden,
+		hiddenLabel = "Hidden files",
 		selected,
 		total,
 		truncated = false,
@@ -30,8 +31,10 @@
 		filter: string;
 		sort: FilesSort;
 		showHidden: boolean;
-		/** How many entries Hidden files would add here. */
+		/** How many entries the switch would add here. */
 		hidden: number;
+		/** The switch's name: System folders at the top of a project or an item, Hidden files below it. */
+		hiddenLabel?: string;
 		selected: number;
 		total: number;
 		truncated?: boolean;
@@ -70,9 +73,11 @@
 	<button type="button" class="p-filter" aria-haspopup="menu" aria-expanded={menu?.name === "kind"} onclick={(e) => openMenu("kind", e)} data-files-kind={chips.kindOn ?? "any"}>
 		<span class="p-c2">Kind:</span>{chips.kind}<Icon name="chevron-down" size="sm" />
 	</button>
-	<button type="button" class="p-filter" aria-haspopup="menu" aria-expanded={menu?.name === "sync"} onclick={(e) => openMenu("sync", e)} data-files-sync-chip={chips.syncOn ?? "any"}>
-		<span class="p-c2">Sync:</span>{chips.sync}<Icon name="chevron-down" size="sm" />
-	</button>
+	{#if sync || chips.syncOn}
+		<button type="button" class="p-filter" aria-haspopup="menu" aria-expanded={menu?.name === "sync"} onclick={(e) => openMenu("sync", e)} data-files-sync-chip={chips.syncOn ?? "any"}>
+			<span class="p-c2">Sync:</span>{chips.sync}<Icon name="chevron-down" size="sm" />
+		</button>
+	{/if}
 	{#if chips.modified}
 		<button type="button" class="p-filter" onclick={() => onfilter(withModified(filter, null))} title="Clear" data-files-modified={chips.modifiedOn}>
 			<span class="p-c2">Modified:</span>{chips.modified}<Icon name="x" size="sm" />
@@ -90,8 +95,8 @@
 	<button type="button" class="p-tbtn" aria-haspopup="menu" aria-expanded={menu?.name === "sort"} onclick={(e) => openMenu("sort", e)} title="Sort by" data-files-sort={sort.key}>
 		<Icon name="arrow-down-wide-narrow" size="sm" />{SORT_CHOICES.find((c) => c.key === sort.key)?.label ?? "Name"}
 	</button>
-	<button type="button" class="p-tbtn" aria-pressed={showHidden} title="Show dotfiles and .yard (⇧⌘.)" onclick={ontogglehidden} data-files-hidden>
-		<Icon name={showHidden ? "eye" : "eye-off"} size="sm" /><span class="wide">Hidden files</span>{#if hidden > 0}<span class="p-c3 p-num">{hidden}</span>{/if}
+	<button type="button" class="p-tbtn" aria-pressed={showHidden} title="{hiddenLabel === "Hidden files" ? "Files and folders whose name starts with a dot" : "The folders Yard keeps for itself, and hidden files"} (⇧⌘.)" onclick={ontogglehidden} data-files-hidden>
+		<Icon name={showHidden ? "eye" : "eye-off"} size="sm" /><span class="wide">{hiddenLabel}</span>{#if hidden > 0}<span class="p-c3 p-num">{hidden}</span>{/if}
 	</button>
 	{#if renameHint}
 		<span class="p-inline-hint" data-files-rename-hint>{renameHint}</span>
@@ -143,7 +148,9 @@
 <style>
 	.files-toolbar {
 		gap: 6px;
-		padding: 6px 12px;
+		height: auto;
+		min-height: 34px;
+		padding: 3px 12px;
 		border-bottom: 1px solid var(--line);
 		flex-wrap: wrap;
 		flex: none;

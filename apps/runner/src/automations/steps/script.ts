@@ -45,10 +45,14 @@ export function lastJsonLine(text: string): Record<string, unknown> | null {
 	return null;
 }
 
-/** The step runs in its own session; its leader's pid sits in the box's temp folder so Stop can end the group. */
+/**
+ * The step runs in its own session; its leader's pid sits in the box's temp folder so Stop can end the group. Git Bash
+ * (a direct-mode runner on Windows) has no `setsid`: there job control (`set -m`) gives the step a group of its own.
+ */
 const LAUNCH = `${READ_ENV}
 P="\${TMPDIR:-/tmp}/yard-step-$YARD_RUN-$YARD_STEP.pid"
-setsid bash -c "$STEP_BODY" </dev/null 2>&1 &
+if command -v setsid >/dev/null 2>&1; then setsid bash -c "$STEP_BODY" </dev/null 2>&1 &
+else set -m; bash -c "$STEP_BODY" </dev/null 2>&1 & fi
 echo $! > "$P"
 wait $!
 c=$?

@@ -4,7 +4,7 @@
 	import type { NavCardRow } from "./nav-card.svelte.ts";
 
 	/**
-	 * The Items rail entry's hover card (W24): Needs you, In progress, Backlog, each a count and its latest items.
+	 * The Items rail entry's hover card (W24): Needs you, In progress, Planned, each a count and its latest items.
 	 * Stateless: `ItemsNavCardState.rows` in; each section heads to the list filtered to it.
 	 */
 	let {

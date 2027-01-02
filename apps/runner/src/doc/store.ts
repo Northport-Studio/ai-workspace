@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { Block, blocksMap, CanvasSettings, type CanvasSnapshot, Edge, edgesMap, hasNoteText, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, readEdges, readSettings, settingsMap, SPEC_FRAGMENT, specSummary } from "@yard/shared/canvas";
+import { Block, blocksMap, CanvasSettings, type CanvasSnapshot, deleteDoc, Edge, edgesMap, hasNoteText, type MeasureBlock, nearestFreeSpot, NOTE_MAX_HEIGHT, NoteFile, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, overlapsAny, readBlocks, readEdges, readSettings, settingsMap, SPEC_FRAGMENT, specSummary } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown, titleFromMarkdown } from "@yard/shared/doc";
 import { newId, PROGRESS_FILE, parseProgressFile, readReport, REPORT_FILE } from "@yard/shared";
 import { merge3 } from "@yard/shared/merge";
@@ -14,7 +14,7 @@ import { CANVAS_REQUEST_DIR } from "./canvas-requests.ts";
 import { CanvasRequests } from "./canvas-ops.ts";
 import { b64, CanvasDoc, countEdges, describe, type DocStoreDeps, EDGES_FILE, edgesFileOf, filesDir, hash, measure, META_DIR, metaDirOf, place, safeJson, SETTINGS_FILE, settingsFileOf, snapshotFileOf, stateFileOf, withoutGeometry } from "./canvas-doc.ts";
 import { type DocWriter, materializeDocs, moveFiledFiles, pollDocs, reconcileDocs } from "./docs-sync.ts";
-import { bundleOfDocFile, DOC_BUNDLES_DIR, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
+import { bundleOfDocFile, DOC_BUNDLES_DIR, DOC_PAGE, DOCS_DIR, DOCS_INDEX, parseDocIndex } from "./docs-files.ts";
 import { isMigrated, migrateTabsToDocs, type TabSource } from "../migrate/docs-to-ydoc.ts";
 import { LiveDocStore } from "./live-store.ts";
 import { DirWatch, type WatchTarget } from "./watch.ts";
@@ -200,6 +200,8 @@ export class DocStore {
 				const bundle = bundleOfDocFile(file);
 				if (bundle) rels.add(bundle);
 			}
+			// A bundle made a moment ago whose page is still to be written.
+			for (const name of safeList(dir, DOC_BUNDLES_DIR)) if (bundleOfDocFile(`${DOC_BUNDLES_DIR}/${name}/${DOC_PAGE}`)) rels.add(`${DOC_BUNDLES_DIR}/${name}`);
 		} else rels.add(DOCS_DIR);
 		const blocks = readBlocks(entry.doc);
 		for (const block of blocks) if (hasNoteText(block)) rels.add(dirname(noteFilePath(block)));
@@ -615,6 +617,23 @@ export class DocStore {
 		const made = migrateTabsToDocs(home.doc, sources, "migrate").length;
 		if (made) log.info("docs_migrated", { doc: home.id, docs: made });
 		return made;
+	}
+
+	/**
+	 * A doc put in the Trash: its files are written out, `move` takes its folder away, and the doc leaves the document.
+	 * Moved back, the folder is taken in again as the same doc (`pollDocs`), so `rescan` is all a restore needs.
+	 */
+	async trashDoc<T>(ref: DocRef, bundle: string, move: () => T): Promise<T> {
+		await this.rescan(ref);
+		const entry = await this.open(ref);
+		this.materialize(entry);
+		const listed = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null)?.find((e) => bundleOfDocFile(e.file) === bundle);
+		const out = move();
+		if (listed) {
+			deleteDoc(entry.doc, listed.id, "file");
+			this.materialize(entry);
+		}
+		return out;
 	}
 
 	/** Checks the files right now instead of waiting for a watch or the next rescan (after an agent turn, say). */

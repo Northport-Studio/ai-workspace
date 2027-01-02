@@ -4,7 +4,7 @@ import { type E2E, startE2E, until } from "./harness.ts";
 import { journey, keepShot, WIDE } from "./helpers.ts";
 
 /**
- * The Mods page: it lists the mods built into Yard (Calendar among them; Docs and Prototypes are apps now). "Make a mod with AI" takes what the mod should do
+ * The Mods page: it lists the mods built into Yard (Jira among them; Docs and Prototypes are apps now). "Make a mod with AI" takes what the mod should do
  * and opens Make a mod with it filled in, where the agent can work in the mod editor or as a project. A mod's panel
  * offers "Change it with AI" and "Copy as a new mod": the copy is made from the mod's files under a name of its own,
  * waits as a draft under "Being made", and its editor opens.
@@ -34,9 +34,9 @@ describe("Mods", () => {
 	test(
 		"the page lists only add-ons (D5); Make a mod with AI fills in Make a mod, which can work as a project",
 		journey("mods-make", () => [alex], async () => {
-			for (const id of ["studio", "jira", "local-models"]) await alex.locator(`[data-mod-row='${id}']`).waitFor(T);
-			// Yard's own parts are not mods: calendar, the composer, the sidebar, the checklist are not listed.
-			for (const id of ["calendar", "composer", "sidebar", "checklist", "insights", "feedback", "preview", "messages"]) expect(await alex.locator(`[data-mod-row='${id}']`).count()).toBe(0);
+			for (const id of ["jira", "local-models"]) await alex.locator(`[data-mod-row='${id}']`).waitFor(T);
+			// Yard's own parts are not mods: insights, the composer, the sidebar, the checklist are not listed.
+			for (const id of ["composer", "sidebar", "checklist", "insights", "feedback", "preview", "messages"]) expect(await alex.locator(`[data-mod-row='${id}']`).count()).toBe(0);
 			expect(await alex.locator("[data-mods-folded]").count()).toBe(0);
 
 			const ask = alex.locator("[data-view='mods'] [data-ask-mod-ai]").first();
@@ -59,7 +59,7 @@ describe("Mods", () => {
 	test(
 		"a mod's panel changes it with AI, or copies it as a new mod of its own that opens in the editor",
 		journey("mods-copy", () => [alex], async () => {
-			await pick("studio");
+			await pick("jira");
 			const panel = alex.locator("[data-mods-panel]");
 			await panel.locator("[data-ask-mod-ai]").waitFor(T);
 			await keepShot(alex, "mods-panel");
@@ -67,15 +67,15 @@ describe("Mods", () => {
 			await panel.locator("[data-mod-panel-copy]").click();
 			await dialog().waitFor(T);
 			const name = dialog().getByLabel("Name");
-			await name.fill("Studio");
+			await name.fill("Jira");
 			await until("a copy needs a name of its own", () => submit().isDisabled(), (off) => off);
-			await name.fill("Team studio");
+			await name.fill("Team jira");
 			await until("the button says Make the copy", () => submit().innerText(), (t) => t.trim() === "Make the copy");
 			await submit().click();
-			await alex.waitForURL(/\/mods\/team-studio\/edit/, T);
+			await alex.waitForURL(/\/mods\/team-jira\/edit/, T);
 
 			await alex.goto(mods(), { waitUntil: "domcontentloaded" });
-			await alex.locator("[data-mod-pending='team-studio']").waitFor(T);
+			await alex.locator("[data-mod-pending='team-jira']").waitFor(T);
 		}),
 		60_000,
 	);

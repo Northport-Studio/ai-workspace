@@ -17,7 +17,7 @@ import { resolveItem } from "../lib/items/index.ts";
 import { requireProject } from "../lib/apps/scope.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
 import { runDetail } from "../lib/runs/detail.ts";
-import { listRuns, runDto, runKpis, runsCsv } from "../lib/runs/query.ts";
+import { listRuns, runDtos, runKpis, runsCsv } from "../lib/runs/query.ts";
 import { requireOrgMember } from "../lib/scope.ts";
 import { chatAccess, requireLive, requireWorkspace, satisfies, workspaceAccess } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
@@ -115,7 +115,7 @@ export function registerRunRoutes(v1: App, deps: AppDeps): void {
 		const [row] = await db.select().from(run).where(eq(run.id, c.req.valid("param").id));
 		const open = row?.projectId && (await workspaceAccess(db, auth.user.id, row.projectId, auth.apiKey));
 		if (!row || !open) throw notFound("run_not_found");
-		return c.json(runDto(row), 200);
+		return c.json((await runDtos(db, [row]))[0]!, 200);
 	});
 
 	const openRun = async (c: Context<AppEnv>, id: string, need: "view" | "edit" = "view") => {

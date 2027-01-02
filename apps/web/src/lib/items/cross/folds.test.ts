@@ -8,7 +8,7 @@ import { ItemsNavCardState, navCardRows } from "./nav-card.svelte.ts";
 const item = (id: string, status: ItemSummary["status"]): ItemSummary => ({ id, key: `ACME-${id}`, status, title: id }) as ItemSummary;
 const cycle = (id: string, startsOn: string, endsOn: string, kind: CycleDto["kind"] = "cycle"): CycleDto => ({ id, workspaceId: "ws_1", kind, name: id, startsOn, endsOn, milestones: [], briefDocId: null, goals: [], done: 0, all: 0 }) as unknown as CycleDto;
 
-describe("Cycles and Backlog (W23)", () => {
+describe("Cycles (W23)", () => {
 	test("a cycle's phase is read against today", () => {
 		expect(phaseOf({ startsOn: "2026-12-28", endsOn: "2027-01-08" }, "2026-12-30")).toBe("current");
 		expect(phaseOf({ startsOn: "2027-01-11", endsOn: "2027-01-22" }, "2026-12-30")).toBe("upcoming");
@@ -22,7 +22,7 @@ describe("Cycles and Backlog (W23)", () => {
 		expect(rows[0]).toMatchObject({ done: 1, progress: 0.5 });
 	});
 
-	test("the state reads the cycles, each cycle's items and the backlog", async () => {
+	test("the state reads the cycles, each cycle's items and what is in no cycle", async () => {
 		const asked: string[] = [];
 		const state = new CyclesState(
 			() => "ws_1",
@@ -74,7 +74,7 @@ describe("the CSV/TSV import (W23)", () => {
 });
 
 describe("the Items nav hover card (W24)", () => {
-	test("Needs you, In progress, Backlog from one grouped list", () => {
+	test("Needs you, In progress, Planned from one grouped list", () => {
 		const rows = navCardRows({
 			items: [item("1", "needs_you"), item("2", "agents_working"), item("3", "queued"), item("4", "planned"), item("5", "needs_you")],
 			groups: [
@@ -87,7 +87,7 @@ describe("the Items nav hover card (W24)", () => {
 		expect(rows.map((row) => [row.label, row.count, row.items.map((i) => i.id), row.q])).toEqual([
 			["Needs you", 7, ["1", "5"], "status:needs_you"],
 			["In progress", 3, ["2", "3"], "status:agents_working,queued"],
-			["Backlog", 12, ["4"], "status:planned"],
+			["Planned", 12, ["4"], "status:planned"],
 		]);
 	});
 

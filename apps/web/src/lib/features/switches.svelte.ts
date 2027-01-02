@@ -1,6 +1,6 @@
 /**
- * Settings › Features (D5): calendar, insights, feedback and preview can be switched off for the org, and a project can
- * follow the org or set its own. Off hides the feature's places, commands, agent tools and inbox sources; what it kept
+ * Settings › Features (D5): insights, feedback, preview, research and photos can be switched on or off for the org, and
+ * a project can follow the org or set its own. Photos is off until it is switched on, or the project has photos. Off hides the feature's places, commands, agent tools and inbox sources; what it kept
  * stays. Composer, sidebar, messages and checklist are always on and are not listed.
  *
  * `featureSwitches.changed` counts the switches made in this tab, so the shell reloads what is off after one.

@@ -110,12 +110,12 @@ describe("every page has a place in the new shell", () => {
 			const org = e2e.seeded.org.slug;
 			const old = e2e.path("/:org/w/:workspace");
 			for (const [from, to] of [
-				// The project home opens its canvas.
-				["", new RegExp(`^/${org}/${project.key}(/canvas)?$`)],
+				["", new RegExp(`^/${org}/${project.key}$`)],
 				["/projects", new RegExp(`^/${org}/${project.key}/items$`)],
 				["/tickets", new RegExp(`^/${org}/${project.key}/items$`)],
 				["/plan", new RegExp(`^/${org}/${project.key}/items$`)],
-				["/canvases/main", new RegExp(`^/${org}/${project.key}/canvas$`)],
+				// The canvas was removed: its addresses open the project.
+				["/canvases/main", new RegExp(`^/${org}/${project.key}$`)],
 				["/everything", new RegExp(`^/${org}/${project.key}/files`)],
 				["/prototypes", new RegExp(`^/${org}/${project.key}/prototypes$`)],
 				["/inbox", new RegExp(`^/${org}/inbox$`)],

@@ -6,8 +6,9 @@
 	 * Stateless: the route makes and starts the models and says what the person may do, so the catalog draws it.
 	 */
 	import { untrack } from "svelte";
-	import { Banner, Button, contextMenuAt, DragHandle, EmptyState, Icon, IconButton, resourceDrag, StatBlock, StatForm, StatMenu } from "@yard/shared/ui";
+	import { Banner, Button, ConfirmDialog, contextMenuAt, DragHandle, EmptyState, Icon, IconButton, resourceDrag, StatBlock, StatForm, StatMenu } from "@yard/shared/ui";
 	import StatFormHost from "#lib/canvas/StatFormHost.svelte";
+	import { STAT_REFRESH } from "#lib/canvas/stat-blocks.svelte.ts";
 	import DatabasesSection from "./DatabasesSection.svelte";
 	import MonitorDialogs from "#lib/monitors/MonitorDialogs.svelte";
 	import type { MonitorsViewState } from "#lib/monitors/view.svelte.ts";
@@ -146,9 +147,24 @@
 		canEdit={page.canEdit}
 		hasQuery={!!(card.proposal?.sql || card.sql)}
 		onedit={() => page.edit(card)}
+		onrun={card.status === "approved" ? () => void page.run(card) : undefined}
+		refresh={{ minutes: card.refreshMinutes ?? null, options: STAT_REFRESH, onchange: (minutes) => void page.setRefresh(card, minutes) }}
+		ondelete={() => (page.deleting = card)}
 		onaccess={(column, access) => void page.setAccess(card, column, access)}
 		onsettings={() => void openSettings("field-access")}
 		onclose={() => (page.menu = null)}
+	/>
+{/if}
+
+{#if page.deleting}
+	{@const gone = page.deleting}
+	<ConfirmDialog
+		title={`Delete "${page.titleOf(gone)}"?`}
+		body="Its query and its results are deleted for everyone in the project. The database is not touched."
+		confirmLabel="Delete stat"
+		tone="danger"
+		onconfirm={() => void page.remove(gone)}
+		oncancel={() => (page.deleting = null)}
 	/>
 {/if}
 

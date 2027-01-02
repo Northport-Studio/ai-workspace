@@ -5,10 +5,12 @@
 	 * Retry), the queue and the background processes, and the composer with `/` commands, dictation, screen capture,
 	 * the context meter and the ⌘↵ switch. Its system is the page's `AgentDmSystem`.
 	 */
-	import { tick } from "svelte";
-	import { AttachmentCard, Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, TextArea } from "@yard/shared/ui";
+	import { tick, type Snippet } from "svelte";
+	import { AgentMark, agentMarkFor, agentName, AttachmentCard, Avatar, Badge, Button, ChannelHead, DialogFooter, DialogHeader, Icon, IconButton, Menu, MenuDivider, MenuItem, Modal, platformKeys, TextArea } from "@yard/shared/ui";
 	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { replyChips } from "#lib/chat/message-mentions.ts";
 	import { turnImages } from "#lib/chat/turn-images.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { previewKind } from "#lib/files/preview-kind.ts";
 	import { clockTime } from "#lib/chat/feed.ts";
 	import Composer from "#lib/composer/Composer.svelte";
@@ -20,23 +22,38 @@
 		dm: AgentDmSystem;
 		/** The phone: back to the list. */
 		onback?: () => void;
+		/** In the right panel (Ask): a narrow head, the avatars small, no chat needed before the first message. */
+		panel?: boolean;
+		/** What the empty chat says under its title. */
+		intro?: string;
+		/** More buttons of the head. */
+		actions?: Snippet;
+		/** Just above the composer: what the next message is about. */
+		above?: Snippet;
 	}
 
-	let { dm, onback }: Props = $props();
+	let { dm, onback, panel = false, intro, actions: more, above }: Props = $props();
 
 	let log = $state<HTMLElement | null>(null); // ui-state: the message log, to keep it at the bottom
 	let historyAt = $state<HTMLElement | null>(null); // ui-state: the History menu's anchor
 	let moreAt = $state<HTMLElement | null>(null); // ui-state: the ⋯ menu's anchor
 	let picked = $state<Record<string, string>>({}); // ui-state: the options picked on the agent's question card, until sent
 
+	const shell = getShellState();
+	/** References (`[[item:SHED-4]](Title)`) as chips that open, in this chat's project. */
+	const chips = $derived(replyChips(shell?.slug ? { org: shell.slug, scope: dm.project?.key ?? "all" } : null));
 	const c = $derived(dm.controller);
 	const messages = $derived(c?.messages ?? []);
 	const live = $derived(c?.live ?? null);
+	/** Who the running turn is: the agent picked for this chat. */
+	const answering = $derived(messages.findLast((m) => m.agent)?.agent?.provider ?? composerModel().choice?.agent ?? null);
+	/** A person's line breaks stay: Markdown would join the lines. */
+	const textOf = (m: { role: string; text: string }) => (m.role === "user" ? m.text.replace(/(?<!\n)\n(?!\n)/g, "  \n") : m.text);
 	const queue = $derived(c?.queue ?? []);
 	const background = $derived((c?.background ?? []).filter((b) => b.state === "running"));
 	const questions = $derived(dm.questions);
 	const context = $derived(c?.usage?.context && c.usage.context.window ? Math.min(100, Math.round((c.usage.context.tokens / c.usage.context.window) * 100)) : null);
-	const placeholder = $derived(dm.modEnter ? "Message the agent · ⌘↵ to send · / for commands" : "Message the agent · / for commands");
+	const placeholder = $derived(dm.modEnter ? `Message the agent · ${platformKeys("⌘↵")} to send · / for commands` : "Message the agent · / for commands");
 
 	let atBottom = true;
 	$effect(() => {
@@ -47,6 +64,8 @@
 	});
 	const scrolled = () => log && (atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40);
 
+	const send = () => void dm.send().then((ok) => ok && (atBottom = true));
+
 	function answer() {
 		const qs = questions;
 		if (!qs.length || !c) return;
@@ -55,41 +74,46 @@
 	}
 </script>
 
-<section class="p-chat p-ld-main dm" aria-label={dm.title} data-agent-dm={dm.chatId}>
+{#snippet mark(provider: string | null)}
+	{#if provider}<span class="who" aria-hidden="true"><AgentMark {...agentMarkFor(provider)} /></span>{:else}<span class="bot" aria-hidden="true"><Icon name="bot" size={16} /></span>{/if}
+{/snippet}
+
+<section class={["p-chat p-ld-main dm", { panel }]} aria-label={dm.title} data-agent-dm={dm.chatId}>
 	<ChannelHead title={dm.title} kind="agent" description={dm.project ? `in ${dm.project.name}` : null} {onback}>
 		{#snippet actions()}
 			<button type="button" class="p-btn ghost sm" aria-haspopup="menu" onclick={(e) => ((historyAt = e.currentTarget), void dm.loadHistory())} data-agent-history><Icon name="history" size={14} /><span class="lbl">History</span></button>
 			<button type="button" class="p-btn ghost sm" disabled={dm.busy === "new"} onclick={() => void dm.newChat()} data-agent-new><Icon name="plus" size={14} /><span class="lbl">New</span></button>
-			<IconButton label="More" haspopup="menu" onclick={(e) => (moreAt = e.currentTarget as HTMLElement)}><Icon name="ellipsis" size={16} /></IconButton>
+			<IconButton label="More" haspopup="menu" disabled={!dm.chatId} onclick={(e) => (moreAt = e.currentTarget as HTMLElement)}><Icon name="ellipsis" size={16} /></IconButton>
+			{@render more?.()}
 		{/snippet}
 	</ChannelHead>
 
 	<div class={["p-chat-log", !messages.length && !live && "top"]} bind:this={log} onscroll={scrolled} role="log" aria-live="polite" aria-label="Messages">
 		{#if dm.error}
 			<div class="p-alert danger note" role="alert">{dm.error}</div>
-		{:else if !c || !c.loaded}
+		{:else if dm.chatId && !c?.loaded}
 			<p class="p-c3 note">Loading…</p>
 		{:else if !messages.length && !live}
 			<div class="intro" data-chat-intro>
 				<span class="intro-icon" aria-hidden="true"><Icon name="bot" size={20} /></span>
 				<h2 class="intro-title">Ask the agent</h2>
-				<p class="p-c2 intro-text">It runs in {dm.project?.name ?? "the project"} with the project's tools: it answers, and makes items, docs or runs when the work needs one. Type / for commands.</p>
+				<p class="p-c2 intro-text">{#if intro}{intro}{:else}It runs in {dm.project?.name ?? "the project"} with the project's tools: it answers, and makes items, docs or runs when the work needs one. Type / for commands.{/if}</p>
 			</div>
 		{:else}
-			{#if c.hasMore}<button type="button" class="p-btn ghost sm older" onclick={() => void c.loadOlder()}>Load older messages</button>{/if}
+			{#if c?.hasMore}<button type="button" class="p-btn ghost sm older" onclick={() => void c.loadOlder()}>Load older messages</button>{/if}
 			{#each messages as m (m.id)}
 				{#if m.role === "system"}
 					<div class="p-daysep" role="separator">{m.text}</div>
 				{:else}
 					<div class="p-msg line" data-agent-message={m.role}>
-						{#if m.role === "agent"}<span class="bot" aria-hidden="true"><Icon name="bot" size={16} /></span>{:else}<Avatar name={m.author?.name ?? "Me"} seed={m.author?.id} size={28} />{/if}
+						{#if m.role === "agent"}{@render mark(m.agent?.provider ?? null)}{:else}<Avatar name={m.author?.name ?? "Me"} seed={m.author?.id} size={28} />{/if}
 						<div class="p-msg-body">
 							<div class="p-msg-meta">
-								<b>{m.role === "agent" ? "Agent" : (m.author?.name ?? "Me")}</b>
-								{#if m.role === "agent"}<Badge tone="accent" icon="bot">Agent</Badge>{/if}
+								<b>{m.role === "agent" ? (m.agent ? agentName(m.agent.provider) : "Agent") : (m.author?.name ?? "Me")}</b>
+								{#if m.role === "agent" && m.agent}<Badge tone="accent" icon="bot">Agent</Badge>{/if}
 								<span class="p-c3 p-num">{clockTime(m.createdAt)}</span>
 							</div>
-							<AgentReply text={m.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} moreImages={m.role === "agent" ? turnImages(m.text, m.activity) : undefined} />
+							<AgentReply {...chips} text={textOf(m)} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} moreImages={m.role === "agent" ? turnImages(m.text, m.activity) : undefined} />
 							{#each m.attachments as path (path)}
 								<AttachmentCard name={path.split("/").at(-1) ?? path} kind={previewKind(path) === "image" ? "image" : previewKind(path) === "video" ? "video" : "file"} src={dm.fileSrc(path)} onopen={() => { const url = dm.fileSrc(path); if (url) window.open(url, "_blank", "noopener"); }} />
 							{/each}
@@ -99,10 +123,10 @@
 			{/each}
 			{#if live && (live.text || live.activity.length)}
 				<div class="p-msg line" data-agent-live>
-					<span class="bot" aria-hidden="true"><Icon name="bot" size={16} /></span>
+					{@render mark(answering)}
 					<div class="p-msg-body">
-						<div class="p-msg-meta"><b>Agent</b><span class="p-c3">{live.activity.findLast((a) => !a.parent)?.label ?? "Working…"}</span></div>
-						{#if live.text}<AgentReply text={live.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} streaming />{/if}
+						<div class="p-msg-meta"><b>{answering ? agentName(answering) : "Agent"}</b><span class="p-c3">{live.activity.findLast((a) => !a.parent)?.label ?? "Working…"}</span></div>
+						{#if live.text}<AgentReply {...chips} text={live.text} fileSrc={dm.fileSrc} fileHref={dm.fileSrc} streaming />{/if}
 					</div>
 				</div>
 			{/if}
@@ -156,8 +180,9 @@
 		</div>
 	{/if}
 
+	{@render above?.()}
 	<div class="send">
-		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload", "link"]} objects={composerLinks(dm.composer).props} model={composerModel().props} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={() => void dm.send().then((ok) => ok && (atBottom = true))}>
+		<Composer {...composerProps(dm.composer)} {placeholder} label="Message the agent" sources={["upload", "link"]} objects={composerLinks(dm.composer).props} model={composerModel().props} sendOn={dm.modEnter ? "mod-enter" : "enter"} busy={dm.composer.sending || dm.compaction.running} onSubmit={send}>
 			{#snippet tools()}
 				{#if dm.dictation.supported}<IconButton label={dm.dictation.listening ? "Stop dictation" : "Dictate"} active={dm.dictation.listening} onclick={() => dm.dictate()}><Icon name="mic" size={16} /></IconButton>{/if}
 				{#if dm.canCapture}<IconButton label="Attach a screenshot" onclick={() => void dm.capture()}><Icon name="monitor" size={16} /></IconButton>{/if}
@@ -165,6 +190,8 @@
 			{/snippet}
 			{#snippet actions()}
 				{#if c?.running}<Button variant="ghost" size="sm" disabled={c.stopping} onclick={() => void c.stop()}>Stop</Button>{/if}
+				<!-- While the agent works, a message waits in the queue for its turn. -->
+				<Button variant="primary" size="sm" icon="arrow-up" loading={dm.composer.sending} disabled={!dm.composer.canSend || dm.compaction.running} onclick={send} data-composer-send>{c?.running ? "Queue" : "Send"}</Button>
 			{/snippet}
 		</Composer>
 	</div>
@@ -184,7 +211,7 @@
 	<Menu anchor={moreAt} placement="bottom-end" width={240} label="Agent DM menu" onclose={() => (moreAt = null)}>
 		<MenuItem icon="git-fork" onselect={() => void dm.fork()}>Fork into a new DM</MenuItem>
 		<MenuItem icon="bot" onselect={() => (dm.opinion = "")}>Second opinion…</MenuItem>
-		<MenuItem icon="keyboard" onselect={() => dm.setModEnter(!dm.modEnter)}>{dm.modEnter ? "Send with Enter" : "Send with ⌘↵"}</MenuItem>
+		<MenuItem icon="keyboard" onselect={() => dm.setModEnter(!dm.modEnter)}>{dm.modEnter ? "Send with Enter" : platformKeys("Send with ⌘↵")}</MenuItem>
 		<MenuDivider />
 		<MenuItem icon="rotate-ccw" onselect={() => void dm.clear()}>Clear conversation</MenuItem>
 		<MenuItem icon="x" tone="danger" onselect={() => void dm.close()}>Close DM</MenuItem>
@@ -209,6 +236,13 @@
 		min-width: 0;
 		height: 100%;
 	}
+	/* In the right panel: its column is narrow, so the head and the margins are. */
+	.panel .send {
+		padding: 0 8px 8px;
+	}
+	.panel :global(.p-composer) {
+		margin: 0;
+	}
 	.note {
 		margin: auto 16px 8px;
 	}
@@ -226,6 +260,12 @@
 		border-radius: var(--r-3);
 		background: var(--sunken);
 		color: var(--text-2);
+	}
+	.who {
+		display: grid;
+		place-items: start center;
+		flex: none;
+		width: 28px;
 	}
 	.intro-icon {
 		width: 40px;

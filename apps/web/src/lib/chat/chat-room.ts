@@ -23,7 +23,7 @@ export interface ChatRoom {
 	subtitle?: string;
 	/** What the chat reads, as the line under the composer says it: "Reads **this project**" and `after` (": 2 repositories."). */
 	reads: { what: string; after: string };
-	/** A page's room that says what it reads itself (the Studio): the account's defaults do not replace the line. */
+	/** A page's room that says what it reads itself: the account's defaults do not replace the line. */
 	ownReads?: boolean;
 	/** The words in the empty composer: "Message the Fix invite emails project…". */
 	placeholder: string;
@@ -48,11 +48,11 @@ export interface ChatRoomInput {
 	doc?: { id: string; title: string; path?: string[] } | null;
 	/** A block's or investigation's chat shown in place of the room (`blockLog`). */
 	log?: ChatRoomLog | null;
-	/** A page whose questions start projects of its own agent (Studio): how its room reads instead of "New project". */
+	/** A page whose questions start projects of its own agent: how its room reads instead of "New project". */
 	page?: ChatPageRoom | null;
 }
 
-/** How a page with no chat of its own names it (`ChatPin.room`): Studio's "Studio agent · works in studio/". */
+/** How a page with no chat of its own names it (`ChatPin.room`): "Payouts agent · works in payouts/". */
 export interface ChatPageRoom {
 	tag: string;
 	name: string;
@@ -78,14 +78,14 @@ export function roomOf(input: ChatRoomInput): ChatRoom {
 		if (log.kind === "action") return { kind: "canvas", tag: "Action", id: log.blockId, name, path: [{ label: ws }, { label: "Actions" }, { label: name }], reads: { what: "this action", after: ": its files in actions/, its runs and the toolbox." }, placeholder: "Ask the agent to change this action…", back: false, intro: "This action's agent. It changes the action's files, tries them, and posts the change for you to apply. Nothing changes until you apply it." };
 		if (log.kind === "investigation") return { kind: "canvas", tag: "Research project", id: log.blockId, name, path: [{ label: ws }, { label: "Projects" }, { label: name }], reads: { what: "this project", after: ": the repositories it reads, and what you select." }, placeholder: "Ask a follow-up…", back: false, intro: "This project's agent. It reads the repositories, changes no code and posts what it finds to this tab. Ask a follow-up here." };
 		const stat = log.kind === "stat";
-		const where = stat ? "Insights" : "Canvas";
+		const where = stat ? "Insights" : "Prototypes";
 		return {
 			kind: stat ? "canvas" : "prototype",
 			tag: stat ? "Stat" : "Prototype",
 			id: log.blockId,
 			name,
 			path: [{ label: ws }, { label: where }, { label: name }],
-			reads: { what: stat ? "this stat" : "this prototype", after: ". Not the canvas around it." },
+			reads: { what: stat ? "this stat" : "this prototype", after: "." },
 			placeholder: `Message the ${name} ${stat ? "stat" : "prototype"}…`,
 			back: true,
 			intro: `The agent of "${name}". It works on this block only. What it does shows here.`,
@@ -116,8 +116,6 @@ export function sectionOf(kind: string): string {
 		case "project":
 		case "container":
 			return "Projects";
-		case "canvas":
-			return "Canvases";
 		case "goal":
 			return "Goals";
 		case "repo":
@@ -126,7 +124,7 @@ export function sectionOf(kind: string): string {
 		case "monitor":
 			return "Monitors";
 		default:
-			return "Canvas";
+			return "the workspace";
 	}
 }
 

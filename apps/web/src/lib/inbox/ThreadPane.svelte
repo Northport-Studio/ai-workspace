@@ -5,6 +5,8 @@
 	import { entityOfItem } from "@yard/shared/ui/dnd/entity.ts";
 	import type { DragItem } from "@yard/shared/ui/dnd/item.ts";
 	import { rawFileUrl } from "#lib/code/roots.ts";
+	import AgentReply from "#lib/chat/AgentReply.svelte";
+	import { replyChips } from "#lib/chat/message-mentions.ts";
 	import Composer from "#lib/composer/Composer.svelte";
 	import { composerLinks } from "#lib/composer/sources.svelte.ts";
 	import { downloadUrl } from "#lib/files/download.ts";
@@ -47,7 +49,16 @@
 	const badge = $derived(t ? badgeOf(t) : null);
 	const letters = $derived(inbox.messages.filter((m) => m.kind !== "event"));
 	const events = $derived(inbox.messages.filter((m) => m.kind === "event"));
+	const chips = $derived(replyChips(inbox.deps.org() ? { org: inbox.deps.org()!.slug, scope: project?.key ?? "all" } : null));
 	const isMail = $derived(t?.source === "mail");
+	/**
+	 * About an item (an agent's question, a review, failed tests): what it says, its answers and the way to the item,
+	 * where the conversation is. The thread's status, fields, links and a chat of its own stay under Details.
+	 */
+	const aboutItem = $derived(t && !isMail ? (t.links.find((l) => l.startsWith("item:")) ?? (t.aboutItemId ? `item:${t.aboutItemId}` : null)) : null);
+	// ui-state: the thread whose details are open
+	let detailed = $state<string | null>(null);
+	const brief = $derived(!!aboutItem && detailed !== t?.id);
 
 	const fields = $derived.by((): ThreadField[] => {
 		if (!t) return [];
@@ -61,7 +72,9 @@
 		}
 		if (t.replyDueAt) out.push({ label: "Reply due", value: new Date(t.replyDueAt).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }), icon: "alarm-clock" });
 		out.push({ label: "Owner", value: inbox.personName(t.ownerId) ?? "Nobody", icon: "user" });
-		if (t.labels.length) out.push({ label: "Labels", value: t.labels.join(", "), icon: "tag" });
+		// `agent:codex` says who the thread is from, which its row and mark show.
+		const labels = t.labels.filter((l) => !l.startsWith("agent:"));
+		if (labels.length) out.push({ label: "Labels", value: labels.join(", "), icon: "tag" });
 		return out;
 	});
 	const links = $derived(
@@ -199,16 +212,18 @@
 				{#if project}<span class="p-proj" title={project.name}><span class="p-pdot p-hue{project.hue}" aria-hidden="true"></span>{project.key ?? project.name}</span>{/if}
 			</div>
 
+			{#if brief}{@render said()}{/if}
 			<!-- Its links (`item:SHED-41`, a mod's entity) show their hover previews. -->
 			<RefHover workspaceId={t.projectId ?? null}>
 			<ThreadInfo
+				{brief}
 				source={{ label: SOURCE_LABEL[t.source], icon: SOURCE_ICON[t.source] }}
 				{via}
 				status={t.status}
 				statuses={STATUS_ITEMS}
 				{fields}
 				{links}
-				{offers}
+				offers={brief ? offers.filter((o) => o.kind !== "open") : offers}
 				busy={inbox.busy}
 				onstatus={(v) => void inbox.setStatus(t.id, v as typeof t.status)}
 				onunlink={(ref) => void inbox.link(t.id, [], [ref])}
@@ -219,18 +234,23 @@
 				ondone={() => void inbox.done(t.id)}
 			>
 				{#snippet actions()}
-					{#if t.aboutItemId}<Button size="sm" icon="circle-dot" href={inbox.hrefOf(`item:${t.aboutItemId}`)}>Open item</Button>{/if}
+					{#if aboutItem}
+						<Button size="sm" variant={offers.some((o) => !o.done && o.kind !== "open") ? "secondary" : "primary"} icon="circle-dot" href={inbox.hrefOf(aboutItem)} data-inbox="open-item">Open {inbox.issue?.key ?? "item"}</Button>
+						<Button size="sm" variant="ghost" onclick={() => (detailed = brief ? t.id : null)}>{brief ? "Details" : "Hide details"}</Button>
+					{:else if t.aboutItemId}<Button size="sm" icon="circle-dot" href={inbox.hrefOf(`item:${t.aboutItemId}`)}>Open item</Button>{/if}
 					{#if isMail && t.aboutItemId}<Button size="sm" icon="send" onclick={() => startReply("tests")} data-inbox="send-green">Send when green</Button>{/if}
-					{#each inbox.snoozeChoices(t.id).filter((c) => c.condition) as c (c.id)}
+					{#each brief ? [] : inbox.snoozeChoices(t.id).filter((c) => c.condition) as c (c.id)}
 						<Button size="sm" icon="alarm-clock" onclick={() => void inbox.snooze(t.id, c)}>Snooze {c.label.toLowerCase()}</Button>
 					{/each}
 				{/snippet}
 			</ThreadInfo>
 			</RefHover>
+			{#if !brief}{@render said()}{/if}
+			{#snippet said()}
 			{#if inbox.detailLoading && !inbox.messages.length}
 				<div class="wait"><Spinner size={16} /></div>
 			{/if}
-			{#if !letters.length && !inbox.detailLoading}
+			{#if !letters.length && !events.length && !inbox.detailLoading}
 				<p class="preview">{t.preview}</p>
 			{/if}
 			{#each letters as m, i (m.id)}
@@ -254,9 +274,15 @@
 					onreply={isMail ? () => startReply("reply") : undefined}
 				/>
 			{/each}
-			{#each events as m (m.id)}
+			<!-- The last thing that happened is the message (an agent's own words, in Markdown); what came before is history. -->
+			{#if !letters.length && events.length}
+				{@const last = events.at(-1)!}
+				<div class="latest" data-event><AgentReply {...chips} text={last.bodyText} /></div>
+			{/if}
+			{#each letters.length ? events : events.slice(0, -1) as m (m.id)}
 				<p class="event p-c3 p-sm" data-event><Icon name="activity" class="p-i sm" /> {m.bodyText} · {rowTime(m.createdAt, inbox.now)}</p>
 			{/each}
+			{/snippet}
 			{#if isMail && inbox.replying}
 				<div class="reply" data-inbox="reply-box">
 					<Composer
@@ -276,7 +302,7 @@
 				</div>
 			{/if}
 
-			{#if inbox.chat}
+			{#if inbox.chat && (!brief || inbox.chat.messages.length)}
 				{@const chat = inbox.chat}
 				<div class="p-itemchat" data-itemchat>
 					<div class="p-thread-head">

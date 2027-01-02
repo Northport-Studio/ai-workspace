@@ -1,6 +1,7 @@
 /**
- * The board (sub-plan W 2.2, step W8; round 3 issues-board): the list's rows in four columns, Planned, Agent working
- * (queued work under a "Queued" sub-header), Needs review and Shipped. A drop (pointer, or Space, arrows, Space;
+ * The board (sub-plan W 2.2, step W8; round 3 issues-board): the list's rows in four columns with the list's own words,
+ * Planned, Agents working (queued work under a "Queued" sub-header), Needs you and Done, each saying in a line what
+ * belongs in it. A drop (pointer, or Space, arrows, Space;
  * ⇧←/⇧→ on a card) writes the column's stored status only (`COLUMN_MOVES`): no agent starts or stops, the toast says
  * so and offers Undo, and the column's drop pill says it while dragging. A column folds, takes a limit (marked full
  * over it; both kept in local storage) and the Planned column adds an item. On a phone one column shows at a time
@@ -20,6 +21,8 @@ export type BoardColumnId = "planned" | "working" | "review" | "shipped";
 interface BoardColumnDef {
 	id: BoardColumnId;
 	title: string;
+	/** What belongs in it, in one line under its title. */
+	about: string;
 	icon: IconName;
 	/** The derived statuses the column shows, in order. */
 	statuses: readonly ItemStatus[];
@@ -28,10 +31,10 @@ interface BoardColumnDef {
 }
 
 export const BOARD_COLUMNS: readonly BoardColumnDef[] = [
-	{ id: "planned", title: "Planned", icon: "circle-dashed", statuses: ["planned"], move: "planned" },
-	{ id: "working", title: "Agent working", icon: "loader-circle", statuses: ["agents_working", "queued"], move: "agents_working" },
-	{ id: "review", title: "Needs review", icon: "hand", statuses: ["needs_you"], move: "needs_you" },
-	{ id: "shipped", title: "Shipped", icon: "circle-check", statuses: ["done"], move: "done" },
+	{ id: "planned", title: "Planned", about: "Nobody has started on it", icon: "circle-dashed", statuses: ["planned"], move: "planned" },
+	{ id: "working", title: "Agents working", about: "An agent is on it, or it waits for one", icon: "loader-circle", statuses: ["agents_working", "queued"], move: "agents_working" },
+	{ id: "review", title: "Needs you", about: "A person reviews, answers or approves", icon: "circle-alert", statuses: ["needs_you"], move: "needs_you" },
+	{ id: "shipped", title: "Done", about: "Merged, closed or marked done", icon: "circle-check", statuses: ["done"], move: "done" },
 ];
 
 const COLUMN_IDS = BOARD_COLUMNS.map((c) => c.id);
@@ -181,13 +184,11 @@ export class BoardState {
 			const dropped = item.statusReason === "task_dropped";
 			const who = person ? `Done by ${person}` : agentLabel ? `Shipped by ${agentLabel}` : "Done";
 			step = { icon: dropped ? "circle-x" : agent ? "git-merge" : "circle-check", text: dropped ? "Dropped" : who, time: day(item.updatedAt), quiet: true };
-		} else if (!agent) {
-			step = { icon: null, text: "", time: "no agent yet", quiet: true };
 		}
 		return { id: item.id, column, key: item.key, title: item.title, item, queued, firstQueued: false, agent, agentLabel, person, step, progress };
 	}
 
-	/** Every loaded item as a card; in Agent working the running cards come before the queued ones. */
+	/** Every loaded item as a card; in Agents working the running cards come before the queued ones. */
 	readonly all = $derived.by((): BoardCard[] => {
 		const now = Date.now();
 		const made = this.list.items.map((item) => this.#card(item, now));
@@ -237,6 +238,7 @@ export class BoardState {
 			return {
 				id: def.id,
 				title: def.title,
+				about: def.about,
 				icon: def.icon,
 				count: sum(def.statuses),
 				note,

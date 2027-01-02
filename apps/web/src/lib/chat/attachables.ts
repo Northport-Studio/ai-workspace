@@ -51,5 +51,5 @@ export function attachables(room: Pick<ChatRoom, "kind" | "id">, sources: Attach
 
 /** The badge of a thing that is part of the chat's place: "In this project". */
 function badgeIn(kind: ChatRoom["kind"]): string {
-	return kind === "project" ? "In this project" : kind === "canvas" ? "On this canvas" : kind === "doc" ? "In this doc" : "Here";
+	return kind === "project" ? "In this project" : kind === "doc" ? "In this doc" : "Here";
 }

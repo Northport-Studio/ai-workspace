@@ -22,7 +22,7 @@ function file(path: string): SourceFile {
 	let text: string | undefined;
 	return {
 		path,
-		rel: relative(ROOT, path),
+		rel: relative(ROOT, path).replaceAll("\\", "/"),
 		get text() {
 			text ??= readFileSync(path, "utf8");
 			return text;

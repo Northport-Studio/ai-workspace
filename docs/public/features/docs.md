@@ -5,7 +5,7 @@ description: Write a project doc, discuss it in comments, review what an agent c
 section: How-to
 group: Plan in docs
 order: 30
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/docs/**
   - apps/web/src/lib/library/**
@@ -15,19 +15,33 @@ covers:
 
 ## The Docs app {#docs-app}
 
-Open **Docs** in the rail, at `/[org]/[scope]/docs`. The column on the left
-has **New doc** (C), a search box, Recent, Starred, Open comments and Drafted by
-agents, then the project's docs by folder ("Docs in Shed"), with Templates and
-Trash at the foot. In the org-wide scope each project gets its own group. A doc
-opens at `/[org]/[scope]/docs/[doc]` and is kept as a file under
-`.yard/docs/`, so it also shows up in [Files](files.md). The **Research**
-section of the column is the project's [research library](research.md).
+Open **Docs** in the rail, at `/[org]/[scope]/docs`. The page shows each doc as
+a card with the opening of its text, its title, who made it and when it changed,
+in groups: the docs changed last, your starred docs, what agents drafted, then
+the project's folders. In the org-wide scope the groups are the projects. Switch
+between cards and a list at the top, or filter by title. **New doc** (C) starts
+one.
+
+The column on the left has **All docs**, **Starred** and **Drafted by agents**
+once there are any, **Research** (the project's
+[research library](research.md)), then the docs by folder, and **Trash**. Folders
+stay open or closed as you left them.
+
+Right-click a doc, on its card or in the column, to star, rename or download it,
+copy its link, show it in Files, or move it to the Trash. A doc opens at
+`/[org]/[scope]/docs/[doc]` and is kept as a file in the project, so it also
+shows up in [Files](files.md).
 
 **Start work** in a doc's header offers **Turn into a plan and items** (an agent
 writes a plan to approve, then makes the items) and **Make a prototype** (an
 agent makes a prototype from the doc). Both run as an item. The ⋯ menu has
 **Rename**, **Share**, **Version history**, **Show in Files**, **View raw** (⌥R), Export (**Export as Markdown**,
 **Export as PDF**) and **Move to Trash…**.
+
+**Ask an agent for a doc** in any chat ("Make a short doc called Release notes
+draft"). It makes the doc with `yard doc create` and links it in its reply; it
+is listed under **Drafted by agents**. A page an agent writes by hand as
+`.yard/docs/<name>.ydoc/index.md` in the project becomes a doc too.
 
 ## Math {#math}
 

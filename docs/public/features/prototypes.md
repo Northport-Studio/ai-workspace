@@ -1,11 +1,11 @@
 ---
 title: Prototypes
 slug: features/prototypes
-description: Have an agent mock a change on your product's own pages, play the round like a video, comment at a moment or with a pin, present it, then refine it or build it in the code.
+description: Have an agent mock a change on your product's own pages, look through its screens, comment on a point or an area, then refine it or build it in the code.
 section: How-to
 group: Plan in docs
 order: 23
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/prototypes/**
   - apps/web/src/lib/prototypes/**
@@ -15,7 +15,7 @@ covers:
   - docker/box/yard-canvas.ts
 ---
 
-A **prototype** shows a change before anyone builds it. An agent captures a page of your product as it is today, rebuilds it as static pages with your product's own styles, and applies the change, one screen for each state worth looking at. You play the screens, comment where something is off, and ask for the next round. When the screens say what you mean, an agent builds them in the code.
+A **prototype** shows a change before anyone builds it. An agent captures a page of your product as it is today, rebuilds it as static pages with your product's own styles, and applies the change, one screen for each state worth looking at. You look through the screens, comment where something is off, and ask for the next round. When the screens say what you mean, an agent builds them in the code.
 
 A prototype is static pages and pictures of them. It is not deployed and it does not use real data.
 
@@ -29,64 +29,55 @@ Each makes an [item](items.md) the agent works on; the toast has **Open** to fol
 
 ## The Prototypes list
 
-**Prototypes** (`/<org>/AL/prototypes`) shows a project's prototypes as tiles, each with its picture, title, rounds and screens. **Search prototypes** narrows the list, and **Archived** shows the archived ones too.
+**Prototypes** (`/<org>/AL/prototypes`) shows a project's prototypes as cards, the last changed first. Each has its picture, its name, where it stands, its rounds and screens, and when it changed. **Search prototypes** narrows the list. Right-click a card to open it in a browser tab, copy its link, show it in [Files](files.md) or move it to the Trash.
 
-Most prototypes are kept as their own bundle in the project (`.yard/prototypes/<name>.yproto`). A project that was not moved to the new layout yet still keeps them as blocks of its canvas: they show with **Canvas** on their tile, and **Kept as** switches between **All**, **Bundles** and **On the canvas**. A prototype kept on the canvas can be played but takes no comments, and cannot be refined, until its project is moved.
+The badge on a card says where it stands:
 
-## Play a round
+| Badge | Meaning |
+| --- | --- |
+| **No screens yet** | The agent has not made a screen yet. |
+| **In review** | The newest round is in and has no open comments. |
+| **N open comments** | Comments wait for **Refine** or an answer. |
+| **Archived** | It was put away. Tick **Archived** to see these. |
+| **Cannot be read** | A file of it is broken. Open it to see why. |
 
-Click a tile to open the prototype (`/<org>/AL/prototypes/<name>`). Its head shows where it stands, the **Round** switch when there is more than one, **Files** (the round's folder in [Files](files.md)) and **Present**.
+Each is kept in the project as its own bundle (`.yard/prototypes/<name>.yproto`). One of an older kind can be looked at, but takes no comments and cannot be refined.
 
-The player shows the screen at the playhead. A round plays like a video: each screen stays a few seconds, and a round can carry a video, a voice-over or music too. Under the player:
+## Look at a round
 
-- The bar: play or pause (Space or `K`), back and on a screen (← → or `J` `L`), the time and a scrubber with a tick per screen and a marker per comment. `Home` and `End` jump to the start and the end.
-- **Live page** shows the screen's page itself, running in a sealed frame, instead of its picture. **Phone size** shows it at phone width.
-- The timeline has a lane for each track (Screens, Video, Voice, Music). Click a clip to jump to it; the card beside says its file, when it plays and whether it is the capture of the page as it is today.
+Click a card to open the prototype (`/<org>/AL/prototypes/<name>`) on its newest round. With more than one round, pick another at the top: you stay on the same screen, at the same place, so the two are easy to compare.
+
+The screens of the round are in the strip at the foot. Click one to see it, or press ← and →. A recording plays with its own controls.
+
+- **Move**: drag the screen, or scroll with two fingers. In Comment mode, hold Space and drag.
+- **Zoom**: turn the mouse wheel or pinch, and it zooms where you point. Or use the buttons in the bar, or `+` and `-`.
+- **Fit** (`0`) shows the whole screen, **100%** (`1`) its real size. Double-click switches between the two.
+- **Use the page itself** shows the screen's page in a sealed frame (its scripts do not run) instead of its picture. **Phone size** shows it at phone width.
+- **Full screen** leaves only the viewer, for showing it to people.
+
+The address follows the screen you look at, so a copied link opens it.
 
 ## Comment
 
-The **Comments** tab beside the player lists the round's comments in time order.
+Press **Comment** (or `C`) for Comment mode. Click the screen to put a comment on a point, or drag to mark an area, then write. `Esc` leaves the mode. The comment stays on its place at every zoom.
 
-- Pause where something is off and write in **Comment at 0:12**: the comment is at that moment. Its time chip moves the playhead back there.
-- **Pin** (or `P`), then click the screen, to pin a numbered comment to that spot.
+The **Comments** tab beside the viewer lists the round's comments with their numbers; click one to see its place. The box at its foot comments on the whole screen.
 
-Each comment has **Reply** and **Resolve**, like [comments](comments.md) anywhere. To turn comments into work, tick them (or **Pick every comment**) and press **Make item** (**Make N items**): each becomes an [item](items.md) that links back to its moment.
-
-## Present
-
-**Present** shows the round full screen, for showing it to people and reviewing it together. The screen fills the stage with its pins on it, and the comments sit at the side. Space plays, ← → step, `P` drops a pin and asks what it is about, `Esc` leaves.
+Each comment has **Reply** and **Resolve**, like [comments](comments.md) anywhere. **Make item** makes an [item](items.md) of one, which the comment then links to.
 
 ## Rounds and changes
 
-The **Rounds** tab lists every round, newest first: its screens, length, comments and what it changed. Click one to open it. **Changes** says what the open round **Changed on purpose**, each with why, and what it **Left as in the app**. A round that does not say shows its screens against the round before: added, changed, removed.
+The **Rounds** tab lists every round, newest first, with its screens and open comments. Click one to open it. Under the open round is what it changed, each with why, and what it left as in the app. A round that does not say shows its screens against the round before: added, changed, removed.
 
 ## Refine or implement
 
-The **Next step** card asks for the agent's next move. **Anything to add** goes with it.
+The foot of the panel asks for the agent's next move. What you write in its box goes with it.
 
 - **Refine** sends the round's open comments to an agent, which writes the next round. With no open comments, say what to change.
 - **Implement** asks an agent to build the open round in the project's code.
 
-Each makes an item for the work; the card links to it and says when the work could not start yet (the machine offline, the agent busy).
-
-## Where it stands
-
-The badge next to the prototype's name:
-
-| Badge | Meaning |
-| --- | --- |
-| **Making round N** | The agent is making the first round, or the next one after **Refine**. |
-| **Needs you** | The agent asked a question in its chat and waits for the answer. |
-| **Stopped** | The agent's turn ended before the round was in. Open its log to see why. |
-| **In review** | The round is in; hover to see how many comments wait for **Refine**. |
-| **Spec written** | A spec was made from it, but no work yet. |
-| **In a project**, **In N projects** | Work was made from it. |
-| **Done** | Every piece of work made from it is closed or merged. |
+Each makes an item for the work; the panel links to it and says when the work could not start yet (the machine offline, the agent busy). The next round shows up here when the agent has written it, without taking you off the one you look at.
 
 ## From an agent
 
-An agent writes a round into the bundle: `prototype.json` (the rounds, each a timeline of tracks and clips) and the round's pages, pictures and media. For a prototype still kept on a canvas, it hands the round to its block with:
-
-```sh
-yard-canvas prototype prototypes/<name> [--link <block>]... [--block <id>] [--sheet <id>]
-```
+An agent writes a round into the bundle: `prototype.json` (the rounds, each with its screens) and the round's pages, pictures and recordings.

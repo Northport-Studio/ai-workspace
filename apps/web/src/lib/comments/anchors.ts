@@ -118,7 +118,7 @@ export function anchorLabel(anchor: CommentAnchor): string | null {
 		case "region":
 			return `${anchor.w === 0 && anchor.h === 0 ? "Point" : "Area"} at ${pct(anchor.x)}, ${pct(anchor.y)}${anchor.page ? ` on page ${anchor.page}` : ""}`;
 		case "frame":
-			return anchor.x === undefined ? `Screen ${anchor.frameId}` : `Screen ${anchor.frameId}, at ${pct(anchor.x)}, ${pct(anchor.y ?? 0)}`;
+			return anchor.x === undefined ? `Screen ${anchor.frameId}` : `Screen ${anchor.frameId}, ${anchor.w && anchor.h ? "area " : ""}at ${pct(anchor.x)}, ${pct(anchor.y ?? 0)}`;
 		case "cell": {
 			const first = cellName(anchor.row, anchor.col);
 			const range = anchor.rowEnd !== undefined || anchor.colEnd !== undefined ? `${first}:${cellName(anchor.rowEnd ?? anchor.row, anchor.colEnd ?? anchor.col)}` : first;
@@ -162,7 +162,7 @@ export function anchorKey(anchor: CommentAnchor): string {
 		case "region":
 			return `region:${anchor.page ?? 1}:${anchor.x}:${anchor.y}:${anchor.w}:${anchor.h}`;
 		case "frame":
-			return `frame:${anchor.frameId}:${anchor.x ?? ""}:${anchor.y ?? ""}`;
+			return `frame:${anchor.frameId}:${anchor.x ?? ""}:${anchor.y ?? ""}${anchor.w && anchor.h ? `:${anchor.w}:${anchor.h}` : ""}`;
 		case "cell":
 			return `cell:${anchor.sheet ?? ""}:${anchor.row}:${anchor.col}`;
 		case "diff":

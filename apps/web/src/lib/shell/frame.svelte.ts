@@ -1,5 +1,5 @@
 import type { Preferences, ShellPrefs, ShellRightPanel } from "@yard/shared/contract";
-import { shellParts, type FeatureKey, type ShellParts } from "@yard/shared/mod";
+import { OFF_BY_DEFAULT, shellParts, type FeatureKey, type ShellParts } from "@yard/shared/mod";
 import { shellMode, type ShellMode } from "#lib/breakpoints.ts";
 
 
@@ -117,8 +117,8 @@ export class ShellFrame {
 	/** Where new runs go, per project id (`default` for all projects): a runner id or `cloud` (F41). */
 	runLocation = $state.raw<Record<string, string>>({});
 
-	/** The switchable features turned off where the shell is (Settings › Features): the shell leaves them out. */
-	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(new Set());
+	/** The switchable features turned off where the shell is (Settings › Features): the shell leaves them out. The defaults until they are read. */
+	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(OFF_BY_DEFAULT);
 
 	readonly #deps: FrameDeps;
 

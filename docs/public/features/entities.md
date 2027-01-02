@@ -5,7 +5,7 @@ description: Everything in a project is an entity with components — a Title, a
 section: How-to
 group: Connect and configure
 order: 6
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - packages/shared/src/entity/components.ts
   - packages/shared/src/entity/systems.ts
@@ -25,7 +25,7 @@ and a set of **components**: small typed pieces of data such as a `Title`, a
 What an entity can do follows from its components, not its kind:
 
 - with a `Title`, it is found by [search](search.md) and ⌘K;
-- references in its `Text` (`[[task:…]]`) become [links](link-blocks.md) both ways;
+- references in its `Text` (`[[task:…]]`) become links both ways;
 - with a `Status`, lists can filter on its state;
 - open tabs update when any of its components change.
 

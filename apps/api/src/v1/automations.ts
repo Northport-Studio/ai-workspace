@@ -35,7 +35,8 @@ import { writePendingBundles } from "../lib/automations/bundles.ts";
 import { automationDetail, createAutomation, saveFlow } from "../lib/automations/edit.ts";
 import { healthOverview } from "../lib/automations/health.ts";
 import { importedFlow, saveImported } from "../lib/automations/import.ts";
-import { automationById, automationSummary, listAutomations } from "../lib/automations/index.ts";
+import { flowRunnable, syncDiskFlows } from "../lib/automations/disk.ts";
+import { automationById, automationSummary, listAutomations, summaryOf } from "../lib/automations/index.ts";
 import { runById, runsOf, runView, startAutomationRun, stopAutomationRun } from "../lib/automations/run.ts";
 import { fireWebhook, syncTriggers, triggersView } from "../lib/automations/triggers.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
@@ -43,6 +44,8 @@ import { requireWorkspace } from "../lib/workspace-scope.ts";
 import { requireAuth } from "../middleware/auth.ts";
 
 const tags = ["automations"];
+/** How long the list waits for the project's computer to say what is in its folders. */
+const DISK_WAIT_MS = 1_200;
 const projectParam = { params: z.object({ project: z.string() }) };
 const idParam = { params: z.object({ id: z.string() }) };
 const runParam = { params: z.object({ run: z.string() }) };
@@ -129,6 +132,8 @@ export function registerAutomationRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project);
+		// What is on the computer comes too, when it answers in time; else the page hears of it (`fs.changed`).
+		await Promise.race([syncDiskFlows(deps, scope.workspace.id), Bun.sleep(DISK_WAIT_MS)]);
 		return c.json({ automations: await listAutomations(db, scope.workspace.id) }, 200);
 	});
 
@@ -182,8 +187,13 @@ export function registerAutomationRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(enable, async (c) => {
 		const { row } = await automationFor(c, c.req.valid("param").id, "edit");
-		const [saved] = await db.update(automation).set({ enabled: c.req.valid("json").enabled }).where(eq(automation.objectId, row.objectId)).returning();
-		return c.json(automationSummary(await syncTriggers(deps, saved!), saved!.lastHealth), 200);
+		const { enabled } = c.req.valid("json");
+		if (enabled && !flowRunnable(row)) throw new RequestError(409, "flow_invalid", `Its flow.yaml has a problem, so it cannot be turned on: ${(row.bundleError ?? "it has no steps").split("\n")[0]}`);
+		const { needs } = enabled ? await summaryOf(db, row) : { needs: [] };
+		if (needs.length) throw new RequestError(409, "missing_secret", `${needs.join(", ")} ${needs.length === 1 ? "has" : "have"} no value yet: set ${needs.length === 1 ? "it" : "them"} on the automation, then turn it on.`);
+		// Turning a draft on is the person's yes to it: from here its saved flow is what runs, whatever its folder gets.
+		const [saved] = await db.update(automation).set({ enabled, ...(enabled ? { draft: false } : {}) }).where(eq(automation.objectId, row.objectId)).returning();
+		return c.json(await summaryOf(db, await syncTriggers(deps, saved!)), 200);
 	});
 
 	v1.openapi(tools, async (c) => {

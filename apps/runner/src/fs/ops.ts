@@ -1,5 +1,5 @@
 import { lchownSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, type Stats } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import type { FsEntry } from "@yard/shared/protocol";
 import { RpcError } from "../rpc.ts";
 import { openChildDir, openDirUnder, type Opened, safeRead, safeReadCapped, safeWrite, withEntryUnder } from "./safe.ts";
@@ -63,7 +63,8 @@ function entryOf(rel: string, name: string, stat: Stats): FsEntry {
  */
 export function listDir(root: string, relPath: string, options: { recursive: boolean; includeHidden: boolean }): { entries: FsEntry[]; truncated: boolean } {
 	const base = assertUnderRoot(root, "");
-	const startRel = relative(base, assertUnderRoot(root, relPath));
+	// Listed paths use `/` everywhere, on Windows too.
+	const startRel = relative(base, assertUnderRoot(root, relPath)).split(sep).join("/");
 	let start: Opened;
 	try {
 		start = openDirUnder(root, startRel);

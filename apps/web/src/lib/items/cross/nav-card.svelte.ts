@@ -1,10 +1,10 @@
 /**
  * The Items rail entry's hover card (W24, `nav.hover`): Needs you,
- * In progress and Backlog, each with its count and its latest items. One list call grouped by status gives all three.
+ * In progress and Planned, each with its count and its latest items. One list call grouped by status gives all three.
  */
 import type { ItemList, ItemQuery, ItemStatus, ItemSummary } from "@yard/shared/contract";
 
-export type NavCardSection = "needs_you" | "in_progress" | "backlog";
+export type NavCardSection = "needs_you" | "in_progress" | "planned";
 
 export interface NavCardRow {
 	id: NavCardSection;
@@ -18,7 +18,7 @@ export interface NavCardRow {
 const SECTIONS: readonly { id: NavCardSection; label: string; statuses: ItemStatus[] }[] = [
 	{ id: "needs_you", label: "Needs you", statuses: ["needs_you"] },
 	{ id: "in_progress", label: "In progress", statuses: ["agents_working", "queued"] },
-	{ id: "backlog", label: "Backlog", statuses: ["planned"] },
+	{ id: "planned", label: "Planned", statuses: ["planned"] },
 ];
 
 export const NAV_CARD_QUERY: ItemQuery = { q: "is:open", group: "status", sort: "updated", dir: "desc", limit: 60 };

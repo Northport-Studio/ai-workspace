@@ -56,7 +56,7 @@ stays as it is.
 
 | Part | What it makes |
 | --- | --- |
-| **Items** | Items, with Board and Backlog. |
+| **Items** | Items, as a list and a board. |
 | **Docs** | Docs, with the template's pages. |
 | **Files** | A files folder. |
 | **Prototypes** | Prototypes. |

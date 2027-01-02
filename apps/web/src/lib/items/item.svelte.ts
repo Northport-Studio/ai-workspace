@@ -11,6 +11,7 @@ import { untrack } from "svelte";
 import type { CrewOverview, ItemDetail, ItemLookup, ItemPatch, ItemStoredStatus, Item, WorkspaceUsage } from "@yard/shared/contract";
 import type { components } from "@yard/shared/openapi";
 import type { KeyValueRow } from "@yard/shared/ui";
+import { recall, remember } from "#lib/state/recall.ts";
 import type { UndoEntry } from "#lib/undo/undo.svelte.ts";
 import { ItemChanges, type ChangesRepo } from "./changes.svelte.ts";
 import { PRIORITY_MARKS, reasonLabel, shortAgo, STATUS_MARKS } from "./format.ts";
@@ -88,7 +89,8 @@ export class ItemPageState<A = unknown, P = unknown, T = unknown> {
 	readonly legacy = $derived(!!(this.item?.containerId || this.item?.taskId));
 	readonly deleted = $derived(!!this.item?.deletedAt);
 	readonly closed = $derived(this.item?.status === "done");
-	readonly title = $derived(this.container?.title ?? this.item?.title ?? "");
+	/** The item's own title: its container keeps only the first 80 characters of it. */
+	readonly title = $derived(this.item?.title ?? this.container?.title ?? "");
 	readonly tab = $derived<ItemTab>(this.choice.tab);
 	readonly more = $derived<MoreTab | null>(this.choice.more);
 	readonly tabParam = $derived(tabValue(this.choice));
@@ -123,10 +125,13 @@ export class ItemPageState<A = unknown, P = unknown, T = unknown> {
 		const same = this.#ref?.key === key && this.#ref.org === org && this.#ref.project === project;
 		this.#ref = { org, key, project };
 		const request = ++this.#request;
+		const known = `item:${org}:${project ?? ""}:${key}`;
 		if (!same) {
-			this.status = "loading";
-			this.detail = null;
-			this.container = null;
+			// An item seen before shows as it was, and is read again behind it.
+			const last = recall<{ detail: ItemDetail; container: ItemContainer | null }>(known);
+			this.status = last ? "ready" : "loading";
+			this.detail = last?.detail ?? null;
+			this.container = last?.container ?? null;
 			this.box = null;
 			this.boxLoaded = false;
 			this.crew = null;
@@ -147,10 +152,12 @@ export class ItemPageState<A = unknown, P = unknown, T = unknown> {
 			this.error = null;
 			const containerId = found.item.item.containerId;
 			if (containerId) await this.#loadContainer(containerId, request);
+			else this.container = null;
+			if (request === this.#request) remember(known, { detail: found.item, container: this.container });
 		} catch (err) {
 			if (request !== this.#request) return;
 			if (statusOf(err) === 404 || codeOf(err) === "item_not_found") this.status = "not-found";
-			else {
+			else if (!this.detail) {
 				this.status = "error";
 				this.error = message(err);
 			}

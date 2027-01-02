@@ -15,14 +15,14 @@ describe("a canvas block embedded in a doc", () => {
 	test("a link shows its site and description, and opens its page", () => {
 		const link = { ...base, type: "link", title: "Support thread #4471", url: "https://support.northport.dev/t/4471", description: "Customers ask for bulk delete." } as unknown as Block;
 		expect(blockShown(link, look)).toMatchObject({ kind: "link", title: "Support thread #4471", meta: "support.northport.dev/t/4471", text: "Customers ask for bulk delete." });
-		expect(blockTarget(link, look, "/acme/AL/canvas")).toEqual({ href: "https://support.northport.dev/t/4471", external: true });
+		expect(blockTarget(link, look)).toBe("https://support.northport.dev/t/4471");
 	});
 
-	test("a picture shows itself; anything else opens the canvas it is on", () => {
+	test("a picture shows itself; a block with no page of its own opens nothing", () => {
 		const image = { ...base, type: "image", title: "Sketch", file: "uploads/sketch.png" } as unknown as Block;
 		expect(blockShown(image, look)).toMatchObject({ kind: "image", src: "/files/uploads/sketch.png" });
 		const repo = { ...base, type: "repo", title: "northport/atlas", repoId: "r", slug: "atlas", branch: "main", highlights: [] } as unknown as Block;
 		expect(blockShown(repo, look)).toMatchObject({ kind: "repo", label: "Repository", meta: "Branch main" });
-		expect(blockTarget(repo, look, "/acme/AL/canvas")).toEqual({ href: "/acme/AL/canvas", external: false });
+		expect(blockTarget(repo, look)).toBeNull();
 	});
 });

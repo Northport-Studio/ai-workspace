@@ -114,7 +114,7 @@ export const COVERAGE: Record<string, Coverage> = {
 	conversation_reaction: kept("conversation_reaction", "goes with its message"),
 
 	// Plan, calendar, inbox, links, search, entities.
-	calendar_entry: kept("calendar_entry", "the calendar app reads it"),
+	calendar_entry: kept("calendar_entry", "the calendar was removed; its rows are kept until a cleanup is approved"),
 	notification: copied("w-inbox", "inbox_thread + inbox_entry", "read and settled kept"),
 	subscription: kept("subscription", "org_id added (0153)"),
 	entity: kept("entity", "the mod kinds' store"),

@@ -8,7 +8,7 @@
 
 	const feature = (key: FeatureState["key"], name: string, description: string, user: boolean | null, enabled = true): FeatureState => ({ key, name, description, enabled, org: enabled, project: null, user });
 	let FEATURES = [
-		feature("calendar", "Calendar", "Dates, cycles and the week ahead", false),
+		feature("photos", "Photos", "The project's photos and videos, in albums", false),
 		feature("insights", "Insights", "Figures of the org's work", null),
 		feature("feedback", "Feedback", "What people outside say", null),
 		feature("preview", "Preview", "Running apps of a project", true),

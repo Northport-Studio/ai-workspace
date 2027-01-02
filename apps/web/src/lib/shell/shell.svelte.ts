@@ -12,7 +12,7 @@ import { OrgPins } from "#lib/state/pins.svelte.ts";
 import type { ShellFrame } from "./frame.svelte.ts";
 import { ModSlots } from "./mod-slots.svelte.ts";
 import { PhoneChrome } from "./phone/phone.svelte.ts";
-import { ALL, orgPinRow, placeById, placeOfPath, railPlaces, type OrgPinRow, type Place, type Scope } from "./places.ts";
+import { ALL, orgPinRow, pinShown, placeById, placeOfPath, railPlaces, type OrgPinRow, type Place, type Scope } from "./places.ts";
 
 export interface ShellOrg {
 	id: string;
@@ -165,7 +165,7 @@ export class ShellState {
 
 	get pinRows(): OrgPinRow[] {
 		const keyOf = (id: string | null) => (id ? (this.projects.find((p) => p.id === id)?.key ?? null) : null);
-		return this.pins.pins.map((pin) => orgPinRow(pin, this.slug, keyOf(pin.projectId)));
+		return this.pins.pins.filter(pinShown).map((pin) => orgPinRow(pin, this.slug, keyOf(pin.projectId)));
 	}
 
 	setScope(scope: Scope | null): void {
@@ -188,7 +188,12 @@ export class ShellState {
 
 	pickScope(scope: Scope): void {
 		this.pickerOpen = false;
-		this.#deps.goto(this.scopeHref(scope));
+		const href = this.scopeHref(scope);
+		// The selector shows the choice at once. An org-wide app (Inbox, Chat) has no scope in its path, so nothing else
+		// would tell it; a project page's layout sets the same scope when it gets there.
+		if (this.org) this.frame.rememberScope(this.org.id, scope);
+		if (this.scope !== null) this.scope = scope;
+		this.#deps.goto(href);
 	}
 
 	async loadProjects(): Promise<void> {

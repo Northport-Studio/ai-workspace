@@ -13,11 +13,14 @@
 		truncated?: boolean;
 		/** px the grid or the chart may take. */
 		height?: number;
+		/** What a table with number columns opens on. */
+		first?: "table" | "chart";
 	}
 
-	let { name, text, truncated = false, height = 420 }: Props = $props();
+	let { name, text, truncated = false, height = 420, first = "chart" }: Props = $props();
 
-	let mode = $state<"table" | "chart">("chart"); // ui-state: the table or its chart
+	let picked = $state<"table" | "chart" | null>(null); // ui-state: the table or its chart, once picked
+	const mode = $derived(picked ?? first);
 	let sort = $state<GridSort[]>([]); // ui-state: the grid's sort, while it is open
 
 	const table = $derived(readTable(text, name, truncated));
@@ -37,8 +40,8 @@
 	<div class="bar">
 		{#if chart}
 			<div class="p-seg sm" role="group" aria-label="Show as">
-				<button type="button" aria-pressed={shown === "chart"} onclick={() => (mode = "chart")}><Icon name="chart-line" size={14} />Chart</button>
-				<button type="button" aria-pressed={shown === "table"} onclick={() => (mode = "table")}><Icon name="table" size={14} />Table</button>
+				<button type="button" aria-pressed={shown === "chart"} onclick={() => (picked = "chart")}><Icon name="chart-line" size={14} />Chart</button>
+				<button type="button" aria-pressed={shown === "table"} onclick={() => (picked = "table")}><Icon name="table" size={14} />Table</button>
 			</div>
 		{/if}
 		<span class="p-c3 p-sm p-num">{table.rows.length.toLocaleString("en")} rows · {table.columns.length} columns{table.truncated ? ` · the first ${Math.min(table.rows.length, TABLE_MAX_ROWS).toLocaleString("en")} shown` : ""}</span>

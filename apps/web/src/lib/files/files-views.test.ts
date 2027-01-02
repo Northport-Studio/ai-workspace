@@ -58,7 +58,7 @@ function fakeClient(over: Partial<FilesClient> = {}): FilesClient & { calls: { m
 }
 
 describe("the view switch", () => {
-	test("is kept per project, and ⌘1 to ⌘4 pick it", () => {
+	test("is kept per project, and ⌘1 to ⌘3 pick it", () => {
 		const kept = new Map<string, string>();
 		const memory = { get: (p: string) => kept.get(p) ?? null, set: (p: string, m: string) => void kept.set(p, m) };
 		let project = "p1";
@@ -74,9 +74,85 @@ describe("the view switch", () => {
 		expect(view.key({ key: "3", metaKey: true, ctrlKey: false, shiftKey: true, altKey: false })).toBe(false);
 		view.set("nonsense");
 		expect(view.mode).toBe("columns");
+		// The Canvas view was removed: a folder kept on it opens as the list.
+		kept.set("p3", "canvas");
+		expect(new FilesViewState(() => "p3", { memory }).mode).toBe("list");
 		// A new page reads what was kept.
 		const again = new FilesViewState(() => "p1", { memory });
 		expect(again.mode).toBe("grid");
+	});
+});
+
+describe("going from folder to folder", () => {
+	const remember = { get: () => false, set: () => {} };
+	const wait = () => {
+		let go!: (l: FolderListing) => void;
+		return { answer: new Promise<FolderListing>((r) => (go = r)), go: (l: FolderListing) => go(l) };
+	};
+
+	test("the rows stay until the new ones are there; the filter starts over and each folder's selection comes back", async () => {
+		let at = "a";
+		const b = wait();
+		const client = fakeClient({ folder: async (_p: string, path: string) => (path === "b" ? b.answer : listing("a", [entry("a/x.md"), entry("a/y.md")])) });
+		const folder = new FolderState(() => "p", () => at, { client, remember });
+		await folder.load();
+		folder.select({ ids: ["a/y.md"], anchor: "a/y.md", cursor: "a/y.md" });
+		folder.setFilter("y");
+		at = "b";
+		const going = folder.load();
+		expect(folder.turning).toBe(true);
+		expect(folder.rows.map((r) => r.path)).toEqual(["a/y.md"]);
+		b.go(listing("b", [entry("b/z.md")]));
+		await going;
+		expect(folder.turning).toBe(false);
+		expect(folder.rows.map((r) => r.path)).toEqual(["b/z.md"]);
+		expect([folder.filter, folder.selected]).toEqual(["", []]);
+		at = "a";
+		await folder.load();
+		expect(folder.selected).toEqual(["a/y.md"]);
+	});
+
+	test("a folder read before shows at once, then is read again", async () => {
+		let at = "a";
+		const b = wait();
+		const client = fakeClient({ folder: async (_p: string, path: string) => (path === "b" ? b.answer : listing("a", [entry("a/x.md")])) });
+		const folder = new FolderState(() => "p", () => at, { client, remember, cached: (_p, path) => (path === "b" ? listing("b", [entry("b/old.md")]) : null) });
+		await folder.load();
+		at = "b";
+		const going = folder.load();
+		expect(folder.rows.map((r) => r.path)).toEqual(["b/old.md"]);
+		b.go(listing("b", [entry("b/new.md")]));
+		await going;
+		expect(folder.rows.map((r) => r.path)).toEqual(["b/new.md"]);
+	});
+
+	test("Yard's folders are not renamed, moved or trashed from here; the rest of the selection is", async () => {
+		const client = fakeClient({ folder: async () => listing("", [entry("uploads", true), entry("notes.md")]), putInTrash: async (_p: string, paths: string[]) => ({ trashed: paths.map((from) => ({ id: from, name: from, from })) as never, failed: [] }) });
+		const told: string[] = [];
+		const folder = new FolderState(() => "p", () => "", { client, remember, notify: (t) => void told.push(t), placeOf: (e) => (e.name === "uploads" ? { kind: "shared", label: "Uploads", kept: true } : { kind: "own" }) });
+		await folder.load();
+		folder.startRename("uploads");
+		expect(folder.renaming).toBeNull();
+		await folder.trash(["uploads", "notes.md"]);
+		expect(client.calls.filter((c) => c.method === "putInTrash").map((c) => c.args[1])).toEqual([["notes.md"]]);
+		expect(told[0]).toContain("Uploads is kept by Yard");
+	});
+});
+
+describe("the folders read", () => {
+	test("two asking at once share a read; a change reads again the folders it touched, and only those", async () => {
+		const { FolderListings } = await import("./listings.svelte.ts");
+		const client = fakeClient({ folder: async (_p: string, path: string) => listing(path, []), move: async (_p: string, m: { from: string; to: string }[]) => ({ moved: m, failed: [] }) });
+		const listings = new FolderListings(client);
+		const reads = () => client.calls.filter((c) => c.method === "folder").map((c) => c.args[1]);
+		await Promise.all([listings.read("q", ""), listings.client.folder("q", ""), listings.read("q", "a")]);
+		expect(reads()).toEqual(["", "a"]);
+		await listings.once("q", "a");
+		expect(reads()).toEqual(["", "a"]);
+		await listings.client.move("q", [{ from: "a/x.md", to: "b/x.md" }]);
+		await new Promise((r) => setTimeout(r, 0));
+		// `b` was never read: nothing shows it.
+		expect(reads()).toEqual(["", "a", "a"]);
 	});
 });
 

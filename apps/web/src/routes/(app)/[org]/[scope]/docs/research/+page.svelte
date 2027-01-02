@@ -118,7 +118,7 @@
 {:else}
 	<PageShell>
 		{#snippet lead()}
-			<Breadcrumbs items={[{ label: where, href: `/${slug}/${scope}` }, { label: "Docs", href: `/${slug}/${scope}/docs` }, { label: "Research" }]} label="Location" />
+			<Breadcrumbs items={[{ label: "Docs", href: `/${slug}/${scope}/docs` }, { label: "Research" }]} label="Location" />
 		{/snippet}
 		{#snippet actions()}
 			{#if library}

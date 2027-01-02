@@ -3,6 +3,7 @@ import type { AgentProposalDto, ChatSummaryDto, ConversationDto, ConversationMes
 import { eq } from "drizzle-orm";
 import { agentAccount, agentProposal, approvalRule, chat, chatMessage, chatSummary, container, conversationMessage, item } from "../db/schema/index.ts";
 import { insertMessage } from "../lib/conversations.ts";
+import { adoptContainer } from "../lib/items/sync.ts";
 import { createTestApp, json, type TestApp, type TestUser } from "../testing/harness.ts";
 
 describe("agents in conversations", () => {
@@ -175,8 +176,11 @@ describe("agents in conversations", () => {
 
 	test("W35: @agent in a channel makes an item with the message's files, starts work on the sender's account, answers in the thread", async () => {
 		// The container start code, without a runner: a ready container row.
-		t.deps.containers.create = (async (ws: { id: string }, by: { id: string }, body: { title?: string; instructions?: string }) =>
-			(await t.deps.db.insert(container).values({ workspaceId: ws.id, slug: `task-${Date.now()}`, title: body.title ?? "Task", instructions: body.instructions ?? "", status: "ready", createdBy: by.id }).returning())[0]) as never;
+		t.deps.containers.create = (async (ws: { id: string }, by: { id: string }, body: { title?: string; instructions?: string }, opts: { itemId: string }) => {
+			const [row] = await t.deps.db.insert(container).values({ workspaceId: ws.id, slug: `task-${Date.now()}`, title: body.title ?? "Task", instructions: body.instructions ?? "", status: "ready", createdBy: by.id }).returning();
+			await adoptContainer(t.deps.db, opts.itemId, row!.id);
+			return row!;
+		}) as never;
 		const channel = await json<ConversationDto>(alex.post(`/v1/workspaces/${wsId}/conversations`, { kind: "channel", name: "#shed", members: [mia.id, sam.id] }));
 		const dir = `uploads/messages/${channel.id}/`;
 		const res = await alex.post(`/v1/conversations/${channel.id}/messages`, { body: "@fake-agent fix the empty state", attachments: [`${dir}a.png`, `${dir}b.pdf`] });

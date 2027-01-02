@@ -11,7 +11,14 @@ import { project } from "../../db/schema/project.ts";
 import { deliver, settle, type Delivery, type InboxDeps, type Recipient } from "./deliver.ts";
 import type { ThreadRow } from "./query.ts";
 
-type Base = { projectId: string | null; title: string; body: string; href: string; subjectKey?: string | null; aboutItemId?: string | null };
+type Base = { projectId: string | null; title: string; body: string; href: string; subjectKey?: string | null; aboutItemId?: string | null; labels?: string[]; said?: string | null };
+
+/** What an agent's notice is about: its item, the agent (`claude`) and what it said in full. */
+export interface NotificationAbout {
+	itemId: string | null;
+	agent: string | null;
+	said?: string | null;
+}
 
 async function orgOf(deps: InboxDeps, projectId: string | null): Promise<string | null> {
 	if (!projectId) return null;
@@ -33,8 +40,9 @@ async function produce(deps: InboxDeps, source: ThreadRow["source"], b: Base, re
 			recipients,
 			subjectKey: b.subjectKey ?? null,
 			aboutItemId: b.aboutItemId ?? null,
-			message: { kind: "event", bodyText: b.body, event: { source, href: b.href } },
+			message: { kind: "event", bodyText: b.said?.trim() || b.body, event: { source, href: b.href } },
 			...extra,
+			labels: [...(b.labels ?? []), ...(extra.labels ?? [])],
 		});
 		return thread;
 	} catch (err) {
@@ -47,8 +55,8 @@ const to = (userIds: string[], reason: Recipient["reason"] = "recipient"): Recip
 
 /** An agent asks for an answer, a plan approval or a review (`needs_input`). */
 export const agentNeedsInput = (deps: InboxDeps, userId: string, b: Base) => produce(deps, "agent", b, to([userId], "owner"), { status: "waiting_us" });
-/** An agent finished. */
-export const agentDone = (deps: InboxDeps, userId: string, b: Base) => produce(deps, "agent", b, to([userId], "owner"), { status: "done" });
+/** An agent finished. Work on an item waits for its person's review; anything else is only told. */
+export const agentDone = (deps: InboxDeps, userId: string, b: Base) => produce(deps, "agent", b, to([userId], "owner"), { status: b.aboutItemId ? "waiting_us" : "done" });
 /** An agent stopped on an error. */
 export const agentError = (deps: InboxDeps, userId: string, b: Base) => produce(deps, "agent", b, to([userId], "owner"), { labels: ["error"] });
 /** Someone @-mentioned these people. */
@@ -72,8 +80,8 @@ export const follow = (deps: InboxDeps, userIds: string[], b: Base) => produce(d
 export const systemNotice = (deps: InboxDeps, userIds: string[], b: Base) => produce(deps, "system", b, to(userIds));
 
 /** What `notify` hands over: its kind picks the producer. */
-export function fromNotification(deps: InboxDeps, input: { userId: string; workspaceId: string | null; kind: "needs_input" | "done" | "error" | "monitor"; title: string; body: string; href: string; subject?: string }): Promise<ThreadRow | null> {
-	const b: Base = { projectId: input.workspaceId, title: input.title, body: input.body, href: input.href, subjectKey: input.subject ?? null };
+export function fromNotification(deps: InboxDeps, input: { userId: string; workspaceId: string | null; kind: "needs_input" | "done" | "error" | "monitor"; title: string; body: string; href: string; subject?: string; about?: NotificationAbout }): Promise<ThreadRow | null> {
+	const b: Base = { projectId: input.workspaceId, title: input.title, body: input.body, href: input.href, subjectKey: input.subject ?? null, aboutItemId: input.about?.itemId ?? null, labels: input.about?.agent ? [`agent:${input.about.agent}`] : [], said: input.about?.said };
 	switch (input.kind) {
 		case "needs_input":
 			return agentNeedsInput(deps, input.userId, b);

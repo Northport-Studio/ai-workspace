@@ -19,7 +19,7 @@ import type { z } from "zod";
 import type { AutomationRunParams } from "@yard/shared/protocol";
 import { hold, maskSecrets } from "../actions/index.ts";
 import type { BoxDriver, BoxSpec } from "../box/driver.ts";
-import { bundleMetaPath, flowBundlePath, layoutVersion } from "../fs/layout.ts";
+import { bundleMetaPath, flowBundlePath } from "../fs/layout.ts";
 import { safeReadText, safeWrite } from "../fs/safe.ts";
 import { RpcError } from "../rpc.ts";
 import { readFlow } from "./loader.ts";
@@ -63,15 +63,22 @@ export class AutomationEngine {
 
 	constructor(private readonly deps: AutomationEngineDeps) {}
 
-	/** The flow to run: the bundle's `flow.yaml`, else the index's copy the API sent (a bundle not written yet). */
+	/**
+	 * The flow to run: the saved one the API sent, which a person saved or turned on. What the bundle's `flow.yaml` has
+	 * that it does not (an agent's edit nobody kept yet) never runs; the file is read only when the API sent no flow.
+	 * `source` says whether the flow has its bundle on this computer.
+	 */
 	private flowOf(home: string, p: Params): { flow: FlowBundle; source: "bundle" | "index" } {
 		const read = readFlow(home, p.slug);
-		if (read.flow) return { flow: read.flow, source: "bundle" };
-		if (read.problems[0] !== "no flow.yaml") throw new RpcError("flow_invalid", `${read.path}/flow.yaml: ${read.problems.slice(0, 5).join("; ")}`);
-		if (!p.flow) throw new RpcError("flow_not_found", `no ${read.path}/flow.yaml`);
-		const parsed = FlowSchema.safeParse(p.flow);
-		if (!parsed.success) throw new RpcError("flow_invalid", parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
-		return { flow: parsed.data, source: "index" };
+		const source = read.problems[0] === "no flow.yaml" ? "index" : "bundle";
+		if (p.flow) {
+			const parsed = FlowSchema.safeParse(p.flow);
+			if (!parsed.success) throw new RpcError("flow_invalid", parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; "));
+			return { flow: parsed.data, source };
+		}
+		if (read.flow) return { flow: read.flow, source };
+		if (source === "index") throw new RpcError("flow_not_found", `no ${read.path}/flow.yaml`);
+		throw new RpcError("flow_invalid", `${read.path}/flow.yaml: ${read.problems.slice(0, 5).join("; ")}`);
 	}
 
 	async run(p: Params): Promise<AutomationRunResult> {
@@ -143,9 +150,9 @@ export class AutomationEngine {
 		return true;
 	}
 
-	/** `.meta/runs/<run>.json` and the last run in `.meta/state.json` (layout v2 homes with a bundle only). */
+	/** `.meta/runs/<run>.json` and the last run in `.meta/state.json` (of a flow that has its bundle only). */
 	private record(home: string, p: Params, flow: FlowBundle, startedAt: string, out: AutomationRunResult): void {
-		if (layoutVersion(home) !== 2 || out.source !== "bundle") return;
+		if (out.source !== "bundle") return;
 		const dir = flowBundlePath(p.slug);
 		try {
 			const run = JSON.stringify({ runId: p.runId, flow: flow.name, startedAt, endedAt: new Date().toISOString(), test: p.test, status: out.status, health: out.health, outcomes: out.outcomes.map((o) => ({ ...o, log: o.log.map((l) => l.slice(-8000)) })) }, null, 2);

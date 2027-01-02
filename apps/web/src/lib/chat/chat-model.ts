@@ -44,6 +44,8 @@ export interface AgentChoice {
 	provider?: AgentProvider;
 	model?: string;
 	effort?: string;
+	/** One of the sender's own accounts of that agent; unset: the one in use. */
+	accountId?: string;
 }
 
 /** What `submit` sends with besides the composer's own: the agent, and the board's doc the message was written on. */

@@ -1,7 +1,8 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
-import { conversationStream, ItemConversation, messageBody, type ItemAgentChat, type ItemConversationDeps, type StreamInput } from "./conversation.svelte.ts";
+import { forget } from "#lib/state/recall.ts";
+import { conversationStream, ItemConversation, messageBody, shownStatus, type ItemAgentChat, type ItemConversationDeps, type StreamInput } from "./conversation.svelte.ts";
 
 const alex = { id: "u1", name: "Alex Kim", image: null };
 const mia = { id: "u2", name: "Mia Chen", image: null };
@@ -10,6 +11,23 @@ const turn = (id: string, at: string, role: "user" | "agent" | "system", author:
 const msg = (id: string, at: string, author = mia, body = "hi", over: Partial<ConversationMessageDto> = {}): ConversationMessageDto =>
 	({ id, conversationId: "cv1", seq: 1, author, body, attachments: [], threadRootId: null, alsoInChannel: false, replies: 0, reactions: [], byAgent: false, agent: null, proposal: null, pinnedAt: null, editedAt: null, deletedAt: null, createdAt: at, ...over }) as ConversationMessageDto;
 const conv = { id: "cv1", workspaceId: "w1", kind: "item" } as ConversationDto;
+
+describe("what the conversation shows as", () => {
+	const chat = (loaded: boolean, failed = false) => ({ loaded, failed });
+	test("is loading until both the thread and the box's agent chat are read, so nothing says it is empty before", () => {
+		expect(shownStatus("loading", { box: true, looked: true, chat: chat(true) })).toBe("loading");
+		expect(shownStatus("ready", { box: true, looked: false, chat: null })).toBe("loading");
+		expect(shownStatus("ready", { box: true, looked: true, chat: chat(false) })).toBe("loading");
+		expect(shownStatus("ready", { box: true, looked: true, chat: chat(true) })).toBe("ready");
+	});
+
+	test("waits for no agent where there is none, and not for one that cannot be read", () => {
+		expect(shownStatus("ready", { box: false, looked: false, chat: null })).toBe("ready");
+		expect(shownStatus("ready", { box: true, looked: true, chat: null })).toBe("ready");
+		expect(shownStatus("ready", { box: true, looked: true, chat: chat(false, true) })).toBe("ready");
+		expect(shownStatus("error", { box: true, looked: false, chat: null })).toBe("error");
+	});
+});
 
 describe("conversationStream", () => {
 	test("merges turns and messages by time, with handover lines where the talk changes hands", () => {
@@ -20,6 +38,16 @@ describe("conversationStream", () => {
 			summaries: [{ chatId: "c1", containerId: "k1", user: alex, summary: "Fixed copy", sharedAt: "2026-01-01T10:06:00Z", mine: true }],
 		});
 		expect(entries.map((e) => (e.kind === "handover" ? `— ${e.text}` : `${e.kind}:${e.id}`))).toEqual(["turn:t1", "turn:t2", "— Back to the team", "message:m1", "— Mia asked Claude", "turn:t3", "summary:summary:c1", "— Sam's agent took over", "turn:t4"]);
+	});
+
+	test("each turn names the agent that wrote it, whoever the next message goes to", () => {
+		const by = (provider: string) => ({ agent: { provider, model: null } });
+		const entries = conversationStream({
+			agentName: "Codex",
+			turns: [turn("t1", "2026-01-01T10:00:00Z", "user", alex, "Draft it"), { ...turn("t2", "2026-01-01T10:01:00Z", "agent", null, "Drafted"), ...by("claude") }, turn("t3", "2026-01-01T10:05:00Z", "user", mia, "And test it")],
+			messages: [msg("m1", "2026-01-01T09:00:00Z")],
+		});
+		expect(entries.map((e) => (e.kind === "turn" ? e.provider : e.kind === "handover" ? e.text : e.kind))).toEqual(["message", "Alex asked Claude", "claude", "claude", null]);
 	});
 
 	test("keeps the chat's own system lines as lines", () => {
@@ -70,6 +98,35 @@ describe("ItemConversation", () => {
 		expect(c.audience).toBe("team");
 	});
 
+	test("while the box's agent chat is being read, a message is not turned to the team", () => {
+		let agent: ItemAgentChat | null = null;
+		let reading = true;
+		const c = new ItemConversation({} as ItemConversationDeps, () => agent, () => "Claude", () => null, () => reading);
+		expect(c.audience).toBe("agent");
+		reading = false;
+		expect(c.audience).toBe("team");
+		agent = { chatId: "c1", messages: [], live: null, send: async () => true };
+		expect(c.audience).toBe("agent");
+	});
+
+	test("an item nobody works on: words to the agent start it; to the team they are only a message", async () => {
+		const begun: string[] = [];
+		let begin: ((text: string) => Promise<boolean>) | null = async (text) => (begun.push(text), true);
+		const { d, posted } = deps();
+		const c = new ItemConversation(d, () => null, () => "Claude", () => begin);
+		await c.load({ itemId: "i1", containerId: null });
+		expect([c.hasAgent, c.starts, c.audience]).toEqual([false, true, "agent"]);
+		expect(await c.send({ text: "Fix the copy", files: ["a/b.png"], links: [] })).toBe(true);
+		expect(begun).toEqual(["Fix the copy\n\n[[file:a/b.png]](b.png)"]);
+		c.setAudience("team");
+		await c.send({ text: "Who knows this page?", files: [], links: [] });
+		expect([begun.length, posted.length]).toEqual([1, 1]);
+		// No account to start with: back to the team, whatever was picked.
+		c.setAudience("agent");
+		begin = null;
+		expect(c.audience).toBe("team");
+	});
+
 	test("a live message is added once; one of another conversation is not", async () => {
 		const { d } = deps();
 		const c = new ItemConversation(d);
@@ -80,7 +137,40 @@ describe("ItemConversation", () => {
 		expect(c.messages.map((m) => [m.id, m.body])).toEqual([["m1", "hi"], ["m2", "edited"]]);
 	});
 
+	test("the same item read again keeps what shows: never back to loading, and a failed read leaves it", async () => {
+		forget("item-conversation:");
+		const seen: string[] = [];
+		let answer = [msg("m1", "2026-01-01T10:00:00Z")];
+		let fail = false;
+		let c: ItemConversation | null = null;
+		const { d } = deps({
+			open: async () => (fail ? Promise.reject(new Error("gone")) : conv),
+			messages: async () => (seen.push(`${c!.status}:${c!.messages.length}`), answer),
+		});
+		c = new ItemConversation(d);
+		await c.load({ itemId: "i1", containerId: null });
+		// The box was made: another target of the same item.
+		answer = [...answer, msg("m2", "2026-01-01T10:01:00Z")];
+		await c.load({ itemId: "i1", containerId: "k1" });
+		expect(seen).toEqual(["loading:0", "ready:1"]);
+		expect(c.messages.length).toBe(2);
+		fail = true;
+		await c.load({ itemId: "i1", containerId: "k1" });
+		expect([c.status, c.messages.length]).toEqual(["ready", 2]);
+
+		// Another item starts empty; this one, opened again by a new page, starts from what it showed.
+		fail = false;
+		const other = c.load({ itemId: "i2", containerId: null });
+		expect([c.status, c.messages.length]).toEqual(["loading", 0]);
+		await other;
+		const again = new ItemConversation(d);
+		const back = again.load({ itemId: "i1", containerId: "k1" });
+		expect([again.status, again.messages.length]).toEqual(["ready", 2]);
+		await back;
+	});
+
 	test("a failed send keeps the error; a failed open says so", async () => {
+		forget("item-conversation:");
 		const { d } = deps({ post: async () => Promise.reject(new Error("No access")) });
 		const c = new ItemConversation(d);
 		await c.load({ itemId: "i1", containerId: null });
@@ -88,7 +178,7 @@ describe("ItemConversation", () => {
 		expect(c.error).toBe("No access");
 
 		const broken = new ItemConversation(deps({ open: async () => Promise.reject(new Error("gone")) }).d);
-		await broken.load({ itemId: "i1", containerId: null });
+		await broken.load({ itemId: "i9", containerId: null });
 		expect([broken.status, broken.error]).toEqual(["error", "gone"]);
 	});
 });

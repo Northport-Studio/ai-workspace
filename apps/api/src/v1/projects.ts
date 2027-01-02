@@ -6,6 +6,7 @@ import type { App } from "../app.ts";
 import { project, projectMember, runner } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { errorResponses, jsonBody, jsonRes } from "../lib/openapi.ts";
+import { setFeature } from "../lib/feature-switch.ts";
 import { seedWorkspaceMods } from "../lib/mods/catalog.ts";
 import { duplicateProject } from "../lib/project-duplicate.ts";
 import { checkKey, renameKey } from "../lib/project-key.ts";
@@ -82,6 +83,8 @@ export function registerProjectRoutes(v1: App, deps: AppDeps): void {
 			throw new RequestError(409, "runner_offline", "That computer is offline. Pick one that is online.");
 		}
 		const made = await createProjectRows(deps, scope.org.id, scope.auth.user.id, body);
+		// Photos is off by default: picking the part, or a template that has it, is what switches it on for the project.
+		if ((body.parts || body.templateId) && made.result.parts.includes("photos")) await setFeature(db, { orgId: scope.org.id, feature: "photos", project: made.row.id, enabled: true, by: scope.auth.user.id });
 		// Defaults any project gets, as `POST /orgs/{org}/workspaces` gives them; then the runner, after the commit.
 		await deps.crew.seed(made.row.id, scope.org.id);
 		await seedWorkspaceMods(db, scope.org.id, made.row.id, scope.auth.user.id, deps.env.NEW_WORKSPACE_MODS);

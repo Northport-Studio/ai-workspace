@@ -5,11 +5,10 @@
 	import type { CyclePhase, CycleRow } from "./cycles.svelte.ts";
 
 	/**
-	 * The Items app's Cycles and Backlog views (W23), folded in from the plan mod: each cycle with its dates, progress
-	 * and items, the running one first; or the Backlog, what is open and in no cycle. Stateless: `CyclesState` in.
+	 * The Items app's Cycles view (W23), folded in from the plan mod: each cycle with its dates, progress and items, the
+	 * running one first, and last what is open and in no cycle. Stateless: `CyclesState` in.
 	 */
 	let {
-		view,
 		rows,
 		backlog,
 		loading = false,
@@ -17,8 +16,8 @@
 		href,
 		onimport,
 	}: {
-		view: "cycles" | "backlog";
 		rows: CycleRow[];
+		/** The open items in no cycle. */
 		backlog: ItemSummary[];
 		loading?: boolean;
 		error?: string | null;
@@ -42,28 +41,19 @@
 	</a>
 {/snippet}
 
-<section class="cycles" data-items-view={view} aria-label={view === "cycles" ? "Cycles" : "Backlog"}>
+<section class="cycles" data-items-view="cycles" aria-label="Cycles">
 	{#if onimport}
 		<div class="bar">
-			<span class="p-row-meta">{view === "cycles" ? `${rows.length} ${rows.length === 1 ? "cycle" : "cycles"}` : `${backlog.length} open, in no cycle`}</span>
+			<span class="p-row-meta">{`${rows.length} ${rows.length === 1 ? "cycle" : "cycles"}`}</span>
 			<Button size="sm" variant="ghost" icon="upload" onclick={onimport}>Import CSV or TSV</Button>
 		</div>
 	{/if}
 	{#if error}
 		<div class="p-empty">
-			<div class="p-empty-title">{view === "cycles" ? "Cycles" : "The backlog"} could not be read</div>
+			<div class="p-empty-title">Cycles could not be read</div>
 			<div class="p-empty-text">{error}</div>
 		</div>
-	{:else if view === "backlog"}
-		{#if backlog.length}
-			<div class="p-list lined" role="group">{#each backlog as item (item.id)}{@render itemRow(item)}{/each}</div>
-		{:else}
-			<div class="p-empty">
-				<div class="p-empty-title">{loading ? "Loading…" : "The backlog is empty"}</div>
-				{#if !loading}<div class="p-empty-text">Every open item is in a cycle.</div>{/if}
-			</div>
-		{/if}
-	{:else if rows.length}
+	{:else if rows.length || backlog.length}
 		{#each rows as row (row.cycle.id)}
 			<div class="p-list lined cycle" role="group" aria-label={row.cycle.name} data-phase={row.phase}>
 				<div class="p-list-head">
@@ -79,6 +69,12 @@
 				{#if !row.items.length}<div class="p-row p-row-tight"><span class="p-row-meta">No items in this cycle yet.</span></div>{/if}
 			</div>
 		{/each}
+		{#if backlog.length}
+			<div class="p-list lined cycle" role="group" aria-label="Not in a cycle" data-no-cycle>
+				<div class="p-list-head"><Icon name="circle-dashed" size={12} /><span class="name">Not in a cycle</span><span class="p-row-meta">{backlog.length} open</span></div>
+				{#each backlog as item (item.id)}{@render itemRow(item)}{/each}
+			</div>
+		{/if}
 	{:else}
 		<div class="p-empty">
 			<div class="p-empty-title">{loading ? "Loading…" : "No cycles yet"}</div>

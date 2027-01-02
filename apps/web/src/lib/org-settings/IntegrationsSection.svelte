@@ -1,29 +1,21 @@
 <script lang="ts">
-	/* Organization settings, Integrations: services connected for everyone in the organization. */
-	import type { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
+	/* Settings › Integrations, the org's part: services connected for everyone in the organization. */
 	import IntegrationsPanel from "#lib/settings/IntegrationsPanel.svelte";
 	import type { OrgState } from "#lib/state/orgs.svelte.ts";
+	import { integrationsSection } from "./integrations-section.svelte.ts";
 
 	interface Props {
 		orgState: OrgState;
-		/** The organization's integrations, made by the org layout while this section is open. */
-		integrations: IntegrationsState;
 	}
 
-	let { orgState, integrations }: Props = $props();
+	let { orgState }: Props = $props();
 
+	const { integrations } = integrationsSection(() => orgState);
 	const org = $derived(orgState.org);
-	$effect(() => {
-		if (orgState.org?.id) void integrations.load();
-	});
 </script>
 
 {#if org}
-	<div class="flex w-full max-w-[640px] flex-col gap-3" data-page="settings-integrations">
-		<IntegrationsPanel
-			{integrations}
-			description="Services connected for everyone in {org.name}. A member who has connected their own key under Integrations in their account uses theirs instead."
-			readOnlyText="Only org admins can connect or change it."
-		/>
+	<div class="flex w-full min-w-0 flex-col gap-3" data-page="settings-integrations">
+		<IntegrationsPanel {integrations} readOnlyText="Only org admins can connect or change it." footnote />
 	</div>
 {/if}

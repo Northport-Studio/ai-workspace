@@ -18,7 +18,7 @@ export default [
 		component: "ViewsSheet",
 		title: "ViewsSheet",
 		section: "collections",
-		note: "Items on a phone (W20): the view switch (List, Board, Cycles, Backlog, Projects table, Ready to ship) as a bottom sheet; the one shown is ticked and picking one closes it",
+		note: "Items on a phone (W20): the view switch (List, Board, Cycles, Ready to ship) as a bottom sheet; the one shown is ticked and picking one closes it",
 		render: ItemsPhoneSheetsStory,
 		frame: { width: 420, height: 680 },
 		argTypes: {},

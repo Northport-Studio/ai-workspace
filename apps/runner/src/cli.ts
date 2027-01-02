@@ -127,7 +127,7 @@ Working with Yard:
   yard mod list | show | on | off | run | draft | setup | secret | connect | webhooks | report | add | remove
                                                   The project's mods (add-ons such as Jira): yard mod help for each
   yard feature list | on <feature> | off <feature> | inherit <feature>
-                                                  Settings › Features: Calendar, Insights, Feedback, Preview
+                                                  Settings › Features: Insights, Feedback, Preview, Research, Photos
   yard agent list | show <agent> | run <agent> "<task>" [--project <slug>] [--context <key>]…
                                                   The workspace's agents, and giving one a task
   yard context list | add | forget --project <slug> | preview <key>…

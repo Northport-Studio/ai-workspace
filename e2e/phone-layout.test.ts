@@ -100,7 +100,7 @@ describe("phone layouts", () => {
 		journey("phone-layout-settings", () => [phone], async () => {
 			const org = e2e.seeded.org.slug;
 			phone ??= await e2e.open("alex", `/${org}/settings`, PHONE, { touch: true });
-			const sections = ["general", "members", "storage", "usage", "api-keys", "models", "machines", "account", "notifications", "personal-api-keys", "agents", "github-accounts", "appearance", "my-features"];
+			const sections = ["general", "members", "storage", "usage", "api-keys", "machines", "account", "notifications", "agents", "integrations", "github", "features", "appearance"];
 			const project = ["work", "repos", "access", "resources", "processes", "items", "members"];
 			for (const path of [...sections.map((s) => `/${org}/settings/${s}`), ...project.map((s) => `/${org}/${scope}/settings/${s}`)]) {
 				await phone.goto(`${e2e.baseUrl}${path}`, { waitUntil: "domcontentloaded" });

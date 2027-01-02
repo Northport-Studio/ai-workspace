@@ -4,6 +4,8 @@ import { user } from "./auth.ts";
 import { workspace } from "./project.ts";
 
 /**
+ * NOT IN USE: the calendar was removed (2027-01). The table and its rows are kept until a person approves a cleanup.
+ *
  * A person's calendar entry. Private to its owner unless shared with the workspace (`visibility = workspace`).
  * Cycle key dates and task due dates are not entries: the calendar computes them. `source` and `external_id`
  * keep room for a Google Calendar sync, which is not built.

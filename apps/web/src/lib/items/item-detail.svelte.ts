@@ -1,26 +1,28 @@
 /*
  * The systems behind an item's views (W9–W19), made once for the item's page and the list's split detail so both show
  * the same item: Start work, the conversation (the people's thread and the agent's chat, its composer), the Plan tab,
- * the next step bar and PR flow, Outputs and the last tests, follow-ups, Raw (⌥R), Screens' Implement, the Canvas
- * tab; and the ⋯ menu's Copy link, Open worktree in editor, Move to project and Stop the agent.
+ * the next step bar and PR flow, Outputs and the last tests, follow-ups, Raw (⌥R), Screens' Implement; and
+ * the ⋯ menu's Copy link, Open worktree in editor, Move to project and Stop the agent.
  * The route makes it during its setup (its effects follow the item `ItemPageState` loads) and disposes it with the page;
  * `ItemDetail.svelte` draws it.
  */
 import { untrack } from "svelte";
 import { goto } from "$app/navigation";
-import type { Item, Project } from "@yard/shared/contract";
+import type { AutomationSummary, Item, Project } from "@yard/shared/contract";
 import { agentName } from "@yard/shared/ui";
 import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 import { api, unwrap } from "#lib/api.ts";
 import type { AppsView } from "#lib/apps/apps.svelte.ts";
-import { canvasPage } from "#lib/canvas/canvas-page.svelte.ts";
 import { appComposer } from "#lib/composer/composer-app.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
+import type { ComposerModelProps } from "#lib/composer/sources.svelte.ts";
+import type { AgentChoice } from "#lib/chat/chat-model.ts";
+import { chatFilesOf } from "#lib/chat/file-links.svelte.ts";
 import type { ProjectPreviews } from "#lib/container/previews.svelte.ts";
 import { scopeOf } from "#lib/files/scope.ts";
 import { ExampleEmbeds } from "#lib/research/examples/example-embeds.svelte.ts";
 import type { WorktreeGit } from "#lib/code/git.svelte.ts";
-import { StartWorkState } from "#lib/patterns/start-work.svelte.ts";
+import { menuChoices, type StartChoice, StartWorkState } from "#lib/patterns/start-work.svelte.ts";
 import { gitItemRequest } from "#lib/project/start-requests.ts";
 import { StartWorkDialog } from "#lib/project/start-work-dialog.svelte.ts";
 import { httpStartWorkDialog } from "#lib/project/start-work-dialog-api.ts";
@@ -28,7 +30,8 @@ import { httpStartWork } from "#lib/patterns/start-work-api.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import { toasts } from "#lib/state/toasts.svelte.ts";
 import type { TerminalList } from "#lib/terminal/list.svelte.ts";
-import { ItemConversation } from "./conversation.svelte.ts";
+import { ItemConversation, shownStatus, turnProvider } from "./conversation.svelte.ts";
+import type { StepFolder } from "./step-path.ts";
 import { httpItemConversation, ItemAgentSide } from "./conversation-api.svelte.ts";
 import { ItemFollowUps } from "./follow-up.svelte.ts";
 import { itemHref } from "./format.ts";
@@ -39,7 +42,8 @@ import { httpItemLabels, httpItemRepos } from "./items-api.ts";
 import { ItemOutputsView, latestTests } from "./outputs.svelte.ts";
 import { httpOutputs } from "./outputs-api.ts";
 import { ItemPlan } from "./plan.svelte.ts";
-import { ItemPr } from "./pr.svelte.ts";
+import { automationActions, automationBar, isWorking, itemStep, MADE_KINDS } from "./item-step.ts";
+import { ItemPr, type NextStepView } from "./pr.svelte.ts";
 import { ItemRaw } from "./raw.svelte.ts";
 import { ItemDescriptionState } from "./description.svelte.ts";
 import { rawFileUrl } from "#lib/code/roots.ts";
@@ -52,7 +56,7 @@ export interface ItemDetailInput {
 	/** The org's slug and the page's scope (`all` or a project's key). */
 	org: () => string;
 	scope: () => string;
-	/** The org's projects: the item's own (its canvas, its code) and the others it can move to. */
+	/** The org's projects: the item's own (its code) and the others it can move to. */
 	projects: () => readonly Project[];
 	/** A tab chosen from inside (a follow-up drafted, a PR step): the page keeps it in its address, or not. */
 	ontab: (value: string | null) => void;
@@ -66,19 +70,23 @@ export class ItemDetailState {
 	readonly start = new StartWorkState(httpStartWork);
 	readonly repos: ItemRepos;
 	readonly labels: ItemLabels;
-	readonly agentSide = new ItemAgentSide(() => (auth.user ? { id: auth.user.id, name: auth.user.name } : null));
+	readonly agentSide = new ItemAgentSide(
+		() => (auth.user ? { id: auth.user.id, name: auth.user.name } : null),
+		() => this.#replyChoice(),
+	);
 	readonly conv: ItemConversation;
 	readonly composer: ComposerState;
 	readonly outputs: ItemOutputsView;
 	readonly followUps: ItemFollowUps;
 	readonly plan: ItemPlan;
 	readonly pr: ItemPr;
+	/** What the item asks for now: the bar over the composer and the head's one action. */
+	readonly next: NextStepView;
 	readonly raw: ItemRaw;
-	/** The Description block at the top (wave 21). */
+	/** The description, at the top of the conversation (wave 21). */
 	readonly description: ItemDescriptionState;
 	/** Research examples the conversation links to, opened in place (wave 21). */
 	readonly examples = new ExampleEmbeds();
-	readonly canvas: ReturnType<typeof canvasPage>;
 	/** Make item from the Changes tab's branch or its pull request: the one create path (`StartWorkDialog`, `ItemCreate.from`). */
 	readonly makeItem: StartWorkDialog;
 	/** The prototype whose Implement is starting. */
@@ -89,18 +97,17 @@ export class ItemDetailState {
 		this.makeItem.compose(gitItemRequest(git.source));
 	}
 
-	get workspace(): string | null {
-		return this.item.container?.workspaceId ?? null;
-	}
-	get itemId(): string | null {
-		return this.item.item?.id ?? null;
-	}
-	get containerId(): string | null {
-		return this.item.item?.containerId ?? null;
-	}
-	get boxId(): string | null {
-		return this.item.container?.id ?? null;
-	}
+	/*
+	 * Which item and box these are, as derived values: the item and its container are read again, as new objects, at
+	 * every event of the item (each step of a running turn). What follows an id must run when the id changes, never
+	 * when only the object around it did, or the conversation starts over while it is being read.
+	 */
+	readonly workspace: string | null = $derived.by(() => this.item.container?.workspaceId ?? null);
+	readonly itemId: string | null = $derived.by(() => this.item.item?.id ?? null);
+	readonly containerId: string | null = $derived.by(() => this.item.item?.containerId ?? null);
+	readonly boxId: string | null = $derived.by(() => this.item.container?.id ?? null);
+	private readonly boxSlug: string | null = $derived.by(() => this.item.container?.slug ?? null);
+	private readonly itemProject: string | null = $derived.by(() => this.item.item?.projectId ?? null);
 	get me(): string | null {
 		return auth.user?.id ?? null;
 	}
@@ -112,10 +119,70 @@ export class ItemDetailState {
 	get projects(): { id: string; name: string }[] {
 		return this.input.projects().map((p) => ({ id: p.id, name: p.name }));
 	}
-	/** The agent on it, by name ("Claude"): the conversation says who answers. */
+	/** Another agent, or account, picked in the composer for this item's next message. */
+	#picked = $state.raw<StartChoice | null>(null);
+	/** The agent working on the item: who wrote its last turn. */
+	get #working(): string | null {
+		const turns = this.agentSide.chat()?.messages ?? [];
+		for (let i = turns.length - 1; i >= 0; i--) {
+			const provider = turnProvider(turns[i]!);
+			if (provider) return provider;
+		}
+		return this.item.container?.agent.provider ?? null;
+	}
+	/** Who a message to the agent goes to: the one picked, else the one working on it, else the one that would start. */
+	readonly replyTo: StartChoice | null = $derived.by(() => {
+		if (this.conv.starts) return this.start.choice;
+		const working = this.#working;
+		return this.#picked ?? this.start.choices.find((c) => !c.expired && c.agent === working) ?? this.start.choice;
+	});
+	#replyChoice(): AgentChoice {
+		const to = this.replyTo;
+		if (!to) return {};
+		return { provider: to.agent as AgentChoice["provider"], ...(this.#picked ? { accountId: to.accountId } : {}) };
+	}
+	/** An agent has said something here. */
+	readonly spoke: boolean = $derived.by(() => this.conv.stream.some((e) => e.kind === "turn" && e.role === "agent"));
+	/** The first message waits for the box, or its turn has not said anything yet. */
+	get waking(): boolean {
+		const it = this.item.item;
+		return !!it && !this.spoke && (this.start.starting || isWorking(it) || !!this.agentSide.controller?.queue.length);
+	}
+	/** The composer's model picker, for this item alone: a pick elsewhere does not change who works here. */
+	get model(): ComposerModelProps | null {
+		const to = this.replyTo;
+		if (!to) return null;
+		const accounts = menuChoices(this.start.choices);
+		return {
+			value: { agent: to.agent, account: to.account, owner: to.owner },
+			accounts,
+			showAccount: new Set(accounts.map((a) => a.account)).size > 1,
+			onchange: (v) => {
+				if (this.conv.starts) this.start.pick(v);
+				else this.#picked = this.start.choices.find((c) => !c.expired && c.agent === v.agent && c.account === v.account) ?? null;
+			},
+		};
+	}
+	/** The agent a message goes to, by name ("Claude"): each turn names its own. */
 	get agentLabel(): string {
-		const provider = this.item.container?.agent.provider;
-		return provider ? agentName(provider) : this.start.choice ? agentName(this.start.choice.agent) : "the agent";
+		const provider = this.replyTo?.agent ?? this.#working;
+		return provider ? agentName(provider) : "the agent";
+	}
+	/** Loading until it is known whether there is an agent to write to: nothing switches once it shows. */
+	get convStatus(): ItemConversation["status"] {
+		const chat = this.agentSide.controller;
+		return shownStatus(this.conv.status, { box: !!this.containerId, looked: this.agentSide.looked, chat: chat && { loaded: chat.loaded, failed: !!chat.error } });
+	}
+	/** Where its agents work, for the paths their run cards show. */
+	readonly folder: StepFolder | null = $derived.by(() => {
+		const box = this.item.container;
+		return box ? { slug: box.slug, repos: box.repos.map((r) => r.repoSlug) } : null;
+	});
+	/** The automation this item's agent wrote, once there is one. */
+	automation = $state.raw<Pick<AutomationSummary, "id" | "title" | "enabled"> | null>(null);
+	async #findAutomation(project: string, item: string): Promise<void> {
+		const list = await unwrap(api.GET("/v1/projects/{project}/automations", { params: { path: { project } } })).catch(() => null);
+		if (list && this.itemId === item) this.automation = (list.automations as AutomationSummary[]).find((a) => a.madeBy?.id === item) ?? null;
 	}
 	get tests(): ReturnType<typeof latestTests> {
 		return latestTests(this.conv.stream.map((e) => (e.kind === "turn" ? e.card : null)));
@@ -148,7 +215,7 @@ export class ItemDetailState {
 		const ontab = input.ontab;
 		this.repos = new ItemRepos(httpItemRepos(toast), () => item.item, (next) => item.take(next));
 		this.labels = new ItemLabels(httpItemLabels(toast), () => item.item, (next) => item.take(next));
-		this.conv = new ItemConversation(httpItemConversation(), () => this.agentSide.chat(), () => this.agentLabel);
+		this.conv = new ItemConversation(httpItemConversation(), () => this.agentSide.chat(), () => this.agentLabel, () => (this.canBegin ? (text) => this.#begin(text) : null), () => this.convStatus === "loading" && !!this.containerId);
 		this.composer = new ComposerState(
 			appComposer({
 				workspace: () => this.workspace,
@@ -168,11 +235,7 @@ export class ItemDetailState {
 			{
 				create: (project, body) => unwrap(api.POST("/v1/projects/{project}/items", { params: { path: { project } }, body })) as never,
 				note: (text) => this.conv.note(text),
-				draft: (text) => {
-					if (this.conv.hasAgent) this.conv.setAudience("agent");
-					this.composer.input(this.composer.value.trim() ? `${this.composer.value.trim()}\n\n${text}` : text);
-					ontab(null);
-				},
+				draft: (text) => this.#draftForAgent(text),
 				toast,
 				href: (k) => itemHref(input.org(), input.scope(), k),
 			},
@@ -188,12 +251,14 @@ export class ItemDetailState {
 			{
 				ongit: () => ontab("changes"),
 				oncriteria: () => ontab("plan"),
-				ontakefiles: () => ontab("more:files"),
+				ontakefiles: () => (this.filesHref ? void goto(this.filesHref) : ontab("files")),
+				oncontinue: () => this.#draftForAgent("Continue with what is left."),
 				onprs: (urls) => urls[0] && window.open(urls[0], "_blank", "noopener"),
-				onclosed: () => toast(`Closed the work of ${item.key}`),
+				onclosed: () => toast(`${item.key} is done`),
 			},
 			(k) => itemHref(input.org(), input.scope(), k),
 		);
+		this.next = this.#nextStep();
 		const projectId = () => item.item?.projectId ?? null;
 		this.makeItem = new StartWorkDialog(
 			httpStartWorkDialog(projectId, {
@@ -220,15 +285,9 @@ export class ItemDetailState {
 			},
 			() => ({ itemId: item.item?.id ?? null, description: item.detail?.description ?? null, canEdit: !!item.item && !item.deleted }),
 		);
-		// The Canvas tab (A51): the item's container's canvas, in its project. The session opens only while the tab shows
-		// and the item has a container.
-		this.canvas = canvasPage(() => ({
-			org: input.org() || null,
-			project: item.tab === "canvas" && this.containerId ? (this.own?.slug ?? null) : null,
-			user: auth.user ? { id: auth.user.id, name: auth.user.name, email: auth.user.email } : null,
-			target: { container: this.containerId ?? "" },
-		}));
 
+		// The outputs are read again when there are others, or a newer report: not at every change of the item.
+		const outputsKey = $derived(JSON.stringify(item.detail?.outputs ?? null));
 		$effect(() => {
 			// Once per item: the agent accounts for Start work.
 			if (this.itemId && !item.deleted) untrack(() => void this.start.load());
@@ -237,24 +296,105 @@ export class ItemDetailState {
 			if (!this.itemId) return;
 			const [id, cid] = [this.itemId, this.containerId];
 			untrack(() => {
+				this.#picked = null;
+				this.automation = null;
 				this.composer.setKey(`item:${id}`);
 				void this.conv.load({ itemId: id, containerId: cid });
 			});
 		});
 		$effect(() => {
-			if (this.workspace && this.boxId) {
-				const [ws, cid] = [this.workspace, this.boxId];
-				untrack(() => void this.agentSide.open(ws, cid));
-			}
+			// The item names its box: its chats are read at once, not after the box itself, which is measured first.
+			const [ws, cid] = [this.itemProject, this.containerId];
+			if (!ws || !cid) return untrack(() => this.agentSide.leave());
+			// Until my own chat of the box is there, each change of the item may be the one that made it.
+			if (!this.agentSide.settled) void item.item;
+			untrack(() => void this.agentSide.open(ws, cid));
+		});
+		// A turn that ended with nothing to push may have written an automation: then that is what to open.
+		const wrote = $derived(!!this.itemId && !!item.item && !isWorking(item.item) && !!this.pr.bar && MADE_KINDS.has(this.pr.bar.kind));
+		$effect(() => {
+			const [project, id] = [this.workspace, this.itemId];
+			if (wrote && project && id) untrack(() => void this.#findAutomation(project, id));
+		});
+		// The files its agents' words can name: those of its box, or of the project's home without one.
+		$effect(() => this.#files?.use());
+		$effect(() => this.#files?.setWorktrees((item.container?.repos ?? []).flatMap((r) => (r.mode === "worktree" ? [r.repoSlug] : []))));
+		$effect(() => {
+			if (item.tab !== "outputs" || !this.workspace || !this.boxId) return;
+			void outputsKey;
+			untrack(() => void this.outputs.load());
 		});
 		$effect(() => {
-			if (item.tab === "outputs" && this.workspace && this.boxId) untrack(() => void this.outputs.load());
-		});
-		$effect(() => {
-			if (this.itemId) untrack(() => void this.pr.loadBlockers());
+			// Read again with the item: a blocker done meanwhile lets the merge go.
+			if (item.detail) untrack(() => void this.pr.loadBlockers());
 		});
 	}
 
+	/** The pull request flow's step, or the item's own where that one has nothing to say (`item-step.ts`). */
+	#nextStep(): NextStepView {
+		const { item, pr, start } = this;
+		// A box without a word from its agent is still being made ready: nothing was done in it yet.
+		const waits = $derived(!!item.container && !item.container.closedAt && !!pr.bar && MADE_KINDS.has(pr.bar.kind) && !this.spoke);
+		const own = $derived(waits && item.item?.status !== "done" ? "none" : item.item ? itemStep({ item: item.item, box: item.container ?? (this.containerId ? { unstarted: false } : null), startLabel: this.startLabel, canStart: !start.choices.length || !!start.choice, starting: start.starting }) : "none");
+		const box = $derived(own === "box");
+		const step = $derived(typeof own === "string" ? null : own);
+		const made = $derived(box && pr.bar && MADE_KINDS.has(pr.bar.kind) ? this.automation : null);
+		const bar = $derived(made && pr.bar ? automationBar(pr.bar, made) : pr.bar);
+		const actions = $derived(made ? automationActions(pr.actions) : pr.actions);
+		return {
+			get bar() {
+				return box ? bar : step;
+			},
+			get actions() {
+				return box ? actions : (step?.actions ?? []);
+			},
+			get blocked() {
+				return box ? pr.blocked : null;
+			},
+			get blockers() {
+				return box ? pr.blockers : [];
+			},
+			get busy() {
+				return pr.busy ?? (start.starting ? "start" : null);
+			},
+			get error() {
+				return box ? pr.error : null;
+			},
+			get dialog() {
+				return pr.dialog;
+			},
+			get closed() {
+				return box && pr.closed;
+			},
+			act: (id) => {
+				if (id === "start") return this.startWork();
+				if (id === "mark-done") return item.close();
+				if (id === "plan") return this.input.ontab("plan");
+				if (id === "open-automation") return this.automation && goto(`/${this.input.org()}/${this.input.scope()}/automations/${encodeURIComponent(this.automation.id)}`);
+				return pr.act(id);
+			},
+			queue: (options) => pr.queue(options),
+			confirmClose: () => pr.confirmClose(),
+			cancel: () => pr.cancel(),
+		};
+	}
+
+	/** The box's files as Chat lists them: a closed box has none to link. */
+	readonly #files = $derived.by(() => {
+		const project = this.itemProject;
+		const slug = this.boxSlug;
+		return project && !this.item.container?.closedAt ? chatFilesOf(project, slug) : null;
+	});
+	/**
+	 * Where a piece of text in the conversation leads when it names a file that exists (`scripts/check.py`, `README.md`);
+	 * null for anything else in code marks (`WEBHOOK_URL`, `python3`). An item's box is a folder of its project's files.
+	 */
+	textHref = (text: string): string | null => {
+		const hit = this.#files?.resolve(text);
+		if (!hit) return null;
+		const at = [this.boxSlug, hit.root, hit.path].filter(Boolean).join("/");
+		return `/${this.input.org()}/${this.input.scope()}/files/${at.split("/").map(encodeURIComponent).join("/")}?view`;
+	};
 	fileHref = (path: string): string | null => (path ? `/${this.input.org()}/${this.input.scope()}/files/${path}` : null);
 	/**
 	 * Where a path in the conversation or the description loads from (pictures, a model, a video): `~/workspace/…` and
@@ -280,14 +420,57 @@ export class ItemDetailState {
 		this.raw.toggle();
 	};
 
-	async startWork(): Promise<void> {
+	/** An agent can be started from the conversation: the item has none yet, and there is an account to use. */
+	get canBegin(): boolean {
+		return !this.containerId && !this.item.closed && !this.item.deleted && !!this.start.choice;
+	}
+
+	/** "Plan with Claude": what starting does, as it is set. */
+	get startLabel(): string {
+		return `${this.start.planFirst ? "Plan" : "Start"} with ${agentName(this.start.choice?.agent ?? "claude")}`;
+	}
+
+	/**
+	 * The first words to the agent of an item nobody works on: they go in the item's description, which is what the
+	 * agent is given, and the work starts.
+	 */
+	async #begin(text: string): Promise<boolean> {
 		const it = this.item.item;
-		if (!it) return;
-		const result = await this.start.start(it.id);
-		if (result) {
-			toast(`Started work on ${this.item.key}`);
-			void this.item.refresh();
+		if (!it) return false;
+		const description = this.item.detail?.description ?? null;
+		const before = description?.body.trim() ?? "";
+		if (text && !before.endsWith(text)) {
+			await this.item.deps.patch(it.id, { body: [before, text].filter(Boolean).join("\n\n"), bodyVersion: description?.version ?? 0 });
 		}
+		if (await this.startWork()) return true;
+		void this.item.refresh();
+		throw new Error(this.start.error ?? "The work could not be started.");
+	}
+
+	/** Puts words for the agent in the composer, on the Conversation tab, for the person to send. */
+	#draftForAgent(text: string): void {
+		if (this.conv.hasAgent) this.conv.setAudience("agent");
+		this.composer.input(this.composer.value.trim() ? `${this.composer.value.trim()}\n\n${text}` : text);
+		this.input.ontab(null);
+	}
+
+	/** ⋯ Description: opens its editor at the top of the conversation. */
+	editDescription(): void {
+		this.input.ontab(null);
+		this.description.edit();
+	}
+
+	async startWork(): Promise<boolean> {
+		const it = this.item.item;
+		if (!it) return false;
+		const result = await this.start.start(it.id);
+		if (!result) {
+			toast(this.start.error ?? "The work could not be started", "error");
+			return false;
+		}
+		toast(result.outcome === "queued" ? `${this.item.key} is queued` : `Started work on ${this.item.key}`);
+		void this.item.refresh();
+		return true;
 	}
 
 	async implement(id: string): Promise<void> {
@@ -327,9 +510,14 @@ export class ItemDetailState {
 		void copyText(key).then((ok) => (ok ? toast(`Copied ${key}`) : toast("Could not copy the key", "error")));
 	}
 
-	copyLink(): void {
-		const href = new URL(itemHref(this.input.org(), this.input.scope(), this.item.key), location.origin).href;
+	/** The item's address, or that of one message of its conversation. */
+	copyLink(message?: string): void {
+		const href = new URL(`${itemHref(this.input.org(), this.input.scope(), this.item.key)}${message ? `#m-${message}` : ""}`, location.origin).href;
 		void copyText(href).then((ok) => (ok ? toast("Copied the link") : toast("Could not copy the link", "error")));
+	}
+
+	copyText(text: string): void {
+		void copyText(text).then((ok) => (ok ? toast("Copied the message") : toast("Could not copy the message", "error")));
 	}
 
 	error(text: string): void {

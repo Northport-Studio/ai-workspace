@@ -5,7 +5,7 @@ import type { IconName } from "@yard/shared/ui/icons.ts";
  * The shell's places (plan F37): every app on the rail, in rail order, and where each lives.
  *
  *   /[org]/[scope]          a project's Home (scope = project key) or every project's (`all`)
- *   /[org]/[scope]/[app]    a project app: items, docs, files, runs, automations, apps, code, photos, prototypes, canvas
+ *   /[org]/[scope]/[app]    a project app: items, docs, files, runs, automations, apps, code, photos, prototypes
  *   /[org]/<app>            an org-wide app: inbox, chat, people, agents
  *
  * Each W, A and O app registers its place here; a mod adds `rail.app` entries beside them (`mod-slots.svelte.ts`).
@@ -52,7 +52,7 @@ export interface Place {
 	views?: PlaceView[];
 	/** The switchable core feature it is (Settings › Features): off, the place leaves the rail and the phone. */
 	feature?: FeatureKey;
-	/** `false`: not on the rail (Code, Canvas, People, Agents); Home's sidebar and the rail's menu still list it. */
+	/** `false`: not on the rail (Code, People, Agents); Home's sidebar and the rail's menu still list it. */
 	rail?: false;
 	/** A separator on the rail before it (between the org's apps and the project's). */
 	sep?: boolean;
@@ -103,26 +103,22 @@ export const PLACES: readonly Place[] = [
 		views: [
 			{ id: "mine", label: "My items", icon: "user", query: "?view=mine" },
 			{ id: "active", label: "Active", icon: "circle-dot", query: "?view=active" },
-			{ id: "backlog", label: "Backlog", icon: "circle-dashed", query: "?view=backlog" },
+			{ id: "planned", label: "Planned", icon: "circle-dashed", query: "?view=planned" },
 			{ id: "cycles", label: "Cycles", icon: "refresh-cw", query: "?view=cycles" },
-			{ id: "projects", label: "Projects", icon: "table", query: "?view=projects" },
 			{ id: "ready", label: "Ready to ship", icon: "rocket", query: "?view=ready" },
-			{ id: "conflicts", label: "Conflicts", icon: "git-merge", query: "?view=conflicts" },
 		],
 	},
 	{ id: "docs", label: "Docs", icon: "file-text", level: "scope", href: at("docs"), phone: "more", keys: "g d", built: true },
 	{ id: "files", label: "Files", icon: "folder", level: "scope", href: at("files"), phone: "more", keys: "g f", built: true },
-	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: true },
+	{ id: "photos", label: "Photos", icon: "images", level: "scope", href: at("photos"), phone: "more", built: true, feature: "photos" },
 	{ id: "prototypes", label: "Prototypes", icon: "pen-tool", level: "scope", href: at("prototypes"), phone: "more", built: true },
 	{ id: "runs", label: "Runs", icon: "play", level: "scope", href: at("runs"), count: true, phone: "more", keys: "g r", built: true, views: [{ id: "running", label: "Running", icon: "loader-circle", query: "?view=running" }] },
 	{ id: "automations", label: "Automations", icon: "workflow", level: "scope", href: at("automations"), phone: "more", built: true },
 	{ id: "apps", label: "Apps", icon: "app-window", level: "scope", href: at("apps"), phone: "more", built: true },
 	// Off the rail (spec §2): reached from Home's sidebar, ⌘K, an object's link, or the rail's menu ("More apps").
 	{ id: "code", label: "Code", icon: "code-xml", level: "scope", href: at("code"), built: true, rail: false },
-	{ id: "canvas", label: "Canvas", icon: "layout-dashboard", level: "scope", href: at("canvas"), built: true, rail: false },
-	{ id: "calendar", label: "Calendar", icon: "calendar", level: "scope", href: at("calendar"), phone: "more", built: true, feature: "calendar" },
 	{ id: "insights", label: "Insights", icon: "chart-line", level: "scope", href: at("insights"), built: true, feature: "insights" },
-	{ id: "feedback", label: "Feedback", icon: "message-square", level: "scope", href: at("feedback"), count: true, built: true, feature: "feedback" },
+	{ id: "feedback", label: "Feedback", icon: "megaphone", level: "scope", href: at("feedback"), count: true, built: true, feature: "feedback" },
 	// The research library (wave 17): a part of Docs (`docs/research`), off the rail; a page under More on a phone.
 	{ id: "research", label: "Research", icon: "library", level: "scope", href: at("docs/research"), phone: "more", built: true, rail: false, feature: "research" },
 	{ id: "people", label: "People", icon: "users", level: "org", href: (_scope, org) => `/${org}/people`, phone: "more", built: true, rail: false },
@@ -187,7 +183,8 @@ export function placeOfPath(pathname: string, org: string): { scope: Scope | nul
 	const path = pathname.replace(/\/+$/, "");
 	if (!path.startsWith(`${base}/`)) return null;
 	const [first = "", second] = path.slice(base.length + 1).split("/");
-	if (ORG_APPS.has(first)) return { scope: null, app: first };
+	// The org's settings are marked on the rail as a project's are.
+	if (ORG_APPS.has(first) || first === "settings") return { scope: null, app: first };
 	if (!isScope(first)) return null;
 	if (!second) return { scope: first, app: "home" };
 	return { scope: first, app: second };
@@ -207,7 +204,10 @@ export interface OrgPinRow {
 	href: string;
 }
 
-const PIN_PLACE: Record<string, string> = { doc: "docs", file: "files", run: "runs", automation: "automations", app: "apps", canvas: "canvas", prototype: "prototypes", photo: "photos" };
+const PIN_PLACE: Record<string, string> = { doc: "docs", file: "files", run: "runs", automation: "automations", app: "apps", prototype: "prototypes", photo: "photos" };
+
+/** Whether a pin still has a page: a canvas or a calendar entry pinned before its app was removed stays kept, not shown. */
+export const pinShown = (pin: { entityKey: string }): boolean => !/^(canvas|calendar-entry):/.test(pin.entityKey);
 
 /** Where an org pin (`/v1/orgs/{org}/pins`) goes: an item by its key (`item:SHED-12`), a project's place, else its scope's home. */
 export function orgPinRow(pin: { id: string; entityKey: string }, org: string, scope: Scope | null): OrgPinRow {

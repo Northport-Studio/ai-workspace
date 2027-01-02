@@ -120,7 +120,6 @@
 		{renameRequest}
 		{link}
 		phone={viewport.phone}
-		narrow={viewport.narrow}
 		onbacktolist={() => void goto(`/${slug}/${scope}/items`)}
 	/>
 </div>
@@ -130,6 +129,8 @@
 		display: flex;
 		flex: 1;
 		flex-direction: column;
+		/* The page is as high as its pane, which scrolls: the conversation scrolls inside, its composer always in sight. */
+		height: 100%;
 		min-height: 0;
 	}
 </style>

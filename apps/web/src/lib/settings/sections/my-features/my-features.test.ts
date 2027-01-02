@@ -6,10 +6,10 @@ import { MyFeaturesSystem } from "./my-features.svelte.ts";
 
 const feature = (key: FeatureKey, over: Partial<FeatureState> = {}): FeatureState => ({ key, name: key, description: "", enabled: true, org: true, project: null, user: null, ...over });
 
-describe("You → Features", () => {
+describe("Settings › Features, for you", () => {
 	test("reads the same per-person switch Appearance used, and hiding saves it with setMine", async () => {
 		const saved: [string, FeatureKey, boolean][] = [];
-		let rows = [feature("calendar"), feature("insights", { user: false }), feature("feedback", { enabled: false, org: false })];
+		let rows = [feature("photos"), feature("insights", { user: false }), feature("feedback", { enabled: false, org: false })];
 		const system = new MyFeaturesSystem("north", {
 			load: async () => rows,
 			setMine: async (org, key, hidden) => {
@@ -23,8 +23,8 @@ describe("You → Features", () => {
 		expect(system.features.filter(system.hiddenForMe).map((f) => f.key)).toEqual(["insights"]);
 		expect(system.hiddenCount).toBe(1);
 
-		await system.setHidden("calendar", true);
-		expect(saved).toEqual([["north", "calendar", true]]);
+		await system.setHidden("photos", true);
+		expect(saved).toEqual([["north", "photos", true]]);
 		expect(system.hiddenCount).toBe(2);
 		expect(system.busy).toBe(null);
 	});
@@ -36,7 +36,7 @@ describe("You → Features", () => {
 				throw new Error("refused");
 			},
 		});
-		await system.setHidden("calendar", true);
+		await system.setHidden("photos", true);
 		expect(system.error).toContain("refused");
 	});
 

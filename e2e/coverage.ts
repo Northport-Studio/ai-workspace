@@ -6,7 +6,7 @@
  * their imports. Instead each changed file is matched against RULES, top to
  * bottom; the first rule that matches decides:
  *
- *   run: ["canvas", "notes"]   those e2e files (names without `.test.ts`)
+ *   run: ["docs", "files"]     those e2e files (names without `.test.ts`)
  *   run: "all"                 every e2e file (shared infrastructure)
  *   run: "none"                no e2e file (docs, unit tests, build tooling)
  *
@@ -29,7 +29,7 @@ export interface Rule {
 }
 
 /** Everything that happens inside a workspace. */
-const WORKSPACE = ["workspace", "canvas", "notes", "docs", "files", "chat", "settings", "spec-flow", "project-page", "smoke", "walkthrough"] as const;
+const WORKSPACE = ["workspace", "docs", "files", "chat", "settings", "spec-flow", "project-page", "smoke", "walkthrough"] as const;
 /** A project (a "container" in code) and its pages. */
 const PROJECT = ["project-page", "spec-flow", "merge-queue", "workspace"] as const;
 /** The agent answering, in a chat or a project. */
@@ -193,7 +193,7 @@ export const RULES: readonly Rule[] = [
 		run: ["automations", ...PAGES],
 	},
 	{
-		why: "a prototype's page: present mode, timecoded comments and pins, Rounds, Changes, Refine and Implement, pins to items (A46, A47)",
+		why: "a prototype's page: its viewer, comments on a point or an area of a screen, Rounds, Refine and Implement, comments to items (A45–A47)",
 		paths: ["apps/web/src/routes/(app)/*/*/prototypes/**", "apps/web/src/lib/prototypes/**", "apps/api/src/v1/prototypes.ts", "packages/shared/src/contract/prototypes.ts"],
 		run: ["prototype-page", "prototype-project", "comments", ...PAGES],
 	},
@@ -270,9 +270,9 @@ export const RULES: readonly Rule[] = [
 	{ why: "the org's repositories and its GitHub link (Settings → Repos, GitHub)", paths: ["apps/web/src/lib/settings/sections/{repos,org-github}/**"], run: ["repos", "settings"] },
 	{ why: "the org's machines (Settings → Machines): the list, a machine's detail, adding one", paths: ["apps/web/src/lib/settings/sections/machines/**"], run: ["machines", "settings"] },
 	{
-		why: "Settings › Features (D5): calendar, insights, feedback and preview switched for the org or a project, and what off hides",
+		why: "Settings › Features (D5): insights, feedback, preview, research and photos switched for the org or a project, and what off hides",
 		paths: ["apps/web/src/lib/settings/sections/features/**", "apps/web/src/lib/features/**", "apps/api/src/v1/features.ts", "apps/api/src/lib/{features,feature-switch}.ts", "packages/shared/src/mod/features.ts"],
-		run: ["settings", "shell", "mods"],
+		run: ["settings", "shell", "mods", "photos"],
 	},
 	{
 		why: "the pinned page, history and the object links every app shares",
@@ -286,7 +286,6 @@ export const RULES: readonly Rule[] = [
 	},
 	{ why: "Files in the new shell (A1–A8)", paths: ["apps/web/src/routes/(app)/*/*/files/**"], run: ["files", ...PAGES] },
 	{ why: "Code (A20–A28): the code browser, a repository and its worktrees", paths: ["apps/web/src/routes/(app)/*/*/code/**"], run: ["project-page", ...PAGES] },
-	{ why: "the Canvas app (A50–A55)", paths: ["apps/web/src/routes/(app)/*/*/canvas/**"], run: ["canvas", "smoke"] },
 	{
 		why: "the Mods page, Make a mod, a mod's copy and its editor",
 		paths: ["apps/web/src/lib/mods/**", "packages/shared/src/mod/**", "mods/**", "apps/api/src/v1/{mods*,mod-*}.ts", "apps/api/src/lib/mods/**"],
@@ -295,24 +294,24 @@ export const RULES: readonly Rule[] = [
 	{
 		why: "features with no journey of their own (actions, insights, monitors, prototypes, apps, mods, the suite pages, feedback, crew, hosting)",
 		paths: [
-			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,calendar,messages,crew,feedback,inspect,integrations,running,everything,search,studio}/**",
+			"apps/web/src/lib/{actions,insights,monitors,prototypes,apps,mods,views,plan,messages,crew,feedback,inspect,integrations,running,everything,search}/**",
 			"packages/shared/ui/{actions,monitors,board,draft}/**",
 			"packages/shared/src/{mod,status,review}/**",
 			"packages/monitors/**",
 			"mods/**",
 			"apps/runner/src/review/**",
-			"apps/api/src/v1/{actions,insights,monitors*,mods*,mod-*,apps,app-*,feedback*,cycles,tasks,crew,screens,previews,public-hosting,incidents,status-*,investigations,integrations,subscriptions,calendar,admin-insights,conversation-agents}.ts",
+			"apps/api/src/v1/{actions,insights,monitors*,mods*,mod-*,apps,app-*,feedback*,cycles,tasks,crew,screens,previews,public-hosting,incidents,status-*,investigations,integrations,subscriptions,admin-insights,conversation-agents}.ts",
 			"apps/api/src/lib/{actions,apps,monitors,mods,goals,status,entities}/**",
 			"apps/runner/src/{actions,remote,windows,tests}/**",
 			"apps/runner/src/{monitors,prototypes,mods-*,previews,preview}.ts",
 		],
 		run: [...PAGES, "settings", "prototype-page", "prototype-project"],
 	},
-	{ why: "comments on blocks, in the spec and on a project's objects", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["canvas", "spec-flow", "comments"] },
+	{ why: "comments on blocks, in the spec and on a project's objects", paths: ["apps/web/src/lib/comments/**", "packages/shared/ui/comments/**", "apps/api/src/v1/comments.ts"], run: ["spec-flow", "comments"] },
 	{ why: "the project home", paths: ["apps/web/src/lib/project-home/**", "apps/api/src/v1/project-home.ts"], run: ["project-page"] },
 	{ why: "the composer, the chat it sends in, an item's conversation and Plan it", paths: ["apps/web/src/lib/composer/**", "apps/web/src/lib/chat-web/**", "apps/web/src/lib/items/{conversation*,item-work*,ItemConversation.svelte,work-api.ts}"], run: ["composer"] },
-	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "notes", "docs"] },
-	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "apps/web/src/lib/canvas/LinkDialog.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["canvas"] },
+	{ why: "two people changing the same file: merging and the conflict review", paths: ["apps/web/src/lib/conflicts/**", "packages/shared/ui/conflicts/**", "packages/shared/ui/conflicts.ts", "packages/shared/src/merge/**", "apps/api/src/{v1,lib}/conflicts.ts", "apps/runner/src/conflicts/**"], run: ["files", "docs"] },
+	{ why: "link blocks and the pages they show", paths: ["apps/web/src/lib/canvas/blocks/Link.svelte", "packages/shared/ui/canvas/LinkBlock.svelte", "apps/web/scripts/preview-fixture.ts"], run: ["docs"] },
 	{ why: "the merge queue: queuing from the sidebar's selection, and the server merging one project at a time", paths: ["apps/web/src/lib/workspace/selection.svelte.ts", "packages/shared/ui/work/QueueMergeDialog.svelte", "apps/web/src/lib/container/merge-queue.ts", "apps/api/src/lib/merge-queue/**", "apps/api/src/{v1,lib}/merge-queue.ts"], run: ["merge-queue", "spec-flow"] },
 	{ why: "acceptance criteria: how they are read, counted, shown and what holds the merge", paths: ["packages/shared/src/criteria.ts", "apps/api/src/lib/criteria.ts", "apps/web/src/lib/container/{CriteriaCard,CriteriaTiles,CriterionMarks,PlanTab}.svelte"], run: ["spec-flow", "merge-queue", "project-page"] },
 	{
@@ -331,9 +330,9 @@ export const RULES: readonly Rule[] = [
 		run: PROJECT,
 	},
 	{
-		why: "files beside the canvas and their previews",
+		why: "files and their previews",
 		paths: ["apps/web/src/lib/files/**", "apps/web/src/lib/uploads.ts", "packages/shared/ui/files/**", "packages/shared/ui/files.ts", "packages/shared/ui/canvas/File*.svelte", "apps/api/src/lib/{files,file-stream}.ts"],
-		run: ["files", "docs", "canvas"],
+		run: ["files", "docs"],
 	},
 	{
 		why: "the chat and the agent",
@@ -361,17 +360,17 @@ export const RULES: readonly Rule[] = [
 	},
 	{
 		why: "notes and the block editor",
-		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "apps/web/src/lib/canvas/note-dnd.ts", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
-		run: ["notes", "canvas", "docs", "spec-flow"],
+		paths: ["apps/web/src/lib/editor/**", "apps/web/src/lib/canvas/blocks/Note.svelte", "packages/shared/ui/canvas/{Note*,Reference*,Highlight*}.svelte", "packages/shared/src/doc/**"],
+		run: ["docs", "spec-flow"],
 	},
-	{ why: "the canvas", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts", "packages/shared/src/canvas/**", "apps/web/src/lib/state/offline-edits.ts"], run: ["canvas", "notes", "workspace", "spec-flow", "project-page"] },
+	{ why: "the canvas document: the blocks docs, prototypes and stats are kept in", paths: ["apps/web/src/lib/canvas/**", "packages/shared/ui/canvas/**", "packages/shared/ui/canvas.ts", "packages/shared/src/canvas/**", "apps/web/src/lib/state/offline-edits.ts"], run: ["docs", "workspace", "spec-flow", "project-page"] },
 	{
 		why: "workspace settings",
 		paths: ["apps/web/src/lib/settings/**", "packages/shared/ui/settings/**", "packages/shared/ui/settings.ts", "apps/runner/src/usage.ts", "apps/web/src/lib/state/{preferences,appearance}.svelte.ts"],
 		run: ["settings", "auth"],
 	},
 	{ why: "the vault: secrets the runner keeps and the browser seals", paths: ["apps/api/src/{lib,v1}/vault*.ts", "apps/runner/src/vault/**", "apps/web/src/lib/vault.ts"], run: ["vault-vector", "settings", "chat"] },
-	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/{workspace,sync,doc}/**"], run: ["workspace", "files", "canvas", "notes", "docs"] },
+	{ why: "the runner's workspace homes, sync and transfer", paths: ["apps/runner/src/{workspace,sync,doc}/**"], run: ["workspace", "files", "docs"] },
 	{
 		why: "the old workspace addresses (redirects only), the workspace state, the palette, links and what is left of the API and runner",
 		paths: [

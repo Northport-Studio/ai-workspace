@@ -1,11 +1,15 @@
 <script lang="ts">
-	/* Fixtures for the Prototypes app (A44, A45): the list of a project's prototypes, and the player with its timeline. */
+	/* Fixtures for the Prototypes app (A44, A45): the list of a project's prototypes, and a prototype's viewer. */
 	import { untrack } from "svelte";
 	import { PROTO_SCHEMA, type PrototypeManifestV2 } from "@yard/shared/objects";
-	import Player from "#lib/prototypes/Player.svelte";
+	import { CommentComposer } from "@yard/shared/ui";
+	import ItemStrip from "#lib/prototypes/ItemStrip.svelte";
 	import PrototypesList from "#lib/prototypes/PrototypesList.svelte";
-	import Timeline from "#lib/prototypes/Timeline.svelte";
-	import { PlayerState, type ClipMedia, type MediaSource } from "#lib/prototypes/player.svelte.ts";
+	import Stage from "#lib/prototypes/Stage.svelte";
+	import StageBar from "#lib/prototypes/StageBar.svelte";
+	import { notesOf } from "#lib/prototypes/proto-review.svelte.ts";
+	import type { StageArea } from "#lib/prototypes/stage-view.svelte.ts";
+	import { clipName, ViewerState } from "#lib/prototypes/viewer.svelte.ts";
 	import type { PrototypeRow } from "#lib/prototypes/prototypes-list.svelte.ts";
 
 	let { view = "list" }: { view?: string } = $props();
@@ -16,71 +20,64 @@
 
 	const DAY = 86_400_000;
 	const now = Date.parse("2026-12-30T12:00:00Z");
-	// tokens-allow: fixture screenshot colours
+	const row = (r: Partial<PrototypeRow> & Pick<PrototypeRow, "key" | "title">): PrototypeRow => ({ id: r.key, path: `.yard/prototypes/${r.key}.yproto`, image: null, meta: "", state: null, madeBy: null, updatedAt: null, archived: false, broken: null, ...r });
 	const rows: PrototypeRow[] = [
-		{ key: "onboarding", id: "obj_1", title: "Onboarding", source: "bundle", image: shot("Welcome", "#f4f1ea", "#2b2a27"), meta: "Round 3 · 5 screens · 0:42", madeBy: "SHED-41", updatedAt: new Date(now - 2 * 3600_000).toISOString(), archived: false, broken: null }, // tokens-allow: fixture screenshot colours
-		{ key: "pricing", id: "obj_2", title: "Pricing page", source: "bundle", image: shot("Plans", "#1d2633", "#e8eef7"), meta: "Round 2 · 3 screens · 0:18", madeBy: "SHED-38", updatedAt: new Date(now - DAY).toISOString(), archived: false, broken: null }, // tokens-allow: fixture screenshot colours
-		{ key: "blk_92", id: "blk_92", title: "Checkout flow", source: "canvas", image: shot("Pay", "#eaf3ee", "#1f3a2c"), meta: "Round 4", madeBy: null, updatedAt: null, archived: false, broken: null }, // tokens-allow: fixture screenshot colours
-		{ key: "settings", id: "obj_3", title: "Settings, phone", source: "bundle", image: null, meta: "Round 1 · 2 screens", madeBy: "SHED-12", updatedAt: new Date(now - 9 * DAY).toISOString(), archived: false, broken: null }, // tokens-allow: fixture screenshot colours
-		{ key: "search", id: "obj_4", title: "Search results", source: "bundle", image: null, meta: "", madeBy: null, updatedAt: new Date(now - 3 * DAY).toISOString(), archived: false, broken: "prototype.json: rounds is missing" },
+		row({ key: "onboarding", title: "Onboarding", image: shot("Welcome", "#f4f1ea", "#2b2a27"), meta: "3 rounds · 5 screens", state: { label: "2 open comments", tone: "warning" }, madeBy: "SHED-41", updatedAt: new Date(now - 2 * 3600_000).toISOString() }), // tokens-allow: fixture screenshot colours
+		row({ key: "pricing", title: "Pricing page", image: shot("Plans", "#1d2633", "#e8eef7"), meta: "2 rounds · 3 screens", state: { label: "In review", tone: "info" }, madeBy: "SHED-38", updatedAt: new Date(now - DAY).toISOString() }), // tokens-allow: fixture screenshot colours
+		row({ key: "settings", title: "Settings on a phone", meta: "1 round · 0 screens", state: { label: "No screens yet", tone: "outline" }, updatedAt: new Date(now - 2 * DAY).toISOString() }),
+		row({ key: "search", title: "Search results", state: { label: "Cannot be read", tone: "danger" }, updatedAt: new Date(now - 3 * DAY).toISOString(), broken: "prototype.json: rounds is missing" }),
 	];
 
-	const manifest: PrototypeManifestV2 = {
-		schema: PROTO_SCHEMA,
-		title: "Onboarding",
-		sources: { files: [], urls: [], blocks: [] },
-		rounds: [
-			{
-				round: 3,
-				tracks: [
-					{
-						id: "screen",
-						kind: "screen",
-						clips: [
-							{ id: "welcome", kind: "image", src: "welcome.png", name: "Welcome", startMs: 0, durationMs: 8000 },
-							{ id: "account", kind: "image", src: "account.png", name: "Make an account", startMs: 8000, durationMs: 10_000 },
-							{ id: "team", kind: "image", src: "team.png", name: "Invite the team", startMs: 18_000, durationMs: 9000 },
-							{ id: "project", kind: "image", src: "project.png", name: "First project", startMs: 27_000, durationMs: 9000 },
-							{ id: "done", kind: "image", src: "done.png", name: "Done", startMs: 36_000, durationMs: 6000 },
-						],
-					},
-					{ id: "voice", kind: "voice", clips: [{ id: "vo1", kind: "audio", src: "vo1.mp3", name: "Intro", startMs: 1000, durationMs: 6000, transcript: "Welcome to Yard. Let's set up your first project." }, { id: "vo2", kind: "audio", src: "vo2.mp3", name: "Team", startMs: 18_500, durationMs: 7000, transcript: "Invite the people you work with." }] },
-					{ id: "music", kind: "music", clips: [{ id: "bed", kind: "audio", src: "bed.mp3", name: "Music bed", startMs: 0, durationMs: 42_000 }] },
-				],
-			},
-		],
-	};
+	const NAMES: Record<string, string> = { welcome: "Welcome", account: "Make an account", team: "Invite the team", project: "First project", done: "Done" };
+	const round = (n: number) => ({ round: n, tracks: [{ id: "screen", kind: "screen" as const, clips: Object.entries(NAMES).map(([id, name], i) => ({ id, kind: "image" as const, src: `r${n}/${id}.png`, name, startMs: i * 5000, durationMs: 5000 })) }] });
+	const manifest: PrototypeManifestV2 = { schema: PROTO_SCHEMA, title: "Onboarding", sources: { files: [], urls: [], blocks: [] }, rounds: [round(2), round(3)] };
 	// tokens-allow: fixture screenshot colours
 	const colours: Record<string, [string, string]> = { welcome: ["#f4f1ea", "#2b2a27"], account: ["#eef2fb", "#1d2b4a"], team: ["#f6eef4", "#3d1f35"], project: ["#eaf3ee", "#1f3a2c"], done: ["#fdf4e3", "#4a3410"] };
-	const media: Record<string, ClipMedia> = {};
-	for (const clip of manifest.rounds[0]!.tracks[0]!.clips) media[clip.id] = { url: shot(clip.name ?? clip.id, ...colours[clip.id]!), html: null, phone: null, error: null };
-	const source: MediaSource = { load: async (clip) => media[clip.id] ?? { url: null, html: null, phone: null, error: null } };
+	const viewer = new ViewerState(() => ({ load: async (clip) => ({ url: shot(clipName(clip), ...colours[clip.id]!), html: null, phone: null, error: null }) }));
+	viewer.open(manifest);
 
-	const player = new PlayerState(() => source);
-	const selected = untrack(() => view === "selected");
-	player.open(manifest, null);
-	player.seek(selected ? 20_500 : 12_000);
-	if (selected) player.selected = "vo2";
+	const thread = (id: string, body: string, area: StageArea) => ({ id, workspaceId: "prj_1", containerId: null, objectId: "obj_1", anchor: { kind: "frame" as const, frameId: "welcome", round: 3, ...area }, resolved: false, resolvedBy: null, createdAt: `2026-12-30T09:0${id}:00Z`, comments: [{ id: `c${id}`, author: { id: "u1", name: "Ada Park" }, body, createdAt: "2026-12-30T09:00:00Z", editedAt: null, deleted: false, attachments: [] }], sent: null });
+	const notes = $derived(notesOf([thread("1", "Make this the only button on the screen.", { x: 0.06, y: 0.47, w: 0.18, h: 0.08 }), thread("2", "Too much text here.", { x: 0.6, y: 0.33 })], viewer.round));
+	const commenting = untrack(() => view === "commenting");
+	let pending = $state<StageArea | null>(commenting ? { x: 0.06, y: 0.24, w: 0.42, h: 0.07 } : null);
+	let draft = $state("Could this be shorter?");
 </script>
 
 {#if view === "list" || view === "empty"}
-	<div class="frame">
+	<div class="list">
 		<PrototypesList rows={view === "empty" ? [] : rows} href={(r) => `#${r.key}`} {now} />
 	</div>
 {:else}
-	<div class="frame stack">
-		<Player screen={player.screen} screens={player.screens} playing={player.playingClips} media={{ ...media, ...player.media }} t={player.t} duration={player.duration} paused={!player.playing} ontoggle={() => player.toggle()} onseek={(ms) => player.seek(ms)} onnext={() => player.next()} onprev={() => player.prev()} />
-		<div class="p-card"><Timeline tracks={player.tracks} duration={player.duration} t={player.t} selected={player.selected} onseek={(ms) => player.seek(ms)} onselect={(id) => (player.selected = id)} /></div>
+	<div class="viewer">
+		<Stage shown={viewer.shown} view={viewer.view} waiting={viewer.waiting} {commenting} pins={notes.filter((n) => n.itemId === viewer.shown?.id)} focused={commenting ? null : "1"} pending={viewer.shown?.id === "welcome" ? pending : null} onplace={(area) => (pending = area)}>
+			{#snippet composer()}<CommentComposer {draft} placeholder="What about it?" ondraft={(t) => (draft = t)} onsend={() => (pending = null)} oncancel={() => (pending = null)} />{/snippet}
+		</Stage>
+		<StageBar
+			name={viewer.item ? clipName(viewer.item) : ""}
+			index={viewer.index}
+			count={viewer.items.length}
+			percent={viewer.view.percent}
+			{commenting}
+			onstep={(by) => viewer.step(by)}
+			oncomment={() => {}}
+			onlive={() => {}}
+			onphone={() => {}}
+			onzoom={(d) => viewer.view.zoomBy(d > 0 ? 1.25 : 0.8)}
+			onactual={() => viewer.view.zoomTo(1)}
+			onfit={() => viewer.view.fit()}
+			onfullscreen={() => {}}
+		/>
+		<ItemStrip items={viewer.items} current={viewer.item?.id ?? null} thumb={(c) => viewer.thumb(c)} comments={{ welcome: 2 }} onpick={(id) => viewer.select(id)} />
 	</div>
 {/if}
 
 <style>
-	.frame {
-		padding: 16px;
+	.list {
+		padding: 20px;
 	}
-	.stack {
+	.viewer {
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		height: 620px;
 	}
 </style>

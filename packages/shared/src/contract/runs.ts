@@ -20,6 +20,10 @@ export const RunDiagnosis = z
 	.meta({ id: "RunDiagnosis" });
 export type RunDiagnosis = z.infer<typeof RunDiagnosis>;
 
+/** What a run works for: an item (its `key`), or the doc its chat was started from. */
+export const RunAbout = z.object({ kind: z.enum(["item", "doc"]), id: z.string(), key: z.string().nullable(), title: z.string() }).meta({ id: "RunAbout" });
+export type RunAbout = z.infer<typeof RunAbout>;
+
 export const Run = z
 	.object({
 		id: z.string(),
@@ -31,9 +35,15 @@ export const Run = z
 		sourceId: z.string(),
 		projectId: z.string().nullable(),
 		itemId: z.string().nullable(),
+		/** The chat an agent's run is a turn of; null for the other kinds. */
+		chatId: z.string().nullable(),
+		/** What it is attached to, besides its project; null for nothing. */
+		about: RunAbout.nullable(),
 		title: z.string(),
 		status: RunStatus,
 		agentAccountId: z.string().nullable(),
+		/** Whose agent ran it (`claude`, `codex`, …): its mark in a list. Null for the other kinds, or an account since removed. */
+		agentProvider: z.string().nullable(),
 		startedBy: z.string().nullable(),
 		machineId: z.string().nullable(),
 		location: z.enum(["local", "remote", "web"]).nullable(),
@@ -85,7 +95,13 @@ export const RunTotals = z
 	.meta({ id: "RunTotals" });
 export type RunTotals = z.infer<typeof RunTotals>;
 
-/** The KPIs of a period and of the period of the same length just before it. */
+const RunSeries = z.array(z.object({ day: z.string(), runs: z.number().int(), failed: z.number().int() }));
+
+/** One kind's part of `RunKpis`. */
+export const RunKindKpis = z.object({ kind: RunKind, current: RunTotals, previous: RunTotals, series: RunSeries }).meta({ id: "RunKindKpis" });
+export type RunKindKpis = z.infer<typeof RunKindKpis>;
+
+/** The KPIs of a period and of the period of the same length just before it, together and for each kind with runs in them. */
 export const RunKpis = z
 	.object({
 		since: z.string(),
@@ -93,7 +109,9 @@ export const RunKpis = z
 		current: RunTotals,
 		previous: RunTotals,
 		/** One point per day of the period: runs, failures. */
-		series: z.array(z.object({ day: z.string(), runs: z.number().int(), failed: z.number().int() })),
+		series: RunSeries,
+		/** The same for each kind that ran in either period. */
+		kinds: z.array(RunKindKpis),
 	})
 	.meta({ id: "RunKpis" });
 export type RunKpis = z.infer<typeof RunKpis>;

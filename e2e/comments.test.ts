@@ -42,7 +42,7 @@ async function docComments(page: Page): Promise<Locator> {
 beforeAll(async () => {
 	e2e = await startE2E();
 	project = await seededProject(e2e);
-	const context = await e2e.context("alex", undefined, { docs: true });
+	const context = await e2e.context("alex");
 	alex = await context.newPage();
 }, 180_000);
 
@@ -92,6 +92,7 @@ describe("comments", () => {
 			await row.click();
 
 			const inspector = alex.locator("[data-files-inspector]");
+			if (!(await inspector.count())) await alex.locator("[data-files-inspector-toggle]").click();
 			await inspector.waitFor(T);
 			// The file's object is made the first time its comments are asked for; the box is there once it is.
 			const view = inspector.locator("[data-files-comments] [data-object-comments]");

@@ -55,7 +55,7 @@
   border-bottom: 1px solid var(--line); white-space: nowrap; background: var(--bg); position: sticky; top: 0; z-index: 1; user-select: none; }
 .p-table th[data-sort] { cursor: default; }
 .p-table th[data-sort]:hover { color: var(--text); background: color-mix(in srgb, var(--bg) 94%, var(--text)); }
-.p-table th .p-sort { width: 12px; height: 12px; color: var(--text-3); margin-left: 3px; vertical-align: -1px; visibility: hidden; }
+.p-table th .p-sort { display: inline-block; width: 12px; height: 12px; color: var(--text-3); margin-left: 3px; vertical-align: -1px; visibility: hidden; }
 .p-table th[aria-sort] { color: var(--text); }
 .p-table th[aria-sort] .p-sort { visibility: visible; color: var(--text-2); }
 .p-table th[aria-sort="descending"] .p-sort { transform: rotate(180deg); }

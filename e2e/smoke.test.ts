@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { type E2E, startE2E } from "./harness.ts";
-import { openCanvas } from "./helpers.ts";
 
 let e2e: E2E;
 beforeAll(async () => {
@@ -13,9 +12,10 @@ test("the stack boots: the seeded workspace opens for a signed-in person and the
 	await home.waitForSelector("[data-bid='scene-container']");
 	expect(await home.title()).toContain("Yard");
 
-	// The old canvas address redirects to the project's Canvas app (A77), which draws the seeded blocks.
-	const page = await openCanvas(e2e, "alex");
-	expect(await page.locator("[data-bid]").count()).toBeGreaterThan(3);
+	// The address of the canvas, which was removed, goes to the project's home.
+	const page = await e2e.open("alex", "/:org/w/:workspace/canvases/main");
+	await page.waitForURL(/\/[A-Z][A-Z0-9]+$/);
+	await page.locator("[data-mount='main']").waitFor();
 
 	// Someone signed out is sent to sign in, not shown an empty shell.
 	const anon = await e2e.open(null, "/:org/all");

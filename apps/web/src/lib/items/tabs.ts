@@ -4,7 +4,7 @@
  */
 import type { IconName } from "@yard/shared/ui";
 
-export const ITEM_TABS = ["conversation", "plan", "changes", "outputs", "preview", "terminals", "runs", "canvas", "more"] as const;
+export const ITEM_TABS = ["conversation", "plan", "changes", "outputs", "preview", "terminals", "runs", "more"] as const;
 export type ItemTab = (typeof ITEM_TABS)[number];
 
 export const MORE_TABS = ["context", "files", "screens", "children", "crew", "mods"] as const;
@@ -18,7 +18,6 @@ export const TAB_LABELS: Record<ItemTab, { label: string; icon: IconName }> = {
 	preview: { label: "Preview", icon: "app-window" },
 	terminals: { label: "Terminals", icon: "square-terminal" },
 	runs: { label: "Runs", icon: "play" },
-	canvas: { label: "Canvas", icon: "layout-dashboard" },
 	more: { label: "More", icon: "ellipsis" },
 };
 
@@ -31,9 +30,30 @@ export const MORE_LABELS: Record<MoreTab, { label: string; icon: IconName }> = {
 	mods: { label: "Mods", icon: "puzzle" },
 };
 
-/** The tabs the item page shows: Preview only while the Preview feature is on (`shellParts(featuresOff).preview`). */
-export function shownTabs(parts: { preview: boolean } = { preview: true }): ItemTab[] {
-	return ITEM_TABS.filter((tab) => tab !== "preview" || parts.preview);
+/** What decides the tabs an item shows. */
+export interface TabParts {
+	/** The Preview feature is on (`shellParts(featuresOff).preview`). */
+	preview?: boolean;
+	/** It has a box: before that there is nothing to change, run or open a terminal in. */
+	box?: boolean;
+	/** The list's side view: the essentials; the rest is on the full page. */
+	split?: boolean;
+	/** It made something to look at. */
+	outputs?: boolean;
+	/** The tab shown, which always has its place. */
+	current?: ItemTab;
+}
+
+const NEEDS_BOX: ReadonlySet<ItemTab> = new Set(["changes", "outputs", "preview", "terminals"]);
+
+/** The tabs on the strip. Runs has an address but nothing to show yet, so it is not offered. */
+export function shownTabs({ preview = true, box = true, split = false, outputs = false, current }: TabParts = {}): ItemTab[] {
+	return ITEM_TABS.filter((tab) => {
+		if (tab === "preview" && !preview) return false;
+		if (tab === current || tab === "conversation" || tab === "plan") return true;
+		if (tab === "runs" || (!box && NEEDS_BOX.has(tab))) return false;
+		return !split || tab === "changes" || (tab === "outputs" && outputs);
+	});
 }
 
 /** The tab an address asks for: `?tab=changes`, a More tab (`?tab=context`), or a mod's (`?tab=mod:<key>`). */

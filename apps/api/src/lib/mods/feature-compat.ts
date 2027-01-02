@@ -1,5 +1,5 @@
 /**
- * The old mods of the switchable core features (spec D5: calendar, insights, feedback, preview), for clients from
+ * The old mods of the switchable core features (spec D5: insights, feedback, preview), for clients from
  * before (the `yard` CLI ≤ 0.73 and its `yard mod on|off|show`). They have no mod here any more: migration 0178 copied
  * their installs to `feature_switch`, and this keeps writes and reads made under the old ids going there too, so a
  * switch made the old way still works and nothing is written to `mod_install` again.
@@ -11,7 +11,7 @@
  */
 import { and, eq, inArray } from "drizzle-orm";
 import type { ModDetail } from "@yard/shared/contract";
-import { FEATURE_DEFS, isFeature, type FeatureKey } from "@yard/shared/mod";
+import { FEATURE_DEFS, isCoreFeatureMod, isFeature, type FeatureKey } from "@yard/shared/mod";
 import type { Db } from "../../db/client.ts";
 import { featureSwitch } from "../../db/schema/index.ts";
 import { featureStates, setFeature } from "../feature-switch.ts";
@@ -24,7 +24,7 @@ export interface CompatPlace {
 }
 
 /** A switchable feature named by its old mod id; null for any other id. */
-export const featureOfModId = (id: string): FeatureKey | null => (isFeature(id) ? id : null);
+export const featureOfModId = (id: string): FeatureKey | null => (isCoreFeatureMod(id) && isFeature(id) ? id : null);
 
 /** Turns the feature on or off where the old mod switch said. */
 export async function setFeatureAsMod(db: Db, place: CompatPlace, feature: FeatureKey, scope: "org" | "workspace" | "project" | "user", enabled: boolean): Promise<void> {

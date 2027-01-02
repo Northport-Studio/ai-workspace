@@ -10,6 +10,7 @@
  */
 import * as Y from "yjs";
 import { newId } from "../ids.ts";
+import { bundlePathOf } from "../objects/bundle.ts";
 import { foldAccents, slugify } from "../slug.ts";
 import { blockTitle, DocMeta, FolderPath, pageFragmentName, type Block } from "./model.ts";
 import { blocksMap, getBlock, readBlocks, readSettings } from "./ops.ts";
@@ -311,4 +312,34 @@ export function docSlugs(docs: readonly DocMeta[]): Map<string, string> {
 		out.set(meta.id, slug);
 	}
 	return out;
+}
+
+/**
+ * Layout v2: the bundle folder per doc (`.yard/docs/launch-plan.ydoc`), the slug of its title, `-2`, `-3` on a clash.
+ * A doc that has one already (`known`) keeps it, so a rename never moves its folder.
+ */
+export function docBundles(docs: readonly DocMeta[], known: ReadonlyMap<string, string> = new Map()): Map<string, string> {
+	const out = new Map<string, string>();
+	const used = new Set<string>();
+	for (const meta of docs) {
+		const bundle = known.get(meta.id);
+		if (!bundle || used.has(bundle)) continue;
+		out.set(meta.id, bundle);
+		used.add(bundle);
+	}
+	for (const meta of docs) {
+		if (out.has(meta.id)) continue;
+		const base = docFileSlug(meta.title || "untitled");
+		let bundle = bundlePathOf("doc", base);
+		for (let n = 2; used.has(bundle); n++) bundle = bundlePathOf("doc", `${base}-${n}`);
+		used.add(bundle);
+		out.set(meta.id, bundle);
+	}
+	return out;
+}
+
+/** The file each doc is kept in: `docs/<prefix>-<slug>.md` on layout v1, its bundle's `index.md` on v2. */
+export function docFilePaths(docs: readonly DocMeta[], layout: 1 | 2, known?: ReadonlyMap<string, string>): Map<string, string> {
+	if (layout === 2) return new Map([...docBundles(docs, known)].map(([id, bundle]) => [id, `${bundle}/index.md`]));
+	return new Map([...docSlugs(docs)].map(([id, slug]) => [id, `docs/${slug}.md`]));
 }

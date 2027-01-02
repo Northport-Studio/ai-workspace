@@ -16,7 +16,7 @@ const list = createRoute({
 	method: "get",
 	path: "/orgs/{org}/features",
 	tags,
-	summary: "Settings › Features: calendar, insights, feedback and preview, on or off for the org and (with `project`) for one project. The project's switch wins over the org's; no switch is on",
+	summary: "Settings › Features: insights, feedback, preview, research and photos, on or off for the org and (with `project`) for one project. The project's switch wins over the org's; no switch is on, except photos, which is off unless the project has some",
 	request: { params: OrgParam, query: z.object({ project: z.string().optional() }) },
 	responses: { 200: jsonRes(FeatureStateList), ...errorResponses },
 });
@@ -34,7 +34,7 @@ const put = createRoute({
 export function registerFeatureRoutes(v1: App, deps: AppDeps): void {
 	// `enabled` is the org's and project's answer; the caller's own switch comes apart as `user`.
 	const states = async (orgId: string, project: string | null, userId: string) => ({
-		features: (await featureStates(deps.db, { orgId, workspaceId: project, userId })).map((s) => ({ key: s.key, enabled: s.project ?? s.org, org: s.org, project: s.project, user: s.user, name: FEATURE_DEFS[s.key].name, description: FEATURE_DEFS[s.key].description })),
+		features: (await featureStates(deps.db, { orgId, workspaceId: project, userId })).map((s) => ({ key: s.key, enabled: s.on, org: s.org, project: s.project, user: s.user, name: FEATURE_DEFS[s.key].name, description: FEATURE_DEFS[s.key].description })),
 	});
 	const projectIn = async (c: Parameters<typeof requireWorkspace>[0], orgId: string, project: string, need: "view" | "own") => {
 		const ws = await requireWorkspace(c, project, need);

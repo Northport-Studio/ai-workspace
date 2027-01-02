@@ -8,7 +8,7 @@ import { SCRATCH_DIR } from "@yard/shared";
 import { BlockPath, specImages } from "@yard/shared/canvas";
 import type { ProjectPlan, WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxSpec } from "../box/driver.ts";
-import { safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
+import { moveDir, safeList, safeRead, safeReadText, safeWrite } from "../fs/safe.ts";
 import { archivedDir, containerDir, isValidRepoSlug, repoDir, worktreeDir } from "../fs/layout.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
 import { assertEntryUnderRoot } from "../fs/jail.ts";
@@ -191,9 +191,9 @@ export async function closeContainer(deps: ContainerDeps, account: WorkspaceAcco
 	// A leftover from an earlier close under the same name goes to trash rather than being merged into.
 	if (existsSync(target)) {
 		mkdirSync(deps.trashDir, { recursive: true });
-		renameSync(target, join(deps.trashDir, `${account.user}-${input.slug}-${Date.now()}`));
+		await moveDir(target, join(deps.trashDir, `${account.user}-${input.slug}-${Date.now()}`));
 	}
-	renameSync(dir, target);
+	await moveDir(dir, target);
 }
 
 /**
@@ -211,12 +211,12 @@ export async function reopenContainer(deps: Pick<ContainerDeps, "boxes" | "gitOp
 	if (existsSync(dir) && existsSync(from)) {
 		mkdirSync(deps.trashDir, { recursive: true });
 		const stray = join(deps.trashDir, `${account.user}-${input.slug}-reopened-${Date.now()}`);
-		renameSync(dir, stray);
+		await moveDir(dir, stray);
 		log.warn("container_reopen_stray_dir", { workspaceId: account.workspaceId, container: input.slug, movedTo: stray });
 	}
 	if (!existsSync(dir)) {
 		if (!existsSync(from)) throw new RpcError("not_found", "This container's files are no longer in the archive.");
-		renameSync(from, dir);
+		await moveDir(from, dir);
 	}
 	const owner = deps.owner(account);
 	giveBack(dir, owner, chown);
@@ -252,6 +252,6 @@ export async function removeContainer(
 	for (const [at, tag] of [[dir, ""], [archivedDir(account, input.slug), "-archived"]] as const) {
 		if (!existsSync(at)) continue;
 		mkdirSync(deps.trashDir, { recursive: true });
-		renameSync(at, join(deps.trashDir, `${account.user}-${input.slug}${tag}-${Date.now()}`));
+		await moveDir(at, join(deps.trashDir, `${account.user}-${input.slug}${tag}-${Date.now()}`));
 	}
 }

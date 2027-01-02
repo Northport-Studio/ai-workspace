@@ -5,7 +5,7 @@ description: What goes into an agent's context when you send a message in Yard, 
 section: How-to
 group: Work together
 order: 22
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/api/src/lib/chat/prompt.ts
   - apps/api/src/lib/chat/engine.ts
@@ -24,7 +24,7 @@ When you send a message, Yard gives the agent a set of instructions and files. T
 
 1. **Where it works.** Whether this is a project chat or an item, and how the folders are laid out: in a project, `canvas/`, `uploads/`, `sheets/` and `repos/`; in an item, `spec.md`, the item's context and its worktrees.
 2. **Repositories.** The project's repositories that are ready, or the item's worktrees and the repositories it may only read.
-3. **Where you are.** The page or canvas you sent the message from. Item chats and a block's own chat do not get this.
+3. **Where you are.** The page you sent the message from. Item chats and a block's own chat do not get this.
 4. **How to work.** Fixed instructions about Yard's tools and the machine the agent runs on. In a project chat this includes how to draw a view in a reply (see [Views in a chat](../mods/views.md#chat)).
 5. **Its role.** In a project with agents set up: the agent's name, its instructions and spec, the rule it works for, and the other agents. An agent's **Notes** are for people and are never sent. See [Agents](../features/agents.md#crew).
 6. **Ask before.** In an item, the list of things the agent must ask about first, and the actions and mods it may use.
@@ -43,7 +43,6 @@ Yard can work out how big the context of a message is before you send it: about 
 
 If you send a message without selecting anything:
 
-- On a canvas, no block is given. The agent is told to open `canvas/` if your message is about something on it.
 - In an item, your account setting decides. **The whole project** lists everything linked to the item. **Only the spec and what I select** gives only the spec. See [Account preferences](../features/account-preferences.md#default-context).
 
 > **Note**

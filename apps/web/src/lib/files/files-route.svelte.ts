@@ -8,18 +8,21 @@ import { BUNDLE_KINDS, kindOfBundleName } from "@yard/shared/objects";
 import { ConflictsState } from "#lib/conflicts/conflicts.svelte.ts";
 import { ConflictReview } from "#lib/conflicts/review.svelte.ts";
 import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import { filesApi } from "./client.ts";
+import { ancestorsOf } from "./columns.svelte.ts";
+import { findApi } from "./find.svelte.ts";
 import type { FolderState, Notice } from "./folder.svelte.ts";
 import { conflictRows } from "./landing.ts";
-import type { FolderRow } from "./listing.ts";
+import { type FolderRow, viewHref } from "./listing.ts";
+import { parentOf } from "./rename.ts";
 import type { FilesViewState } from "./view-mode.svelte.ts";
 
 /** The app that makes and opens each kind of Yard object. */
-export const APP_OF: Record<string, string> = { item: "items", doc: "docs", proto: "prototypes", canvas: "canvas", flow: "automations", app: "apps", album: "photos" };
+export const APP_OF: Record<string, string> = { item: "items", doc: "docs", proto: "prototypes", flow: "automations", app: "apps", album: "photos" };
 
-export const SIDE_TITLES = { history: "History", trash: "Trash", conflicts: "Conflicts", recent: "Recent", starred: "Starred", tray: "Tray" } as const;
 
-/** A folder opens in place (`href`), a Yard object's bundle on its own page (by its kind's app), a file nowhere (the inspector shows it). */
+/** A folder opens in place (`href`), a Yard object's bundle on its own page (by its kind's app), a file full width. */
 export function rowLink(row: FolderRow, slug: string, scope: string, href: (path: string) => string): string | null {
 	if (row.bundle) {
 		const kind = kindOfBundleName(row.name);
@@ -27,20 +30,66 @@ export function rowLink(row: FolderRow, slug: string, scope: string, href: (path
 		const stem = kind ? row.name.slice(0, -BUNDLE_KINDS[kind].suffix.length) : row.name;
 		return app ? `/${slug}/${scope}/${app}/${encodeURIComponent(stem)}` : null;
 	}
-	return row.dir ? href(row.path) : null;
+	return row.dir ? href(row.path) : viewHref(href(row.path));
 }
 
-/** The links an all-hidden top of a project offers (the list's hint). */
-export function filesHint(slug: string, scope: string) {
-	return {
-		links: [
-			{ label: "Docs", href: `/${slug}/${scope}/docs` },
-			{ label: "Prototypes", href: `/${slug}/${scope}/prototypes` },
-			{ label: "Items", href: `/${slug}/${scope}/items` },
-			{ label: "Automations", href: `/${slug}/${scope}/automations` },
-			{ label: "Repos", href: `/${slug}/${scope}/settings/repos` },
-		],
-	};
+/** Where each folder was scrolled to, for as long as the tab is open: going back to one shows it as it was left. */
+export const scrolledTo = {
+	get: (project: string, path: string): number => recall<number>(`files:top:${project}:${path}`) ?? 0,
+	set: (project: string, path: string, top: number): void => void remember(`files:top:${project}:${path}`, top),
+};
+
+/** Move to…: the folders of the project to pick from, by what is typed. */
+export class MoveTo {
+	paths = $state.raw<readonly string[]>([]);
+	query = $state("");
+	loading = $state(false);
+	#folders = $state.raw<readonly string[]>([]);
+
+	constructor(
+		private readonly project: () => string | null,
+		/** The folders the page has read: a new, empty one is in no list of files. */
+		private readonly known: () => readonly string[],
+		/** A folder things are not moved into: Yard's own, an item's. */
+		private readonly barred: (path: string) => boolean,
+		private readonly files: (project: string) => Promise<{ files: string[] }> = (project) => findApi.files(project, { scope: "workspace" }),
+	) {}
+
+	get open(): boolean {
+		return this.paths.length > 0;
+	}
+
+	/** The folders that match, the top of the project first. */
+	readonly choices: string[] = $derived.by(() => {
+		const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
+		const all = new Set(["", ...this.known(), ...this.#folders]);
+		const from = new Set(this.paths.map(parentOf));
+		return [...all]
+			.filter((path) => !(from.size === 1 && from.has(path)) && !this.paths.some((p) => path === p || path.startsWith(`${p}/`)) && !this.barred(path))
+			.filter((path) => words.every((w) => (path || "top of the project").toLowerCase().includes(w)))
+			.sort((a, b) => a.split("/").length - b.split("/").length || a.localeCompare(b))
+			.slice(0, 60);
+	});
+
+	async ask(paths: readonly string[]): Promise<void> {
+		const project = this.project();
+		if (!project || !paths.length) return;
+		this.paths = [...paths];
+		this.query = "";
+		this.loading = true;
+		try {
+			const { files } = await this.files(project);
+			this.#folders = [...new Set(files.flatMap((file) => ancestorsOf(file)))];
+		} catch {
+			// The folders read so far are still offered.
+		} finally {
+			this.loading = false;
+		}
+	}
+
+	close(): void {
+		this.paths = [];
+	}
 }
 
 export async function copyPath(path: string, notify: Notice): Promise<void> {

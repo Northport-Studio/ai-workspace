@@ -8,7 +8,7 @@ import { ensureDir, type Owner, statPath, writeFile } from "../fs/ops.ts";
 import { safeRead } from "../fs/safe.ts";
 import { RpcError } from "../rpc.ts";
 import { bundleInfo } from "./read.ts";
-import { bundleFile, bundleOf, entryType, existingBundle, isReadOnly, managedHere, parseByFormat, requireV2, validateFile } from "./validate.ts";
+import { bundleFile, bundleOf, entryType, existingBundle, isReadOnly, managedHere, parseByFormat, validateFile } from "./validate.ts";
 
 export type WriteResult = { ok: true; size: number; mtimeMs: number } | { ok: false; reason: "invalid" | "conflict"; errors: { path: string; message: string }[]; mtimeMs: number | null };
 
@@ -77,8 +77,8 @@ function newIdentity(kind: BundleKind, stem: string, title: string, madeBy: Obje
 
 /** A new bundle: its folder and identity file, under a free name (`-2`, `-3`, … on a clash). */
 export function createBundle(home: string, owner: Owner, p: { kind: BundleKind; title: string; stem?: string; madeBy?: ObjectOrigin; identity?: Record<string, unknown> }): BundleInfo {
-	requireV2(home);
 	managedHere(p.kind);
+	if (p.kind === "flow") throw new RpcError("managed_elsewhere", "an automation is made by its own view");
 	const base = p.stem ?? bundleStemFromTitle(p.title).slice(0, p.kind === "app" ? 28 : 90).replace(/-+$/, "");
 	if (!isValidBundleStem(base)) throw new RpcError("invalid_path", "not a bundle name");
 	let stem = base;

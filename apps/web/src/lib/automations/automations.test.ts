@@ -1,7 +1,9 @@
 // @ts-expect-error The web app's TypeScript program does not load bun's types; `bun test` provides this module.
 import { describe, expect, test } from "bun:test";
 import type { AutomationDetail, AutomationRun, AutomationSummary } from "@yard/shared/contract";
-import { AutomationsState, copyOf, durationText, hasTrigger, medianSeconds, postsTo, runBars, sortAutomations, type AutomationsClient } from "./automations.svelte.ts";
+import { steadyRows } from "./agent-work.svelte.ts";
+import { cronText } from "./cron-text.ts";
+import { AutomationsState, copyOf, durationText, hasTrigger, medianSeconds, postsTo, runBars, sortAutomations, standing, steadyOrder, type AutomationsClient } from "./automations.svelte.ts";
 
 const auto = (id: string, o: Partial<AutomationSummary> = {}): AutomationSummary =>
 	({
@@ -61,6 +63,45 @@ describe("automations list", () => {
 		const copy = copyOf(flow);
 		expect(copy).toMatchObject({ name: "digest-copy", title: "Digest copy" });
 		expect("legacy" in copy).toBe(false);
+	});
+});
+
+describe("cronText", () => {
+	test("plain words for common lines, the line itself for the rest, another time zone named", () => {
+		const say = (cron: string, zone = "Europe/Berlin") => cronText(cron, zone, "Europe/Berlin");
+		expect(say("0 8 * * *")).toBe("Every day at 08:00");
+		expect(say("0 8 * * *", "UTC")).toBe("Every day at 08:00 UTC");
+		expect(say("0 8 * * *", "America/New_York")).toBe("Every day at 08:00 (New York time)");
+		expect(say("30 9 * * 1-5")).toBe("Every weekday at 09:30");
+		expect(say("0 9,17 * * MON,FRI")).toBe("Every Monday and Friday at 09:00 and 17:00");
+		expect(say("0 9 * * 0,6")).toBe("Every weekend day at 09:00");
+		expect(say("0 0 1 * *")).toBe("Day 1 of every month at 00:00");
+		expect(say("*/15 * * * *", "UTC")).toBe("Every 15 minutes");
+		expect(say("5 * * * *")).toBe("Every hour at :05");
+		for (const odd of ["*/7 * * * *", "0 8 1 * 1", "0 8 * 6 *", "0 8-10 * * *", "0 8 * * 1#2"]) expect(say(odd)).toBe(odd);
+	});
+});
+
+describe("what a row says and where it stays", () => {
+	const auto = (over: Partial<AutomationSummary>): AutomationSummary => ({ id: "a", indexed: true, draft: false, problems: [], needs: [], lastError: null, bundleState: "written", steps: [], title: "A", nextRunAt: null, lastRunAt: null, ...over }) as AutomationSummary;
+
+	test("what is in its way, the worst first", () => {
+		expect(standing(auto({}))).toBeNull();
+		expect(standing(auto({ draft: true, problems: ["steps: Required"], needs: ["KEY"] }))).toEqual({ text: "flow.yaml: steps: Required", tone: "danger" });
+		expect(standing(auto({ needs: ["KEY"], lastError: "x" }))?.text).toBe("Needs KEY");
+		expect(standing(auto({ lastError: "Post: exited with 1" }))?.text).toBe("Last run failed: Post: exited with 1");
+		expect(standing(auto({ indexed: false }))?.tone).toBe("quiet");
+	});
+
+	test("a live change puts a new one in its place and moves nothing else", () => {
+		expect(steadyOrder([], [{ id: "a" }, { id: "b" }])).toEqual(["a", "b"]);
+		expect(steadyOrder(["b", "a", "gone"], [{ id: "a" }, { id: "new" }, { id: "b" }])).toEqual(["b", "a", "new"]);
+		expect(steadyOrder(["a"], [{ id: "first" }, { id: "a" }])).toEqual(["first", "a"]);
+		expect(sortAutomations([auto({ id: "x", nextRunAt: "2027-01-01T00:00:00Z" }), auto({ id: "d", draft: true })], "next").map((a) => a.id)).toEqual(["d", "x"]);
+	});
+
+	test("agent work keeps its rows' order; new ones come first", () => {
+		expect(steadyRows([{ id: "1" }, { id: "2" }], [{ id: "2" }, { id: "3" }, { id: "1" }]).map((r) => r.id)).toEqual(["3", "1", "2"]);
 	});
 });
 
@@ -126,6 +167,33 @@ describe("AutomationsState", () => {
 		s.setRunner("");
 		expect(s.shown.map((a) => a.id)).toEqual(["mine"]);
 		expect(s.filtered).toBe(true);
+	});
+
+	test("turning on what needs a secret asks for it first, and turns on only once it is kept", async () => {
+		const calls: string[] = [];
+		let needs = ["HOOK"];
+		let kept = false;
+		const draft = { id: "a1", title: "A", indexed: true, enabled: false, draft: true, problems: [], triggers: [], steps: [], nextRunAt: null, lastRunAt: null } as unknown as AutomationSummary;
+		const s = new AutomationsState(() => ({ project: "p1", org: null }), {
+			client: {
+				...client({}, calls),
+				list: async () => ({ automations: [{ ...draft, needs }] }) as never,
+				setSecret: async (_p, name, value) => {
+					if (!kept) throw new Error("away");
+					calls.push(`${name}=${value}`);
+					needs = [];
+				},
+			},
+		});
+		await s.load();
+		await s.setEnabled(s.automations[0]!, true);
+		expect([s.asking?.needs, calls.filter((c) => c.startsWith("enabled"))]).toEqual([["HOOK"], []]);
+		await s.turnOnWith({ HOOK: "x" });
+		expect([!!s.asking, s.automations[0]!.enabled]).toEqual([true, false]);
+		kept = true;
+		await s.turnOnWith({ HOOK: "x" });
+		expect([s.asking, s.automations[0]!.enabled, s.automations[0]!.draft]).toEqual([null, true, false]);
+		expect(calls.slice(-2)).toEqual(["HOOK=x", `enabled ${s.automations[0]!.id} true`]);
 	});
 
 	test("delete pauses it, moves it to the Trash, and Undo restores it and turns it back on", async () => {

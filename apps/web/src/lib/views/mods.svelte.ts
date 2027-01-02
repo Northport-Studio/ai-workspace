@@ -4,7 +4,7 @@
  * draft being approved, sends `mods.changed` on the workspace channel and everything loads again. docs/public/mods/.
  */
 import type { ActiveMod } from "@yard/shared/contract";
-import { networkHosts, type FeatureKey } from "@yard/shared/mod";
+import { networkHosts, OFF_BY_DEFAULT, type FeatureKey } from "@yard/shared/mod";
 import { api, unwrap } from "#lib/api.ts";
 import { runModWithApproval } from "#lib/mods/run-action.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -23,8 +23,8 @@ const projectId = (project: unknown, workspaceId: string): string | undefined =>
 
 export class ModLoader {
 	mods = $state.raw<ActiveMod[]>([]);
-	/** Yard's features whose mod is off here (plan 05): their sidebar rows and pages go. Empty until loaded: on. */
-	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(new Set());
+	/** Yard's features whose mod is off here (plan 05): their sidebar rows and pages go. The defaults until loaded. */
+	featuresOff = $state.raw<ReadonlySet<FeatureKey>>(OFF_BY_DEFAULT);
 	error = $state<string | null>(null);
 	/** The mods here were read at least once: the registry holds what is on. */
 	loaded = $state(false);

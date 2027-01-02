@@ -56,9 +56,15 @@ describe("short times", () => {
 
 describe("tabs", () => {
 	test("the Preview mod off leaves the Preview tab out", () => {
-		expect(shownTabs()).toEqual([...ITEM_TABS]);
+		expect(shownTabs()).toEqual(ITEM_TABS.filter((t) => t !== "runs"));
 		expect(shownTabs({ preview: false })).not.toContain("preview");
-		expect(shownTabs({ preview: false })).toHaveLength(ITEM_TABS.length - 1);
+		expect(shownTabs({ preview: false })).toHaveLength(ITEM_TABS.length - 2);
+	});
+	test("before the work starts only the talk, the plan and More; the side view keeps the essentials; the tab shown is always there", () => {
+		expect(shownTabs({ box: false })).toEqual(["conversation", "plan", "more"]);
+		expect(shownTabs({ split: true })).toEqual(["conversation", "plan", "changes"]);
+		expect(shownTabs({ split: true, outputs: true })).toEqual(["conversation", "plan", "changes", "outputs"]);
+		expect(shownTabs({ split: true, box: false, current: "terminals" })).toEqual(["conversation", "plan", "terminals"]);
 	});
 	test("values round-trip", () => {
 		for (const value of [null, "plan", "changes", "terminals", "context", "crew", "mod:notes"]) expect(tabValue(tabOf(value))).toBe(value);

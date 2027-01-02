@@ -33,7 +33,7 @@
 				{:else if !github.status}
 					<div class="p-setting wide" aria-busy="true"><Skeleton width={240} /></div>
 				{:else if !github.status.configured}
-					<div class="p-setting wide"><Alert tone="info" title="No GitHub app on this Yard">Each person links GitHub with a personal access token instead, under You → GitHub.</Alert></div>
+					<div class="p-setting wide"><Alert tone="info" title="No GitHub app on this Yard">Each person links GitHub with a personal access token instead, under For you.</Alert></div>
 				{:else}
 					{#each github.installations as installation (installation.id)}
 						<div class="p-setting" data-installation={installation.accountLogin}>
@@ -52,16 +52,6 @@
 						</div>
 					{/each}
 				{/if}
-			</div>
-		</section>
-
-		<section class="p-setgroup" aria-labelledby="ogh-push">
-			<div class="p-setgroup-head"><h2 id="ogh-push">Who pushes</h2></div>
-			<div class="p-setgroup-body">
-				<div class="p-setting" data-push-identity>
-					<div class="p-setting-text"><span class="p-setting-label">{github.me?.connected && github.me.login ? `@${github.me.login}` : "The Yard app"}</span><div class="p-setting-desc">{system.pushNote}</div></div>
-					<div class="p-setting-ctl"><Button size="sm" variant="ghost" href={`/${org.slug}/settings/github-accounts`}>Your GitHub accounts</Button></div>
-				</div>
 			</div>
 		</section>
 	</div>

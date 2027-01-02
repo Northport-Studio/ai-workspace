@@ -1,3 +1,10 @@
+<script lang="ts" module>
+	import { auth as signedIn } from "#lib/state/auth.svelte.ts";
+
+	/** The docs left a moment ago, whichever page opens them next. */
+	const pool = new DocPool(liveDoc, () => signedIn.user?.id ?? "");
+</script>
+
 <script lang="ts">
 	/*
 	 * One doc (plan A27, A1): the object page's head over the doc's live document (`liveDoc`, `ydoc:<ws>:<doc>`) in the
@@ -10,11 +17,11 @@
 	import DocAside from "#lib/library/DocAside.svelte";
 	import DocSheet, { type DocSheetId } from "#lib/library/DocSheet.svelte";
 	import { DocCommentsState } from "#lib/library/doc-comments.svelte.ts";
-	import { docExportUrl, trashDoc } from "#lib/library/docs.svelte.ts";
+	import { docExportUrl } from "#lib/library/docs.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Banner, BottomSheet, Button, Icon, IconButton, Spinner, SplitButton } from "@yard/shared/ui";
+	import { Banner, BottomSheet, Button, Icon, IconButton, Skeleton, Spinner, SplitButton } from "@yard/shared/ui";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import { personColor } from "#lib/editor/caret.ts";
 	import { richEditor } from "#lib/editor/load.svelte.ts";
@@ -29,6 +36,7 @@
 	import { objectCrumbs, type ObjectMenuId } from "#lib/objects/object-page.svelte.ts";
 	import { httpRawIO } from "#lib/objects/raw-api.ts";
 	import { RawEditState } from "#lib/objects/raw.svelte.ts";
+	import { DocPool } from "#lib/library/doc-pool.ts";
 	import { liveDoc } from "#lib/realtime/live.ts";
 	import { getShareHost } from "#lib/share/share.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
@@ -133,7 +141,7 @@
 		else if (started) toasts.show(`An agent is refreshing ${researchRow.title}`);
 	}
 
-	const live = new LiveDocState(liveDoc);
+	const live = new LiveDocState(pool.open);
 	const raw = new RawEditState(httpRawIO, () => "doc");
 
 	let titleInput = $state<HTMLInputElement | null>(null); // ui-state: the title field, focused by Rename
@@ -150,10 +158,12 @@
 	/** A29: the doc's comments and the agents' edits to it, in its own right column (not the shell's panel). */
 	const discussion = new DocCommentsState((text, tone = "default") => toasts.show(text, tone));
 	$effect(() => () => discussion.dispose());
+	const projectId = $derived(project?.id ?? null);
+	const objectId = $derived(row?.bundled ? row.id : null);
 	$effect(() => {
-		const id = project?.id;
-		if (!id || !docId) return;
-		return discussion.use(row?.id ?? null, id, docId);
+		const [id, doc, object] = [projectId, docId, objectId];
+		if (!id || !doc) return;
+		return untrack(() => discussion.use(object, id, doc));
 	});
 	// The doc a prototype's "Insert into a doc" goes to next in this project.
 	$effect(() => {
@@ -175,6 +185,18 @@
 	let scroller = $state<HTMLDivElement>(); // ui-state: the scrolling column
 	let shortcutsOpen = $state(false); // ui-state: the ? sheet is open
 	let historyOpen = $state(false); // ui-state: the version history dialog is open
+	// Another doc: nothing of the last one's outline, place or mode stays. Before the page is drawn, so the editor's
+	// own first report comes after it.
+	$effect.pre(() => {
+		void docId;
+		untrack(() => {
+			editorState = null;
+			readingAt = 0;
+			researchEditing = false;
+			historyOpen = false;
+			if (scroller) scroller.scrollTop = 0;
+		});
+	});
 	const outline = $derived(editorState ? outlineOf(editorState.doc) : []);
 	const stats = $derived(editorState ? docStats(editorState.doc) : null);
 	const blank = $derived(!!editorState && editorState.doc.childCount <= 1 && editorState.doc.textContent.trim() === "" && editorState.doc.firstChild?.type.name === "paragraph");
@@ -197,7 +219,7 @@
 		scope: () => project?.key ?? scope,
 		cache: objectsCache,
 		files: () => files,
-		blocks: () => (project ? { blocks, canvasHref: `/${slug}/${project.key ?? scope}/canvas` } : null),
+		blocks: () => (project ? blocks : null),
 		open: (href) => void goto(href),
 		failed: (err) => toasts.show(`Search did not work: ${errorText(err)}`, "error"),
 	});
@@ -262,9 +284,9 @@
 	const editable = $derived(live.sync === "synced" && (!phone || !reading));
 
 	$effect(() => {
-		const id = project?.id;
-		if (!id || !docId) return;
-		return live.use(id, docId);
+		const [id, doc] = [projectId, docId];
+		if (!id || !doc) return;
+		return untrack(() => live.use(id, doc));
 	});
 	/** Its bundle, when it has one (layout v2): Raw view, "Kept in", Show in Files. */
 	const bundle = $derived(row?.bundled ? row : null);
@@ -286,7 +308,7 @@
 		if (!researchRow || !researchApp) return null;
 		const parts = researchRow.category.split("/").map((p) => p.trim()).filter(Boolean);
 		return [
-			...(project && !home ? [{ label: project.name, href: `/${slug}/${scope}` }] : []),
+			{ label: "Docs", href: `/${slug}/${scope}/docs` },
 			{ label: "Research", href: researchApp.pageHref() },
 			...parts.map((label, i) => ({ label, href: researchApp.pageHref(`?category=${encodeURIComponent(parts.slice(0, i + 1).join("/"))}`) })),
 			{ label: title },
@@ -295,7 +317,7 @@
 	const crumbs = $derived(
 		researchCrumbs ??
 		objectCrumbs({
-			project: project ? { name: project.name, href: `/${slug}/${scope}` } : null,
+			project: null,
 			app: { label: "Docs", href: `/${slug}/${scope}/docs` },
 			title,
 			storage: page.url.searchParams.get("from") === "files" && bundle ? { path: bundle.path, filesHref: (dir) => `/${slug}/${scope}/files/${dir}` } : null,
@@ -308,8 +330,8 @@
 		const name = next.trim();
 		if (!project || !docId || !name || name === title) return;
 		try {
+			app.docs.retitle(docId, name);
 			await renameDocIn(project.id, docId, name);
-			void app.docs.load();
 		} catch (err) {
 			toasts.show(`The doc could not be renamed: ${errorText(err)}`, "error");
 		}
@@ -325,18 +347,11 @@
 			else void goto(`/${slug}/${scope}/files/~history`);
 		}
 		else if (id === "export" && project && docId) window.open(docExportUrl(project.id, docId, "md"), "_blank", "noopener");
-		else if (id === "trash") void trash();
+		else if (id === "trash") trash();
 	}
 
-	async function trash() {
-		if (!row || !confirm(`Move "${title}" to the Trash? It can be restored from there.`)) return;
-		try {
-			await trashDoc(row.id);
-			void app.docs.load();
-			void goto(`/${slug}/${scope}/docs`, { replace: true });
-		} catch (err) {
-			toasts.show(`The doc could not be moved to the Trash: ${errorText(err)}`, "error");
-		}
+	function trash() {
+		if (row) app.actions.run("trash", row, "page");
 	}
 
 	/** A row of the phone's ⋯ sheet. */
@@ -412,7 +427,8 @@
 				/>
 			</div>
 		{:else}
-			<div class={["layout", { "with-outline": !phone && outline.length > 1 }]}>
+			<!-- The outline's column is there from the start, so the text does not move when its headings are known. -->
+			<div class={["layout", { "with-outline": !phone }]}>
 				<article class="p-doc">
 					<!-- The title is Pane's `.p-doc h1`, typed in place. -->
 					<h1 class="title-row"><input bind:this={titleInput} class="title" value={title} aria-label="Title" placeholder="Untitled" onchange={(e) => void rename(e.currentTarget.value)} onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()} /></h1>
@@ -421,7 +437,7 @@
 					<div class="p-doc-meta" data-doc-props>
 						{#if row?.updatedAt}{@const ago = shortAgo(row.updatedAt)}<span>{row.bundled ? "Updated" : "Made"} {ago === "now" ? "just now" : `${ago} ago`}</span>{/if}
 						{#if row?.madeBy}<span><span class="p-chip" data-type="issue"><span class="p-chip-id">{row.madeBy}</span></span></span>{/if}
-						{#if bundle}<span class="kept" title="Kept in {bundle.path}"><Icon name="folder" class="p-i" />{bundle.path}</span>{/if}
+						{#if row?.author}<span>{row.author.kind === "agent" ? "Drafted" : "Made"} by {row.author.name}</span>{/if}
 						{#if stats}<span data-doc-stats>{statsLabel(stats)}</span>{/if}
 						{#if bundle}<span><button type="button" class="hist" data-doc-history onclick={() => (historyOpen = true)}><Icon name="history" class="p-i" />History</button></span>{/if}
 					</div>
@@ -438,10 +454,11 @@
 					{/if}
 					{#if live.problem}
 						<Banner tone="red">{live.problem}</Banner>
-					{:else if live.live?.page && LoadedEditor}
-						{#if canEdit && editable}
+					{:else}
+						{#if canEdit && (!phone || !reading)}
 							<DocToolbar state={editorState} {editable} {oncommand} onshortcuts={() => (shortcutsOpen = true)} onask={panel ? () => panel.ask() : null} onescape={() => editorRef?.focus()} />
 						{/if}
+						{#if live.live?.page && live.ready && LoadedEditor}
 						{#key live.live}
 							<LoadedEditor
 								bind:this={editorRef}
@@ -461,8 +478,9 @@
 							/>
 						{/key}
 						{#if blank && editable}<DocTemplates onpick={useTemplate} />{/if}
-					{:else}
-						<div class="wait"><Spinner size={18} /></div>
+						{:else}
+							<div class="opening" aria-busy="true" data-doc-opening>{#each [92, 86, 64, 90, 78, 42] as size (size)}<Skeleton width="{size}%" />{/each}</div>
+						{/if}
 					{/if}
 					{#if docObject}
 						<footer class="links" data-doc-backlinks>
@@ -470,8 +488,8 @@
 						</footer>
 					{/if}
 				</article>
-				{#if !phone && outline.length > 1}
-					<aside class="toc"><DocOutline entries={outline} current={currentHeading} onjump={jump} /></aside>
+				{#if !phone}
+					<aside class="toc">{#if outline.length > 1}<DocOutline entries={outline} current={currentHeading} onjump={jump} />{/if}</aside>
 				{/if}
 			</div>
 		{/if}
@@ -594,18 +612,12 @@
 			display: none;
 		}
 	}
-	.kept {
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		max-width: 260px;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-family: var(--font-mono);
-		font-size: var(--text-sm);
+	.opening {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+		padding: var(--s4) 0;
 	}
-	.kept :global(.p-i),
 	.hist :global(.p-i) {
 		width: 13px;
 		height: 13px;

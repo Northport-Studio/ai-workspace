@@ -21,10 +21,11 @@ import { publishProject } from "../realtime.ts";
 import { refreshItemStatus } from "./status.ts";
 import { projectKeys } from "./query.ts";
 import { resolveItem } from "./resolve.ts";
-import { adoptContainer } from "./sync.ts";
 import type { ItemRow } from "./write.ts";
 
 export type WorkDeps = Pick<AppDeps, "db" | "broker" | "containers" | "chats">;
+
+const TURN_ENDS_MS = 5_000;
 type Actor = { id: string; name: string; email: string };
 type QueueRow = typeof itemQueue.$inferSelect;
 
@@ -133,10 +134,8 @@ export async function startNow(deps: WorkDeps, row: ItemRow, actor: Actor, body:
 		if (!ws) throw new RequestError(404, "workspace_not_found");
 		const instructions = [row.body ?? row.instructions ?? "", ""].join("").trim() || row.title;
 		// The container's own start: the spec turn (plan first), or the work at once (direct).
-		const made = await containers.create(ws, actor, CreateContainerBody.parse({ instructions, title: row.title.slice(0, 80), start: true, flow: body.planFirst ? "spec" : "direct", repos: (row.repoIds ?? []).map((repoId) => ({ repoId, mode: "worktree" })), ...choice }));
+		const made = await containers.create(ws, actor, CreateContainerBody.parse({ instructions, title: row.title.slice(0, 80), start: true, flow: body.planFirst ? "spec" : "direct", repos: (row.repoIds ?? []).map((repoId) => ({ repoId, mode: "worktree" })), ...choice }), { itemId: row.id });
 		containerId = made.id;
-		const extra = await adoptContainer(db, row.id, made.id);
-		if (extra) publishProject(deps.broker, row.projectId, "item.deleted", { projectId: row.projectId, itemId: extra, key: "", movedTo: row.id });
 	} else {
 		const c = await containers.byId(containerId);
 		if (!c || c.deletedAt || c.closedAt) throw notOpen();
@@ -208,8 +207,16 @@ export async function approvePlan(deps: WorkDeps, row: ItemRow, actor: Actor, no
 	if (!row.containerId || (row.planState !== "waiting_approval" && row.planState !== "drafting")) throw new RequestError(409, "no_plan", "There is no plan waiting for approval.");
 	const c = await deps.containers.byId(row.containerId);
 	if (!c || c.deletedAt || c.closedAt) throw notOpen();
+	// The plan shows as waiting a moment before the turn that wrote it lets go of the chat.
+	for (const until = Date.now() + TURN_ENDS_MS; row.planState === "waiting_approval" && Date.now() < until && deps.chats.busy(c.id, ["spec-draft"]); ) await new Promise((resolve) => setTimeout(resolve, 100));
 	await deps.db.update(item).set({ planState: "approved", approvedBy: actor.id }).where(eq(item.id, row.id));
-	await deps.containers.start(c, actor, note?.trim() ? { text: note.trim() } : {});
+	try {
+		await deps.containers.start(c, actor, note?.trim() ? { text: note.trim() } : {});
+	} catch (err) {
+		// Not started (the computer is offline, no account): the plan still waits, so it can be approved again.
+		await deps.db.update(item).set({ planState: row.planState, approvedBy: row.approvedBy }).where(and(eq(item.id, row.id), eq(item.planState, "approved")));
+		throw err;
+	}
 	await deps.db.update(item).set({ statusSetBy: null, agentEventAt: new Date(), startedBy: actor.id }).where(eq(item.id, row.id));
 	await refreshItemStatus(deps, row.id);
 	return { itemId: row.id, outcome: "started", containerId: row.containerId, queueEntry: null };

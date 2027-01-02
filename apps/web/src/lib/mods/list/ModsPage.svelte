@@ -81,7 +81,7 @@
 		<div class="p-main-body" data-scroll>
 			<div class="p-pg p-vstack p-gap14 mods-col">
 				<div class="p-card mods-basic" data-mods-basic>
-					<p class="p-c2 p-sm"><b>Mods are add-ons</b>: integrations and custom additions anyone can make. Switch one off and its data stays. Calendar, insights, feedback and preview are part of Yard; turn them off in <a href={`/${base.split("/")[1]}/settings/features`}>Settings › Features</a>.</p>
+					<p class="p-c2 p-sm"><b>Mods are add-ons</b>: integrations and custom additions anyone can make. Switch one off and its data stays. Insights, feedback, preview, research and photos are part of Yard; switch them in <a href={`/${base.split("/")[1]}/settings/features`}>Settings › Features</a>.</p>
 					<Button size="sm" onclick={() => (list.offOnly = !list.offOnly)} data-mods-off>{list.offOnly ? "Show all" : "Show what's off"}</Button>
 				</div>
 

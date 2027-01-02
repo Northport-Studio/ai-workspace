@@ -6,8 +6,7 @@ import { journey, keepShot, makeItem, toast } from "./helpers.ts";
 /**
  * The phone (O54, O55): at 390×844 on a touch screen the app installs (its manifest and a service worker that keeps
  * only the static shell, never an API answer), the tab bar's controls are big enough to tap, and an item's Start
- * opens the Start work sheet, whose Start begins the work. The calendar works there too: day, week and month, and a
- * new entry from its sheet.
+ * opens the Start work sheet, whose Start begins the work.
  */
 let e2e: E2E;
 let phone: Page | undefined;
@@ -88,47 +87,6 @@ describe("phone", () => {
 			await sheet.locator("[data-start-work-go]").click();
 			await sheet.waitFor({ state: "detached", timeout: 20_000 });
 			await toast(phone, new RegExp(`Started work on ${item.key}|${item.key} is queued`)).waitFor(T);
-		}),
-		120_000,
-	);
-
-	test(
-		"calendar: the day's agenda, a week of days, a month of dots with the picked day under it, and a new entry from the sheet",
-		journey("phone-calendar", () => [phone], async () => {
-			phone = phone ?? (await e2e.open("alex", "/:org/inbox", PHONE, { touch: true }));
-			await phone.goto(`${e2e.baseUrl}/${e2e.seeded.org.slug}/${scope}/calendar`, { waitUntil: "domcontentloaded" });
-			// A phone opens on the day: its agenda, with the controls in a bar under the title.
-			await phone.locator("[data-calendar-day-view] [data-calendar-agenda]").waitFor(T);
-			await phone.locator("[data-calendar-bar]").waitFor(T);
-			await fits(phone);
-
-			const bar = phone.locator("[data-calendar-bar]");
-			await bar.getByRole("radio", { name: "Week" }).or(bar.getByRole("tab", { name: "Week" })).or(bar.getByRole("button", { name: "Week" })).first().click();
-			await phone.locator("[data-calendar-week]").waitFor(T);
-			await fits(phone);
-
-			await bar.getByRole("radio", { name: "Month" }).or(bar.getByRole("tab", { name: "Month" })).or(bar.getByRole("button", { name: "Month" })).first().click();
-			const month = phone.locator("[data-calendar-month]");
-			await month.waitFor(T);
-			await fits(phone);
-			// A tap on a day picks it: its agenda shows under the grid, and the page stays on the month.
-			const day = month.locator("[data-calendar-day]").nth(10);
-			const picked = (await day.getAttribute("data-calendar-day"))!;
-			await day.click();
-			await phone.locator(`[data-calendar-agenda='${picked}']`).waitFor(T);
-			expect(await month.isVisible()).toBe(true);
-
-			// A new entry opens in a sheet that fits the screen, and lands on the picked day.
-			await phone.locator("[data-calendar-new]").first().click();
-			const sheet = phone.locator("[data-calendar-sheet]");
-			await sheet.waitFor(T);
-			await fits(phone);
-			await sheet.getByLabel("Title").fill("Phone standup");
-			await keepShot(phone, "phone-calendar-new-entry");
-			await sheet.getByRole("button", { name: "Add" }).click();
-			await sheet.waitFor({ state: "detached", timeout: 20_000 });
-			await phone.locator(`[data-calendar-agenda='${picked}'] [data-calendar-entry]`, { hasText: "Phone standup" }).waitFor(T);
-			await keepShot(phone, "phone-calendar-month");
 		}),
 		120_000,
 	);

@@ -5,7 +5,7 @@ import { homePlaces, hrefAtScope, isScope, offRailPlaces, ORG_APPS, PLACES, page
 
 describe("places", () => {
 	test("the rail lists the apps in the plan's order", () => {
-		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps", "code", "canvas", "calendar", "insights", "feedback", "research", "people", "agents"]);
+		expect(PLACES.map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps", "code", "insights", "feedback", "research", "people", "agents"]);
 		expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length);
 		for (const p of PLACES) expect(isIconName(p.icon)).toBe(true);
 	});
@@ -14,10 +14,10 @@ describe("places", () => {
 		expect(railPlaces(["photos", "code"]).map((p) => p.id)).not.toContain("photos");
 	});
 
-	test("the rail is the spec's: Home, Inbox, Chat | Items … Apps; Code, Canvas, People and Agents stay off it", () => {
-		expect(railPlaces([], new Set(["calendar", "insights", "feedback"] as const)).map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "photos", "prototypes", "runs", "automations", "apps"]);
+	test("the rail is the spec's: Home, Inbox, Chat | Items … Apps; Code, People and Agents stay off it", () => {
+		expect(railPlaces([], new Set(["photos", "insights", "feedback"] as const)).map((p) => p.id)).toEqual(["home", "inbox", "chat", "items", "docs", "files", "prototypes", "runs", "automations", "apps"]);
 		expect(PLACES.find((p) => p.sep)?.id).toBe("items");
-		expect(offRailPlaces().map((p) => p.id)).toEqual(["code", "canvas", "research", "people", "agents"]);
+		expect(offRailPlaces().map((p) => p.id)).toEqual(["code", "research", "people", "agents"]);
 		expect(offRailPlaces(new Set(["research"] as const)).map((p) => p.id)).not.toContain("research");
 		expect(phoneMore().map((p) => p.id)).toContain("research");
 		expect(homePlaces().map((p) => p.id)).toContain("code");
@@ -25,11 +25,11 @@ describe("places", () => {
 	});
 
 	test("a feature switched off (Settings › Features) leaves the rail and the phone's More; its address stays", () => {
-		const off = new Set(["calendar", "insights"] as const);
-		expect(railPlaces([], off).map((p) => p.id)).not.toContain("calendar");
+		const off = new Set(["photos", "insights"] as const);
+		expect(railPlaces([], off).map((p) => p.id)).not.toContain("photos");
 		expect(railPlaces([], off).map((p) => p.id)).toContain("feedback");
-		expect(phoneMore(off).map((p) => p.id)).not.toContain("calendar");
-		expect(placeById("calendar")!.href("ACME", "north")).toBe("/north/ACME/calendar");
+		expect(phoneMore(off).map((p) => p.id)).not.toContain("photos");
+		expect(placeById("photos")!.href("ACME", "north")).toBe("/north/ACME/photos");
 	});
 
 	test("a scope is all or a project key", () => {
@@ -60,7 +60,7 @@ describe("places", () => {
 		// An agent DM (W37, the workspace chat moved into Chat) is in the Chat place.
 		expect(placeOfPath("/north/chat/agent/c1", "north")).toEqual({ scope: null, app: "chat" });
 		expect(placeOfPath("/north/w/main", "north")).toBeNull();
-		expect(placeOfPath("/north/settings", "north")).toBeNull();
+		expect(placeOfPath("/north/settings/general", "north")).toEqual({ scope: null, app: "settings" });
 		expect(placeOfPath("/other/ACME", "north")).toBeNull();
 	});
 

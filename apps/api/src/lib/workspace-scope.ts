@@ -188,6 +188,8 @@ export async function requireWorkspace(c: Context<AppEnv>, workspaceId: string, 
 export function requireLive(scope: Pick<WorkspaceScope, "workspace">, isOnline: (runnerId: string) => boolean): string {
 	const { workspace: ws } = scope;
 	if (ws.status === "archived") throw new RequestError(409, "workspace_archived", "This workspace is archived.");
+	// Setting it up failed: say what went wrong, since waiting does not help.
+	if (ws.status === "error") throw new RequestError(409, "workspace_failed", `This project could not be set up on its computer: ${ws.error ?? "no reason was given"}`);
 	if (ws.status !== "ready" || !ws.runnerId) throw new RequestError(409, "workspace_not_ready", "This workspace is not ready yet.");
 	if (!isOnline(ws.runnerId)) throw new RequestError(409, "runner_offline", "The computer for this workspace is offline, so it is read-only.");
 	return ws.runnerId;

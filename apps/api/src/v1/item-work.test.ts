@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Item, ItemRelation, ItemRelationList, QueueList, Run, RunKpis, RunList, WorkResult } from "@yard/shared/contract";
 import { eq } from "drizzle-orm";
-import { inboxEntry, inboxMessage, inboxThread, item } from "../db/schema/index.ts";
+import { container, inboxEntry, inboxMessage, inboxThread, item } from "../db/schema/index.ts";
 import { cancelScheduledSends, onItemDone, onRunEnded, tickInbox } from "../lib/inbox/conditions.ts";
 import { reportRun, statusOf, upsertRun } from "../lib/runs/ingest.ts";
 import { runsCsv } from "../lib/runs/query.ts";
@@ -92,6 +92,17 @@ describe("queue (W4)", () => {
 		const a = await make(web, "Not started");
 		expect((await owner.post(`/v1/items/${a.id}/plan/approve`, {})).status).toBe(409);
 		expect((await owner.post(`/v1/items/${a.id}/hand`, {})).status).toBe(409);
+	});
+});
+
+describe("approving a plan", () => {
+	test("when the work cannot start, the plan still waits for approval", async () => {
+		const a = await make(web, "Planned");
+		const [box] = await t.deps.db.insert(container).values({ workspaceId: web, slug: "planned", title: "Planned", instructions: "x", status: "draft", createdBy: owner.id }).returning();
+		await t.deps.db.update(item).set({ containerId: box!.id, planState: "waiting_approval" }).where(eq(item.id, a.id));
+		// No computer: the start is refused.
+		expect((await owner.post(`/v1/items/${a.id}/plan/approve`, {})).status).toBe(409);
+		expect(await row(a.id)).toMatchObject({ planState: "waiting_approval", approvedBy: null });
 	});
 });
 

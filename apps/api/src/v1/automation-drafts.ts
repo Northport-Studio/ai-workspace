@@ -12,7 +12,9 @@ import { AgentItemResult, AutomationChanges, DraftAutomationBody, FlowBundle } f
 import { diffLines } from "@yard/shared/merge";
 import { OBJECTS_FEATURE } from "@yard/shared/protocol";
 import type { App } from "../app.ts";
+import { objectLink } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
+import { ensureObject } from "../lib/objects.ts";
 import { agentItem, draftAutomationInstructions, titleOf } from "../lib/agent-items.ts";
 import { flowYamlOf } from "../lib/automations/bundles.ts";
 import { latestVersion } from "../lib/automations/edit.ts";
@@ -74,18 +76,25 @@ export function registerAutomationDraftRoutes(v1: App, deps: AppDeps): void {
 	v1.openapi(draft, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "edit");
 		const body = c.req.valid("json");
-		let target: { slug: string; path: string; title: string } | null = null;
+		let target: { id: string; slug: string; path: string; title: string } | null = null;
 		if (body.automationId) {
 			const row = await automationById(db, body.automationId);
 			// Another project's automation answers like one that does not exist.
 			if (!row || row.projectId !== scope.workspace.id) throw notFound("automation_not_found");
-			target = { slug: row.slug, path: row.path, title: row.spec.title ?? row.slug };
+			target = { id: row.objectId, slug: row.slug, path: row.path, title: row.spec.title ?? row.slug };
 		}
+		const start = { agentAccountId: body.agentAccountId ?? null, planFirst: false, mode: "work" as const, runOn: body.runOn ?? null };
 		const result = await agentItem(deps, { orgId: scope.org.id, projectId: scope.workspace.id }, scope.auth.user, {
+			makes: "automation",
 			title: target ? `Change ${target.title}: ${titleOf(body.prompt)}` : `Draft automation: ${titleOf(body.prompt)}`,
 			body: draftAutomationInstructions(body.prompt, target, AUTOMATIONS_FOLDER),
-			start: { agentAccountId: body.agentAccountId ?? null, planFirst: false, mode: "work", runOn: body.runOn ?? null },
+			start,
 		});
+		if (target) {
+			// "Changing <it>" in Automations, and the item among the automation's links.
+			const itemObject = await ensureObject(db, { kind: "item", refId: result.itemId, orgId: scope.org.id, projectId: scope.workspace.id, title: result.title });
+			await db.insert(objectLink).values({ orgId: scope.org.id, fromObjectId: itemObject, toObjectId: target.id, relation: "started_from", originObjectId: itemObject, createdBy: scope.auth.user.id }).onConflictDoNothing();
+		}
 		return c.json(result, 200);
 	});
 
@@ -108,8 +117,10 @@ export function registerAutomationDraftRoutes(v1: App, deps: AppDeps): void {
 			throw err;
 		}
 		if (onDisk === saved) return c.json({ files: [], flowYaml: onDisk, flow: null, problems: [], version }, 200);
-		const { added, removed } = lineCounts(saved, onDisk);
 		const { flow, problems } = parseFlowYaml(onDisk, row.slug);
+		// The same flow in the agent's own formatting is no change.
+		if (flow && Bun.deepEquals(flow, FlowBundle.safeParse(row.spec).data)) return c.json({ files: [], flowYaml: onDisk, flow: null, problems: [], version }, 200);
+		const { added, removed } = lineCounts(saved, onDisk);
 		return c.json({ files: added || removed ? [{ path: "flow.yaml", added, removed }] : [], flowYaml: onDisk, flow, problems, version }, 200);
 	});
 }

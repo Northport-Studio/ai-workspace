@@ -34,7 +34,7 @@ describe("dropIntoChat", () => {
 		const { c, dropIntoChat } = await chat();
 		const room = { kind: "project" as const, id: "ctr_1" };
 		dropIntoChat(c, [ref("block", "b1", { sheetId: null }), ref("block", "b2", { sheetId: null }), ref("doc", "d1"), ref("prototype", "p1", { sheetId: null })], room, { blocks: new Set(["b1"]) });
-		expect(c.context.map((b) => `${b.id}:${b.from ?? "own"}`)).toEqual(["b1:own", "b2:Canvas", "p1:Prototypes"]);
+		expect(c.context.map((b) => `${b.id}:${b.from ?? "own"}`)).toEqual(["b1:own", "b2:the workspace", "p1:Prototypes"]);
 		expect(c.dropped.map((d) => `${d.id}:${d.from}`)).toEqual(["d1:Docs"]);
 	});
 

@@ -9,6 +9,7 @@ import type { ConversationMessageDto, InboxFolder, InboxMessage, InboxOffer, Inb
 import { errorText } from "#lib/format/nav.ts";
 import { subscribeTopic } from "#lib/realtime/topics.ts";
 import { askContext, type AskChip } from "#lib/ask/ask-context.svelte.ts";
+import { recall, remember } from "#lib/state/recall.ts";
 import { ComposerState } from "#lib/composer/composer.svelte.ts";
 import { appComposer } from "#lib/composer/composer-app.ts";
 import { messageBody } from "#lib/items/conversation.svelte.ts";
@@ -138,6 +139,8 @@ export class ThreadChat {
 		this.messages = [...rest, m].sort((a, b) => a.seq - b.seq);
 	}
 }
+
+type InboxList = Awaited<ReturnType<InboxClient["list"]>>;
 
 export type NewMessageTo = { kind: "agent"; accountId: string } | { kind: "people"; ids: string[] };
 
@@ -285,14 +288,15 @@ export class InboxSystem {
 		const org = this.deps.org();
 		if (!org) return;
 		const seq = ++this.#seq;
-		if (!quiet) this.loading = true;
+		const key = `inbox.list.${org.id}.${JSON.stringify(this.query)}`;
+		// A view seen before shows what it had at once, and is read again behind it.
+		const had = quiet ? undefined : recall<InboxList>(key);
+		if (had) this.#take(had);
+		else if (!quiet) this.loading = true;
 		try {
 			const list = await this.client.list(org.id, this.query);
 			if (seq !== this.#seq) return;
-			this.threads = list.threads;
-			this.unread = list.unread;
-			this.nextCursor = list.nextCursor;
-			this.invalid = list.invalid;
+			this.#take(remember(key, list));
 			this.error = null;
 		} catch (err) {
 			if (seq === this.#seq) this.error = errorText(err);
@@ -302,6 +306,14 @@ export class InboxSystem {
 				this.loaded = true;
 			}
 		}
+	}
+
+	#take(list: InboxList): void {
+		this.threads = list.threads;
+		this.unread = list.unread;
+		this.nextCursor = list.nextCursor;
+		this.invalid = list.invalid;
+		this.loaded = true;
 	}
 
 	async more(): Promise<void> {
@@ -338,8 +350,10 @@ export class InboxSystem {
 	async open(id: string | null): Promise<void> {
 		if (id === this.currentId) return;
 		this.currentId = id;
-		this.#detached = null;
-		this.messages = [];
+		const key = `inbox.thread.${id}`;
+		const had = id ? recall<Awaited<ReturnType<InboxClient["get"]>>>(key) : undefined;
+		this.#detached = had?.thread ?? null;
+		this.messages = had?.messages ?? [];
 		this.replying = false;
 		this.replyDraft = "";
 		this.replyMode = "reply";
@@ -352,7 +366,7 @@ export class InboxSystem {
 		}
 		this.detailLoading = true;
 		try {
-			const detail = await this.client.get(id);
+			const detail = remember(key, await this.client.get(id));
 			if (this.currentId !== id) return;
 			this.#detached = detail.thread;
 			this.messages = detail.messages;

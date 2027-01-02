@@ -5,7 +5,7 @@ description: Connect outside services such as Mistral with your own key or your 
 section: How-to
 group: Connect and configure
 order: 18
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/settings/registry.ts
   - apps/web/src/lib/account/IntegrationsTab.svelte
@@ -19,12 +19,12 @@ covers:
   - apps/api/src/lib/integrations.ts
 ---
 
-Integrations connect Yard to outside services with a key. There are two
-places to add them:
+Integrations connect Yard to outside services with a key. They are on one
+page, **Settings › Integrations**, in two parts:
 
-- **Settings › Logins**, under you: your own keys. Only you use them.
-- **Settings › Integrations & logins**, under the org: keys for everyone in
-  it. Org admins connect and remove them; members see what is connected.
+- **For you**: your own keys. Only you use them.
+- **For everyone in** your org: keys everyone can use. Org admins connect and
+  remove them; members see what is connected.
 
 When both exist, your own key is used first.
 

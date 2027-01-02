@@ -59,14 +59,17 @@ export const CommentAnchor = z.discriminatedUnion("kind", [
 	/** A rectangle of an image, a page of a PDF, or a canvas area, as fractions of its size (0–1). */
 	z.object({ kind: z.literal("region"), x: z.number().min(0).max(1), y: z.number().min(0).max(1), w: z.number().min(0).max(1), h: z.number().min(0).max(1), page: z.number().int().min(1).optional() }),
 	/**
-	 * A prototype's frame (its screen), optionally a point on it (fractions): a pin. A prototype's pins also say the
-	 * moment (`at`, seconds) and the `round` they were dropped in.
+	 * A prototype's frame (its screen), optionally a point on it (fractions): a pin; with `w` and `h`, the area from
+	 * that corner. A prototype's comments also say the `round` they are of (and older ones a moment of it, `at`, in
+	 * seconds).
 	 */
 	z.object({
 		kind: z.literal("frame"),
 		frameId: z.string().min(1).max(200),
 		x: z.number().min(0).max(1).optional(),
 		y: z.number().min(0).max(1).optional(),
+		w: z.number().min(0).max(1).optional(),
+		h: z.number().min(0).max(1).optional(),
 		at: z.number().min(0).max(31_536_000).optional(),
 		round: z.number().int().min(1).max(10_000).optional(),
 	}),

@@ -62,12 +62,14 @@ describe("links between things", () => {
 	});
 
 	test("a private thing is left out of links and backlinks for who may not open it", async () => {
-		registerLinkGuard(["calendar-entry"], async (_db, { keys }) => new Set(keys.filter((key) => key.endsWith("_mine"))));
-		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "calendar-entry:cal_secret", fromKey: "calendar-entry:cal_secret", targets: [{ key: "doc:doc_shared" }] });
-		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "calendar-entry:cal_mine", fromKey: "calendar-entry:cal_mine", targets: [{ key: "doc:doc_shared" }] });
-		expect((await links("doc:doc_shared")).incoming.map((l) => l.from.key)).toEqual(["calendar-entry:cal_mine"]);
-		expect((await links("calendar-entry:cal_secret")).outgoing).toEqual([]);
-		expect((await linksOf(t.deps.db, wsId, alex.id, "calendar-entry:cal_mine")).outgoing).toHaveLength(1);
+		registerLinkGuard(["memo"], async (_db, { keys }) => new Set(keys.filter((key) => key.endsWith("_mine"))));
+		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "memo:m_secret", fromKey: "memo:m_secret", targets: [{ key: "doc:doc_shared" }] });
+		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "memo:m_mine", fromKey: "memo:m_mine", targets: [{ key: "doc:doc_shared" }] });
+		// A calendar entry, left from before the calendar was removed: it could be private and nothing opens it, so it never shows.
+		await syncLinks(t.deps.db, { workspaceId: wsId, originKey: "calendar-entry:cal_1", fromKey: "calendar-entry:cal_1", targets: [{ key: "doc:doc_shared" }] });
+		expect((await links("doc:doc_shared")).incoming.map((l) => l.from.key)).toEqual(["memo:m_mine"]);
+		expect((await links("memo:m_secret")).outgoing).toEqual([]);
+		expect((await linksOf(t.deps.db, wsId, alex.id, "memo:m_mine")).outgoing).toHaveLength(1);
 	});
 
 	test("links come with the titles of their other ends, and a deleted thing leaves every link it was on", async () => {

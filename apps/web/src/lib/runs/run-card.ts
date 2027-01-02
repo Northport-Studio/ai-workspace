@@ -134,7 +134,8 @@ export function runCard(turn: TurnShape): RunCardView | null {
 	const status: RunCardStatus = live || steps.some((s) => s.status === "running") ? "running" : error ? "failed" : meta.cancelled === true ? "failed" : tests?.failed ? "failed" : "done";
 	const sub = [
 		plural(tools.length, "tool call"),
-		editSteps.length ? `+${totals.added} −${totals.removed}` : null,
+		// Not every agent says what an edit changed: then how many files, never "+0 −0" or a part of the sum.
+		!editSteps.length ? null : editSteps.every((s) => s.added !== null) ? `+${totals.added} −${totals.removed}` : `${plural(files, "file")} edited`,
 		subagents.length ? plural(subagents.length, "subagent") : null,
 		meta.cancelled === true ? "stopped" : null,
 	]

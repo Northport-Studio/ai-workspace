@@ -106,8 +106,8 @@
 	/** An item made from an entry (a project's container once): its old address resolves to the item (`legacy.ts`). */
 	const containerHref = (itemSlug: string) => `/${slug}/w/${project?.slug ?? scope}/c/${itemSlug}`;
 
-	/** New item: one item per entry, listed on it. */
-	const makeItems = (entries: FeedbackEntry[]) => inbox?.makeItems(entries, page.url.host, () => void goto(`${base}/items`)) ?? Promise.resolve(false);
+	/** New item: a draft per entry to change first, then one item each, listed on its entry. */
+	const draftItems = (entries: FeedbackEntry[]) => inbox?.draftItems(entries, page.url.host, () => void goto(`${base}/items`));
 
 	/**
 	 * Prototype and Write spec: the agent in Ask is handed the entries' requests, ready to send. What it makes is
@@ -157,15 +157,15 @@
 <svelte:head><title>Feedback{project ? ` · ${project.name}` : ""} · Yard</title></svelte:head>
 
 {#if off}
-	<PageShell title="Feedback"><FeatureOff feature="feedback" {settingsHref} icon="message-square" /></PageShell>
+	<PageShell title="Feedback"><FeatureOff feature="feedback" {settingsHref} icon="megaphone" /></PageShell>
 {:else if project === null}
 	<PageShell title="Feedback">
-		<EmptyState size="page" icon="message-square" title="Pick a project" data={{ "data-feedback-pick": "" }}>Feedback is kept per project: pick one in the project switcher to see its inbox.</EmptyState>
+		<EmptyState size="page" icon="megaphone" title="Pick a project" data={{ "data-feedback-pick": "" }}>Feedback is kept per project: pick one in the project switcher to see its inbox.</EmptyState>
 	</PageShell>
 {:else if scopes.loaded && project === undefined}
 	<PageShell title="Feedback">
-		<EmptyState size="page" icon="message-square" title="No such project">No project here has the key {scope}.</EmptyState>
+		<EmptyState size="page" icon="megaphone" title="No such project">No project here has the key {scope}.</EmptyState>
 	</PageShell>
 {:else if inbox}
-	<FeedbackInboxView {inbox} {base} org={slug} {containerHref} projectState={madeStates?.of} {landed} onmake={(entries, mode, specFirst) => void make(entries, mode, specFirst)} onmakeitems={makeItems} />
+	<FeedbackInboxView {inbox} {base} org={slug} {containerHref} projectState={madeStates?.of} {landed} onmake={(entries, mode, specFirst) => void make(entries, mode, specFirst)} onmakeitems={draftItems} />
 {/if}

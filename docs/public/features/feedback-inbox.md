@@ -5,7 +5,7 @@ description: Collect feedback for your own product in a project, through a hoste
 section: How-to
 group: Work together
 order: 18
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/api/src/v1/feedback-inbox.ts
   - apps/api/src/lib/feedback-inbox.ts
@@ -53,7 +53,7 @@ is **New**), then one line with where it came from (**Form**, **API**,
 **Yard app** or **Follow-up**), its kind (**Feedback**, **Idea** or
 **Problem**), who sent it, when, and the page it was sent from when that is
 known: **Form · Feedback · Maja Lind · 12 min ago**. A follow-up names the
-item it came from instead of a kind. The details show their first two
+item it came from instead of a kind. The details show their first four
 lines.
 
 Next to each entry, **Make** turns it into work ([below](#actions)), the
@@ -72,9 +72,9 @@ The page's tabs, **Feedback**, **Follow-ups** and **All**, say how many
 entries come from people and how many are follow-ups of closed items:
 **Feedback 4**, **Follow-ups 2**, **All 6**. The page opens on **Feedback**.
 
-Under the tabs, **All**, **New**, **Seen**, **In progress** and **Done** say
+Over the list, **All**, **New**, **Seen**, **In progress** and **Done** say
 how many entries are in each state. The list opens on **New**. **Inbox** and
-**Archived** are at the right of the same row. The filters stay when you
+**Archived** are at the right of the tabs. The filters stay when you
 switch between them, and an entry that changes state leaves the filtered
 list at once.
 
@@ -114,7 +114,7 @@ as its text and the entry as a **Feedback** chip.
 | --- | --- |
 | **Prototype** | A [prototype](prototypes.md) |
 | **Write spec** | An [item](items.md) whose agent writes a plan first and waits for you |
-| **New item** | An item whose agent starts on it at once |
+| **New item…** | An item. Its title and its prompt open first, filled in from the entry, for you to change |
 
 The request is filled in from the entry. It opens with `Feedback: <the
 entry's id>`, so the item is titled after the entry until it gets a name of
@@ -149,7 +149,10 @@ back.
 
 ## Make one thing from several entries {#several}
 
-Tick several entries and choose **Prototype**, **Write spec** or **New item**
+**Item each…** opens a title and a prompt for every ticked entry, to change
+before the items are made, one per entry.
+
+For one thing from all of them, tick several entries and choose **Prototype** or **Write spec**
 in the bar. The dialog opens for all of them together (the chip reads
 **Feedback: 2 entries**). Above the composer, choose what it makes:
 

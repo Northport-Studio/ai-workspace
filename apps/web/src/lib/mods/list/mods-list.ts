@@ -141,7 +141,7 @@ export function filterMods<M extends Pick<ModSummary, "installs" | "home" | "on"
 }
 
 /**
- * From Yard (the add-ons Yard makes: Jira, Local models, Studio) and Added (everything else: copies, GitHub, the
+ * From Yard (the add-ons Yard makes: Jira, Local models) and Added (everything else: copies, GitHub, the
  * workspace's, yours). Anything that is part of Yard itself is left out.
  */
 export function splitSections<M extends Pick<ModSummary, "source"> & { foldedInto?: string | null }>(mods: M[]): { byYard: M[]; added: M[] } {

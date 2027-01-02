@@ -4,7 +4,7 @@ slug: reference/cli
 description: Every yard command and flag, for signing in, working with workspaces, running a computer and hosting apps on it.
 section: Reference
 order: 2
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/runner/src/cli.ts
   - apps/runner/src/cli/*.ts
@@ -171,8 +171,8 @@ off](../features/features.md), as **Settings › Features** does:
 
 | Command | What it does |
 | --- | --- |
-| `yard feature list [--project <KEY>]` | Calendar, Insights, Feedback and Preview, each on or off for the organization, and for the project with `--project`. |
-| `yard feature on\|off <calendar\|insights\|feedback\|preview>` | Turn one on or off for the organization (org admins). |
+| `yard feature list [--project <KEY>]` | Insights, Feedback, Preview, Research and Photos, each on or off for the organization, and for the project with `--project`. |
+| `yard feature on\|off <insights\|feedback\|preview\|research\|photos>` | Turn one on or off for the organization (org admins). |
 | `yard feature on\|off <feature> --project <KEY>` | Turn one on or off for that project only; the project's switch wins over the org's. |
 
 Every command takes `--json`.
@@ -476,7 +476,9 @@ everything it can do needs edit access to the workspace anyway.
 | `yard goal …` | Removed: every `yard goal` command answers "Goals were removed from Yard". |
 | `yard crew run <rule> "<task>" [--agent <name>] [--role <role>] [--wait] [--key <key>]`, `yard crew status`, `yard crew cancel` | Hand part of the work to a crew rule: a child chat that gets only its task, within the workspace's limits. |
 | `yard agent call <agent> --task <file>\|- [--computer <name>\|any] [--wait [--timeout <s>]] [--key <key>]`, `yard agent list` | Have one of the workspace's agents do a task, by name: a child chat of this one under its name, whose end wakes the caller. An agent that runs on another computer works there through `yard remote run`; `no_computer` when none that fits is online. Needs runner 0.59.0. See [Agents](../features/agents.md#lead) and [Agents calling agents](../projects/agents-calling-agents.md). |
-| `yard context [show]`, `yard context add <path>…` | From a project's box: `yard context` (or `show`) lists what the project was given as context, each thing with its files here and what pulled it in. `add` links files of the workspace home into the project as the things they are, with what they depend on: `docs/<slug>.md`, `canvas/<note>.md`, `prototypes/<slug>/…`, `uploads/…` (a leading `./`, `~/workspace/` or `~/` is dropped; other paths are refused). It prints what was added, or "Nothing new" when it is there already. `add` needs edit access. See [Drag in context](../context/drag-in.md#from-a-terminal). |
+| `yard doc create "<title>" [--file <page.md>\|-]` | Make a [doc](../features/docs.md) in the project's Docs, with the page in the Markdown file (or stdin); a first `# heading` that repeats the title is left out. It prints the doc's id, its file and the link to put in a reply, `[[doc:<id>]](Title)`. Works in any chat and in a terminal. Needs edit access; at most 20 per turn or terminal. |
+| `yard doc edit <doc> --after <file>\|- [--before <file>]` | From an agent's turn: change a doc, by its id or title. The text of `--before` becomes the text of `--after`; without `--before` it is added. Applied at once (with Undo) when the person asked for it in the doc's chat or named the doc, otherwise proposed for someone to accept. |
+| `yard context [show]`, `yard context add <path>…` | From a project's box: `yard context` (or `show`) lists what the project was given as context, each thing with its files here and what pulled it in. `add` links files of the workspace home into the project as the things they are, with what they depend on: a doc's file (as `.yard/docs.json` lists it), `canvas/<note>.md`, `prototypes/<slug>/…`, `uploads/…` (a leading `./`, `~/workspace/` or `~/` is dropped; other paths are refused). It prints what was added, or "Nothing new" when it is there already. `add` needs edit access. See [Drag in context](../context/drag-in.md#from-a-terminal). |
 | `yard mod list` | The mods on here, their kinds and the actions you may call; an action that writes is marked as asking first. |
 | `yard mod show <mod>` | A mod's files and problems. |
 | `yard mod run <action> [--param k=v]…` | Run a mod's action. One that writes waits for a person. |

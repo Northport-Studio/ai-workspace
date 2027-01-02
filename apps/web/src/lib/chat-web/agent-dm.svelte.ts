@@ -7,6 +7,7 @@
  * capture and the agent's cards (questions, errors).
  */
 import type { ChatQuestion } from "@yard/shared/chat";
+import type { AgentProvider } from "@yard/shared/contract";
 import { isWorkspacePath } from "@yard/shared/doc";
 import { workspaceFileHref } from "#lib/uploads.ts";
 import { api, unwrap } from "#lib/api.ts";
@@ -19,6 +20,7 @@ import { canCaptureScreen, captureScreen } from "#lib/chat/screen-capture.ts";
 import { ComposerState, type ComposerDeps } from "#lib/composer/composer.svelte.ts";
 import type { TriggerChar } from "#lib/composer/triggers.ts";
 import type { ComposerSuggestion } from "#lib/composer/types.ts";
+import { messageBody } from "#lib/items/conversation.svelte.ts";
 import { chatTitleOf } from "#lib/workspace/workspace-chat.svelte.ts";
 import type { ChatProject } from "./chat-model.ts";
 import { forkText, loadAgentDms, type AgentDmEntry } from "./agent-dm-model.ts";
@@ -39,6 +41,17 @@ export interface AgentDmDeps {
 	upload?: ComposerDeps["upload"];
 	storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null;
 	org?: () => string | null;
+	/** The project a new chat runs in; unset: the open chat's, else the first one. */
+	projectId?: () => string | null;
+	/** The agent and account the composer's picker shows; null: the person's default. */
+	choice?: () => { agent: string; accountId: string } | null;
+	/** Added under a message as it is sent: what the person is looking at (Ask). */
+	about?: () => string;
+	/**
+	 * The Ask panel: with no chat open the first message makes one, "New" leaves the chat and waits for that message,
+	 * and the draft is the panel's, not the chat's.
+	 */
+	onDemand?: boolean;
 }
 
 const MOD_ENTER_KEY = "yard.chat.agent.modEnter";
@@ -137,7 +150,7 @@ export class AgentDmSystem {
 		if (this.chatId === chatId && this.controller) return;
 		this.chatId = chatId;
 		this.error = null;
-		this.composer.setKey(`agent:${chatId}`);
+		if (!this.deps.onDemand) this.composer.setKey(`agent:${chatId}`);
 		try {
 			const chat = await unwrap(api.GET("/v1/chats/{id}", { params: { path: { id: chatId } } }));
 			if (this.chatId !== chatId) return;
@@ -158,8 +171,22 @@ export class AgentDmSystem {
 		this.controller = controller;
 	}
 
+	/** No chat is open: the next message makes one (`onDemand`). */
+	blank(): void {
+		this.chatId = null;
+		this.controller = null;
+		this.error = null;
+	}
+
+	/** What a message goes to: the picked agent and account. */
+	get #agent(): { provider?: AgentProvider; accountId?: string } {
+		const choice = this.deps.choice?.();
+		return choice ? { provider: choice.agent as AgentProvider, accountId: choice.accountId } : {};
+	}
+
 	/** Send what is in the composer; a `/command` alone runs it instead. */
 	async send(): Promise<boolean> {
+		if (!this.controller && this.deps.onDemand && this.composer.canSend) await this.#make(this.composer.value);
 		const c = this.controller;
 		if (!c) return false;
 		const text = this.composer.value.trim();
@@ -171,7 +198,8 @@ export class AgentDmSystem {
 			return true;
 		}
 		return this.composer.submit(async (msg) => {
-			const ok = await c.send(msg.text, { attachments: msg.files });
+			const about = this.deps.about?.();
+			const ok = await c.send([messageBody(msg), about].filter(Boolean).join("\n\n"), { attachments: msg.files, ...this.#agent });
 			if (!ok) throw new Error(c.problem?.message ?? c.error ?? "The message was not sent.");
 			return ok;
 		});
@@ -179,17 +207,32 @@ export class AgentDmSystem {
 
 	/** A new agent DM in this chat's project (or the first one), opened at once. */
 	async newChat(text?: string, options?: { replaceState?: boolean }): Promise<string | null> {
-		const ws = this.projectId ?? this.deps.projects()[0]?.id;
+		if (this.deps.onDemand && !text?.trim()) {
+			this.blank();
+			this.deps.changed?.();
+			return null;
+		}
+		const id = await this.#make(text ?? "New chat", text);
+		if (id) this.deps.goto(this.deps.href(id), options);
+		return id;
+	}
+
+	/** Makes a chat titled from `title` and shows it, its first message `text` when given. */
+	async #make(title: string, text?: string): Promise<string | null> {
+		const ws = this.deps.projectId?.() ?? this.projectId ?? this.deps.projects()[0]?.id;
 		if (!ws) {
 			this.deps.notify("Make a project first: an agent DM runs in one.", "error");
 			return null;
 		}
 		this.busy = "new";
 		try {
-			const made = await unwrap(api.POST("/v1/projects/{ws}/chats", { params: { path: { ws } }, body: { title: chatTitleOf(text ?? "New chat") } }));
-			if (text?.trim()) await this.#registryFor(ws).controller(made.id, null).send(text);
+			const made = await unwrap(api.POST("/v1/projects/{ws}/chats", { params: { path: { ws } }, body: { title: chatTitleOf(title) } }));
+			if (this.deps.onDemand) {
+				this.chatId = made.id;
+				this.#show(made);
+			}
+			if (text?.trim()) await this.#registryFor(ws).controller(made.id, null).send(text, this.#agent);
 			this.deps.changed?.();
-			this.deps.goto(this.deps.href(made.id), options);
 			return made.id;
 		} catch (err) {
 			this.deps.notify(errorText(err), "error");

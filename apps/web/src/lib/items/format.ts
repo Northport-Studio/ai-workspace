@@ -32,30 +32,36 @@ export const STATUS_ORDER: readonly ItemStatus[] = ITEM_GROUPS.map((g) => g.id);
 
 /** Why an item has its status, as its row says it ("Waiting for your answer"). */
 const REASONS: Record<string, string> = {
-	marked_done: "Marked done",
+	marked_done: "Done",
 	marked_dropped: "Dropped",
 	merged: "Merged",
 	closed: "Closed",
 	dropped: "Dropped",
 	task_done: "Done",
 	task_dropped: "Dropped",
-	awaiting_input: "Waiting for your answer",
-	error: "The agent stopped on an error",
+	awaiting_input: "Asks you a question",
+	error: "Stopped on an error",
 	plan_approval: "Plan to approve",
 	conflict: "Conflict to resolve",
-	running: "Agent running",
-	background: "Background work",
-	run_active: "A run is going",
-	queued: "Waiting for an agent",
+	running: "Working",
+	background: "Working in the background",
+	run_active: "Working",
+	queued: "Queued",
 	held: "Held by a usage limit",
 	review: "Ready for review",
 	ready_to_merge: "Ready to merge",
-	planned: "Planned",
+	planned: "Not started",
 	not_started: "Not started",
-	idle: "Idle",
+	idle: "Paused",
 };
 
 export const reasonLabel = (reason: string): string => REASONS[reason] ?? reason.replace(/_/g, " ");
+
+/** An item's state, the same words wherever it shows. An agent at work on what waits for a person is said too. */
+export function stateWords(item: Pick<ItemSummary, "status" | "statusReason" | "agentState">): string {
+	const busy = item.agentState === "running" || item.agentState === "background";
+	return busy && item.status !== "agents_working" ? `${reasonLabel(item.statusReason)} · working` : reasonLabel(item.statusReason);
+}
 
 /** A priority's mark; `none` draws nothing. */
 export const PRIORITY_MARKS: Record<ItemPriority, { icon: IconName | null; tone: Tone; label: string }> = {
@@ -118,7 +124,7 @@ export function statusAfterMove(stored: ItemStoredStatus | null, fallback: ItemS
 /** "Moved SHED-36 to Agents working". */
 export const movedLabel = (key: string, to: ItemStatus): string => `Moved ${key} to ${statusMark(to).label}`;
 
-/** The Items app's views (`places.ts` lists mine, active and backlog) and the built-in ones the list understands. */
+/** The Items app's views (`places.ts` lists mine, active and planned; `backlog` is Planned's older address) and the built-in ones the list understands. */
 export interface ItemsView {
 	id: string;
 	label: string;
@@ -133,7 +139,8 @@ export const ITEMS_VIEWS: readonly ItemsView[] = [
 	{ id: "", label: "All items", q: "", layout: "list" },
 	{ id: "mine", label: "My items", q: "assignee:me", layout: "list" },
 	{ id: "active", label: "Active", q: "status:needs_you,agents_working,queued", layout: "list" },
-	{ id: "backlog", label: "Backlog", q: "status:planned", layout: "list" },
+	{ id: "planned", label: "Planned", q: "status:planned", layout: "list" },
+	{ id: "backlog", label: "Planned", q: "status:planned", layout: "list" },
 	{ id: "needs-you", label: "Needs you", q: "status:needs_you", layout: "list" },
 	{ id: "done", label: "Done", q: "status:done", layout: "list" },
 	{ id: "archived", label: "Archived", q: "is:deleted", layout: "list" },

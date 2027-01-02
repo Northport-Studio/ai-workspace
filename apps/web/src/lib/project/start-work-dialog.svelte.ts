@@ -141,8 +141,8 @@ export class StartWorkDialog {
 		const { title, brief } = planItText(msg.text);
 		if (!title) throw new Error(NO_TITLE);
 		const from = this.from;
-		// Made from something: the words are its description and it links to where it started.
-		const item = await this.deps.create(project, from ? { title, ...(brief ? { body: brief } : {}), from } : { title });
+		// The words are its description: what the agent is given when it starts. Made from something, it links there.
+		const item = await this.deps.create(project, { title, ...(brief ? { body: brief } : {}), ...(from ? { from } : {}) });
 		if (this.repoIds.length) await this.deps.repos(item.id, this.repoIds);
 		const rest = { ...msg, text: from ? "" : brief };
 		const briefed = !!(rest.text || msg.files.length || msg.links.length);

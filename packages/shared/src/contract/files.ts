@@ -16,8 +16,14 @@ export const FolderQuery = z
 		path: FolderPath.default(""),
 		/** Dotfiles, `.meta` mirrors and `.yard` too. */
 		hidden: z.enum(["0", "1"]).default("0"),
+		/** `1`: each folder says what is in it (`inside`), so a page needs no request per folder. */
+		inside: z.enum(["0", "1"]).default("0"),
 	})
 	.meta({ id: "FolderQuery" });
+
+/** What is in a folder, without opening it: its first names (a folder's ends in `/`, dotfiles included) and how many entries in all. */
+export const FolderInside = z.object({ names: z.array(z.string()), total: z.number().int() }).meta({ id: "FolderInside" });
+export type FolderInside = z.infer<typeof FolderInside>;
 
 export const FolderEntry = z
 	.object({
@@ -26,6 +32,8 @@ export const FolderEntry = z
 		dir: z.boolean(),
 		size: z.number(),
 		mtimeMs: z.number(),
+		/** With `inside=1`, for a plain folder that could be read. */
+		inside: FolderInside.optional(),
 	})
 	.meta({ id: "FolderEntry" });
 export type FolderEntry = z.infer<typeof FolderEntry>;
@@ -42,6 +50,28 @@ export const FolderListing = z
 	})
 	.meta({ id: "FolderListing" });
 export type FolderListing = z.infer<typeof FolderListing>;
+
+/**
+ * The folder an item keeps its files in, with the item's key and title: `<slug>/` or `.archived/<slug>/`, on layout v2
+ * `.yard/items/KEY-n.item/` or `.yard/archive/items/KEY-n.item/` with its checkouts under `.yard/worktrees/`.
+ */
+export const ItemFolder = z
+	.object({
+		path: z.string(),
+		/** Work is still open on it: not closed, done or in the trash. */
+		open: z.boolean(),
+		/** The item it belongs to; null when only its old folder is left. */
+		item: z.object({ id: z.string(), key: z.string(), title: z.string() }).nullable(),
+		/** The item's title, else what its folder was made for. */
+		title: z.string(),
+		mtimeMs: z.number(),
+		/** Its checkouts kept outside the folder (layout v2). */
+		checkouts: z.array(z.object({ repo: z.string(), path: z.string() })),
+	})
+	.meta({ id: "ItemFolder" });
+export type ItemFolder = z.infer<typeof ItemFolder>;
+export const ItemFolders = z.object({ folders: z.array(ItemFolder) }).meta({ id: "ItemFolders" });
+export type ItemFolders = z.infer<typeof ItemFolders>;
 
 export const TrashEntry = z
 	.object({

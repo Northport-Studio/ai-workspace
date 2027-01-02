@@ -5,12 +5,13 @@
  */
 
 /** The By Yard mods that stay mods (spec D5): add-ons only. Only the meaning of their `workspace_id` keys changes (a project). */
-export const STAY_MODS = ["studio", "local-models", "jira"] as const;
+export const STAY_MODS = ["local-models", "jira"] as const;
 export type StayMod = (typeof STAY_MODS)[number];
 
 /**
  * Ids that were By Yard mods and are core features now (spec D5): composer, sidebar, messages and checklist are always
- * on; calendar, insights, feedback and preview are switched in Settings › Features (`FEATURES`). They are not mods: the
+ * on; insights, feedback and preview are switched in Settings › Features (`FEATURES`); calendar is gone, and its id
+ * stays here so an old install of it never shows as a mod. They are not mods: the
  * Mods page, the catalog and `yard mod` leave them out, and turning one on or off as a mod is a 409 `mod_core`. Their
  * data stays where it was (checklist items, their `mod_kv` values); old installs became `feature_switch` rows.
  */

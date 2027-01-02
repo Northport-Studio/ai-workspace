@@ -8,7 +8,7 @@ import type { ItemSummary, StartWork, WorkResult } from "@yard/shared/contract";
 import type { ComposerMessage } from "#lib/composer/types.ts";
 
 export interface ItemWorkDeps {
-	create(project: string, body: { title: string }): Promise<ItemSummary>;
+	create(project: string, body: { title: string; body?: string }): Promise<ItemSummary>;
 	/** Writes the brief into the conversation the item page shows: its box's once the start made one, else the item's own. */
 	brief(itemId: string, containerId: string | null, message: ComposerMessage): Promise<unknown>;
 	start(itemId: string, body: StartWork): Promise<WorkResult>;
@@ -47,7 +47,8 @@ export class ItemWork {
 	constructor(
 		private readonly deps: ItemWorkDeps,
 		private readonly project: () => string | null,
-		private readonly changed: () => void = () => {},
+		/** The item it made or started: its list shows it where it belongs. */
+		private readonly changed: (itemId: string) => void = () => {},
 	) {}
 
 	get canPlan(): boolean {
@@ -62,12 +63,13 @@ export class ItemWork {
 		this.planning = true;
 		this.error = null;
 		try {
-			const made = await this.deps.create(project, { title });
+			// The brief is the item's body: what the agent is given when it starts. The message shows it to the people.
+			const made = await this.deps.create(project, brief ? { title, body: brief } : { title });
 			const result = await this.deps.start(made.id, this.deps.body(true));
 			if (brief || msg.files.length || msg.links.length) await this.deps.brief(made.id, result.containerId, { ...msg, text: brief });
 			this.last = { item: made, result };
 			this.deps.toast?.(result.outcome === "queued" ? `${made.key} is queued to plan` : `The agent is planning ${made.key}`);
-			this.changed();
+			this.changed(made.id);
 			return true;
 		} catch (err) {
 			this.error = `Could not plan it: ${message(err)}`;
@@ -85,7 +87,7 @@ export class ItemWork {
 		try {
 			const result = await this.deps.start(row.id, this.deps.body(planFirst));
 			this.deps.toast?.(result.outcome === "queued" ? `${row.key} is queued` : `Started work on ${row.key}`);
-			this.changed();
+			this.changed(row.id);
 			return result;
 		} catch (err) {
 			this.error = `Could not start ${row.key}: ${message(err)}`;

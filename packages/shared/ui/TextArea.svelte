@@ -117,6 +117,10 @@
 	textarea.bare:focus-visible {
 		outline: none;
 	}
+	/* The box around a bare one draws the ring; a second one inside it would be two. */
+	textarea.bare:focus-visible {
+		box-shadow: none;
+	}
 	textarea.bare {
 		width: 100%;
 		resize: none;

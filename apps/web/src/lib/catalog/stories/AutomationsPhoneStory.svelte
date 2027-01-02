@@ -20,6 +20,10 @@
 	const auto = (slug: string, title: string, over: Partial<AutomationSummary>): AutomationSummary => ({
 		id: `aut_${slug}`,
 		indexed: true,
+		problems: [],
+		needs: [],
+		lastError: null,
+		madeBy: null,
 		slug,
 		title,
 		kind: "workflow",

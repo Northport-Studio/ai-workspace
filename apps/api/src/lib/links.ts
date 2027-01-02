@@ -99,10 +99,14 @@ export async function linksGone(db: Db, workspaceId: string, key: string): Promi
 
 /**
  * Which keys of one kind a person may open. Everything in a workspace is open to its members (`docs/security.md`),
- * except what is private: calendar entries and conversations register a guard here. A kind with no guard is open.
+ * except what is private: conversations register a guard here. A kind with no guard is open.
  */
 export type LinkGuard = (db: Db, input: { workspaceId: string; userId: string; keys: string[] }) => Promise<Set<string>>;
-const guards = new Map<string, LinkGuard>();
+/**
+ * The calendar is gone, its entries' rows and links are kept (a later cleanup drops them): an entry could be private
+ * to its owner, so nobody is shown a link to or from one.
+ */
+const guards = new Map<string, LinkGuard>([["calendar-entry", async () => new Set<string>()]]);
 
 export function registerLinkGuard(kinds: string[], guard: LinkGuard): void {
 	for (const kind of kinds) guards.set(kind, guard);
@@ -142,8 +146,8 @@ function linkDto(row: LinkRow, names: Map<string, string>): EntityLinkDto {
 
 /**
  * What links from `key` and to it, as `userId` may see it: a link is listed only when the person may open the other
- * end and the place it was made (a private calendar entry's mention of a doc shows on the doc only to who may see
- * the entry).
+ * end and the place it was made (a private conversation's mention of a doc shows on the doc only to who may see
+ * the conversation).
  */
 export async function linksOf(db: Db, workspaceId: string, userId: string, key: string): Promise<LinksDto> {
 	const rows = await db

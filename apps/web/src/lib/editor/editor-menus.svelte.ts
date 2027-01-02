@@ -8,7 +8,7 @@ import type { Node as PmNode, Schema } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
 import { decisionsAttrs, gapAfter, gapBelow, insertBlocks, KIND_GLYPH, KIND_LABEL, referenceNode, relocate, schemaAttrs, TEXT_KINDS, turnInto, viewBlockAttrs, viewBlockOf, type Reference, type TextKind } from "@yard/shared/doc";
-import { dayLabel, readDay } from "#lib/calendar/days.ts";
+import { dayLabel, readDay } from "./days.ts";
 import type { BlockHandles, EditorHost } from "./block-handles.svelte.ts";
 import type { ReferenceOption, ReferenceScope } from "./reference-shown.ts";
 
@@ -24,7 +24,7 @@ export interface SlashOption {
 }
 
 /** What "/" offers in a doc, under Blocks. */
-type BlockItem = "decisions" | "schema" | "cards" | "image" | "file" | "code" | "link" | "project" | "canvas" | "table";
+type BlockItem = "decisions" | "schema" | "cards" | "image" | "file" | "code" | "link" | "project" | "table";
 const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: string; badge?: string }[] = [
 	{ id: "decisions", label: "Decisions", glyph: "K:V", description: "Key, value, state and why, one row each", badge: "New" },
 	{ id: "schema", label: "Schema", glyph: "⊟", description: "Tables and their fields: type, constraints and a note", badge: "New" },
@@ -34,7 +34,6 @@ const BLOCK_ITEMS: { id: BlockItem; label: string; glyph: string; description: s
 	{ id: "code", label: "Code from a repository", glyph: "</>", description: "A file or some lines of it" },
 	{ id: "link", label: "Link", glyph: "↗", description: "A web page as a card" },
 	{ id: "project", label: "Project", glyph: "◫", description: "Its progress, from Projects" },
-	{ id: "canvas", label: "Canvas", glyph: "⊡", description: "A canvas of this workspace, or a new one, to quick view in place" },
 	{ id: "table", label: "Table", glyph: "⊞", description: "Rows and columns" },
 ];
 

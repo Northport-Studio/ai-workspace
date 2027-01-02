@@ -65,7 +65,7 @@ export const PARTS: Record<ProjectPart, PartMeta> = {
 	channel: { label: "Channel", icon: "messages-square", makes: "A channel under Projects in Chat" },
 	automations: { label: "Automations", icon: "workflow", makes: "Automations" },
 	app: { label: "Hosted app", icon: "app-window", makes: "A hosted app" },
-	photos: { label: "Photos", icon: "images", makes: "Photos" },
+	photos: { label: "Photos", icon: "images", makes: "Photos, switched on for this project" },
 };
 
 /** The parts a blank project starts with. */

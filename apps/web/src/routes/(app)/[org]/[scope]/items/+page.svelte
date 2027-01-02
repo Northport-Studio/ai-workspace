@@ -1,17 +1,18 @@
 <script lang="ts">
 	/*
 	 * Items (W6, W8, W9): `/[org]/[scope]/items` lists the scope's items in status groups, or as a board
-	 * (`?layout=board`), under a view (`?view=mine|active|backlog`, the places' views) and a filter. A row opens the
+	 * (`?layout=board`), under a view (`?view=mine|active|planned`, the places' views) and a filter. The sidebar has the
+	 * views; the page's head only switches List and Board (a phone has no sidebar: its Views sheet has them). A row opens the
 	 * item beside the list (`?item=KEY-n`, the split detail); ⇧↵ or Open full page goes to `items/KEY-n`. The page makes
 	 * the systems (`#lib/items/*.svelte.ts` on `items-api.ts`) and hands them to the views.
 	 * The `all` scope (W21) draws every project's items with `AllItems` (its state from `cross/all-items.svelte.ts`);
-	 * a sidebar view there becomes its filter. In a project, `?view=cycles` and `?view=backlog` are the builtin Cycles
-	 * and Backlog views (W23, `CyclesView`), and Import (from the Cycles bar or the ⋯ menu) opens `ImportDialog`.
+	 * a sidebar view there becomes its filter. In a project, `?view=cycles` is the builtin Cycles view (W23,
+	 * `CyclesView`), and Import (from the Cycles bar or the ⋯ menu) opens `ImportDialog`.
 	 * `?new=1` (⌘K Add an item…, W24) opens the quick add and leaves the address.
-	 * `?view=projects` and `?view=ready` (W22, in a project and in `all`) are the Projects table (`ItemsTable` over
-	 * `views/projects.svelte.ts`) and Ready to ship (`ReadyToShipView`, with the merge queue of `#lib/runs`).
-	 * `?view=conflicts` (W15) is Conflicts (`ConflictsView`): the open conflicts of the scope's items, newest first,
-	 * each opening its item's Changes tab (`views/conflicts.svelte.ts` over `#lib/conflicts`).
+	 * `?view=ready` (W22, in a project and in `all`) is Ready to ship (`ReadyToShipView`, with the merge queue of
+	 * `#lib/runs`), and over it the open conflicts of the scope's items (W15, `ConflictsView` over
+	 * `views/conflicts.svelte.ts`), as they stop work from shipping. ⋯ opens `?view=projects`, the work table (`ItemsTable`
+	 * over `views/projects.svelte.ts`), and `?view=conflicts`, the conflicts alone.
 	 */
 	import { onDestroy, untrack } from "svelte";
 	import { plural } from "@yard/shared";
@@ -48,6 +49,8 @@
 	import { ItemPageState } from "#lib/items/item.svelte.ts";
 	import { httpItemPage, httpItems, itemTools } from "#lib/items/items-api.ts";
 	import { queueOrder, rowWork } from "#lib/items/row-work.ts";
+	import type { ItemMenuAct } from "#lib/items/item-menu.ts";
+	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
 	import type { ItemTab } from "#lib/items/tabs.ts";
 	import { scopeOf } from "#lib/files/scope.ts";
 	import { GROUP_BY, ItemsListState } from "#lib/items/items.svelte.ts";
@@ -93,7 +96,7 @@
 	});
 	onDestroy(() => detailView.dispose());
 
-	// The cross-project list (W21), the Cycles and Backlog views (W23) and the import (W23).
+	// The cross-project list (W21), the Cycles view (W23) and the import (W23).
 	const all = new AllItemsState(() => org.org?.id ?? null, httpAllItems());
 	const cycles = new CyclesState(() => project?.id ?? null, httpCycles());
 	const importer = new ImportState(() => project?.id ?? null, httpImport(toast));
@@ -102,7 +105,7 @@
 	const CYCLE_VIEWS: readonly ItemsView[] = [{ id: "cycles", label: "Cycles", q: "", layout: "list" }];
 	/** The work views (W22): the Projects table and Ready to ship, over the scope's projects (containers). */
 	const WORK_VIEWS: readonly ItemsView[] = [
-		{ id: "projects", label: "Projects table", q: "", layout: "list" },
+		{ id: "projects", label: "Work table", q: "", layout: "list" },
 		{ id: "ready", label: "Ready to ship", q: "", layout: "list" },
 		{ id: "conflicts", label: "Conflicts", q: "", layout: "list" },
 	];
@@ -111,7 +114,7 @@
 	const layout = $derived<"list" | "board">((page.url.searchParams.get("layout") as "list" | "board" | null) ?? view.layout);
 	// Every project's items are `AllItems`, or the board of every project's items (`?layout=board`).
 	const isAll = $derived(ready && project === null && !workView && layout !== "board");
-	const cycleView = $derived<"cycles" | "backlog" | null>(project && (view.id === "cycles" || view.id === "backlog") ? view.id : null);
+	const cycleView = $derived<"cycles" | null>(project && view.id === "cycles" ? view.id : null);
 	const listing = $derived(ready && !isAll && !cycleView && !workView);
 	const phone = $derived(viewport.phone);
 	const openKey = $derived(page.url.searchParams.get("item"));
@@ -182,11 +185,11 @@
 	// W15: the open conflicts of the scope's projects; their items are named from `projectsWork`'s containers.
 	const scopeConflicts = new ScopeConflicts(() => workProjects);
 	$effect(() => {
-		if (!ready || workView !== "conflicts") return;
+		if (!ready || (workView !== "conflicts" && workView !== "ready")) return;
 		void workProjects;
 		return untrack(() => scopeConflicts.follow());
 	});
-	const conflictRows = $derived(workView === "conflicts" ? itemConflicts({ org: slug, projects: workProjects, conflicts: scopeConflicts.byProject, containers: projectsWork.byProject }) : []);
+	const conflictRows = $derived(workView === "conflicts" || workView === "ready" ? itemConflicts({ org: slug, projects: workProjects, conflicts: scopeConflicts.byProject, containers: projectsWork.byProject }) : []);
 	/** A project opens in Code on its first worktree. */
 	function workHref(projectId: string, containerId: string): string {
 		const key = workProjects.find((p) => p.id === projectId)?.key ?? scope;
@@ -204,7 +207,7 @@
 
 	// W7: "Plan it" in the list head (an item made from what is written, started with Plan first) and Start work on rows.
 	const start = new StartWorkState(httpStartWork);
-	const work = new ItemWork(httpItemWork(start, toast), () => project?.id ?? null, () => void list.load());
+	const work = new ItemWork(httpItemWork(start, toast), () => project?.id ?? null, (id) => void list.refresh([id]));
 	const planner = new ComposerState(appComposer({ workspace: () => project?.id ?? null }));
 	$effect(() => {
 		if (project?.id) untrack(() => planner.setKey(`plan-it:${project.id}`));
@@ -224,7 +227,9 @@
 		void project;
 		untrack(() => void list.load());
 	});
+	// The list holds its rows where they are while it is looked at; the board's cards change columns as work does.
 	$effect(() => {
+		list.holds = layout !== "board";
 		if (listing) return untrack(() => list.follow());
 	});
 	// Every project's items: the sidebar's view is the filter it starts from.
@@ -308,29 +313,30 @@
 		}
 		setParam("item", key);
 	}
-	// W20: on a phone the view switch is a button opening the views in a sheet.
+	/** What is chosen in a row's or a card's right-click menu. */
+	function itemAct(item: ItemSummary, act: ItemMenuAct) {
+		const href = itemHref(slug, scope, item.key);
+		if (act === "open") setOpen(item.key);
+		else if (act === "page") openPage(item.key);
+		else if (act === "tab") window.open(href, "_blank", "noopener");
+		else if (act === "copy-link") void copyText(new URL(href, location.origin).href).then(() => toast("Link copied"));
+		else if (act === "copy-key") void copyText(item.key).then(() => toast(`Copied ${item.key}`));
+		else if (act === "start") void work.start(item, start.planFirst);
+		else if (act === "delete") void list.remove([item.key]);
+		else if (act !== "select") void list.move([item.key], act === "derived" ? null : act);
+	}
+	// The head switches List and Board. W20: a phone has no sidebar, so its button opens every view in a sheet.
 	let viewsOpen = $state(false); // ui-state: the phone's views sheet is open
-	const viewItems = $derived([
-		...(project
-			? [
-					{ value: "list", label: "List", icon: "list" as const },
-					{ value: "board", label: "Board", icon: "layout-dashboard" as const },
-					{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const },
-					{ value: "backlog", label: "Backlog", icon: "circle-dashed" as const },
-				]
-			: [
-					{ value: "all", label: "Items", icon: "list" as const },
-					{ value: "board", label: "Board", icon: "layout-dashboard" as const },
-				]),
-		{ value: "projects", label: phone ? "Table" : "Projects", icon: "table" as const },
-		{ value: "ready", label: phone ? "Ship" : "Ready to ship", icon: "upload" as const },
-		{ value: "conflicts", label: "Conflicts", icon: "git-merge" as const },
+	const layouts = $derived([
+		{ value: project ? "list" : "all", label: "List", icon: "list" as const },
+		{ value: "board", label: "Board", icon: "layout-dashboard" as const },
 	]);
+	const viewItems = $derived([...layouts, ...(project ? [{ value: "cycles", label: "Cycles", icon: "refresh-cw" as const }] : []), { value: "ready", label: "Ready to ship", icon: "upload" as const }]);
 	const viewValue = $derived(workView ?? (project ? shown : layout === "board" ? "board" : "all"));
 	function setLayout(value: "list" | "board") {
 		setParam("layout", value === view.layout ? null : value);
 	}
-	/** The view switch: List and Board are layouts of the list; Cycles and Backlog are their own views. */
+	/** The view switch: List and Board are layouts of the list; Cycles and the work views are their own. */
 	function setShown(value: string) {
 		if (value === "all") {
 			const url = new URL(page.url.href);
@@ -340,7 +346,7 @@
 			if (url.search !== page.url.search) void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
 			return;
 		}
-		if (value === "cycles" || value === "backlog" || value === "projects" || value === "ready" || value === "conflicts") {
+		if (value === "cycles" || value === "projects" || value === "ready" || value === "conflicts") {
 			const url = new URL(page.url.href);
 			url.searchParams.set("view", value);
 			url.searchParams.delete("layout");
@@ -383,18 +389,20 @@
 		<Button variant="secondary" icon={current.icon} haspopup="dialog" expanded={viewsOpen} onclick={() => (viewsOpen = true)} data-items-views>
 			{current.label}<Icon name="chevron-down" class="p-i" />
 		</Button>
-	{:else if ready}
-		<Segmented items={viewItems} value={viewValue} onchange={setShown} label="View" compact={narrowBar} data-items-layout />
+	{:else if ready && (listing || isAll)}
+		<Segmented items={layouts} value={viewValue} onchange={setShown} label="View" compact={narrowBar} data-items-layout />
 	{/if}
 	{#if canCreate}
 		<Button variant="secondary" icon="plus" onclick={() => { if (cycleView || layout === "board") setShown("list"); list.adding = "planned"; }} data-items-new>{phone ? "New" : "New item"}</Button>
-		<span bind:this={moreButton} class="more">
-			<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
-		</span>
 	{:else if ready && project === null && scopes.projects.length}
 		<!-- Every project: New item asks which project it goes in. -->
 		<span bind:this={newButton} class="more">
 			<Button variant="secondary" icon="plus" haspopup="menu" expanded={newOpen} onclick={() => (newOpen = !newOpen)} data-items-new>{phone ? "New" : "New item"}<Icon name="chevron-down" class="p-i" /></Button>
+		</span>
+	{/if}
+	{#if ready}
+		<span bind:this={moreButton} class="more">
+			<IconButton label="More" size={phone ? 44 : 28} onclick={() => (moreOpen = !moreOpen)} data-items-more><Icon name="ellipsis" class="p-i" /></IconButton>
 		</span>
 	{/if}
 {/snippet}
@@ -465,13 +473,14 @@
 					{#if projectsWork.error || queues.error}
 						<EmptyState title="Ready to ship could not be read" icon="triangle-alert">{projectsWork.error ?? queues.error}</EmptyState>
 					{:else}
+						{#if scopeConflicts.loaded && conflictRows.length}<ConflictsView rows={conflictRows} titled={!project} {phone} />{/if}
 						<ReadyToShipView
 							sections={workProjects.map((p) => ({ id: p.id, name: p.name, ready: projectsWork.ready(p.id, queues.queues[p.id]?.items ?? []), queue: queues.queues[p.id], settingsHref: `/${slug}/${p.key}/settings` }))}
 							titled={!project}
 							queuing={projectsWork.queuing}
 							busy={queues.busy}
 							{phone}
-							loading={!projectsWork.loaded || !queues.loaded}
+							loading={!projectsWork.loaded || !queues.loaded || !scopeConflicts.loaded}
 							openHref={workHref}
 							onenqueue={(p, ids) => void enqueueWork(p, ids)}
 							onmove={(p, id, before) => void queues.move(p, id, before)}
@@ -518,14 +527,14 @@
 		{:else if cycleView}
 			<div class="body">
 				<div class="main">
-					<CyclesView view={cycleView} rows={cycles.rows} backlog={cycles.backlog} loading={cycles.loading} error={cycles.error} href={(key) => itemHref(slug, scope, key)} onimport={openImport} />
+					<CyclesView rows={cycles.rows} backlog={cycles.backlog} loading={cycles.loading} error={cycles.error} href={(key) => itemHref(slug, scope, key)} onimport={openImport} />
 				</div>
 			</div>
 		{:else}
 			<div class="body">
 				<div class="main">
 					{#if layout === "board"}
-						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)}>
+						<ItemsBoard {board} {phone} {canCreate} onopen={(key) => setOpen(key)} onmenu={itemAct}>
 							{#snippet cardStart(row)}
 								<StartWork
 									agent={start.choice?.agent ?? "claude"}
@@ -550,6 +559,7 @@
 							workOf={(item) => rowWork(item, containerOf(item), queued.get(item.key) ?? null)}
 							assigneeOf={(item) => (item.assigneeUserId ? memberName(item.assigneeUserId) : null)}
 							onaction={(item, tab) => openOn(item.key, tab)}
+							onmenu={itemAct}
 							onrowstart={phone && project ? (item) => (sheetRow = item) : undefined}
 						>
 							{#snippet head()}
@@ -564,6 +574,7 @@
 										objects={composerLinks(planner).props}
 										model={composerModel().props}
 										compact
+										rows={1}
 										busy={work.planning}
 										error={work.error ?? planner.error}
 										label="Plan it"
@@ -599,7 +610,6 @@
 							fullHref={itemHref(slug, scope, openKey, detail.tabParam)}
 							{renameRequest}
 							{phone}
-							narrow={viewport.narrow}
 							ontab={(value) => detail.setTab(value)}
 							onclose={() => setOpen(null)}
 							onbacktolist={() => setOpen(null)}
@@ -689,8 +699,9 @@
 
 {#if moreOpen && moreButton}
 	<Menu anchor={moreButton} label="Items actions" placement="bottom-end" onclose={() => (moreOpen = false)}>
-		<MenuItem icon="upload" onselect={openImport}>Import CSV or TSV…</MenuItem>
-		<MenuItem icon="refresh-cw" onselect={() => { moreOpen = false; setShown("cycles"); }}>Cycles</MenuItem>
+		{#if canCreate}<MenuItem icon="upload" onselect={openImport}>Import CSV or TSV…</MenuItem>{/if}
+		<MenuItem icon="table" onselect={() => { moreOpen = false; setShown("projects"); }}>Work table</MenuItem>
+		<MenuItem icon="git-merge" onselect={() => { moreOpen = false; setShown("conflicts"); }}>Conflicts</MenuItem>
 	</Menu>
 {/if}
 

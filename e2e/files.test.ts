@@ -8,9 +8,10 @@ import { journey, seededProject, toast } from "./helpers.ts";
 
 /**
  * The Files app (`/<org>/<KEY>/files/<path>`): the project's folder as a table with the runner's bookkeeping and
- * dotfiles left out until Hidden files is on, a file picked shown in the inspector with its preview, a folder at its
- * own address, a text file edited and saved to the runner, and Move to Trash with Undo and Restore. The old
- * `/w/<workspace>/files` address lands here. One person, one journey.
+ * dotfiles left out until the System folders switch is on, items' folders under Items, a file opened over the page and
+ * Back to where it was, a file picked shown in the inspector with its preview, a folder at its own address, a text file
+ * edited and saved to the runner, and Move to Trash with Undo and Restore. The old `/w/<workspace>/files` address lands
+ * here. One person, one journey.
  *
  * Gone with the old Files view, so not here: the Everything tree and its Find a file, Add to canvas from a row's
  * menu, file blocks made from files, the project Files tab with its worktrees, and copying or moving files between a
@@ -32,10 +33,10 @@ const table = () => page.locator("[data-files-table]");
 const row = (path: string) => table().locator(`tr[data-id="${path}"]`);
 const rowIds = () => table().locator("tbody tr[data-id]").evaluateAll((els) => els.map((el) => el.getAttribute("data-id") ?? ""));
 const inspector = () => page.locator("[data-files-inspector]");
-/** Move to Trash from the inspector's ⋯ menu. */
-async function trashFromInspector(): Promise<void> {
-	await inspector().locator("[data-files-inspector-menu]").click();
-	await page.locator("[data-files-inspector-actions]").getByRole("menuitem", { name: "Move to Trash" }).click();
+/** One of the entries of a row's right-click menu. */
+async function fromMenu(path: string, name: string): Promise<void> {
+	await row(path).click({ button: "right" });
+	await page.getByRole("menuitem", { name }).click();
 }
 
 async function openFiles(path = ""): Promise<void> {
@@ -67,7 +68,7 @@ afterAll(() => e2e?.stop());
 
 describe("the Files app", () => {
 	test(
-		"the old Files address lands on the app; it lists the runner's files, not its bookkeeping, and Hidden files shows the dotfiles",
+		"the old Files address lands on the app; it lists the person's files, not Yard's folders, and one switch shows the rest",
 		journey("files-list", pages, async () => {
 			await page.goto(`${e2e.baseUrl}${e2e.path("/:org/w/:workspace")}/files?editor`, { waitUntil: "domcontentloaded" });
 			await until("the old address redirects", () => new URL(page.url()).pathname, (path) => path.startsWith(`/${e2e.seeded.org.slug}/${key}/files`), 20_000);
@@ -88,14 +89,46 @@ describe("the Files app", () => {
 	);
 
 	test(
-		"a file picked shows in the inspector with its preview; a folder opens at its address, and a picture previews there",
+		"an item's folder is under Items by its key and title, not among the files",
+		journey("files-items", pages, async () => {
+			await openFiles();
+			const slug = e2e.seeded.container!.slug;
+			expect(await rowIds()).not.toContain(slug);
+			await page.locator("[data-files-place='items']").click();
+			await page.waitForURL(/\/files\/~items$/, T);
+			await page.locator(`a[href$="/files/${slug}"]`).first().click();
+			await row(`${slug}/spec.md`).waitFor(T);
+		}),
+		60_000,
+	);
+
+	test(
+		"a file's name opens it over the page at its own address; the next file, then Back to the folder",
+		journey("files-viewer", pages, async () => {
+			await openFiles();
+			await row("notes-from-agent.md").locator("a").first().click();
+			await page.waitForURL(/notes-from-agent\.md\?view$/, T);
+			const viewer = page.locator("[data-files-viewer]");
+			await until("the rendered Markdown", () => viewer.innerText().catch(() => ""), (text) => text.includes("Written on the runner."));
+			await page.keyboard.press("ArrowRight");
+			await page.waitForURL(/plain\.txt\?view$/, T);
+			await page.keyboard.press("Escape");
+			await row("plain.txt").waitFor(T);
+			expect(await row("plain.txt").getAttribute("aria-selected")).toBe("true");
+		}),
+		60_000,
+	);
+
+	test(
+		"a file's details show in the inspector with its preview; a folder opens at its address, and a picture previews there",
 		journey("files-inspector", pages, async () => {
 			await openFiles();
-			await pick("notes-from-agent.md");
+			await fromMenu("notes-from-agent.md", "Details");
 			await inspector().locator("[data-preview='markdown']").waitFor(T);
 			await until("the rendered Markdown", () => inspector().locator("[data-preview='markdown']").innerText(), (text) => text.includes("Notes from the agent"));
 			await inspector().getByRole("button", { name: "Close the inspector" }).click();
 			await until("the inspector closed", () => inspector().count(), (n) => n === 0);
+			await page.locator("[data-files-inspector-toggle]").click();
 
 			await row("uploads").locator("a").first().click();
 			await page.waitForURL(new RegExp(`/${key}/files/uploads$`), T);
@@ -133,8 +166,7 @@ describe("the Files app", () => {
 			writeFileSync(join(home, "doomed.md"), "# Doomed\n");
 			await openFiles();
 			await row("doomed.md").waitFor(T);
-			await pick("doomed.md");
-			await trashFromInspector();
+			await fromMenu("doomed.md", "Move to Trash");
 			const moved = toast(page, "Moved doomed.md to Trash");
 			await moved.waitFor(T);
 			await until("off the disk", () => existsSync(join(home, "doomed.md")), (there) => !there);
@@ -145,8 +177,7 @@ describe("the Files app", () => {
 			await row("doomed.md").waitFor(T);
 
 			// Again, and back from the Trash page this time.
-			await pick("doomed.md");
-			await trashFromInspector();
+			await fromMenu("doomed.md", "Move to Trash");
 			await until("off the disk again", () => existsSync(join(home, "doomed.md")), (there) => !there);
 			await openTrash();
 			const restore = page.locator("[data-trash-table] tr", { hasText: "doomed.md" }).locator("[data-trash-restore]");

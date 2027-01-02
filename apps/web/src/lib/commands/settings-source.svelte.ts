@@ -16,7 +16,7 @@ export interface SettingsSourceInput {
 }
 
 const SHOWN = 6;
-const LEVEL_WORD = { you: "Your settings", org: "Organization settings", project: "Project settings" } as const;
+const LEVEL_WORD = { you: "Your settings", shared: "Settings", org: "Organization settings", project: "Project settings" } as const;
 
 /** The sections a person may open here, as palette rows, matched against `query` (none for an empty query). */
 export function settingsRows(query: string, input: { org: string | null; project: string | null; admin: boolean }, open: (href: string) => void): SourceRow[] {

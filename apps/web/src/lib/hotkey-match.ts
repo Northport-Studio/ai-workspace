@@ -18,13 +18,7 @@ export const KEYS = {
 	docChat: "Mod+.",
 	/** The tab on screen, pinned or unpinned. */
 	pinTab: "Mod+Shift+P",
-	addMenu: "Shift+A",
-	addNote: "N",
-	connectRepo: "Shift+R",
-	upload: "U",
-	organize: "Shift+O",
 	undo: "Mod+Z",
-	redo: "Mod+Shift+Z",
 	settings: "Shift+S",
 	/** Two keys one after the other: the Settings menu of the top bar. */
 	settingsMenu: "G S",
@@ -32,18 +26,6 @@ export const KEYS = {
 	shortcuts: "?",
 	/** Inspect mode: which mod fills each part of the page. By the physical key: ⌥I types a sign on a Mac. */
 	inspect: "Alt+KeyI",
-	// By the physical key: Shift+1 is "!" on one layout and something else on the next.
-	fit: "Shift+Digit1",
-	nearest: "Shift+Digit2",
-	selectAll: "Mod+A",
-	group: "Mod+G",
-	ungroup: "Mod+Shift+G",
-	select: "V",
-	hand: "H",
-	pan: "Space",
-	open: "Enter",
-	delete: "Delete",
-	deselect: "Escape",
 } as const;
 
 interface Combo {

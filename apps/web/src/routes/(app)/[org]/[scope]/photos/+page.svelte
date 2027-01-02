@@ -12,6 +12,7 @@
 	import type { Photo } from "@yard/shared/contract";
 	import { ConfirmDialog, EmptyState, PageShell } from "@yard/shared/ui";
 	import { commands } from "#lib/commands/registry.svelte.ts";
+	import FeatureOff from "#lib/features/FeatureOff.svelte";
 	import { rawFileUrl } from "#lib/code/roots.ts";
 	import type { CommentMember } from "#lib/comments/thread-items.ts";
 	import { filesApi } from "#lib/files/client.ts";
@@ -26,6 +27,7 @@
 	import { BacklinkList } from "#lib/shell/chip/backlinks.svelte.ts";
 	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
 	import { getPanelState } from "#lib/shell/panel/panel.svelte.ts";
+	import { getShellState } from "#lib/shell/shell.svelte.ts";
 	import { auth } from "#lib/state/auth.svelte.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
 	import { toasts } from "#lib/state/toasts.svelte.ts";
@@ -34,7 +36,11 @@
 	const org = getOrgState();
 	const scope = $derived(page.params.scope ?? "all");
 	const scopes = new ScopeProjects(() => org.org?.id);
-	const project = $derived(scopes.of(scope));
+	const shell = getShellState();
+	// Photos is off until it is switched on or the project has photos (Settings › Features): the page then says so.
+	const off = $derived(!!shell?.frame.featuresOff.has("photos"));
+	const settingsHref = $derived(scope === "all" ? `/${page.params.org}/settings/features` : `/${page.params.org}/${scope}/settings/features`);
+	const project = $derived(off ? undefined : scopes.of(scope));
 	const place = $derived(placeFromParams(page.url.searchParams));
 	const base = $derived(`/${page.params.org}/${scope}/photos`);
 	const role = $derived(org.org?.role ?? "viewer");
@@ -180,7 +186,9 @@
 	}
 </script>
 
-{#if project}
+{#if off}
+	<PageShell title="Photos"><FeatureOff feature="photos" {settingsHref} icon="images" /></PageShell>
+{:else if project}
 	<PhotosPage
 		{photos}
 		projectName={project.name}

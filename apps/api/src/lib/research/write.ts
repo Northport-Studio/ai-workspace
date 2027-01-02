@@ -5,7 +5,7 @@
  * Nothing here touches files: docs go through the doc rooms, bundles through `objects.create` / `objects.import`.
  */
 import { newId, RequestError } from "@yard/shared";
-import { addDoc, archiveMovedDoc, docIds, pageFragment, renameDoc } from "@yard/shared/canvas";
+import { archiveMovedDoc, docIds, pageFragment, renameDoc } from "@yard/shared/canvas";
 import { ExampleManifest, ResearchCreate, ResearchExampleCreate, ResearchPatch, ResearchRefresh, ResearchRequest, ResearchShareBody, ResearchSourceInput, ResearchUseBody, StartWork } from "@yard/shared/contract";
 import { applyMarkdownToFragment } from "@yard/shared/doc";
 import { OBJECTS_FEATURE, OBJECTS_IMPORT_FEATURE } from "@yard/shared/protocol";
@@ -16,6 +16,7 @@ import type { AppDeps } from "../../deps.ts";
 import { agentItem } from "../agent-items.ts";
 import { startWork } from "../items/work.ts";
 import { ensureObject } from "../objects.ts";
+import { makeDoc as makeDocIn } from "../make-doc.ts";
 import { assignKey } from "../project-key.ts";
 import { indexEntry, unindex } from "../search.ts";
 import { docHome } from "../sheets.ts";
@@ -99,12 +100,7 @@ async function writeSources(deps: Pick<AppDeps, "db">, row: ResearchRow, sources
 
 /** A new doc in `home`'s own document of docs: its id. */
 async function makeDoc(deps: ResearchWriteDeps, home: WorkspaceRow, title: string, markdown: string, by: Author): Promise<string> {
-	const runnerId = liveWith(deps, home);
-	return deps.rooms.edit(docIds.workspace(home.id), runnerId, (ydoc) => {
-		const meta = addDoc(ydoc, { title, by: by.name, byId: by.id });
-		applyMarkdownToFragment(pageFragment(ydoc, meta.id), markdown, "api");
-		return meta.id;
-	});
+	return makeDocIn(deps, { workspaceId: home.id, runnerId: liveWith(deps, home), title, markdown, by });
 }
 
 /** Files research from project `from`: into it, or (scope `org`) into the org's research library project. */

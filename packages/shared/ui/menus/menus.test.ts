@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { isTypeahead, menuMove, opensContextMenu, typeahead } from "../controls/menu-keys.ts";
 import { isTopmost, registerDialog } from "../dialog-stack.ts";
+import { platformKeys } from "../keys.ts";
 import { html, text, warnings } from "../testing/ssr.ts";
 
 const ui = join(import.meta.dir, "..");
@@ -69,7 +70,7 @@ describe("markup", () => {
 		const check = html(MenuItem, { onselect: () => {}, checked: false, toggle: true, shortcut: "⌘D", children: text("Wrap") });
 		expect(check).toContain('role="menuitemcheckbox"');
 		expect(check).toContain('aria-checked="false"');
-		expect(check).toContain('<span class="p-shortcut">⌘D</span>');
+		expect(check).toContain(`<span class="p-shortcut">${platformKeys("⌘D")}</span>`);
 		const danger = html(MenuItem, { onselect: () => {}, tone: "danger", disabled: true, children: text("Delete") });
 		expect(danger).toMatch(/class="p-mi [^"]*danger/);
 		expect(danger).toContain('aria-disabled="true"');

@@ -14,7 +14,7 @@
 	}
 
 	let { org, agents, keyHue = () => "all" }: Props = $props();
-	const connect = $derived(`/${org}/settings/models`);
+	const connect = $derived(`/${org}/settings/agents`);
 </script>
 
 <section class="p-card" aria-label="Agents">

@@ -15,6 +15,7 @@ import { runnerKind, visibleSheets, workspaceAccess } from "../../workspace-scop
 import { containerLimitsOf, limitsOf } from "../../workspaces.ts";
 import { describeMonitors, describeStats, existingMonitorLines, monitorRefs } from "../../monitors/context.ts";
 import { byTab, defaultContext, givenOfSheet, turnContext } from "../context.ts";
+import { DOC_LAYOUT_V1, type DocLayout, docLayoutOf } from "../../make-doc.ts";
 import { DocsHost, snapshotOf } from "../context-host.ts";
 import { conversationContext } from "../conversation-context.ts";
 import { entitiesOfBody } from "../entities/of-body.ts";
@@ -143,11 +144,16 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			const homeSheet = ctr ? null : (place?.sheetId ?? null);
 			const wsRepos = await db.select({ repoId: repo.id, slug: repo.slug }).from(workspaceRepo).innerJoin(repo, eq(repo.id, workspaceRepo.repoId)).where(eq(workspaceRepo.workspaceId, ws.id));
 			const statsGiven = new Map<string, { path: string; text: string }>();
+			// Where the docs' files are, read once for the turn.
+			let docsRead: Promise<DocLayout> | null = null;
+			const docsLayout = (sheetId: string | null) => (sheetId || ctr ? DOC_LAYOUT_V1 : (docsRead ??= docLayoutOf(this.deps, { workspaceId: ws.id, runnerId })));
 			const host = new DocsHost(
 				async (sheetId) => {
 					if (ctr) return sheetId === null ? rooms.read(docId, runnerId, (doc) => snapshotOf(doc, { sheetId: null, prefix: "", name: ctr.title })) : null;
 					const at = await sheetPlace(db, sender.id, ws.id, sheetId);
-					return at ? rooms.read(at.docId, runnerId, (doc) => snapshotOf(doc, { sheetId: at.sheetId, prefix: at.prefix, name: at.name })) : null;
+					if (!at) return null;
+					const docsAt = await docsLayout(at.sheetId);
+					return rooms.read(at.docId, runnerId, (doc) => snapshotOf(doc, { sheetId: at.sheetId, prefix: at.prefix, name: at.name }, docsAt));
 				},
 				{
 					home: homeSheet,
@@ -234,7 +240,8 @@ export abstract class ChatEngineTurns extends ChatEngineEvents {
 			const docsHome = home;
 			if (docsHome && !row.blockId) {
 				const workspaceRules = await rooms.read(docIds.workspace(ws.id), runnerId, (home) => readSettings(home).filingRules ?? "").catch(() => "");
-				const read = await rooms.read(docsHome.docId, runnerId, (doc) => ({ library: docsLibrary(doc, docsHome.prefix, workspaceRules), folders: keepsDocs(doc) ? filedFolders(doc) : null })).catch(() => null);
+				const docsAt = await docsLayout(docsHome.sheetId);
+				const read = await rooms.read(docsHome.docId, runnerId, (doc) => ({ library: docsLibrary(doc, docsHome.prefix, workspaceRules, docsAt), folders: keepsDocs(doc) ? filedFolders(doc) : null })).catch(() => null);
 				if (read?.library) library = { ...read.library, chat: row.id };
 				if (read?.folders) turn.filing = { docId: docsHome.docId, runnerId, before: read.folders, chatDocId: row.docId ?? item.contextDocs?.[0]?.docId ?? null };
 			}

@@ -2,12 +2,15 @@
  * The automation index (A54, DM20): one `automation` row per `.yard/automations/<slug>.flow` bundle. Indexing turns
  * what there was (actions, health-check flows, cron monitors) into flows; until cut-over the old rows stay the ones that
  * run (webhooks `/v1/hooks/flows/<token>` and pings `/v1/ping/<token>` still read `flow` and `cron_monitor`), and the
- * list reads both (dual read): indexed rows, then legacy rows not indexed yet.
+ * list reads both (dual read): indexed rows, then legacy rows not indexed yet. Folders on the computer nobody made in
+ * the app are indexed as drafts by `disk.ts`.
  */
 import { type AutomationSummary, FlowBundle, flowBundleDir, flowFromAction, flowFromCronMonitor, flowFromMonitorFlow, healthOfHeartbeat, type FlowBundle as Flow, type HealthStatus } from "@yard/shared/contract";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../../db/client.ts";
-import { action, actionVersion, automation, automationVersion, cronMonitor, flow, object, project } from "../../db/schema/index.ts";
+import { action, actionSecret, actionVersion, automation, automationRun, automationVersion, cronMonitor, flow, object, project } from "../../db/schema/index.ts";
+import { pick } from "../actions/secrets.ts";
+import { makersOf } from "../agent-work.ts";
 import { ensureObject } from "../objects.ts";
 
 export type AutomationRow = typeof automation.$inferSelect;
@@ -117,7 +120,45 @@ const legacyOf = (ids: readonly string[]): AutomationSummary["legacy"] => {
 	return out;
 };
 
-export function automationSummary(r: AutomationRow, health: HealthStatus | null = null): AutomationSummary {
+/** What a list row says besides the row itself: read for a whole list at once (`extrasOf`). */
+type Extras = Pick<AutomationSummary, "needs" | "lastError" | "madeBy">;
+const NO_EXTRAS: Extras = { needs: [], lastError: null, madeBy: null };
+
+/** The secrets each automation still needs, why its last run failed, and the item it was made in. */
+export async function extrasOf(db: Db, projectId: string, rows: readonly AutomationRow[]): Promise<Map<string, Extras>> {
+	const ids = rows.map((r) => r.objectId);
+	if (!ids.length) return new Map();
+	const secrets = await db.select().from(actionSecret).where(eq(actionSecret.workspaceId, projectId));
+	const last = await db
+		.selectDistinctOn([automationRun.objectId], { id: automationRun.objectId, status: automationRun.status, error: automationRun.error, outcomes: automationRun.outcomes })
+		.from(automationRun)
+		.where(and(inArray(automationRun.objectId, ids), eq(automationRun.test, false)))
+		.orderBy(automationRun.objectId, desc(automationRun.startedAt));
+	const errors = new Map(
+		last.flatMap((r) => {
+			if (r.status !== "failed" && r.status !== "error") return [];
+			const step = (r.outcomes as { name?: string; status?: string; error?: string | null }[]).find((o) => o.status !== "passed" && o.status !== "skipped");
+			return [[r.id, r.error ?? (step ? `${step.name}: ${step.error ?? step.status}` : "It failed")] as const];
+		}),
+	);
+	const makers = await makersOf(db, projectId, ids);
+	return new Map(
+		rows.map((r) => {
+			const owner = { id: r.legacyIds.find((id) => id.startsWith("act_")) ?? r.objectId, slug: r.slug };
+			const needs = new Set<string>();
+			for (const step of r.spec.steps) for (const name of step.secrets) if (pick(secrets, name, owner, step.id)?.empty !== false) needs.add(name);
+			return [r.objectId, { needs: [...needs].sort(), lastError: errors.get(r.objectId) ?? null, madeBy: makers.get(r.objectId) ?? null }];
+		}),
+	);
+}
+
+/** One automation as the list shows it. */
+export async function summaryOf(db: Db, row: AutomationRow): Promise<AutomationSummary> {
+	const extras = row.projectId ? await extrasOf(db, row.projectId, [row]) : null;
+	return automationSummary(row, row.lastHealth ?? null, extras?.get(row.objectId));
+}
+
+export function automationSummary(r: AutomationRow, health: HealthStatus | null = null, extras: Extras = NO_EXTRAS): AutomationSummary {
 	return {
 		id: r.objectId,
 		indexed: true,
@@ -137,6 +178,8 @@ export function automationSummary(r: AutomationRow, health: HealthStatus | null 
 		ownerId: r.ownerId,
 		runsOn: r.runsOn,
 		lastRunAt: r.lastRunAt?.toISOString() ?? null,
+		problems: r.bundleError ? r.bundleError.split("\n") : [],
+		...extras,
 	};
 }
 
@@ -160,7 +203,8 @@ export async function listAutomations(db: Db, projectId: string): Promise<Automa
 	const hb = await heartbeatHealth(db, projectId);
 	// A trashed automation's old rows stay hidden too: they were indexed.
 	const indexedIds = new Set(all.flatMap((r) => r.row.legacyIds));
-	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? r.lastHealth ?? null));
+	const extras = await extrasOf(db, projectId, rows);
+	const out = rows.map((r) => automationSummary(r, r.legacyIds.map((id) => hb.get(id)).find(Boolean) ?? r.lastHealth ?? null, extras.get(r.objectId)));
 	for (const l of await legacyAutomationsOf(db, projectId)) {
 		if (indexedIds.has(l.legacyId)) continue;
 		out.push({
@@ -182,6 +226,8 @@ export async function listAutomations(db: Db, projectId: string): Promise<Automa
 			ownerId: l.ownerId,
 			runsOn: l.runsOn ?? null,
 			lastRunAt: null,
+			problems: [],
+			...NO_EXTRAS,
 		});
 	}
 	return out;

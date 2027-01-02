@@ -217,9 +217,11 @@
 
 	/* A file named in a reply reads as the same chip as any other reference. */
 	.chat-md :global(a[data-file-link]:not(.md-excerpt-open):not(.mention-chip)) {
-		display: inline-flex;
-		align-items: center;
+		/* Inline, so a long path breaks within the sentence and the chip follows it over the lines. */
 		padding: 0 6px;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
+		overflow-wrap: anywhere;
 		border: 1px solid var(--line-strong);
 		border-radius: var(--radius-control);
 		background: var(--surface);
@@ -234,6 +236,8 @@
 	}
 
 	.chat-md :global(a[data-file-link] code) {
+		padding: 0;
+		background: none;
 		color: var(--accent-text);
 		transition: color 100ms;
 	}

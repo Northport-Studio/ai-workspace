@@ -114,6 +114,19 @@ export function hostWindowsProbe() {
 }
 
 /**
+ * What a direct-mode runner on Windows needs on disk before it starts, with nothing asked of a person: the
+ * tools found and saved in its `config.json`, pywinpty for terminals, the helpers and their launchers. The demo and the browser tests use it.
+ * @public `apps/web/scripts/stack.ts` imports it by path.
+ */
+export async function prepareDirectWindows(config: RunnerConfig): Promise<void> {
+	const found = await ensureWindowsTools(config, { probe: hostWindowsProbe(), save: updatePersistedConfig });
+	if (!found.tools) throw new Error(`this PC needs: ${found.missing.map((m) => m.tool).join(", ")}`);
+	await ensurePywinpty(config, found.tools.python);
+	const dir = await materializeBoxContext(directToolsDir(config.dataDir));
+	writeToolLaunchers(dir, { platform: "win32", runner: compiled ? process.execPath : null, sh: found.tools.sh });
+}
+
+/**
  * Windows: Git for Windows brings bash, sh and the Unix tools; Python 3 and tar are looked for where they are
  * installed, not on Path (Git only puts git.exe there, and `python3` is usually the Microsoft Store stub).
  */

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { WorkspaceAccount } from "@yard/shared/protocol";
 import type { BoxManager } from "../box/manager.ts";
 import { ensureDir, type Owner } from "../fs/ops.ts";
-import { CANVAS_BUNDLE, forgetLayoutVersion, LAYOUT_FILE, layoutVersion, RUNTIME_DIR, STUDIO_DIRS, workspaceDirs, workspaceExclude } from "../fs/layout.ts";
+import { CANVAS_BUNDLE, forgetLayoutVersion, LAYOUT_FILE, layoutVersion, RUNTIME_DIR, workspaceDirs, workspaceExclude } from "../fs/layout.ts";
 import { safeWrite } from "../fs/safe.ts";
 import type { GitOps } from "../git/ops.ts";
 import type { PosixAccounts } from "../posix/accounts.ts";
@@ -56,7 +56,7 @@ export async function provisionWorkspace(
 	}
 	const version = layoutVersion(account.home);
 	const v2 = version === 2 ? [RUNTIME_DIR, CANVAS_BUNDLE] : [];
-	for (const dir of [...workspaceDirs(version), ...STUDIO_DIRS, "repos", ".yard/canvas", ".yard/docs", ".yard/attachments", ...v2]) ensureDir(account.home, dir, owner);
+	for (const dir of [...workspaceDirs(version), "repos", ".yard/canvas", ".yard/docs", ".yard/attachments", ...v2]) ensureDir(account.home, dir, owner);
 	const spec = await deps.boxes.ensure(deps.boxes.spec(account, null));
 	await deps.gitOps.initHistoryRepo(spec, account.home, workspaceExclude(version));
 	// The exclude file and anything else the runner wrote as root belongs to the workspace user.

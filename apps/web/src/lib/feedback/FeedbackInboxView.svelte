@@ -28,8 +28,8 @@
 		landed?: string | null;
 		/** Prototype or Write spec: the agent is asked, with the entries' requests. */
 		onmake: (entries: FeedbackEntry[], mode: "work" | "prototype", specFirst: boolean, from?: HTMLElement | null) => void;
-		/** New item: one item per entry, listed on it. */
-		onmakeitems: (entries: FeedbackEntry[]) => Promise<boolean>;
+		/** New item: opens a draft per entry (`inbox.itemDrafts`), to change before the items are made. */
+		onmakeitems: (entries: FeedbackEntry[]) => void;
 	}
 
 	let { inbox, base, org, containerHref, projectState = () => null, landed = null, onmake, onmakeitems }: Props = $props();
@@ -129,31 +129,34 @@
 
 <div class="fb" data-view="feedback" data-feedback-loaded={inbox.entries !== null} data-feedback-count={inbox.entries?.length ?? 0}>
 	<div class="p-main-head">
-		<h1 class="p-main-title fb-h1"><Icon name="message-square" size="md" />Feedback</h1>
-		<span class="p-c3 p-sm p-ell fb-lede">What people sent from the form and the API, and the follow-ups closed projects left open.</span>
+		<h1 class="p-main-title fb-h1"><Icon name="megaphone" size="md" />Feedback</h1>
 		<div class="p-main-actions">
 			{#if form}<span data-feedback-form-state={form.published ? "published" : "draft"}><Status label={form.published ? "Form published" : "Form draft"} tone={form.published ? "ok" : "neutral"} variant="plain" /></span>{/if}
 			<span data-feedback-settings><Button size="sm" icon="settings" onclick={() => (settingsOpen = true)}>Settings</Button></span>
 		</div>
 	</div>
 
-	<!-- Which kind of entry the list shows is the main choice: the page's tabs. -->
-	<div role="tablist" aria-label="Filter by source" class="p-tabs fb-tabs" data-feedback-sources-filter={inbox.source}>
+	<!-- Which kind of entry the list shows is the main choice: the page's tabs, with the inbox or its archive at their end. -->
+	<div class="p-tabs fb-tabs">
+	<div role="tablist" aria-label="Filter by source" class="fb-sourcetabs" data-feedback-sources-filter={inbox.source}>
 		{#each sources as tab (tab.value)}
 			<button type="button" role="tab" class="p-tab" aria-selected={tab.value === inbox.source} onclick={() => inbox.filterSource(tab.value)} data-feedback-source-tab={tab.value}>
 				{tab.label}{#if inbox.entries}<span class="p-count">{tab.count}</span>{/if}
 			</button>
 		{/each}
 	</div>
+		<span class="fb-views"><Segmented label="Feedback lists" size="sm" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} /></span>
+	</div>
 
 	<div class="p-main-body" data-scroll>
 		<section class="p-pg fb-col" aria-label="Entries">
-			<div class="fb-filters">
-				{#if inbox.entries?.length}
+			{#if inbox.entries?.length}
+				<div class={["fb-head", inbox.canEdit && "can-edit"]} data-feedback-select-all={inbox.canEdit || undefined}>
+					{#if inbox.canEdit}<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} disabled={!shown.length} onchange={(on) => inbox.selectAll(on)} />{/if}
+					<span class="p-c2 p-sm" aria-live="polite">{listed}</span>
 					<span class="fb-states" data-feedback-states={inbox.state}><Segmented label="Filter by state" size="sm" items={states} value={inbox.state} onchange={(v) => inbox.filter(v as FeedbackStateFilter)} /></span>
-				{/if}
-				<span class="fb-views"><Segmented label="Feedback lists" size="sm" items={views} value={inbox.view} onchange={(v) => inbox.show(v as "inbox" | "archived")} /></span>
-			</div>
+				</div>
+			{/if}
 
 			{#if inbox.error}
 				<Banner tone="red">
@@ -177,10 +180,6 @@
 				</EmptyState>
 			{:else}
 				<div class="p-card">
-					<div class={["p-card-head fb-head", inbox.canEdit && "can-edit"]} data-feedback-select-all={inbox.canEdit || undefined}>
-						{#if inbox.canEdit}<Checkbox checked={inbox.allSelected} label={inbox.allSelected ? "Select none" : "Select all"} onchange={(on) => inbox.selectAll(on)} />{/if}
-						<span class="p-c2 p-sm" aria-live="polite">{listed}</span>
-					</div>
 					<ul class="p-list fb-list" tabindex="-1" data-feedback-entries={inbox.view}>
 						<!-- An entry that leaves collapses in place and the rows below slide up; a deleted, archived or marked one leaves a removed row with Undo where it was. -->
 						{#each inbox.rows as row (row.key)}
@@ -277,7 +276,7 @@
 								? [
 										{ id: "prototype", label: "Prototype", group: "make" },
 										{ id: "spec", label: "Write spec", group: "make" },
-										{ id: "work", label: picked.length === 1 ? "New item" : "Item each", group: "make", disabled: inbox.busy !== null },
+										{ id: "work", label: picked.length === 1 ? "New item…" : "Item each…", group: "make", disabled: inbox.busy !== null },
 									]
 								: []),
 							...(["new", "seen", "done"] as const).map((status) => ({ id: `mark:${status}`, label: `Mark ${status}`, tone: "ghost" as const, group: "mark", disabled: inbox.busy !== null || picked.every((e) => e.status === status) })),
@@ -286,7 +285,7 @@
 						onaction={(id) => {
 							if (id === "prototype") onmake(picked, "prototype", false);
 							else if (id === "spec") onmake(picked, "work", true);
-							else if (id === "work") void onmakeitems(picked).then((ok) => ok && inbox.clearSelection());
+							else if (id === "work") onmakeitems(picked);
 							else if (id === "archive") void inbox.archiveSelected(inbox.view === "inbox");
 							else if (id.startsWith("mark:")) void inbox.markSelected(id.slice(5) as "new" | "seen" | "done");
 						}}
@@ -305,7 +304,7 @@
 	<Menu anchor={menu.anchor} placement="bottom-end" width={200} label={`Make from "${feedbackHeadline(entry)}"`} onclose={() => (menu = null)}>
 		<MenuItem onselect={() => onmake([entry], "prototype", false, anchor)}>{#snippet leading()}<Icon name="square-dashed" size="sm" class="p-c3" />{/snippet}Prototype</MenuItem>
 		<MenuItem onselect={() => onmake([entry], "work", true, anchor)}>{#snippet leading()}<Icon name="file" size="sm" class="p-c3" />{/snippet}Write spec</MenuItem>
-		<MenuItem disabled={inbox.busy !== null} onselect={() => void onmakeitems([entry])}>{#snippet leading()}<Icon name="play" size="sm" class="p-c3" />{/snippet}New item</MenuItem>
+		<MenuItem disabled={inbox.busy !== null} onselect={() => onmakeitems([entry])}>{#snippet leading()}<Icon name="square-check" size="sm" class="p-c3" />{/snippet}New item…</MenuItem>
 	</Menu>
 {:else if menu?.kind === "more"}
 	{@const entry = menu.entry}
@@ -316,6 +315,26 @@
 		<MenuDivider />
 		<MenuItem tone="danger" onselect={() => inbox.remove(entry.id)}>{#snippet leading()}<Icon name="trash-2" size="sm" />{/snippet}Delete</MenuItem>
 	</Menu>
+{/if}
+
+{#if inbox.itemDrafts?.length}
+	{@const drafts = inbox.itemDrafts}
+	<!-- Nothing is made before the button: the title and the prompt are the person's to change. -->
+	<Modal width={760} label="New item from feedback" sheet onclose={() => inbox.closeItems()} data-feedback-dialog="items">
+		<DialogHeader title={drafts.length === 1 ? "New item from feedback" : `${drafts.length} new items from feedback`} description="Change the title and the prompt as you like: the agent that works on it reads the prompt." />
+		<DialogBody>
+			{#each drafts as draft, i (draft.entryId)}
+				<div class="fb-draft" data-feedback-item-draft={draft.entryId}>
+					<TextField label={drafts.length === 1 ? "Title" : `Title ${i + 1}`} value={draft.title} autofocus={i === 0} oninput={(v) => (draft.title = v)} />
+					<TextArea label="Prompt" rows={drafts.length === 1 ? 14 : 7} value={draft.body} oninput={(v) => (draft.body = v)} />
+				</div>
+			{/each}
+		</DialogBody>
+		<DialogFooter>
+			<Button onclick={() => inbox.closeItems()}>Cancel</Button>
+			<span data-feedback-items-create><Button variant="primary" loading={inbox.busy === "items"} disabled={drafts.some((d) => !d.title.trim())} onclick={() => void inbox.makeItems()}>{drafts.length === 1 ? "Create item" : `Create ${drafts.length} items`}</Button></span>
+		</DialogFooter>
+	</Modal>
 {/if}
 
 {#if settingsOpen}
@@ -434,32 +453,49 @@
 		flex: none;
 		margin: 0;
 	}
-	.fb-lede {
-		min-width: 0;
-	}
+	/* On a phone the archive's switch goes under the tabs instead of out of sight. */
 	.fb-tabs {
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.fb-col {
-		max-width: 1000px;
-	}
-	.fb-filters {
-		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--s2) var(--s3);
+		height: auto;
+	}
+	.fb-sourcetabs {
+		display: flex;
+		align-self: stretch;
+		gap: inherit;
+	}
+	/* The page's width is the entries' (to a line that can still be read). */
+	.fb-col {
+		width: 100%;
+		max-width: 1360px;
 	}
 	.fb-states {
 		max-width: 100%;
+		margin-left: auto;
 		overflow-x: auto;
 		scrollbar-width: none;
 	}
 	.fb-views {
 		margin-left: auto;
 	}
+	.fb-head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--s2);
+		min-height: 32px;
+	}
 	.fb-head.can-edit {
-		padding-left: var(--s2);
+		padding-left: var(--s4);
+	}
+	.fb-draft {
+		display: flex;
+		flex-direction: column;
+		gap: var(--s3);
+	}
+	.fb-draft + .fb-draft {
+		padding-top: var(--s3);
+		border-top: 1px solid var(--line);
 	}
 	.fb-list {
 		margin: 0;
@@ -473,10 +509,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: var(--s2);
-		padding: var(--s3) var(--s3) var(--s3) var(--s3);
-	}
-	.fb-entry.can-edit {
-		padding-left: var(--s2);
+		padding: var(--s4);
 	}
 	.fb-entry.is-landed {
 		background: var(--accent-soft);
@@ -504,6 +537,7 @@
 	}
 	.fb-title {
 		min-width: 0;
+		font-size: var(--text-lg);
 		font-weight: 500;
 		overflow-wrap: anywhere;
 	}
@@ -517,8 +551,8 @@
 		overflow: hidden;
 		white-space: pre-wrap;
 		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
 	}
 	.fb-made {
 		display: flex;
@@ -598,9 +632,7 @@
 		color: var(--danger-text);
 	}
 	@media (max-width: 640px) {
-		.fb-lede {
-			display: none;
-		}
+
 		.fb-entry {
 			flex-wrap: wrap;
 		}

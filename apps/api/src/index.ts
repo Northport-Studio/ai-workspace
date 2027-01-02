@@ -14,7 +14,9 @@ import { envSourceOf, withInstanceSettings } from "./lib/instance-settings.ts";
 import { startSearchBackfill } from "./lib/search-index.ts";
 import { startWorkTimers } from "./lib/work-timers.ts";
 import { watchCounts } from "./lib/counts.ts";
+import { startAgentWorkWatch } from "./lib/agent-work.ts";
 import { startFlowBundleWriter } from "./lib/automations/bundles.ts";
+import { startDiskFlowWatch } from "./lib/automations/disk.ts";
 import { startPhotoPurge } from "./lib/photo-purge.ts";
 import { startLoginSweeper } from "./lib/logins.ts";
 import { startOutboxWorker } from "./lib/entities/systems.ts";
@@ -115,6 +117,9 @@ export async function bootApi(options: BootOptions = {}): Promise<RunningApi> {
 		deps.runMoves.startFailover();
 		// DM20: indexed automations written out as `.flow` bundles.
 		startFlowBundleWriter(deps);
+		// Automations agents write as files become drafts; what agents are making shows in its app.
+		startDiskFlowWatch(deps);
+		startAgentWorkWatch(deps);
 		startPhotoPurge(deps);
 		startLoginSweeper(deps);
 		deps.workspaces.startSetupSweep();

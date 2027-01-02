@@ -313,19 +313,20 @@ describe("apps page chrome (w15)", () => {
 			group: null,
 			runner: null,
 			projects: [{ id: "p1", href: "/o/SHED/apps", hue: 5 }],
-			crashingOf: (id) => s.counts(id).crashing,
+			onAll: () => picked.push("all"),
 			onGroup: (g) => picked.push(g),
 			onRunner: (r) => picked.push(r),
 		});
-		expect(c.sections?.map((x) => x.label)).toEqual(["Status", "Runners", "By project"]);
-		const [status, runners, projects] = c.sections ?? [];
-		expect(status?.rows.map((r) => r.count)).toEqual([2, 1, 1, 1]);
-		expect(runners?.rows.map((r) => [r.label, r.count, r.status])).toEqual([["box", "1 crashing", "warn"], ["gpu", "offline", undefined], ["cold", "1 app", "ok"]]);
+		expect(c.sections?.map((x) => x.label)).toEqual(["Apps", "By project"]);
+		const [status, projects] = c.sections ?? [];
+		expect(status?.rows.map((r) => r.count)).toEqual([5, 2, 1, 1, 1]);
+		expect(status?.rows.map((r) => !!r.current)).toEqual([true, false, false, false, false]);
 		expect(projects?.rows.map((r) => [r.label, r.count, r.href ?? null])).toEqual([["Shed", 4, "/o/SHED/apps"], ["Harbor", 1, null]]);
 		expect(c.foot?.[0]).toMatchObject({ label: "box", count: "40% CPU" });
 		expect(c.items?.[0]).toMatchObject({ label: "2 live · 1 crashing", tone: "err" });
 		c.items?.[0]?.onpress?.();
 		expect(picked).toEqual(["failing"]);
-		expect(appsChrome({ apps: [], runners: [], groups: s.groups, group: null, runner: null, projects: null, crashingOf: () => 0, onGroup: () => {}, onRunner: () => {} })).toEqual({});
+		// Nothing read yet: the same rows, so the sidebar does not fill in later.
+		expect(appsChrome({ apps: [], runners: [], groups: s.groups, group: null, runner: null, projects: null, onAll: () => {}, onGroup: () => {}, onRunner: () => {} }).sections?.[0]?.rows).toHaveLength(5);
 	});
 });

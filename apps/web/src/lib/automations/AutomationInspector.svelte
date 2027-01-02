@@ -45,6 +45,10 @@
 		onclose: () => void;
 		/** An agent's edits to it, as diff chips (A60). */
 		changes?: Snippet;
+		/** The secrets its steps still need, to give them a value. */
+		needs?: Snippet;
+		/** The item it was made in. */
+		itemHref?: string | null;
 		/** A run's own page (A66), so each run row opens its steps. */
 		runHref?: (run: string) => string;
 	}
@@ -68,7 +72,8 @@
 	const a = $derived(p.automation);
 	const rows = $derived<KeyValueRow[]>([
 		{ key: "Trigger", value: a.triggers.length ? a.triggers.map((t) => triggerText({ triggers: [t] })).join(" · ") : "Manual only" },
-		{ key: "Next run", value: a.enabled ? timeUntil(a.nextRunAt, p.now ?? Date.now()) || "—" : "Paused" },
+		{ key: "Next run", value: a.enabled ? timeUntil(a.nextRunAt, p.now ?? Date.now()) || "—" : a.draft ? "Once it is on" : "Paused" },
+		...(a.madeBy ? [{ key: "Made in", value: a.madeBy.key }] : []),
 		{ key: "Kind", value: KIND_WORDS[a.kind] },
 		...(p.project !== undefined ? [{ key: "Belongs to", value: p.project?.name ?? "Org-wide" }] : []),
 		{ key: "Owner", value: p.ownerName ?? "—" },
@@ -110,18 +115,29 @@
 		{#if a.description}<p class="p-c2 desc">{a.description}</p>{/if}
 		{#if p.changes}{@render p.changes()}{/if}
 		{#if !a.indexed}
-			<Alert tone="info" title="Not moved to the new engine yet">It runs from its old page until the migration indexes it; Run now and Pause come then.</Alert>
+			<Alert tone="info" title="Not moved to the new engine yet">It runs the old way until then; Run now and Pause come with the move.</Alert>
 		{/if}
+		{#if a.problems.length}
+			<Alert tone="danger" title={a.draft ? "flow.yaml has a problem" : "Something is wrong with its folder"}>
+				<ul class="problems" data-automation-problems>{#each a.problems as problem (problem)}<li>{problem}</li>{/each}</ul>
+			</Alert>
+		{/if}
+		{#if p.needs}{@render p.needs()}{/if}
+		{#if a.lastError && !a.draft}<Alert tone="danger" title="Its last run failed">{a.lastError}</Alert>{/if}
 
 		<div class="p-hstack gap-2 wrap" data-automation-actions>
-			<Button variant="primary" size="sm" icon="play" disabled={p.busy || !a.indexed} onclick={p.onrun} data-automation-run-now>{a.inputs.length ? "Run now…" : "Run now"}</Button>
-			<Button variant="ghost" size="sm" icon="flask-conical" disabled={p.busy || !a.indexed} onclick={p.ontest} title="Notify steps post only to you">Test run</Button>
-			{#if p.editHref && a.indexed}<Button variant="ghost" size="sm" icon="pencil" href={p.editHref} data-automation-edit>Edit</Button>{/if}
+			{#if a.draft}
+				<Button variant="primary" size="sm" icon="circle-play" disabled={p.busy || !!a.problems.length} onclick={() => p.ontoggle(true)} data-automation-turn-on>Turn on</Button>
+			{:else}
+				<Button variant="primary" size="sm" icon="play" disabled={p.busy || !a.indexed} onclick={p.onrun} data-automation-run-now>{a.inputs.length ? "Run now…" : "Run now"}</Button>
+				<Button variant="ghost" size="sm" icon="flask-conical" disabled={p.busy || !a.indexed} onclick={p.ontest} title="Notify steps post only to you">Test run</Button>
+			{/if}
+			{#if p.editHref && a.indexed}<Button variant="ghost" size="sm" icon="pencil" href={p.editHref} data-automation-edit>{a.draft ? "Review the flow" : "Edit"}</Button>{/if}
 			<button type="button" class="p-ib sm" aria-label="More for {a.title}" title="More" aria-haspopup="menu" aria-expanded={!!moreAnchor} onclick={more} data-automation-more><Icon name="ellipsis" size="sm" /></button>
 		</div>
 		{#if moreAnchor}
 			<Menu anchor={moreAnchor} placement="bottom-end" label="More for {a.title}" onclose={() => (moreAnchor = null)}>
-				<MenuItem icon={a.enabled ? "circle-pause" : "circle-play"} disabled={p.busy || !a.indexed} onselect={() => pick(() => p.ontoggle(!a.enabled))}>{a.enabled ? "Pause" : "Resume"}</MenuItem>
+				{#if !a.draft}<MenuItem icon={a.enabled ? "circle-pause" : "circle-play"} disabled={p.busy || !a.indexed} onselect={() => pick(() => p.ontoggle(!a.enabled))}>{a.enabled ? "Pause" : "Resume"}</MenuItem>{/if}
 				{#if p.onduplicate}<MenuItem icon="copy" disabled={p.busy || !a.indexed} onselect={() => pick(p.onduplicate)}>Duplicate</MenuItem>{/if}
 				<MenuItem icon="arrow-right-left" disabled={p.busy || !a.indexed} onselect={() => pick(p.onmove)}>Move to another runner…</MenuItem>
 				{#if p.filesHref}<MenuItem icon="folder-open" onselect={() => pick(() => p.filesHref && void goto(p.filesHref))}>Show in Files</MenuItem>{/if}
@@ -136,6 +152,8 @@
 			{#snippet value(row)}
 				{#if row.key === "Belongs to"}
 					<span class="p-proj"><span class="p-pdot {p.project ? `p-hue${p.project.hue ?? 1}` : 'all'}" aria-hidden="true"></span>{row.value}</span>{#if !p.project}<span class="p-c3"> not tied to a project</span>{/if}
+				{:else if row.key === "Made in" && p.itemHref}
+					<a class="p-chip" data-type="issue" href={p.itemHref} title={a.madeBy?.title}><span class="p-chip-id">{row.value}</span></a>
 				{:else if row.key === "Posts to"}
 					<span class="targets">{#each p.postsTo ?? [] as t (t)}<span class="p-chip" data-type={t.startsWith("#") ? "channel" : t === "inbox" ? "inbox" : "person"}><Icon name={targetIcon(t)} size="sm" /><span class="p-chip-title">{t.replace(/^#/, "")}</span></span>{/each}</span>
 				{:else if row.key === "Trigger"}
@@ -188,7 +206,7 @@
 
 		<section class="p-vstack gap-2">
 			<div class="p-hstack between">
-				<h3 class="p-field-label">Last {Math.max(p.bars?.length ?? 0, 1)} runs</h3>
+				<h3 class="p-field-label">{(p.bars?.length ?? 0) > 1 ? `Last ${p.bars?.length} runs` : "Last run"}</h3>
 				{#if p.median != null}<span class="p-c3 p-sm" data-automation-median>median {durationText(p.median)}</span>{/if}
 			</div>
 			{#if p.runsLoading && !p.runs.length}
@@ -196,7 +214,8 @@
 			{:else if !p.runs.length}
 				<p class="p-c3">{a.indexed ? "It has not run yet." : "Its runs are on its old page."}</p>
 			{:else}
-				{#if p.bars?.length}
+				<!-- One bar compares nothing: it would only fill the width. -->
+				{#if p.bars && p.bars.length > 1}
 					<div class="p-runbars" role="img" aria-label="How long each of the last runs took; red failed, amber slow" data-automation-bars>
 						{#each p.bars as b (b.id)}<i class="{b.tone} {b.cur ? 'cur' : ''}" style:--h="{b.h}%"></i>{/each}
 					</div>
@@ -239,6 +258,11 @@
 	}
 	.desc {
 		margin: 0;
+	}
+	.problems {
+		margin: 0;
+		padding-left: 16px;
+		overflow-wrap: anywhere;
 	}
 	.strip {
 		gap: 4px;

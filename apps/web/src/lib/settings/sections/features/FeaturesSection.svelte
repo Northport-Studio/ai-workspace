@@ -22,7 +22,7 @@
 	<section class="p-setgroup" aria-labelledby="features-head">
 		<div class="p-setgroup-head">
 			<h2 id="features-head">Features</h2>
-			<span class="p-c3">{system.level === "org" ? "On for every project unless a project says otherwise" : "Follow the org, or switch one on or off for this project"}</span>
+			<span class="p-c3">{system.level === "org" ? "Photos is on by itself in a project that already has photos" : "Follow the org, or switch one on or off for this project"}</span>
 		</div>
 		<div class="p-setgroup-body">
 			{#if system.error}

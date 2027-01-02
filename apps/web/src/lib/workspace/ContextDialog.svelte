@@ -164,7 +164,7 @@
 	>
 		<DialogHeader {title} description={description ?? (only ? "Select the blocks the agent should read." : "Pick from the lists, or drag docs, files, prototypes, projects and research anywhere onto this dialog.")} />
 		{#if above}<div class="flex-none px-5 pb-3" data-picker-above>{@render above()}</div>{/if}
-		<PickerBar {query} placeholder={only ? undefined : "Search by name, canvas or path"} {onlySelected} count={choice.chosen.length} oninput={(value) => (query = value)} ontoggle={() => (onlySelected = !onlySelected)} />
+		<PickerBar {query} placeholder={only ? undefined : "Search by name or path"} {onlySelected} count={choice.chosen.length} oninput={(value) => (query = value)} ontoggle={() => (onlySelected = !onlySelected)} />
 		<div class="flex min-h-0 flex-1 border-y border-line max-sm:flex-col">
 			{#if !only}
 				<nav aria-label="Categories" class="flex w-[212px] flex-none flex-col gap-0.5 overflow-y-auto border-r border-line p-2 max-sm:max-h-[168px] max-sm:w-full max-sm:border-b max-sm:border-r-0" data-selector-categories>
@@ -212,7 +212,7 @@
 					{@const block = ref.kind === "block" || ref.kind === "prototype"}
 					<ResourceChip label={ref.label} note={block ? (BLOCK_KIND[ref.blockType ?? ""] ?? "Block") : undefined} icon={block ? undefined : iconOf(categoryOfRef(ref))} removable onremove={() => choice.remove([choiceKey(ref)])} class="min-w-0 flex-none" data-picker-chip={choiceKey(ref)} />
 				{:else}
-					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-none>{only ? "Nothing selected yet. Tick items in a list, or click blocks on a canvas." : "Nothing yet. Drag things in here."}</span>
+					<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-picker-none>{only ? "Nothing selected yet. Tick items in a list." : "Nothing yet. Drag things in here."}</span>
 				{/each}
 			</div>
 			<div class="flex flex-none items-center gap-2">

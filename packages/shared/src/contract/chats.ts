@@ -178,6 +178,7 @@ export type ChatAdded = z.infer<typeof ChatAdded>;
  */
 export const ChatPlace = z
 	.object({
+		// "studio" and "canvas" are pages that were removed: an open tab of an older app may still send them.
 		page: z.enum(["workspace", "docs", "doc", "prototypes", "prototype", "projects", "project", "investigate", "investigation", "canvas", "monitors", "files", "studio", "other"]),
 		/** The item the page shows: a doc id, a prototype block id, a project slug. */
 		id: z.string().max(200).optional(),

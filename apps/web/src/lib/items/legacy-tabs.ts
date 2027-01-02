@@ -14,8 +14,7 @@ export function legacyTab(old: string | null | undefined): TabChoice | null {
 }
 
 /**
- * The `?tab=` the item page should show for what the address says: a tab of today as it is (`canvas` is the item's
- * Canvas tab now, not the old page's), an old one as the tab it became, anything else as Conversation (null).
+ * The `?tab=` the item page should show for what the address says: a tab of today as it is, an old one as the tab it became, anything else as Conversation (null).
  */
 export function itemTabParam(value: string | null | undefined): string | null {
 	if (!value) return null;

@@ -52,8 +52,17 @@ describe("legacy addresses", () => {
 			expect(maybeFolded("north", url(old!))).toBe(true);
 			expect((await legacyRedirect("north", url(old!), lookups))?.href).toBe(to!);
 		}
-		expect(maybeFolded("north", url("/north/w/main/calendar"))).toBe(false);
-		expect(maybeFolded("north", url("/north/ACME/mods/calendar"))).toBe(false);
+		expect(maybeFolded("north", url("/north/w/main/jira"))).toBe(false);
+		expect(maybeFolded("north", url("/north/ACME/mods/jira"))).toBe(false);
+	});
+
+	test("a removed app's address opens the project's home", async () => {
+		for (const old of ["/north/ACME/calendar", "/north/ACME/canvas/sht_1", "/north/ACME/mods/studio"]) {
+			expect(maybeFolded("north", url(old))).toBe(true);
+			expect((await legacyRedirect("north", url(old), lookups))?.href).toBe("/north/ACME");
+		}
+		expect((await legacyRedirect("north", url("/north/w/main/studio"), lookups))?.href).toBe("/north/ACME");
+		expect(maybeFolded("north", url("/north/ACME/items"))).toBe(false);
 	});
 
 	test("the cheap check", () => {

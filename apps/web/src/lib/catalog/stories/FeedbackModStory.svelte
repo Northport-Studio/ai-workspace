@@ -38,7 +38,7 @@
 		projectState={(m) => (m.kind === "project" && !m.removed ? { label: "Working", tone: "info" } : null)}
 		landed={null}
 		onmake={noop}
-		onmakeitems={async () => false}
+		onmakeitems={(entries) => inbox.draftItems(entries, "app.example.com", noop)}
 	/>
 </div>
 

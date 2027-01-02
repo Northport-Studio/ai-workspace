@@ -471,7 +471,7 @@ export class ProjectContext {
 
 	/**
 	 * Something asked with no place of its own: a run is made empty, the message starts it, and its page opens. A page
-	 * whose questions start runs of its own agent (Studio) gives `instructions`. Null when it could not be made.
+	 * whose questions start runs of its own agent gives `instructions`. Null when it could not be made.
 	 */
 	async askNewProject(text: string, options: { title?: string; instructions?: string; context?: SendContext; open?: boolean } = {}): Promise<RunDto | null> {
 		const made = await this.runState?.create({ instructions: options.instructions ?? "", title: (options.title ?? text.split("\n")[0] ?? "New project").slice(0, 80) || "New project", start: false, flow: "direct", blockIds: [], repos: [], attachments: [] });

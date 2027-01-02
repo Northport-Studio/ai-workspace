@@ -1,7 +1,7 @@
 /**
  * Project → Access to org resources (plan O25, with O23's secrets): the machines that hold or run the project, its
  * secrets by name (never a value), setting one (sealed here in the browser to the org vault before it is sent), and the
- * way to the org's logins. "owners" secrets are seen only by whoever set them and org admins. The section's system.
+ * way to Settings › Integrations. "owners" secrets are seen only by whoever set them and org admins. The section's system.
  */
 import type { components } from "@yard/shared/client";
 import { api, unwrap } from "#lib/api.ts";

@@ -26,16 +26,6 @@ export default [
 		args: { kind: "FilesColumns" },
 	}),
 	defineStory({
-		component: "FilesCanvasView",
-		title: "FilesCanvasView",
-		section,
-		note: "the folder laid out on a ground (⌘4), in bands by what things are; a look, nothing saved",
-		render: FilesBrowseStory,
-		frame: { width: 820, height: 600 },
-		argTypes: {},
-		args: { kind: "FilesCanvasView" },
-	}),
-	defineStory({
 		component: "NewMenu",
 		title: "NewMenu",
 		section,

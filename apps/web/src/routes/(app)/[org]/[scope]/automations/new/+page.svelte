@@ -38,7 +38,7 @@
 
 <PageShell title="New automation">
 	{#if scopes.loaded && !project}
-		<EmptyState title="Pick a project" icon="workflow">An automation lives in a project's `.yard/automations` folder. Open a project to make one.</EmptyState>
+		<EmptyState title="Pick a project" icon="workflow">An automation belongs to a project. Open a project to make one.</EmptyState>
 	{:else if editor.flow}
 		<FlowEditor {...editor.props(editor.flow, back)} />
 	{/if}

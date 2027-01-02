@@ -1,18 +1,15 @@
 /**
- * The settings page's system (plan O9): which section is open, the nav's groups (You, Org, the project in scope),
- * Find a setting, the admin-only rule, where Close goes, and what each section's component is handed. Made by the two
- * settings routes, `/[org]/settings/[[section]]` (You and Org) and `/[org]/[KEY]/settings/[[section]]` (a project).
+ * The settings page's system (plan O9): which section is open and its screen, the nav's groups, Find a setting, the
+ * admin-only rule, where Close goes, and what each section's component is handed. Made by the two settings routes,
+ * `/[org]/settings/[[section]]` (You, Tools and Org) and `/[org]/[KEY]/settings/[[section]]` (a project).
  */
-import { untrack } from "svelte";
+import { untrack, type Component } from "svelte";
 import { isLowSpace } from "@yard/shared/contract";
 import type { SettingsForm, SettingsNavGroup, SettingsNavLink } from "@yard/shared/ui";
 import { api, unwrap } from "#lib/api.ts";
-import { IntegrationsState } from "#lib/integrations/integrations.svelte.ts";
-import { OrgUsageState } from "#lib/settings/org-usage.svelte.ts";
-import { appearance } from "#lib/state/appearance.svelte.ts";
 import { auth } from "#lib/state/auth.svelte.ts";
 import type { OrgState } from "#lib/state/orgs.svelte.ts";
-import { classicHref, DEFAULT_SECTION, ORG_PAGE_SECTIONS, PROJECT_SECTIONS, sectionById, sectionHref, type SectionContext, type SettingsSectionDef } from "./registry.ts";
+import { classicHref, DEFAULT_SECTION, ORG_PAGE_SECTIONS, PROJECT_SECTIONS, sectionById, sectionHref, type SectionContext, type SectionDraw, type SettingsSectionDef } from "./registry.ts";
 import { searchSettings, sectionAccess } from "./search.ts";
 
 type SectionValues = Record<string, unknown>;
@@ -24,6 +21,28 @@ export interface SettingsProject {
 	slug: string;
 	key: string | null;
 	name: string;
+}
+
+/** One part of a section, ready to draw: its component and what it is handed. */
+export interface ScreenPart {
+	/** `section`: the whole section. `you`, `org`: a labelled part of a shared one. */
+	whose: "section" | "you" | "org";
+	note?: string;
+	component: Component<any>;
+	props: Record<string, unknown>;
+}
+
+/** A section with everything it needs to be drawn. */
+export interface SettingsScreen {
+	key: string;
+	section: SettingsSectionDef;
+	/** Disabled for this person (admin-only), and why. */
+	reason: string | null;
+	/** The page that has the section (Mods). */
+	classic: string | null;
+	parts: ScreenPart[];
+	/** Its code did not load. */
+	failed: boolean;
 }
 
 export interface SettingsPageDeps {
@@ -107,15 +126,14 @@ export class SettingsPageState {
 		return sectionHref(this.#d.org, section, this.project?.key);
 	}
 
-	/** The phone's list screen. */
-	get listHref(): string {
-		return this.#d.level === "project" && this.project?.key ? `/${this.#d.org}/${this.project.key}/settings` : `/${this.#d.org}/settings`;
-	}
-
-	/** The sections the nav lists: every one (the Project group only with a project), less those Find leaves out. */
+	/**
+	 * The sections the nav lists: the org page's, or the project's on its own settings, so no two groups repeat each
+	 * other's names. Find looks through both.
+	 */
 	get listed(): SettingsSectionDef[] {
-		const all = [...ORG_PAGE_SECTIONS, ...(this.project?.key ? PROJECT_SECTIONS : [])];
-		return searchSettings(all, this.query);
+		const project = this.project?.key ? PROJECT_SECTIONS : [];
+		if (this.query.trim()) return searchSettings([...ORG_PAGE_SECTIONS, ...project], this.query);
+		return [...(this.#d.level === "project" ? project : ORG_PAGE_SECTIONS)];
 	}
 
 	/** The nav's count after a section's name, and its dot: a field in error in the open section (red), machines low on space (amber). */
@@ -174,7 +192,19 @@ export class SettingsPageState {
 				}),
 		});
 		const user = auth.user;
-		return [group("you", "You", user?.name ?? undefined, "you"), group("org", "Org", this.orgName, "org"), ...(this.project?.key ? [group("project", "Project", this.project.name, "project")] : [])].filter((g) => g.items.length > 0);
+		const project = group("project", "Project", this.project?.name, "project");
+		const rest = [group("you", "You", user?.name ?? undefined, "you"), group("shared", "Tools", `yours and ${this.orgName}'s`, "shared"), group("org", "Org", this.orgName, "org")];
+		const groups = (this.#d.level === "project" ? [project, ...rest] : [...rest, project]).filter((g) => g.items.length > 0);
+		if (!this.query.trim()) groups.push(...this.#otherSettings);
+		return groups;
+	}
+
+	/** The way to the other settings: a project's to yours and the org's; on a phone, the org's to the project's. */
+	get #otherSettings(): SettingsNavGroup[] {
+		if (this.#d.level === "project") return [{ id: "more", label: "More", items: [{ id: "more:org", label: `You and ${this.orgName}`, href: `/${this.#d.org}/settings`, icon: "settings" }] }];
+		// On a computer the sidebar's foot has the project's settings.
+		if (!this.phone || !this.project?.key) return [];
+		return [{ id: "more", label: "More", items: [{ id: "more:project", label: `${this.project.name} project settings`, href: `/${this.#d.org}/${this.project.key}/settings`, icon: "settings-2" }] }];
 	}
 
 	get nothingFound(): boolean {
@@ -189,27 +219,6 @@ export class SettingsPageState {
 		return this.href(first);
 	}
 
-	/** Why the open section is disabled for this person, or null. */
-	get reason(): string | null {
-		return this.section ? sectionAccess(this.section, { isAdmin: this.isAdmin, orgName: this.orgName }).reason : null;
-	}
-
-	/** The page the open section lives on instead (the Mods page), or null. */
-	get classic(): string | null {
-		const s = this.section;
-		if (!s?.classic) return null;
-		return classicHref(this.#d.org, s.classic, s.level === "project" ? this.project : null);
-	}
-
-	/** The org's integrations and usage, made while their section is open. */
-	readonly integrations = $derived.by(() => {
-		const org = this.#d.orgState;
-		return this.section?.draw?.input === "org-integrations" && org.org ? untrack(() => new IntegrationsState(() => ({ kind: "org", orgId: org.org?.id ?? "", canEdit: org.isAdmin }))) : null;
-	});
-	readonly usage = $derived.by(() => {
-		const org = this.#d.orgState;
-		return this.section?.draw?.input === "org-usage" && org.org ? untrack(() => new OrgUsageState(() => org.org?.id)) : null;
-	});
 
 	/** What a section's system is made from. */
 	get context(): SectionContext {
@@ -219,39 +228,58 @@ export class SettingsPageState {
 	/** The org has loaded: a boolean, so a saved org (a new `org` object) does not make the section's system again. */
 	readonly #hasOrg = $derived.by(() => !!this.#d.orgState.org);
 
-	/** The open section's system (`draw.system`), made once per section opened: a promise the section view waits for. */
-	readonly system = $derived.by((): Promise<object> | null => {
-		const make = this.section?.draw?.system;
-		if (!make || !this.#hasOrg) return null;
-		return untrack(() => make().then((m) => m.create(this.context)));
-	});
+	/** The section on screen, and after it the one that is about to take its place (drawn out of sight until it has its content). */
+	screens = $state.raw<SettingsScreen[]>([]);
+	#asked: string | null = null;
 
-	/** What the open section's component is handed. */
-	get input(): Record<string, unknown> {
-		switch (this.section?.draw?.input) {
-			case "system":
-				return { orgState: this.#d.orgState, ctx: this.context };
-			case "user":
-				return { user: auth.user };
-			case "appearance":
-				return { appearance };
-			case "org":
-				return { orgState: this.#d.orgState };
-			case "org-integrations":
-				return { orgState: this.#d.orgState, integrations: this.integrations };
-			case "org-usage":
-				return { orgState: this.#d.orgState, usage: this.usage };
-			default:
-				return {};
+	/** Makes the open section's screen; the one on screen stays until it is ready. The routes call it from an effect. */
+	syncScreen = (): void => {
+		const section = this.section;
+		if (!section) {
+			this.#asked = null;
+			this.screens = [];
+			return;
 		}
+		// A project's sections are made for the project, so they wait for the shell's list of them.
+		if (!this.#hasOrg || (section.level === "project" && !this.project && !this.#d.projects().length)) return;
+		const isAdmin = this.isAdmin;
+		const key = [section.level, section.id, section.level === "project" ? (this.project?.key ?? "") : "", isAdmin ? "admin" : ""].join(":");
+		untrack(() => {
+			if (key === this.#asked) return;
+			this.#asked = key;
+			void this.#makeScreen(key, section, isAdmin);
+		});
+	};
+
+	async #makeScreen(key: string, section: SettingsSectionDef, isAdmin: boolean): Promise<void> {
+		const reason = sectionAccess(section, { isAdmin, orgName: this.orgName }).reason;
+		const classic = section.classic ? classicHref(this.#d.org, section.classic, section.level === "project" ? this.project : null) : null;
+		const screen: SettingsScreen = { key, section, reason, classic, parts: [], failed: false };
+		if (!reason) {
+			const wanted = section.parts ? section.parts.filter((p) => isAdmin || !p.admin) : section.draw ? [{ whose: "section" as const, note: undefined, draw: section.draw }] : [];
+			try {
+				screen.parts = await Promise.all(wanted.map(async ({ whose, note, draw }) => ({ whose, note, ...(await this.#drawn(draw)) })));
+			} catch {
+				screen.failed = true;
+			}
+		}
+		if (this.#asked !== key) return;
+		const front = this.screens[0];
+		this.screens = !front || front.key === key ? [screen] : [front, screen];
 	}
-	/** The section's component can be drawn: what it needs is there. */
-	get ready(): boolean {
-		const input = this.section?.draw?.input;
-		if (input === "system") return !!this.#d.orgState.org;
-		if (input === "org" || input === "org-integrations" || input === "org-usage") return !!this.#d.orgState.org && (input !== "org-integrations" || !!this.integrations) && (input !== "org-usage" || !!this.usage);
-		return true;
+
+	/** A section's component, and what it is handed. */
+	async #drawn(draw: SectionDraw): Promise<Pick<ScreenPart, "component" | "props">> {
+		const [mod, system] = await Promise.all([draw.load(), draw.system?.().then((m) => m.create(this.context))]);
+		const { orgState } = this.#d;
+		return { component: mod.default, props: draw.input === "system" ? { orgState, ctx: this.context, system } : draw.input === "org" ? { orgState } : {} };
 	}
+
+	/** The waiting screen has its content: it takes the place of the one on screen. */
+	settled = (key: string): void => {
+		const next = this.screens.find((s) => s.key === key);
+		if (next) this.screens = [next];
+	};
 
 	/** The Project group's switch: every project with a key. */
 	get projectOptions(): { value: string; label: string }[] {

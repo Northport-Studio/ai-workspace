@@ -80,7 +80,6 @@
 			<IconButton label="Views and folders" onclick={onfolders} data-inbox="folders"><Icon name="folder" class="p-i" /></IconButton>
 		{/if}
 		<h1 class="p-h3">{folder?.name ?? view.label}</h1>
-		{#if inbox.unread}<span class="p-c3 p-sm" data-unread-count>{inbox.unread} unread</span>{/if}
 		<span class="p-ml-auto"></span>
 		{#if !phone}
 			<Segmented size="sm" items={SHOW_ITEMS} value={inbox.filters.show} onchange={(v) => inbox.setShow(v as InboxShow)} label="Show" />

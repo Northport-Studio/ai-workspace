@@ -80,7 +80,7 @@ async function secretsOf(deps: Deps, row: AutomationRow, runnerId: string): Prom
 			if (sealed[name] || plain[name] !== undefined) continue;
 			const s = pick(rows, name, owner, step.id);
 			const found = s && !s.empty ? await customerSecretForRunner(deps, "org", s.orgId, actionSecretName(s.id)) : null;
-			if (!s || !found) throw new RequestError(409, "missing_secret", `${name} needs a value before "${step.name}" can run: set it under Automations › Secrets.`);
+			if (!s || !found) throw new RequestError(409, "missing_secret", `${name} needs a value before "${step.name}" can run: open the automation and set it there.`);
 			if (found.sealed) {
 				if (!checked) await requireOpener(deps, s.orgId, runnerId);
 				checked = true;
@@ -121,6 +121,9 @@ export function skippedBefore(steps: readonly { id: string; name: string; type: 
  */
 export async function startAutomationRun(deps: Deps, row: AutomationRow, start: StartRun): Promise<{ run: AutomationRunRow; done: Promise<AutomationRunRow> }> {
 	if (!row.projectId) throw new RequestError(404, "automation_not_found", "Automation not found.");
+	// Written by an agent and not turned on by a person yet: nothing starts it, not even by hand.
+	if (row.draft) throw new RequestError(409, "automation_draft", "This automation is a draft: review it and turn it on first.");
+	if (start.trigger.type !== "manual" && !row.enabled) throw new RequestError(409, "automation_off", "This automation is off.");
 	if (start.trigger.type !== "manual" && !engineRuns(deps, row)) throw new RequestError(409, "automations_engine_off", "This automation still runs as it did before (dual run is off).");
 	const target = await monitorRunner(deps, row.projectId);
 	const features = deps.links.capabilities(target.runnerId)?.features;

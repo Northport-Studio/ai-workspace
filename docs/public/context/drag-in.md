@@ -5,7 +5,7 @@ description: Give an agent what it should know by attaching files and things to 
 section: How-to
 group: Work together
 order: 20
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/composer/Composer.svelte
   - apps/web/src/lib/links/drag-link.svelte.ts
@@ -50,7 +50,7 @@ yard context add docs/checkout.md
 yard context add canvas/launch.md uploads/brief.pdf
 ```
 
-Paths are under the project: `docs/…`, `canvas/…`, `prototypes/…` or `uploads/…`. Other paths are refused. You need edit access to the item. Something already there is not added twice.
+Paths are under the project: a doc's file (`.yard/docs/<name>.ydoc/index.md`, or `docs/…` in an older project; `.yard/docs.json` lists them), `canvas/…`, `prototypes/…` or `uploads/…`. Other paths are refused. You need edit access to the item. Something already there is not added twice.
 
 ## Charts and personal fields
 

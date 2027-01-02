@@ -116,15 +116,25 @@ export interface Tile {
 	kind: RunKind | null;
 }
 
+/** The numbers of some runs: all of them, or one kind's. */
+export type KpiPart = Pick<RunKpis, "current" | "previous" | "series">;
+
 export interface TileKpis {
-	all: RunKpis | null;
-	agent: RunKpis | null;
-	deploy: RunKpis | null;
-	test: RunKpis | null;
+	all: KpiPart | null;
+	agent: KpiPart | null;
+	deploy: KpiPart | null;
+	test: KpiPart | null;
 }
 
-const totals = (k: RunKpis | null, which: "current" | "previous"): RunTotals | null => k?.[which] ?? null;
-const sparkOf = (k: RunKpis | null, pick: (p: RunKpis["series"][number]) => number) => (k ? [...k.series].sort((a, b) => a.day.localeCompare(b.day)).map(pick) : []);
+const NONE: RunTotals = { total: 0, succeeded: 0, failed: 0, successRate: null, medianDurationMs: null, costCents: 0 };
+
+/** One kind's part of an answer; all zeros over the same days when it did not run. */
+export function kindPart(k: RunKpis, kind: RunKind): KpiPart {
+	return k.kinds.find((p) => p.kind === kind) ?? { current: NONE, previous: NONE, series: k.series.map(({ day }) => ({ day, runs: 0, failed: 0 })) };
+}
+
+const totals = (k: KpiPart | null, which: "current" | "previous"): RunTotals | null => k?.[which] ?? null;
+const sparkOf = (k: KpiPart | null, pick: (p: RunKpis["series"][number]) => number) => (k ? [...k.series].sort((a, b) => a.day.localeCompare(b.day)).map(pick) : []);
 
 /** The four KPI tiles: Deploys, Median run time, Agent runs, Test pass rate. */
 export function tilesOf(k: TileKpis): Tile[] {
@@ -214,6 +224,25 @@ export interface RunRowFacts {
 	now: Date;
 }
 
+/**
+ * Where a run's row goes: an agent's run is a turn of a chat, so its row opens that chat and its number the run's own
+ * page; any other run opens its page. `about` is what it works for, with where that is.
+ */
+export function runLinks(run: Run, at: { org: string; scope: string; projects: ReadonlyMap<string, string> }) {
+	const page = `/${at.org}/${at.scope}/runs/${run.id}`;
+	const of = (run.projectId && at.projects.get(run.projectId)) || at.scope;
+	const about = run.about;
+	return {
+		href: run.chatId ? `/${at.org}/chat/agent/${encodeURIComponent(run.chatId)}` : page,
+		runHref: page,
+		about: !about
+			? null
+			: about.kind === "item"
+				? { icon: "circle-dot" as const, type: "issue" as const, id: about.key, title: about.title, href: `/${at.org}/${of}/items/${about.key ?? about.id}` }
+				: { icon: "file-text" as const, type: "doc" as const, id: null, title: about.title, href: `/${at.org}/${of}/docs/${about.id}` },
+	};
+}
+
 /** A run as the runs table draws it (`RunsTableRow` of the shared UI). */
 export function runRow(run: Run, facts: RunRowFacts) {
 	const machine = run.machineId ? facts.machines.get(run.machineId) : undefined;
@@ -227,7 +256,7 @@ export function runRow(run: Run, facts: RunRowFacts) {
 		number: run.number,
 		status: run.status,
 		title: run.title,
-		agent: run.kind === "agent",
+		agent: run.kind === "agent" ? (run.agentProvider ?? true) : false,
 		project: run.projectId ? (facts.projects.get(run.projectId) ?? null) : null,
 		ranOn,
 		started: startedText(run, facts.now),

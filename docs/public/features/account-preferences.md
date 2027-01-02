@@ -1,11 +1,11 @@
 ---
 title: Account preferences
 slug: features/account-preferences
-description: The steps a new account is shown once, and the You settings for how Yard looks, what the agent reads when nothing is selected, when pasted text becomes a file, and the rail.
+description: How Settings is laid out, the steps a new account is shown once, and your own settings for how Yard looks, what the agent reads when nothing is selected, when pasted text becomes a file, and the rail.
 section: How-to
 group: Connect and configure
 order: 25
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/onboarding/**
   - apps/web/src/lib/onboarding/**
@@ -23,10 +23,24 @@ covers:
   - apps/web/src/lib/shell/frame.svelte.ts
 ---
 
-Your own settings are the **You** sections of **Settings**: open **Account**
-or **Settings** at the foot of the rail, or go to `/<org>/settings/<section>`.
+Open **Account** or **Settings** at the foot of the rail, or go to
+`/<org>/settings/<section>`. The list of sections takes the place of the
+sidebar, in three groups:
+
+- **You**: your account, how Yard looks, agent context, the composer,
+  security and notifications.
+- **Tools**: what both you and the org have settings for (Agents,
+  Integrations, GitHub, API keys, Features, Mods). Each is one page with two
+  parts, **For you** and **For everyone in** your org. Members who are not
+  admins see the org's part read-only; the org's API keys are shown to admins
+  only.
+- **Org**: the organization's name, members, repos, machines, secrets,
+  storage, usage and billing.
+
+A project's settings are its own list, opened from the project.
+
 **Find a setting** at the top searches every section by name and by the
-settings inside it.
+settings inside it, the project's too. Press `/` to go to it.
 
 ## The first steps of a new account {#first-steps}
 
@@ -72,14 +86,12 @@ are the same on every device and browser you sign in on.
 
 ## Features you hide for yourself {#hide-for-me}
 
-**Settings**, **Features** under **You**. **Hide for me** lists this org's
-features (calendar, insights, feedback, preview and the others) with a
+**Settings**, **Features**, under **For you**. **Hide for me** lists this
+org's features (insights, feedback, preview, research and photos) with a
 switch each. Turning one on hides that feature from you alone, in this
 org: nobody else's view changes and nothing it holds is removed. A feature
 the org or project has switched off for everyone shows as already off, and
-its switch cannot be used; an admin turns it back on under the org's
-**Features**. The same page links to **Mods**, for the mods you switched on
-or off for yourself.
+its switch cannot be used; an admin turns it back on further down the same page.
 
 ## What the agent reads when nothing is selected {#default-context}
 
@@ -88,12 +100,11 @@ in the chat without selecting blocks first. It is kept on your account, for
 every project you are in, and applies to the messages you send: someone else
 in the same chat has their own setting. A selection always wins over it.
 
-**On a workspace board** (a project's docs and canvases, and its other pages
-such as files):
+**On a project's pages** (its docs, files and the others):
 
 - **Only what I select** (the default): nothing but your message until you
   select blocks, docs or repos.
-- **The whole workspace**: every doc, every block on its canvases that you
+- **The whole workspace**: every doc, every block that you
   may open, and every repo connected to it. The agent gets the list of
   blocks with where each one's file is, and opens them as it needs them.
 
@@ -105,7 +116,7 @@ such as files):
   else until you select more.
 
 The line under the chat's composer says which one applies: for example
-"Reads the whole workspace, until you select blocks" on a canvas. See
+"Reads the whole workspace, until you select blocks". See
 [what the AI gets](../context/what-the-ai-gets.md#when-nothing-is-selected).
 
 The setting is not used where the context is fixed by the page: a

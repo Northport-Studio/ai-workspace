@@ -32,6 +32,7 @@ import {
 	FolderCreated,
 	FolderListing,
 	FolderQuery,
+	ItemFolders,
 	TrashEntry,
 	TrashIdsRequest,
 	TrashList,
@@ -52,6 +53,7 @@ import { requireLive, requireWorkspace } from "../lib/workspace-scope.ts";
 import { liveRunnerWith, runnerCall } from "./objects.ts";
 import { modeOf, storagePolicy } from "./machines.ts";
 import { ensureObject, objectOfKey } from "../lib/objects.ts";
+import { insideOf, itemFoldersOf } from "../lib/item-folders.ts";
 
 const tags = ["files"];
 const projectParam = z.object({ project: z.string() });
@@ -60,6 +62,7 @@ const projectParam = z.object({ project: z.string() });
 export const TRASH_KEPT_DAYS = 30;
 
 const list = createRoute({ method: "get", path: "/projects/{project}/files", tags, summary: "One folder of a project's files (hidden entries with `hidden=1`)", request: { params: projectParam, query: FolderQuery }, responses: { 200: jsonRes(FolderListing), ...errorResponses } });
+const itemFolders = createRoute({ method: "get", path: "/projects/{project}/files/items", tags, summary: "The folders a project's items keep their files in, with each item's key and title", request: { params: projectParam }, responses: { 200: jsonRes(ItemFolders), ...errorResponses } });
 const trashList = createRoute({ method: "get", path: "/projects/{project}/files/trash", tags, summary: "What is in a project's trash, newest first", request: { params: projectParam }, responses: { 200: jsonRes(TrashList), ...errorResponses } });
 const trashPut = createRoute({ method: "post", path: "/projects/{project}/files/trash", tags, summary: "Put files and folders in the project's trash", request: { params: projectParam, body: jsonBody(TrashPutRequest) }, responses: { 200: jsonRes(TrashPutResult), ...errorResponses } });
 const restore = createRoute({ method: "post", path: "/projects/{project}/files/restore", tags, summary: "Take entries out of the trash, back where they came from", request: { params: projectParam, body: jsonBody(TrashIdsRequest) }, responses: { 200: jsonRes(TrashRestoreResult), ...errorResponses } });
@@ -135,12 +138,20 @@ export function registerFileRoutes(v1: App, deps: AppDeps): void {
 
 	v1.openapi(list, async (c) => {
 		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
-		const { path, hidden } = c.req.valid("query");
+		const { path, hidden, inside } = c.req.valid("query");
 		const runnerId = requireLive(scope, (id) => links.isOnline(id));
-		const res = await runnerCall(() => links.call(runnerId, "fs.list", { root: { workspaceId: scope.workspace.id, scope: "workspace" }, path, recursive: false, includeHidden: true }, { timeoutMs: 30_000 }));
+		const ls = (at: string) => links.call(runnerId, "fs.list", { root: { workspaceId: scope.workspace.id, scope: "workspace" }, path: at, recursive: false, includeHidden: true }, { timeoutMs: 30_000 });
+		const res = await runnerCall(() => ls(path));
 		const showHidden = hidden === "1";
 		const entries = showHidden ? res.entries : res.entries.filter((e) => !hiddenEntry(e));
-		return c.json({ path, entries, truncated: res.truncated, hidden: showHidden, hiddenCount: res.entries.length - entries.length }, 200);
+		return c.json({ path, entries: inside === "1" ? await insideOf(entries, ls) : entries, truncated: res.truncated, hidden: showHidden, hiddenCount: res.entries.length - entries.length }, 200);
+	});
+
+	v1.openapi(itemFolders, async (c) => {
+		const scope = await requireWorkspace(c, c.req.valid("param").project, "view");
+		const runnerId = requireLive(scope, (id) => links.isOnline(id));
+		const ls = (path: string) => links.call(runnerId, "fs.list", { root: { workspaceId: scope.workspace.id, scope: "workspace" }, path, recursive: false, includeHidden: true }, { timeoutMs: 30_000 });
+		return c.json({ folders: await runnerCall(() => itemFoldersOf(db, scope.workspace, ls)) }, 200);
 	});
 
 	v1.openapi(trashList, async (c) => {

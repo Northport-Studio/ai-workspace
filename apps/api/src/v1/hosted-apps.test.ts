@@ -221,7 +221,13 @@ describe("running a bundle on its runner (A72) and opening it (A70)", () => {
 		}) as typeof t.deps.storage.sign;
 		const res = await ada.post(`/v1/apps/${appId}/move`, { runnerId: laptopId });
 		expect(res.status).toBe(200);
-		await settle();
+		// The move runs on after the answer: wait for where it ends, not for a fixed time.
+		const moved = async () => (await t.deps.db.select({ runsOn: app.runsOn, status: app.status }).from(app).where(eq(app.objectId, appId)))[0];
+		for (let i = 0; i < 100; i++) {
+			const at = await moved();
+			if (at?.runsOn === laptopId && at.status === "live") break;
+			await settle();
+		}
 		const order = calls.filter((c) => ["app.stop", "app.volume.export", "app.volume.import", "app.start"].includes(c.method)).slice(-4).map((c) => `${c.runner === hostId ? "host" : "laptop"} ${c.method}`);
 		expect(order).toEqual(["host app.stop", "host app.volume.export", "laptop app.volume.import", "laptop app.start"]);
 		const [row] = await t.deps.db.select().from(app).where(eq(app.objectId, appId));

@@ -22,6 +22,7 @@
 	import { viewRegistry } from "#lib/views/registry.svelte.ts";
 	import { setHoverViews } from "#lib/shell/chip/hover-views.ts";
 	import { ModLoader } from "#lib/views/mods.svelte.ts";
+	import { OFF_BY_DEFAULT } from "@yard/shared/mod";
 	import { featureSwitches, loadFeatures, offOf } from "#lib/features/switches.svelte.ts";
 	import ViewSlot from "#lib/views/ViewSlot.svelte";
 	import { chromeEntries, viewOfTab } from "#lib/shell/mod-slots.svelte.ts";
@@ -30,10 +31,12 @@
 	import { itemActionCommands } from "#lib/commands/item-actions.ts";
 	import { provideShellCommands } from "#lib/commands/shell-commands.ts";
 	import DragLayer from "#lib/shell/DragLayer.svelte";
+	import LinkMenu from "#lib/shell/LinkMenu.svelte";
 	import { dragLink } from "#lib/links/drag-link-app.svelte.ts";
 	import BottomHost from "#lib/shell/bottom/BottomHost.svelte";
 	import { BottomView, output, problems } from "#lib/shell/bottom/bottom.svelte.ts";
 	import { PaneState } from "#lib/shell/panes/panes.svelte.ts";
+	import { setNameTab, setOpenPage } from "#lib/shell/panes/open-page.ts";
 	import ShellPanes from "#lib/shell/panes/ShellPanes.svelte";
 	import { CONVERSATION_ADDRESS, ConversationTitles, tabLookup } from "#lib/shell/panes/tab-titles.svelte.ts";
 	import { objects } from "#lib/shell/chip/resolve.svelte.ts";
@@ -44,7 +47,7 @@
 	import FeedbackNavCard from "#lib/feedback/FeedbackNavCard.svelte";
 	import { FeedbackNavCardState } from "#lib/feedback/nav-card.svelte.ts";
 	import { itemHref } from "#lib/items/format.ts";
-	import { setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
+	import { hueOf, setShellState, ShellState } from "#lib/shell/shell.svelte.ts";
 	import { ALL } from "#lib/shell/places.ts";
 	import { preferences } from "#lib/state/preferences.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
@@ -56,9 +59,11 @@
 	import StatusBar from "#lib/shell/StatusBar.svelte";
 	import MenuBar from "#lib/shell/panel/MenuBar.svelte";
 	import RightPanel from "#lib/shell/panel/RightPanel.svelte";
-	import { AskSession } from "#lib/shell/panel/ask.svelte.ts";
+	import { AskSession } from "#lib/ask/ask-panel.svelte.ts";
+	import { AgentDmSystem } from "#lib/chat-web/agent-dm.svelte.ts";
+	import { composerModel } from "#lib/composer/sources.svelte.ts";
 	import { PanelComments } from "#lib/shell/panel/comments.svelte.ts";
-	import { shellCrumbs } from "#lib/shell/panel/crumbs.ts";
+
 	import { PanelState, setPanelState } from "#lib/shell/panel/panel.svelte.ts";
 	import { ChromeSlots, setChromeSlots } from "#lib/shell/panel/slots.svelte.ts";
 	import { askAgent } from "#lib/state/agent-defaults.ts";
@@ -188,7 +193,7 @@
 					if (live) shell.frame.setFeaturesOff(offOf(features));
 				})
 				.catch(() => {
-					if (live) shell.frame.setFeaturesOff([]);
+					if (live) shell.frame.setFeaturesOff(OFF_BY_DEFAULT);
 				});
 		});
 		return () => {
@@ -199,7 +204,7 @@
 		const project = shell.project;
 		const mods = projectMods?.mods;
 		if (!project || !mods) return;
-		// A row whose mod.json asks for a badge reads the sidebar's count of its mod (Studio: new Worth showing and review).
+		// A row whose mod.json asks for a badge reads the sidebar's count of its mod.
 		const rows = project.key ? navRows(mods, `/${slug}/${project.key}`, null, countBadges(mods, (app) => shell.count(app))) : [];
 		return untrack(() => shell.mods.setRows("project-mods", rows, mods));
 	});
@@ -228,7 +233,20 @@
 	const slots = setChromeSlots(new ChromeSlots());
 	const panel = setPanelState(new PanelState({ frame: shell.frame, app: () => shell.app, slots, draft: (text) => (ask.draft = text) }));
 	// Ask asks the project's default agent, else the org's ("Ask Codex"); the panel's picker overrides it.
-	const ask = new AskSession({ org: () => org.org?.slug ?? null, userId: () => auth.user?.id ?? null, projectId: () => shell.project?.id ?? null, agent: () => askAgent(nav.workspaces.workspaces.find((w) => w.id === shell.project?.id), org.org), goto: (href) => void goto(href) });
+	const model = composerModel(() => askAgent(nav.workspaces.workspaces.find((w) => w.id === shell.project?.id), org.org) ?? null);
+	const ask = new AskSession({
+		org: () => (org.org ? { id: org.org.id, slug: org.org.slug } : null),
+		me: () => (auth.user ? { id: auth.user.id, name: auth.user.name || auth.user.email } : null),
+		projects: () => shell.projects.map((p) => ({ id: p.id, key: p.key ?? null, name: p.name, hue: hueOf(p.colour) })),
+		projectId: () => shell.project?.id ?? null,
+		context: () => (panel.object ? { ref: panel.object.ref, title: panel.object.title } : null),
+		choice: () => model.choice,
+		chat: (deps) => new AgentDmSystem(deps),
+		goto: (href) => void goto(href),
+		notify: (text, tone) => void toasts.show(text, tone),
+		storage: typeof localStorage === "undefined" ? null : localStorage,
+	});
+	$effect(() => () => ask.dm.dispose());
 	const comments = new PanelComments();
 	// The mods' views of the top bar, the status bar and the right panel (O34): into the shell's mod slots, and from
 	// there into the chrome; a view's tab draws it (`modViewTab`).
@@ -246,19 +264,7 @@
 	const presence = new PresenceState({ me: () => auth.user?.id ?? null });
 	const desktop = $derived(commands.active("desktop"));
 	const here = $derived(panel.object?.ref ?? shell.app ?? "home");
-	const crumbs = $derived(
-		shellCrumbs({
-			org: org.org ? { slug: org.org.slug, name: org.org.name } : null,
-			orgs: auth.orgs.map((o) => ({ slug: o.slug, name: o.name })),
-			scopes: shell.scopes,
-			scope: shell.scope,
-			linkScope: shell.linkScope,
-			app: shell.app ?? "home",
-			hrefOf: (app, scope) => shell.hrefOf(app, scope),
-			scopeHref: (scope) => shell.scopeHref(scope),
-			object: panel.object,
-		}),
-	);
+
 	const follow = (href: string) => {
 		if (href.startsWith("/")) void goto(href);
 	};
@@ -327,14 +333,7 @@
 		document.addEventListener("visibilitychange", look);
 		return () => document.removeEventListener("visibilitychange", look);
 	});
-	// Ask: the person's own thread, read once the shell is up and followed while it is.
-	$effect(() => {
-		if (!org.org?.id || !auth.user?.id) return;
-		return untrack(() => {
-			void ask.load();
-			return ask.watch();
-		});
-	});
+
 	// `?ask=<question>` (from `/app`, the docs' "Ask the agent"): Ask opens with the question in its composer.
 	$effect(() => {
 		const question = org.org ? page.url.searchParams.get("ask")?.trim() : undefined;
@@ -380,6 +379,11 @@
 
 	// The shell's panes (kept in localStorage) and its bottom panel's tab.
 	const paneState = new PaneState({ storage: typeof localStorage === "undefined" ? null : localStorage });
+	const openPage = setOpenPage((href, where) => {
+		if (where !== "here") paneState.openNext(where);
+		void goto(href);
+	});
+	setNameTab((title) => paneState.describe(page.url.pathname.replace(/\/$/, "") || "/", { title }));
 	// Chat tabs are named by their conversation; the rest by the object registry.
 	const tabTitles = new ConversationTitles();
 	const tabTitle = tabLookup(tabTitles, (address) => objects.get(slug, address));
@@ -413,7 +417,7 @@
 	{/if}
 {/snippet}
 
-{#snippet sidePanel()}<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} />{/snippet}
+{#snippet sidePanel()}<RightPanel {panel} {ask} {comments} {slots} place={`${org.org?.id ?? ""}/${shell.project?.id ?? "all"}`} userId={auth.user?.id ?? null} />{/snippet}
 
 {#if org.notFound}
 	<div class="grid min-h-dvh place-items-center bg-bg p-6 text-fg pad-safe" data-page="org-not-found">
@@ -427,13 +431,39 @@
 		</div>
 	</div>
 {:else}
+	{#snippet actions()}
+		<TopBar
+			people={presence.people.map((p) => ({ id: p.id, name: p.name, here: p.view === here }))}
+			bell={{
+				items: inboxBell.items,
+				unread: inboxBell.unread,
+				loaded: inboxBell.loaded,
+				inboxHref: shell.hrefOf("inbox"),
+				onopen: follow,
+				onread: (ids) => ids.forEach((id) => void inboxBell.markRead(id)),
+				onreadall: () => void inboxBell.markAllRead(),
+			}}
+			agent={ask.agent}
+			askOpen={panel.open && panel.tab === "ask"}
+			askKeys={commands.keysOf("ask")}
+			onask={() => commands.run("ask")}
+			panelOpen={panel.open}
+			panelKeys={commands.keysOf("panel.toggle")}
+			onpanel={() => commands.run("panel.toggle")}
+			onshare={() => void share()}
+			slotActions={slots.actions}
+			comments={panel.object && panel.object.comments !== false
+				? { count: comments.objectId === panel.object.id ? comments.threads.length : 0, open: panel.open && panel.tab === "comments", onpress: () => panel.show("comments") }
+				: null}
+		/>
+	{/snippet}
 	<Shell
 		{shell}
 		pathname={page.url.pathname}
 		onsearch={() => commands.run("palette.search")}
 		onrun={(id) => commands.run(id)}
 		keysOf={(id) => commands.keysOf(id)}
-		machines={nav.runners.loaded ? { online: status.onlineCount, total: status.computers.length } : null}
+
 		fab={{ label: "Ask", icon: "message-circle-question", run: () => commands.run("ask") }}
 		rightPanel={panel.open && !panel.sheet ? sidePanel : undefined}
 		rightWidth={panel.width}
@@ -453,44 +483,17 @@
 				<FeedbackNavCard rows={feedbackCard.rows} loading={feedbackCard.loading} noProject={feedbackCard.noProject} href={(entry) => `${shell.hrefOf("feedback")}?entry=${encodeURIComponent(entry)}`} listHref={(state) => `${shell.hrefOf("feedback")}?source=feedback&state=${state}`} />
 			{/if}
 		{/snippet}
-		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => void goto(href)} lookup={tabTitle} relook={tabRelook} />{/snippet}
+		{#snippet panes(body)}<ShellPanes panes={paneState} registry={commands} org={slug} pathname={page.url.pathname} search={page.url.search} page={body} goto={(href) => goto(href)} lookup={tabTitle} relook={tabRelook} corner={actions} />{/snippet}
 		{#snippet bottom()}<BottomHost frame={shell.frame} view={bottomView} {output} {problems} registry={commands} />{/snippet}
 		{#snippet top()}
 			{#if panel.menuBar(desktop)}<MenuBar registry={commands} />{/if}
-			<TopBar
-				{crumbs}
-				goto={follow}
-				people={presence.people.map((p) => ({ id: p.id, name: p.name, here: p.view === here }))}
-				bell={{
-					items: inboxBell.items,
-					unread: inboxBell.unread,
-					loaded: inboxBell.loaded,
-					inboxHref: shell.hrefOf("inbox"),
-					onopen: follow,
-					onread: (ids) => ids.forEach((id) => void inboxBell.markRead(id)),
-					onreadall: () => void inboxBell.markAllRead(),
-				}}
-				agent={ask.agent}
-				askOpen={panel.open && panel.tab === "ask"}
-				askKeys={commands.keysOf("ask")}
-				onask={() => commands.run("ask")}
-				panelOpen={panel.open}
-				panelKeys={commands.keysOf("panel.toggle")}
-				onpanel={() => commands.run("panel.toggle")}
-				onshare={() => void share()}
-				slotActions={slots.actions}
-				head={slots.head}
-				comments={panel.object && panel.object.comments !== false
-					? { count: comments.objectId === panel.object.id ? comments.threads.length : 0, open: panel.open && panel.tab === "comments", onpress: () => panel.show("comments") }
-					: null}
-				oninvite={admin ? () => commands.run("org.invite") : undefined}
-				ontheme={() => commands.run("theme.toggle")}
-				themeKeys={commands.keysOf("theme.toggle")}
-				offline={status.sync === "offline"}
-				onretry={() => hub.start()}
-			/>
+			{#if status.sync === "offline"}
+				<Banner tone="amber" strip>
+					You are offline. Changes wait here and are sent when the connection is back.
+					{#snippet action()}<Button variant="secondary" size="sm" icon="refresh-cw" onclick={() => hub.start()}>Retry</Button>{/snippet}
+				</Banner>
+			{/if}
 		{/snippet}
-
 		{#snippet statusBar()}
 			<StatusBar
 				scope={shell.currentScope.name}
@@ -515,7 +518,7 @@
 			{#if shareHost.open}<ShareMenu share={shareHost} onmanage={follow} />{/if}
 			{#if panel.sheet && panel.open}
 				<Sheet title={panel.tabs.find((t) => t.id === panel.tab)?.label ?? "Ask"} bare onclose={() => panel.close()} data={{ shell: "panel-sheet" }}>
-					<RightPanel {panel} {ask} {comments} {slots} userId={auth.user?.id ?? null} sheet />
+					<RightPanel {panel} {ask} {comments} {slots} place={`${org.org?.id ?? ""}/${shell.project?.id ?? "all"}`} userId={auth.user?.id ?? null} sheet />
 				</Sheet>
 			{/if}
 		{/snippet}
@@ -534,6 +537,11 @@
 	</Shell>
 	<InspectLayer {inspect} views={viewRegistry.views} registry={commands} />
 	<DragLayer drag={dragLink} />
+	<LinkMenu
+		org={slug}
+		onopen={openPage}
+		oncopy={(href) => void writeText(new URL(href, page.url.href).href).then(() => toasts.show("Link copied"))}
+	/>
 {/if}
 
 <style>

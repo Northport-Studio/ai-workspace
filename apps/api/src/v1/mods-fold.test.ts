@@ -49,7 +49,7 @@ describe("mods fold", () => {
 		expect((await fold(mia, {})).status).toBe(403);
 	});
 
-	test("fold marks installs, adds calendar where plan was, is idempotent and undoes", async () => {
+	test("fold marks installs, adds no other mod, is idempotent and undoes", async () => {
 		await t.deps.db.insert(modInstall).values({ orgId, modId: "plan", scope: "workspace", scopeId: wsId, source: "byyard", version: "1.0.0", enabled: false, installedBy: alex.id });
 		const first = await json<FoldModsResult>(fold(alex, {}));
 		// Other folds (other waves' mods) may join these three; these are the ones W23, W24 and A14 fold.
@@ -57,16 +57,11 @@ describe("mods fold", () => {
 		expect(first.folded.find((f) => f.id === "plan")).toMatchObject({ into: "items", installs: 2 });
 		const plan = await installs("plan");
 		expect(plan.every((r) => r.foldedInto === "items")).toBe(true);
-		const calendar = await installs("calendar");
-		expect(calendar.map((r) => [r.scope, r.enabled]).sort()).toEqual([
-			["org", true],
-			["workspace", false],
-		]);
+		expect(await installs("calendar")).toHaveLength(0);
 
 		const again = await json<FoldModsResult>(fold(alex, {}));
 		expect(again).toEqual(first);
 		expect(await installs("plan")).toHaveLength(2);
-		expect(await installs("calendar")).toHaveLength(2);
 
 		expect((await fold(alex, { mods: ["checklist"] })).status).toBe(400);
 

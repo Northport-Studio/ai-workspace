@@ -505,7 +505,8 @@ export abstract class ChatEngineRows extends ChatEngineBase {
 
 	protected async whereOf(userId: string, workspaceId: string, location: ChatPlace | null, place: { sheetId: string | null; name: string; prefix: string } | null, home: { prefix: string } | null, library: PromptLibrary | null, scoped: boolean): Promise<PromptWhere> {
 		const { db } = this.deps;
-		const page: PromptWhere["page"] = location?.page ?? (library ? "docs" : place ? "canvas" : "workspace");
+		// The Studio was removed; a message sent from it earlier still names its page.
+		const page: PromptWhere["page"] = location?.page === "studio" ? "other" : location?.page ?? (library ? "docs" : place ? "canvas" : "workspace");
 		const projects = await db.select({ slug: container.slug, title: container.title }).from(container).where(and(eq(container.workspaceId, workspaceId), isNull(container.closedAt))).limit(30);
 		return {
 			page,

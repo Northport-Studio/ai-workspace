@@ -5,7 +5,7 @@ description: Organization and project roles, the People and Agents pages, guests
 section: How-to
 group: Work together
 order: 12
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - packages/shared/src/roles.ts
   - apps/api/src/lib/workspace-scope.ts
@@ -31,7 +31,7 @@ your role on each **project**.
 | Role | What it adds |
 | --- | --- |
 | **Guest** | Sees only the projects they are given, with the role given there, and nothing org-wide. A guest takes no seat. |
-| **Viewer** | Reads everything, writes nothing: every project they can see, its docs, canvases, files and status pages, read only, whatever a project's own settings say. |
+| **Viewer** | Reads everything, writes nothing: every project they can see, its docs, files and status pages, read only, whatever a project's own settings say. |
 | **Member** | Works in the projects shared with them and creates new ones. |
 | **Admin** | Manages people and invites, machines, repos, storage, usage, billing and organization API keys. Owns every project. |
 | **Owner** | Everything an admin can, plus making people owners, changing an owner's role, and deleting or handing over the organization. |
@@ -120,8 +120,8 @@ same page as **Settings**, **Agents**.
 
 | Role | Can |
 | --- | --- |
-| **Viewer** | Open the docs, canvases, files, items and every chat, read only. |
-| **Editor** | Everything a viewer can, plus edit the docs, canvases and files, chat with agents, start runs, push and open pull requests, and use [terminals](terminals.md). |
+| **Viewer** | Open the docs, files, items and every chat, read only. |
+| **Editor** | Everything a viewer can, plus edit the docs and files, chat with agents, start runs, push and open pull requests, and use [terminals](terminals.md). |
 | **Owner** | Everything an editor can, plus decide who has access and change the project's settings, such as its name, machine, limits and archiving. |
 
 Organization owners and admins are always owners of every project. Other
@@ -134,16 +134,16 @@ A guest gets only the role given to them on a project, never the
 organization-wide one, and is at most an editor. A viewer of the organization
 is at most a viewer on every project.
 
-## Canvases and docs {#canvases-and-docs}
+## Docs and everything else {#canvases-and-docs}
 
-Everything in a project is open to its members: its docs, prototypes, items
-and canvas, each with what a member's project role allows. There are no
+Everything in a project is open to its members: its docs, prototypes and
+items, each with what a member's project role allows. There are no
 restrictions on a single doc. To keep something from someone, keep it in
 another project.
 
 When someone loses access (removed from the organization, given a smaller
 role, signed out, their account disabled, or their API key ended), what they
-had open stops updating at once: they are dropped from the canvases, chats
+had open stops updating at once: they are dropped from the docs, chats
 and channels they may no longer see, a preview of a port they had open
 closes, and a terminal they opened ends, with everything it left running, if
 they can no longer edit the project.

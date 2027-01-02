@@ -1,6 +1,6 @@
 /**
  * An item's Description (wave 21): its own document at the top of the item page, apart from the spec, the report and
- * the conversation. Read folded to a few lines when long, with Show more; Edit opens the Docs editor on a copy of it
+ * the conversation. Read as one line until it is opened; Edit opens the Docs editor on a copy of it
  * (a local Yjs document, never live) and Save sends the Markdown as the next version (`PATCH /items/{id}` `body`,
  * `bodyVersion`). When someone saved a newer version meanwhile the save is refused: the page reads theirs, the editor
  * keeps yours, and Save again replaces theirs knowingly.
@@ -15,10 +15,6 @@ export interface DescriptionDeps {
 	refresh(): Promise<void>;
 	toast?: (text: string, tone?: "default" | "error") => void;
 }
-
-/** Longer than this many lines (or characters) reads folded, with Show more. */
-export const FOLD_LINES = 6;
-export const FOLD_CHARS = 480;
 
 const codeOf = (err: unknown) => (err as { code?: string } | null)?.code ?? null;
 const message = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
@@ -46,11 +42,13 @@ export class ItemDescriptionState {
 	get text(): string {
 		return this.description?.body.trim() ?? "";
 	}
-	get long(): boolean {
-		return this.text.split("\n").length > FOLD_LINES || this.text.length > FOLD_CHARS;
-	}
+	/** It reads as one line until it is opened: the conversation comes first. */
 	get folded(): boolean {
-		return this.long && !this.expanded;
+		return !this.expanded;
+	}
+	/** Its first line, without the Markdown marks. */
+	get lead(): string {
+		return (this.text.split("\n").find((line) => line.trim()) ?? "").replace(/^[#>\-*\s]+/, "").trim();
 	}
 	get canEdit(): boolean {
 		const now = this.current();

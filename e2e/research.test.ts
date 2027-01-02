@@ -44,7 +44,7 @@ beforeAll(async () => {
 	const bHome = await e2e.api<{ project: { key: string | null; name: string } }>("alex", `/v1/projects/${made.id}/home`);
 	if (!bHome.project.key) throw new Error("the second project has no key");
 	b = { id: made.id, key: bHome.project.key, name: bHome.project.name };
-	alex = await (await e2e.context("alex", DESK, { docs: true })).newPage();
+	alex = await (await e2e.context("alex", DESK)).newPage();
 }, 120_000);
 afterAll(() => e2e?.stop());
 
@@ -95,7 +95,7 @@ describe("the research library", () => {
 			await until("the row says who it is shared with", () => row(alex).innerText().catch(() => ""), (text) => text.includes(`Shared · ${b.name}`), 20_000);
 			await keepShot(alex, "app-library");
 
-			const phone = await (await e2e.context("alex", PHONE, { docs: true })).newPage();
+			const phone = await (await e2e.context("alex", PHONE)).newPage();
 			try {
 				await phone.goto(libraryUrl(a.key), { waitUntil: "domcontentloaded" });
 				await phone.locator("[data-research-phone]").waitFor(T);

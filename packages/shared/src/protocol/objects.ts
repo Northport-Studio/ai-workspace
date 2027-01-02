@@ -3,9 +3,10 @@
  * save a file (a Raw edit, checked against the file's schema first), make, rename, trash and restore a bundle. The
  * runner owns the files: every path goes through its jail. The API keeps the object registry in step.
  *
- * Which kinds may be made, renamed and trashed here: prototypes, apps and albums. Docs, canvases and items are kept by
- * their own stores (the doc store, the canvas store, the item bundle step), automations by theirs (A54): for those the
- * runner answers `managed_elsewhere`, and a Raw save of one of their files is still allowed.
+ * Which kinds may be made, renamed and trashed here: prototypes, apps and albums; automations are only trashed and
+ * restored (their own routes make them, A54), and so are docs, which the doc store makes and names. Canvases and items are kept by their own stores (the doc store, the
+ * canvas store, the item bundle step): for those the runner answers `managed_elsewhere`, and a Raw save of one of their
+ * files is still allowed.
  */
 import { z } from "zod";
 import { BundleFilePath, BundleKindSchema, ObjectOrigin } from "../objects/bundle.ts";
@@ -47,6 +48,8 @@ export const BundleInfo = z
 		mtimeMs: z.number(),
 		/** The identity file is missing or does not match its schema. */
 		broken: z.boolean(),
+		/** The item's folder (its container slug) an agent wrote it in, when it was brought home from there. */
+		from: z.string().nullable().optional(),
 		/** Archived (a doc's `archived`): kept, left out of lists. Unset from a runner too old to say. */
 		archived: z.boolean().optional(),
 		/** Where an archived bundle went: made again as `id` in project `projectId`. */
@@ -72,7 +75,7 @@ export type BundleFileEntry = z.infer<typeof BundleFileEntry>;
 const Bundle = z.object({ workspaceId: WorkspaceId, bundle: BundlePath });
 
 export const objectMethods = {
-	/** The bundles of a project home, of one kind or all. A v1 home has none but its kinds' folders, if any. */
+	/** The bundles of a project home, of one kind or all; prototypes an agent wrote in its item's folder are copied home first. */
 	"objects.list": defineMethod(z.object({ workspaceId: WorkspaceId, kind: BundleKindSchema.optional() }), z.object({ bundles: z.array(BundleInfo), truncated: z.boolean() })),
 	/** One bundle: what it is and its files (links listed, never followed). */
 	"objects.tree": defineMethod(Bundle, z.object({ bundle: BundleInfo, files: z.array(BundleFileEntry), truncated: z.boolean() })),

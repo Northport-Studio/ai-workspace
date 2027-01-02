@@ -4,7 +4,7 @@ import { notification, projectOrgId, user } from "../db/schema/index.ts";
 import type { AppDeps } from "../deps.ts";
 import { EMAIL_CATEGORIES, emailAllowed, inboxAllowed } from "./email-preferences.ts";
 import { notificationEmail } from "./emails.ts";
-import { fromNotification, settleSubject } from "./inbox/produce.ts";
+import { fromNotification, type NotificationAbout, settleSubject } from "./inbox/produce.ts";
 
 export type NotificationRow = typeof notification.$inferSelect;
 
@@ -26,6 +26,7 @@ export const toNotification = (row: NotificationRow): Notification => ({
 export const subjects = {
 	containerInput: (containerId: string) => `container-input:${containerId}`,
 	containerError: (containerId: string) => `container-error:${containerId}`,
+	containerDone: (containerId: string) => `container-done:${containerId}`,
 	conflict: (id: string) => `conflict:${id}`,
 	deviceChange: (changeId: string) => `device-change:${changeId}`,
 	monitor: (kind: string, monitorId: string) => `monitor:${kind}:${monitorId}`,
@@ -41,17 +42,18 @@ export const subjects = {
  * that cannot be sent is logged and never fails the action that caused it. With `subject`, it replaces that
  * person's earlier unsettled notifications about the same thing (they are settled first). With an email digest on
  * (`user.email_digest`) and mail that leaves the building, optional mail is held on the row for the digest
- * (`digest.ts`) instead; security notices always go at once.
+ * (`digest.ts`) instead; security notices always go at once. `about` is for the Inbox thread: the item it is about, the
+ * agent that speaks, and what the agent said in full (Markdown) where `body` is the short form.
  */
-export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string; event?: NotificationEvent }): Promise<void> {
-	const { email, event, ...values } = input;
+export async function notify(deps: AppDeps, input: { userId: string; workspaceId: string | null; kind: NotificationRow["kind"]; title: string; body: string; href: string; email?: EmailCategory; subject?: string; event?: NotificationEvent; about?: NotificationAbout }): Promise<void> {
+	const { email, event, about, ...values } = input;
 	if (input.subject) await settle(deps, input.subject, { userId: input.userId });
 	const [row] = await deps.db.insert(notification).values({ ...values, orgId: values.workspaceId ? projectOrgId(values.workspaceId) : null }).returning();
 	if (!row) return;
 	deps.broker.publish(`user:${input.userId}`, "notification", toNotification(row));
 	// Plan W (W28): the same thing as an Inbox thread; the row above stays for the toasts and the email switches.
 	// With an `event`, the person's Notifications table decides (O11).
-	if (!event || (await inboxAllowed(deps, input.userId, event))) await fromNotification(deps, values);
+	if (!event || (await inboxAllowed(deps, input.userId, event))) await fromNotification(deps, { ...values, about });
 	if (!email) return;
 	try {
 		const column = EMAIL_CATEGORIES[email].column;

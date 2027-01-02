@@ -1,5 +1,5 @@
 import { canEditWorkspace, feedbackHref, memorySize, RequestError } from "@yard/shared";
-import { ContextPath, CreateContainerBody } from "@yard/shared/contract";
+import { AGENT_CATALOG, ContextPath, CreateContainerBody } from "@yard/shared/contract";
 import { addBlock, docIds, nearestFreeSpot, noteFilePath, noteFragmentName, noteHeightFor, noteSizeFor, readBlocks, SPEC_FRAGMENT } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import type { BoxCliOp } from "@yard/shared/protocol";
@@ -12,7 +12,9 @@ import { storeFeedback } from "./feedback.ts";
 import { LIMITS } from "./rate-limit.ts";
 import { repoState } from "./repos.ts";
 import { progressLines } from "./test-runs.ts";
-import { workspaceAccess } from "./workspace-scope.ts";
+import { requireLive, workspaceAccess } from "./workspace-scope.ts";
+import { AGENT_AUTHOR, docFileOf, makeDoc, pageOf } from "./make-doc.ts";
+import { ensureObject } from "./objects.ts";
 import { agentSlug } from "./crew.ts";
 import { makeDocEdit } from "./doc-edits.ts";
 import { chatScopeOf, type ChatRow, isSheetChat } from "./chat/engine.ts";
@@ -61,6 +63,9 @@ export const MESSAGES_PER_TURN = 10;
 
 /** How many notes one agent turn (or terminal) may put on other projects' canvases with `yard project note`. */
 export const NOTES_PER_TURN = 10;
+
+/** How many docs one agent turn (or terminal) may make with `yard doc create`. */
+export const DOCS_PER_TURN = 20;
 
 /**
  * What the `yard` command in a box may do (`packages/shared/src/protocol/box-cli.ts`).
@@ -613,6 +618,27 @@ export class BoxCli {
 				const dto = await containers.toDto(await projectOf(request.project));
 				return { project: dto.slug, worktrees: dto.repos.map((r) => ({ repo: r.slug, fullName: r.fullName, mode: r.worktreeRemoved ? "removed" : r.mode, branch: r.branch, base: r.base, dirty: r.dirty, commits: r.commits })), unmanaged: dto.unmanagedWorktrees };
 			}
+			case "docs.create": {
+				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot make a doc.");
+				const live = requireLive({ workspace: ws }, (id) => this.deps.links.isOnline(id));
+				const capKey = `box-doc:${claims.ref}`;
+				await this.deps.limiter.check(capKey, { max: DOCS_PER_TURN, windowMs: 24 * 3600_000 }).catch(() => {
+					throw new RequestError(429, "doc_limit", `This ${claims.kind} has made ${DOCS_PER_TURN} docs already; put the rest in one of them (yard doc edit).`);
+				});
+				const turn = claims.kind === "turn" ? this.deps.chats.turnOf(claims.ref) : null;
+				const provider = turn?.agent?.provider;
+				const [me] = await db.select({ id: user.id, name: user.name }).from(user).where(eq(user.id, claims.userId));
+				if (!me) throw notHere();
+				const by = claims.kind === "turn" ? { id: `${AGENT_AUTHOR}${provider ?? ""}`.slice(0, 64), name: turn?.agent?.agentName ?? AGENT_CATALOG.find((a) => a.provider === provider)?.name ?? "Agent" } : me;
+				const id = await makeDoc(this.deps, { workspaceId: ws.id, runnerId: live, title: request.title, markdown: pageOf(request.title, request.markdown), by });
+				await this.deps.limiter.record(capKey);
+				await ensureObject(db, { kind: "doc", refId: id, orgId: ws.orgId, projectId: ws.id, title: request.title });
+				const file = await docFileOf(this.deps, { workspaceId: ws.id, runnerId: live, docId: id });
+				// Open Docs pages list it at once.
+				if (file) this.deps.broker.publish(`ws:${ws.id}`, "fs.changed", { workspaceId: ws.id, container: null, paths: [file] });
+				console.log(JSON.stringify({ tag: "box_doc_create", workspaceId: ws.id, docId: id, by: claims.kind }));
+				return { id, title: request.title, file, link: `[[doc:${id}]](${request.title.replace(/[()[\]]/g, "")})` };
+			}
 			case "docs.edit": {
 				if (!canEditWorkspace(access.role)) throw new RequestError(403, "forbidden", "You can only read this workspace, so you cannot edit a doc.");
 				const turnChat = claims.kind === "turn" ? this.deps.chats.chatOfTurn(claims.ref) : null;
@@ -662,7 +688,7 @@ export class BoxCli {
 				const row = await projectOf(request.project);
 				const paths = request.paths.map((path) => path.replace(/^(\.\/|~\/workspace\/|~\/)/, ""));
 				const bad = paths.find((path) => !ContextPath.safeParse(path).success);
-				if (bad) throw new RequestError(400, "invalid_path", `${bad} is not a path inside the workspace home (write it as docs/…, canvas/…, prototypes/…, uploads/…).`);
+				if (bad) throw new RequestError(400, "invalid_path", `${bad} is not a path inside the workspace home (write it as .yard/docs/…, canvas/…, prototypes/…, uploads/…).`);
 				const [me] = await db.select({ id: user.id, name: user.name, email: user.email }).from(user).where(eq(user.id, claims.userId));
 				if (!me) throw notHere();
 				const before = new Set(row.context.map((entry) => entry.key));

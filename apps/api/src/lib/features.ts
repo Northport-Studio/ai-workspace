@@ -1,5 +1,5 @@
 /**
- * Yard's switchable features (calendar, insights, feedback, preview; spec D5) answer 404 where Settings › Features
+ * Yard's switchable features (`FEATURES`: insights, feedback, photos…; spec D5) answer 404 where Settings › Features
  * turned them off (`feature-switch.ts`, docs/public/features/features.md). A route is a feature's when
  * `FEATURE_DEFS[…].routes` in `@yard/shared/mod` names it; the place is the one the tenant check already resolved
  * from the request's rows (the workspace, the org, the person, and the project for `/containers/{id}/…`), so a
@@ -37,7 +37,7 @@ const currentRoute = (c: Context<AppEnv>): string => {
 	}
 };
 
-/** The feature a route belongs to: `FEATURE_DEFS[…].routes` (calendar, insights and feedback routes). */
+/** The feature a route belongs to: `FEATURE_DEFS[…].routes` (insights, feedback, research and photos routes). */
 export const featureOfApiRoute = (method: string, route: string): FeatureKey | null => featureOfRoute(method, route);
 
 /**

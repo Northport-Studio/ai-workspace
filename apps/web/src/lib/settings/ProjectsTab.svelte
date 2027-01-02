@@ -60,12 +60,12 @@
 				</SettingRow>
 			</div>
 		{:else}
-			<EmptyState>No open projects. "Write spec" on the canvas starts one.</EmptyState>
+			<EmptyState>No open projects.</EmptyState>
 		{/each}
 	</div>
 </SettingsSection>
 
-<SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, canvas, chat and files are kept and they can be reopened until they are deleted. Deleting one removes it for good.">
+<SettingsSection title={`Closed projects (${projects.closed.length})`} description="Closed projects are archived: their spec, chat and files are kept and they can be reopened until they are deleted. Deleting one removes it for good.">
 	{#snippet aside()}
 		{#if archived !== null && projects.closed.length > 0}<span class="text-(length:--text-sm)/(--lh) text-(--text-2)" data-closed-size>{bytes(archived)} on disk</span>{/if}
 	{/snippet}
@@ -106,7 +106,7 @@
 	{@const count = projects.closed.length}
 	<ConfirmDialog
 		title={`Delete ${count === 1 ? "1 closed project" : `all ${count} closed projects`}?`}
-		body={`This cannot be undone: their specs, canvases, chats and files are removed from the computer${archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.`}
+		body={`This cannot be undone: their specs, chats and files are removed from the computer${archived ? ` (${bytes(archived)})` : ""}. Branches that were pushed and pull requests stay on GitHub.`}
 		confirmLabel="Delete forever"
 		tone="danger"
 		busy={projects.purging}

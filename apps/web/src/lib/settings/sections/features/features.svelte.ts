@@ -1,5 +1,5 @@
 /**
- * Org › Features and Project › Features (D5): calendar, insights, feedback and preview, each on or off. The org's
+ * Org › Features and Project › Features (D5): insights, feedback, preview, research and photos, each on or off. The org's
  * switch is the default; a project follows it or sets its own. Off hides the feature and keeps what it holds.
  * The section's system.
  */

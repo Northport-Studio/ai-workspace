@@ -28,7 +28,7 @@ const ALL_PARTS: ProjectPart[] = [...PROJECT_PARTS];
 
 /** The built-in templates (plan O §3.6). Their ids never change: projects made from them name them. */
 export const BUILTIN_TEMPLATES: readonly Seed[] = [
-	{ id: "ptp_builtin_blank", slug: "blank", name: "Blank", description: "Every part, nothing in it yet.", parts: ALL_PARTS, repos: [], automations: [], items: [] },
+	{ id: "ptp_builtin_blank", slug: "blank", name: "Blank", description: "Every part, nothing in it yet.", parts: ALL_PARTS.filter((p) => p !== "photos"), repos: [], automations: [], items: [] },
 	{
 		id: "ptp_builtin_game_nightly",
 		slug: "game-nightly",

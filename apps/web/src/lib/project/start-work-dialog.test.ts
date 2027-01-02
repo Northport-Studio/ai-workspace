@@ -44,7 +44,7 @@ describe("the Start work dialog", () => {
 		dialog.compose({ text: "Bulk delete\nUsers pick many rows.", links: [{ type: "canvas", ref: "block:n1", title: "Notes" }], repoIds: ["rpo_1"], planFirst: true });
 		expect(await dialog.send()).toBe(true);
 		expect(f.calls).toEqual([
-			["create", "ws_1", { title: "Bulk delete" }],
+			["create", "ws_1", { title: "Bulk delete", body: "Users pick many rows." }],
 			["repos", "itm_1", ["rpo_1"]],
 			["start", "itm_1", true],
 			["brief", "itm_1", "ctr_1", { text: "Users pick many rows.", files: [], links: [{ type: "canvas", ref: "block:n1", title: "Notes", href: null }] }],

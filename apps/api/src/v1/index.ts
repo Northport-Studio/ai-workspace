@@ -29,6 +29,7 @@ import { registerProjectTemplateRoutes } from "./project-templates.ts";
 import { registerProjectRoutes } from "./projects.ts";
 import { registerOrgHomeRoutes } from "./org-home.ts";
 import { registerProjectHomeRoutes } from "./project-home.ts";
+import { registerAgentWorkRoutes } from "./agent-work.ts";
 import { registerAutomationRoutes } from "./automations.ts";
 import { registerAutomationDraftRoutes } from "./automation-drafts.ts";
 import { registerDocWorkRoutes } from "./doc-work.ts";
@@ -103,7 +104,6 @@ import { registerModRoutes } from "./mods.ts";
 import { installModRoutes } from "../lib/mods/routes.ts";
 // Once By Yard mods' own routes (`mods/<mod>/api/`); the core's now (spec D5).
 import registerActionRoutes from "./actions.ts";
-import registerCalendarRoutes from "./calendar.ts";
 import registerMonitorProposalRoutes from "./monitor-proposals.ts";
 import registerMonitorAlertRoutes from "./monitors-alerts.ts";
 import registerMonitorCronRoutes from "./monitors-cron.ts";
@@ -178,11 +178,10 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerWorkspaceAgentRoutes(v1, deps);
 	registerContainerRoutes(v1, deps);
 	registerMergeQueueRoutes(v1, deps);
-	// The routes that were By Yard mods' (Automations, Calendar, monitors, Apps, Insights, cycles and tasks), in the
+	// The routes that were By Yard mods' (Automations, monitors, Apps, Insights, cycles and tasks), in the
 	// order they were mounted: Apps' static segments (`env`, `settings`, `config`) go before the `{repo}/{name}` routes
 	// of `registerAppRoutes` that would otherwise look like them.
 	registerActionRoutes(v1, deps);
-	registerCalendarRoutes(v1, deps);
 	registerMonitorProposalRoutes(v1, deps);
 	registerMonitorAlertRoutes(v1, deps);
 	registerMonitorCronRoutes(v1, deps);
@@ -247,6 +246,7 @@ export function installV1Routes(v1: App, deps: AppDeps): void {
 	registerProjectTemplateRoutes(v1, deps);
 	registerAutomationRoutes(v1, deps);
 	registerAutomationDraftRoutes(v1, deps);
+	registerAgentWorkRoutes(v1, deps);
 	registerDocWorkRoutes(v1, deps);
 	registerDocEditRoutes(v1, deps);
 	registerObjectSearchRoutes(v1, deps);

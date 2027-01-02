@@ -2,9 +2,9 @@
 	import type { Snippet } from "svelte";
 	import { Icon, Skeleton, keyOf, selectionClick, selectionKey, type Selection } from "@yard/shared/ui";
 	import type { FilesColumn } from "./columns.svelte.ts";
-	import { isHidden } from "./hidden.ts";
+	import { isTucked } from "./hidden.ts";
 	import InlineRename from "./InlineRename.svelte";
-	import type { FolderRow } from "./listing.ts";
+	import { type FolderRow, rowName } from "./listing.ts";
 	import { FILES_DRAG, dragPaths } from "./move-drag.ts";
 	import { bundleType, iconOf, nameSplit } from "./row-look.ts";
 
@@ -65,7 +65,7 @@
 	function keydown(event: KeyboardEvent) {
 		if (renaming) return;
 		const cursor = selection.cursor ? rows.find((r) => r.id === selection.cursor) : undefined;
-		if ((event.key === "Enter" || event.key === "ArrowRight") && cursor?.dir) {
+		if (cursor && (event.key === "Enter" || (event.key === "ArrowRight" && cursor.dir))) {
 			event.preventDefault();
 			onopen(cursor);
 		} else if (event.key === "ArrowLeft" && columns.length) {
@@ -86,7 +86,7 @@
 	function dragstart(event: DragEvent, row: FolderRow, mine: boolean) {
 		const paths = mine && selection.ids.includes(row.id) ? selection.ids : [row.path];
 		event.dataTransfer?.setData(FILES_DRAG, JSON.stringify(paths));
-		if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = "all";
 	}
 
 	const dropzone = (row: FolderRow) => ({
@@ -108,19 +108,19 @@
 </script>
 
 {#snippet entry(row: FolderRow, picked: boolean, mine: boolean)}
-	{@const [stem, ext] = nameSplit(row)}
+	{@const [stem, ext] = nameSplit({ bundle: row.bundle, name: rowName(row) })}
 	<!-- svelte-ignore a11y_click_events_have_key_events -->
 	<div
 		class="p-row col-row"
 		class:is-selected={picked}
 		class:is-hover={over === row.path}
-		class:meta={isHidden(row.path)}
+		class:meta={isTucked(row)}
 		role="option"
 		aria-selected={picked}
 		tabindex="-1"
 		draggable={!renaming}
-		onclick={(e) => (mine && !row.dir ? onselectionchange(selectionClick(selection, row.id, { shift: e.shiftKey, mod: e.metaKey || e.ctrlKey }, order, true)) : onopen(row))}
-		ondblclick={() => mine && onopen(row)}
+		onclick={(e) => (!row.dir ? mine && onselectionchange(selectionClick(selection, row.id, { shift: e.shiftKey, mod: e.metaKey || e.ctrlKey }, order, true)) : onopen(row))}
+		ondblclick={() => !row.dir && onopen(row)}
 		ondragstart={(e) => dragstart(e, row, mine)}
 		{...dropzone(row)}
 		data-files-col-row={row.path}
@@ -190,6 +190,8 @@
 		padding: 0;
 	}
 	.col-row {
+		cursor: default;
+		user-select: none;
 		gap: 6px;
 		border-radius: var(--r-2);
 		min-height: 26px;

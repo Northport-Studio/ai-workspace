@@ -1,46 +1,50 @@
 <script lang="ts">
 	/*
-	 * A prototype's page (A45, round-3 `files-open`): `/[org]/[scope]/prototypes/<name>` plays a round of a `.yproto`
-	 * bundle (or, by the block id an old address had, a prototype still kept as a canvas block) in the object frame
-	 * (`ObjectPage`): where it is, View / Raw (⌥R), the comments toggle and ⋯ (Show in Files, Version history, Raw,
-	 * Move to Trash…). The view: its name, Present and New round, the kind filter, the player with its timeline, and
-	 * "In this round" (the round's files; one clicked moves the playhead to it). Beside it, the Details inspector
-	 * (Inside / Size / Edited, Copies, Linked in) over the round's comments, rounds and Changes (A46, A47); Refine and
-	 * Implement and the clip at the playhead under the view. `?screen=<id>` starts on that screen (old links);
-	 * `?round=<n>` on that round; `?comment=<id>` at that comment's moment. Present shows the round full screen.
+	 * A prototype's page (A45, round-3 `files-open`): `/[org]/[scope]/prototypes/<name>` shows a round of a prototype
+	 * in the object frame (`ObjectPage`): where it is, View / Raw (⌥R), the comments toggle, the round and ⋯. The view
+	 * is a viewer: the screen looked at on its stage (pan, zoom, pins and areas), one row of controls, and the round's
+	 * items as a strip. Beside it, the round's comments, the rounds with what each changed, and the details, over
+	 * Refine and Implement. ← and → go through the items, C is Comment mode. `?screen=<id>` and `?round=<n>` say what
+	 * is looked at and follow it; `?comment=<id>` opens that comment where it is.
 	 */
-	import { onDestroy } from "svelte";
+	import { onDestroy, untrack } from "svelte";
 	import { goto } from "$app/navigation";
 	import { page } from "$app/state";
-	import { Button, EmptyState, Icon, Segmented, Skeleton } from "@yard/shared/ui";
+	import { CommentComposer, EmptyState, Segmented, Select } from "@yard/shared/ui";
 	import ObjectPage from "#lib/objects/ObjectPage.svelte";
 	import { objectCrumbs, type ObjectMenuId } from "#lib/objects/object-page.svelte.ts";
 	import { httpRawIO } from "#lib/objects/raw-api.ts";
 	import { RawEditState } from "#lib/objects/raw.svelte.ts";
-	import Player from "#lib/prototypes/Player.svelte";
-	import Present from "#lib/prototypes/Present.svelte";
+	import ItemStrip from "#lib/prototypes/ItemStrip.svelte";
 	import ProtoAgentPanel from "#lib/prototypes/ProtoAgentPanel.svelte";
 	import ProtoComments from "#lib/prototypes/ProtoComments.svelte";
 	import ProtoInspector from "#lib/prototypes/ProtoInspector.svelte";
 	import ProtoRounds from "#lib/prototypes/ProtoRounds.svelte";
-	import { clipName, filterClips, insideText, kindCounts, kindItems, protoSubtitle, roundClips, roundSummary, screensFolder, stageBadges, type KindFilter } from "#lib/prototypes/proto-details.ts";
+	import Stage from "#lib/prototypes/Stage.svelte";
+	import StageBar from "#lib/prototypes/StageBar.svelte";
+	import { insideText } from "#lib/prototypes/proto-details.ts";
 	import { ProtoDetails } from "#lib/prototypes/proto-details.svelte.ts";
-	import { ProtoReview, type ReviewTab } from "#lib/prototypes/proto-review.svelte.ts";
-	import { itemHref } from "#lib/items/format.ts";
-	import { errorText } from "#lib/format/nav.ts";
-	import Timeline from "#lib/prototypes/Timeline.svelte";
+	import { PLACED, ProtoReview, type ProtoNote, type ReviewTab } from "#lib/prototypes/proto-review.svelte.ts";
 	import { prototypesApi } from "#lib/prototypes/client.ts";
-	import { CLIP_ICON, PlayerState, PrototypeOpen } from "#lib/prototypes/player.svelte.ts";
-	import { clock } from "#lib/prototypes/prototypes-list.svelte.ts";
+	import { ZOOM_STEP } from "#lib/prototypes/stage-view.svelte.ts";
+	import { trashPrototype } from "#lib/prototypes/trash.ts";
+	import { clipName, PrototypeOpen, ViewerState } from "#lib/prototypes/viewer.svelte.ts";
 	import { commands } from "#lib/commands/registry.svelte.ts";
 	import { filesApi } from "#lib/files/client.ts";
 	import { filesHref } from "#lib/files/listing.ts";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
+	import { itemHref } from "#lib/items/format.ts";
 	import { BacklinkList } from "#lib/shell/chip/backlinks.svelte.ts";
 	import { objectCache } from "#lib/shell/chip/resolve.svelte.ts";
+	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
+	import { getNameTab } from "#lib/shell/panes/open-page.ts";
 	import { getOrgState } from "#lib/state/orgs.svelte.ts";
-	import { toasts } from "#lib/state/toasts.svelte.ts";
 	import { viewport } from "#lib/state/viewport.svelte.ts";
+
+	/** More rounds than this are picked from a list. */
+	const ROUND_TABS = 4;
+	/** How often the manifest is read again while the page is in front. */
+	const LOOK_MS = 15_000;
 
 	const org = getOrgState();
 	const slug = $derived(page.params.org ?? "");
@@ -49,140 +53,217 @@
 	const scopes = new ScopeProjects(() => org.org?.id);
 	const project = $derived(scopes.of(scope));
 	const open = new PrototypeOpen(prototypesApi);
-	const player = new PlayerState(() => open.media);
-	const review = new ProtoReview(player, () => open.opened?.manifest ?? null);
+	const viewer = new ViewerState(() => open.media);
+	const review = new ProtoReview(viewer, () => viewer.manifest);
 	const raw = new RawEditState(httpRawIO, () => "proto");
 	const details = new ProtoDetails({ tree: httpRawIO.tree, copies: filesApi.copies });
 	const objectsCache = objectCache();
 	const backlinks = new BacklinkList({ cache: objectsCache });
-	const round = $derived(player.round);
-	const selected = $derived(player.selectedClip);
 	const comments = review.comments;
 	const phone = $derived(viewport.phone);
-	/** The bundle, when it is one (not a canvas block): Raw, Details, Show in Files. */
+	/** The bundle, when it is one (not a prototype made before them): Raw, Details, Show in Files. */
 	const bundle = $derived(open.opened?.source === "bundle" ? open.opened.object : null);
 
-	let kind = $state<KindFilter>("all"); // ui-state: which kinds of the round's files "In this round" shows
-	let asideOpen = $state(true); // ui-state: the Details column is open
+	let asideOpen = $state(true); // ui-state: the column beside the stage is open
+	let moving = $state(false); // ui-state: Space is held, a drag moves the screen
+	let root = $state<HTMLElement | null>(null); // ui-state: the viewer's element, for full screen and its keys
 
 	$effect(() => {
-		if (org.org?.id) void scopes.load();
+		if (org.org?.id) void untrack(() => scopes.load());
 	});
 	$effect(() => {
-		if (!scopes.loaded || !project) return;
-		void open.load(project.id, key);
+		const [id, name] = [project?.id, key];
+		if (!id) return;
+		untrack(() => {
+			viewer.clear();
+			void open.load(id, name);
+		});
 	});
+
+	// ── What the address says, and what it is told ──
+	/** What this page last wrote to the address: that change is not one to follow. */
+	let written = "";
+	const asked = $derived({ round: Number(page.url.searchParams.get("round")) || null, item: page.url.searchParams.get("screen") });
+	const placeOf = (round: number | null | undefined, item: string | null | undefined) => `${round ?? ""}/${item ?? ""}`;
 	$effect(() => {
 		const opened = open.opened;
-		if (!opened) return;
-		player.open(opened.manifest, page.url.searchParams.get("screen"));
-		const n = Number(page.url.searchParams.get("round"));
-		if (n && opened.manifest.rounds.some((r) => r.round === n)) player.setRound(n);
+		if (opened) untrack(() => viewer.open(opened.manifest, asked));
 	});
+	// A link to another screen of the prototype that is open.
 	$effect(() => {
-		void review.load(bundle?.id ?? null);
+		const { round, item } = asked;
+		untrack(() => {
+			if (!viewer.manifest || placeOf(round, item) === written || (!round && !item)) return;
+			if (round && round !== viewer.round?.round && viewer.rounds.includes(round)) viewer.setRound(round);
+			if (item && item !== viewer.item?.id) viewer.select(item);
+		});
 	});
-	$effect(() => raw.setObject(bundle?.id ?? null));
+	// The address follows what is looked at, a moment later, so a reload or a copied link comes back here.
+	$effect(() => {
+		const [round, item] = [viewer.round?.round, viewer.item?.id];
+		if (!round || !item) return;
+		const timer = setTimeout(() => {
+			const url = new URL(page.url.href);
+			const first = round === viewer.rounds.at(-1) && viewer.index === 0;
+			if (first) ["round", "screen"].forEach((p) => url.searchParams.delete(p));
+			else {
+				url.searchParams.set("round", String(round));
+				url.searchParams.set("screen", item);
+			}
+			written = first ? placeOf(null, null) : placeOf(round, item);
+			if (url.href !== page.url.href) void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+		}, 300);
+		return () => clearTimeout(timer);
+	});
+	// `?comment=<id>` (a notification, a link): its round and item, once the threads are read and the item is drawn.
+	let wentTo: string | null = null;
+	$effect(() => {
+		const id = page.url.searchParams.get("comment");
+		if (!id || id === wentTo || !viewer.shown || !comments.threads.some((t) => t.id === id)) return;
+		wentTo = id;
+		untrack(() => showComment(id));
+	});
+
+	// ── The prototype's own systems ──
+	$effect(() => {
+		const id = bundle?.id ?? null;
+		untrack(() => {
+			void review.load(id);
+			raw.setObject(id);
+		});
+	});
 	$effect(() => raw.provide(commands));
 	$effect(() => {
-		void details.load(project?.id ?? null, bundle?.id ?? null, bundle?.path ?? null);
+		const [p, id, path] = [project?.id ?? null, bundle?.id ?? null, bundle?.path ?? null];
+		untrack(() => void details.load(p, id, path));
 	});
 	$effect(() => {
 		const [o, id] = [slug, bundle?.id];
 		if (o && id) return backlinks.show(o, id);
 	});
-	// `?comment=<id>` (a notification, a link): its round and moment, once the threads are read.
-	let wentTo: string | null = null; // ui-state: the linked comment was gone to once
+	// An agent wrote to it (the next round came in): read again behind what is on screen.
 	$effect(() => {
-		const id = page.url.searchParams.get("comment");
-		const thread = id ? comments.threads.find((t) => t.id === id) : undefined;
-		if (!id || !thread || wentTo === id) return;
-		wentTo = id;
-		const r = thread.anchor.kind === "time" || thread.anchor.kind === "frame" ? thread.anchor.round : undefined;
-		if (r && r !== player.round?.round) player.setRound(r);
-		review.go(id);
+		const [p, path] = [project?.id, bundle?.path];
+		if (!p || !path) return;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const again = () => {
+			clearTimeout(timer);
+			timer = setTimeout(() => void open.again().then((m) => m && JSON.stringify(m) !== JSON.stringify(viewer.manifest) && viewer.refresh(m)), 600);
+		};
+		const off = prototypesApi.follow(p, (paths) => (!paths.length || paths.some((f) => f.startsWith(path))) && again());
+		const back = () => document.visibilityState === "visible" && again();
+		document.addEventListener("visibilitychange", back);
+		// An agent writes inside its box, which says nothing: look now and then while the page is in front.
+		const look = setInterval(back, LOOK_MS);
+		return () => {
+			clearTimeout(timer);
+			clearInterval(look);
+			off();
+			document.removeEventListener("visibilitychange", back);
+		};
 	});
-	onDestroy(() => {
-		player.destroy();
-		review.dispose();
+	onDestroy(() => review.dispose());
+
+	pageChrome("prototype", () => ({ title: open.opened ? open.title : null }));
+	// Its address is a slug (or a block's id), which the registry does not know: the page names its tab.
+	const nameTab = getNameTab();
+	$effect(() => {
+		const title = open.opened ? open.title : null;
+		if (title) untrack(() => nameTab?.(title));
 	});
 
+	// ── Keys ──
+	const ready = $derived(!!open.opened && !raw.raw && viewer.items.length > 0);
 	$effect(() => {
-		if (!open.opened) return;
-		const offs = [commands.provide("prototype.play", () => player.toggle()), commands.provide("prototype.present", () => review.present(!review.presenting))];
+		if (!ready) return;
+		const offs = [
+			commands.enter("prototype"),
+			commands.provide("prototype.comment", () => toggleCommenting()),
+			commands.provide("prototype.fit", () => viewer.view.fit()),
+			commands.provide("prototype.actual", () => viewer.view.zoomTo(1)),
+		];
 		return () => offs.forEach((off) => off());
 	});
-
-	const ROUNDS = $derived(player.rounds.map((n) => ({ value: String(n), label: `Round ${n}` })));
-	const listHref = $derived(`/${slug}/${scope}/prototypes`);
-	const crumbs = $derived(
-		objectCrumbs({
-			project: project ? { name: project.name, href: `/${slug}/${scope}` } : null,
-			app: { label: "Prototypes", href: listHref },
-			title: open.title,
-			storage: page.url.searchParams.get("from") === "files" && bundle ? { path: bundle.path, filesHref: (dir) => filesHref(slug, scope, dir) } : null,
-		}),
-	);
-	const bundleName = $derived(bundle?.path.split("/").pop() ?? "");
-	const ext = $derived(bundleName.includes(".") ? bundleName.slice(bundleName.lastIndexOf(".")) : "");
-
-	// The round's files: the kind filter's counts and "In this round".
-	const clips = $derived(roundClips(round ?? null));
-	const counts = $derived(kindCounts(clips));
-	const KINDS = $derived(kindItems(counts));
-	const shots = $derived(filterClips(clips, kind));
-	const folder = $derived(screensFolder(clips));
-	const badges = $derived(stageBadges(player.screen, player.screens, player.playingClips));
-	const subtitle = $derived(protoSubtitle(round?.round ?? null, player.rounds.length, details.size?.files ?? null, null));
-
-	function pickRound(value: string) {
-		player.setRound(Number(value));
-		kind = "all";
-		const url = new URL(page.url.href);
-		url.searchParams.set("round", value);
-		url.searchParams.delete("screen");
-		void goto(`${url.pathname}${url.search}`, { replace: true, reset: false });
+	const elsewhere = (e: KeyboardEvent) => e.target instanceof Element && !!e.target.closest("input, textarea, select, video, audio, [contenteditable='true'], [role='menu'], [role='dialog'], [role='listbox'], [role='tablist'], [role='radiogroup']");
+	function onkeydown(e: KeyboardEvent) {
+		if (!ready || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+		if (e.key === "Escape" && !document.querySelector("[aria-modal='true']") && review.escape()) return e.preventDefault();
+		if (elsewhere(e)) return;
+		if (e.key === " " && !(e.target instanceof Element && e.target.closest("button, a"))) moving = true;
+		else if (e.key === "ArrowRight") viewer.step(1);
+		else if (e.key === "ArrowLeft") viewer.step(-1);
+		else if (e.key === "+" || e.key === "=") viewer.view.zoomBy(ZOOM_STEP);
+		else if (e.key === "-") viewer.view.zoomBy(1 / ZOOM_STEP);
+		else return;
+		e.preventDefault();
 	}
 
-	const TABS = $derived<{ value: ReviewTab; label: string }[]>([
-		{ value: "comments", label: review.notes.length ? `Comments ${review.notes.length}` : "Comments" },
-		{ value: "rounds", label: `Rounds ${player.rounds.length}` },
-		{ value: "changes", label: "Changes" },
-	]);
-	const hrefOf = (key: string) => itemHref(slug, scope, key);
-	const made = $derived(Object.fromEntries(review.made.map((m) => [m.threadId, { key: m.key, href: hrefOf(m.key) }])));
-	const openCount = $derived(review.notes.filter((n) => !n.thread.resolved).length);
-
-	function presentKey(e: KeyboardEvent) {
-		if (!review.key(e)) player.key(e);
+	// ── What is done here ──
+	function toggleCommenting(on = !review.commenting) {
+		review.setCommenting(on);
 	}
-
-	/** New round: an agent refines this round into the next one, with the open comments (as Refine does). */
-	function newRound() {
-		void review.ask("refine");
+	let toReveal = $state.raw<ProtoNote | null>(null); // ui-state: a comment to bring into view once its item is drawn
+	function showComment(id: string) {
+		toReveal = review.go(id);
+		if (toReveal) asideOpen = true;
 	}
-
+	$effect(() => {
+		const note = toReveal;
+		if (!note || viewer.shown?.id !== note.itemId || viewer.shown?.round !== viewer.round?.round) return;
+		untrack(() => {
+			toReveal = null;
+			if (note.area) viewer.view.reveal(note.area);
+		});
+	});
+	function fullscreen() {
+		if (document.fullscreenElement) void document.exitFullscreen();
+		else void root?.requestFullscreen();
+	}
 	function onmenu(id: ObjectMenuId) {
 		if (!bundle) return;
 		const dir = bundle.path.split("/").slice(0, -1).join("/");
 		if (id === "files") void goto(filesHref(slug, scope, dir));
 		else if (id === "raw") void raw.toggle();
 		else if (id === "history") void goto(`/${slug}/${scope}/files/~history`);
-		else if (id === "trash") void trash();
-	}
-
-	async function trash() {
-		if (!bundle || !project || !confirm(`Move "${open.title}" to the Trash? It can be restored from there.`)) return;
-		try {
-			await filesApi.putInTrash(project.id, [bundle.path]);
-			void goto(listHref, { replace: true, reset: false });
-		} catch (err) {
-			toasts.show(`The prototype could not be moved to the Trash: ${errorText(err)}`, "error");
+		else if (id === "trash") {
+			const back = page.url.pathname;
+			void trashPrototype(bundle.id, open.title, () => void goto(back)).then((gone) => {
+				if (gone) void goto(listHref, { replace: true });
+			});
 		}
 	}
+
+	// ── What is drawn ──
+	const listHref = $derived(`/${slug}/${scope}/prototypes`);
+	const crumbs = $derived(
+		objectCrumbs({
+			project: project ? { name: project.name, href: `/${slug}/${scope}` } : null,
+			app: { label: "Prototypes", href: listHref },
+			title: open.opened ? open.title : key,
+			storage: page.url.searchParams.get("from") === "files" && bundle ? { path: bundle.path, filesHref: (dir) => filesHref(slug, scope, dir) } : null,
+		}),
+	);
+	const bundleName = $derived(bundle?.path.split("/").pop() ?? "");
+	const roundNo = $derived(viewer.round?.round ?? null);
+	const roundTabs = $derived(viewer.rounds.map((n) => ({ value: String(n), label: `Round ${n}` })));
+	/** There is something to review beside the stage; while it is being read the column keeps its place. */
+	const reviewable = $derived(!open.missing && !open.error && (!open.opened || viewer.items.length > 0));
+	const item = $derived(viewer.item);
+	const files = $derived(item ? viewer.mediaOf(item) : undefined);
+	/** The comments drawn on the stage are of what is on it, which may still be the item before. */
+	const pins = $derived(viewer.shown && viewer.shown.round === roundNo ? review.pinsOn(viewer.shown.id) : []);
+	const pending = $derived(review.pending && review.pending.itemId === viewer.shown?.id && review.pending.round === roundNo ? review.pending : null);
+	const hrefOf = (k: string) => itemHref(slug, scope, k);
+	const made = $derived(Object.fromEntries(Object.entries(review.made).map(([id, k]) => [id, { key: k, href: hrefOf(k) }])));
+	const TABS = $derived<{ value: ReviewTab; label: string }[]>([
+		{ value: "comments", label: "Comments" },
+		...(viewer.rounds.length > 1 || viewer.round?.changes ? [{ value: "rounds" as const, label: "Rounds" }] : []),
+		...(bundle ? [{ value: "details" as const, label: "Details" }] : []),
+	]);
 </script>
 
-<svelte:head><title>{open.title} · Prototypes · Yard</title></svelte:head>
+<svelte:head><title>{open.opened ? open.title : key} · Prototypes · Yard</title></svelte:head>
+<svelte:window {onkeydown} onkeyup={(e) => e.key === " " && (moving = false)} onblur={() => (moving = false)} />
 
 <div class="proto-page" data-prototype-page={key}>
 	<ObjectPage
@@ -190,211 +271,130 @@
 		raw={bundle ? raw : null}
 		{bundleName}
 		viewAs="a prototype"
-		comments={open.opened ? { count: openCount, open: asideOpen, ontoggle: () => (asideOpen = !asideOpen) } : null}
+		comments={reviewable && !phone ? { count: review.open, open: asideOpen, ontoggle: () => (asideOpen = !asideOpen) } : null}
 		menu={bundle ? ["files", "history", "raw", "trash"] : []}
 		menuLabel="Prototype settings"
 		{onmenu}
-		asideLabel="Details and comments"
+		asideLabel="Comments, rounds and details"
 	>
 		{#snippet actions()}
-			{#if open.stage}<span class="p-badge {open.stage.tone}" title={open.stage.detail}>{open.stage.label}</span>{/if}
-			{#if open.opened?.source === "canvas"}<span class="p-badge outline" title="Kept as a block of the canvas until the project is moved to bundles">On the canvas</span>{/if}
-			{#if ROUNDS.length > 1 && !phone}
-				<Segmented items={ROUNDS} value={String(round?.round ?? "")} onchange={pickRound} size="sm" role="radio" label="Round" />
-			{/if}
+			{#if !phone}{@render rounds()}{/if}
 		{/snippet}
 
-		<div class="view">
-			{#if scopes.error}
-				<EmptyState title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState>
-			{:else if scopes.loaded && project === undefined}
-				<EmptyState title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState>
-			{:else if scopes.loaded && project === null}
-				<EmptyState title="Pick a project" icon="pen-tool">A prototype is opened in its project.</EmptyState>
-			{:else if open.missing}
-				<EmptyState title="No such prototype" icon="pen-tool">This project has no prototype “{key}”. It may have been renamed or moved to the trash.</EmptyState>
-			{:else if open.error}
-				<div class="p-alert danger" role="alert"><div class="p-alert-title">The prototype could not be opened</div><div>{open.error}</div></div>
-			{:else if !open.opened}
-				<div class="stack"><Skeleton width="100%" height="420px" /><Skeleton width="100%" height="120px" /></div>
-			{:else}
-				<div class="title">
-					<span class="p-bicon lg" data-type="proto"><Icon name="frame" /></span>
-					<div class="name">
-						<h1 class="p-h3">{open.title}{#if ext}<span class="p-ext">{ext}</span>{/if}</h1>
-						<span class="p-c3 p-sm">{subtitle}</span>
-					</div>
-					<div class="title-acts">
-						<Button size="sm" icon="play" onclick={() => review.present(true)} data-proto-present-open>Present</Button>
-						<Button size="sm" icon="refresh-cw" disabled={!review.enabled || review.busy !== null} loading={review.busy === "refine"} onclick={newRound} title="An agent makes the next round from this one and its open comments" data-proto-new-round>New round</Button>
-					</div>
-				</div>
-				{#if phone && ROUNDS.length > 1}
-					<Segmented items={ROUNDS} value={String(round?.round ?? "")} onchange={pickRound} size="sm" role="radio" label="Round" />
-				{/if}
-				<div class="kinds">
-					<Segmented items={KINDS} value={kind} onchange={(v) => (kind = v as KindFilter)} size="sm" label="Show kind" />
-					<span class="p-c3 p-sm note">A prototype holds any media · plays as one timeline</span>
-				</div>
-				<Player
-					screen={player.screen}
-					screens={player.screens}
-					playing={player.playingClips}
-					media={player.media}
-					t={player.t}
-					duration={player.duration}
-					paused={!player.playing}
-					live={player.live}
-					phone={player.phone}
-					{badges}
-					ontoggle={() => player.toggle()}
-					onseek={(ms) => player.seek(ms)}
-					onnext={() => player.next()}
-					onprev={() => player.prev()}
-					onlive={(on) => (player.live = on)}
-					onphone={(on) => (player.phone = on)}
-					onkey={(e) => player.key(e)}
-					markers={review.markers}
-					onmarker={(id) => review.go(id)}
+		{#if scopes.error}
+			<div class="note"><EmptyState size="page" title="The projects could not be read" icon="triangle-alert">{scopes.error}</EmptyState></div>
+		{:else if scopes.loaded && project === undefined}
+			<div class="note"><EmptyState size="page" title="No such project" icon="folder-open">There is no project “{scope}” in this org, or you cannot open it.</EmptyState></div>
+		{:else if scopes.loaded && project === null}
+			<div class="note"><EmptyState size="page" title="Pick a project" icon="pen-tool">A prototype is opened in its project.</EmptyState></div>
+		{:else if open.missing}
+			<div class="note"><EmptyState size="page" title="No such prototype" icon="pen-tool">This project has no prototype “{key}”. It may have been renamed or moved to the Trash.</EmptyState></div>
+		{:else if open.error}
+			<div class="note"><EmptyState size="page" title="The prototype could not be opened" icon="triangle-alert">{open.error}</EmptyState></div>
+		{:else if open.opened && !viewer.items.length && viewer.manifest}
+			<div class="note"><EmptyState size="page" title="No screens yet" icon="pen-tool">Nothing is in this round yet. Its screens show here once an agent has made them.</EmptyState></div>
+		{:else}
+			<div class="viewer" bind:this={root}>
+				{#if phone && viewer.rounds.length > 1}<div class="phone-rounds">{@render rounds()}</div>{/if}
+				<Stage
+					shown={viewer.shown}
+					view={viewer.view}
+					waiting={viewer.waiting}
+					commenting={review.commenting}
+					{moving}
+					{pins}
+					focused={comments.focused}
+					{pending}
+					onplace={(area) => review.place(area)}
+					onpin={showComment}
+				>
+					{#snippet composer()}
+						<CommentComposer autofocus draft={comments.drafts[PLACED] ?? ""} placeholder="What about it? @ to ask an agent" busy={comments.busy === `start:${PLACED}`} ondraft={(text) => comments.setDraft(PLACED, text)} onsend={() => void review.savePlaced()} oncancel={() => review.escape()} />
+					{/snippet}
+				</Stage>
+				<StageBar
+					name={item ? clipName(item) : ""}
+					index={viewer.index}
+					count={viewer.items.length}
+					percent={viewer.view.percent}
+					commenting={review.commenting}
+					canComment={review.enabled}
+					page={item?.kind === "html" && !!files?.url}
+					live={viewer.live}
+					phones={item?.kind === "html"}
+					phone={viewer.phone}
+					narrow={phone}
+					onstep={(by) => viewer.step(by)}
+					oncomment={() => toggleCommenting()}
+					onlive={() => viewer.setLive(!viewer.live)}
+					onphone={() => viewer.setPhone(!viewer.phone)}
+					onzoom={(d) => viewer.view.zoomBy(d > 0 ? ZOOM_STEP : 1 / ZOOM_STEP)}
+					onactual={() => viewer.view.zoomTo(1)}
+					onfit={() => viewer.view.fit()}
+					onfullscreen={fullscreen}
 				/>
-				<div class="p-card">
-					<Timeline tracks={player.tracks} duration={player.duration} t={player.t} selected={player.selected} onseek={(ms) => player.seek(ms)} onselect={(id) => player.seekClip(id)} />
-				</div>
-				<section class="shots" aria-label="In this round" data-proto-shots>
-					<div class="shots-head"><span class="p-h4">In this round</span><span class="p-c3 p-sm">{folder ? `${folder} · ` : ""}{roundSummary(kindCounts(shots))} · click one, the timeline jumps there</span></div>
-					<div class="p-shots">
-						{#each shots as clip, i (clip.id)}
-							{@const thumb = clip.kind === "html" || clip.kind === "image" ? player.media[clip.id]?.url : null}
-							<button type="button" class="p-shot" class:is-current={clip.id === player.screen?.id || clip.id === player.selected} aria-current={clip.id === player.screen?.id ? "true" : undefined} onclick={() => player.seekClip(clip.id)} data-proto-shot={clip.id}>
-								<span class="p-shot-thumb">
-									{#if thumb}<img src={thumb} alt="" />{:else}<span class="ph"><Icon name={CLIP_ICON[clip.kind]} /></span>{/if}
-									{#if clip.kind === "image"}<span class="p-tile-ext">{clip.src.split(".").at(-1)?.toUpperCase()}</span>{/if}
-								</span>
-								<span class="p-shot-name"><span class="p-c3">{i + 1}</span><span class="p-ell">{clipName(clip)}</span></span>
-							</button>
-						{:else}
-							<p class="p-c3">No {kind === "all" ? "files" : KINDS.find((k) => k.value === kind)?.label.split(" ")[0]} in this round.</p>
-						{/each}
-					</div>
-				</section>
-				<div class="more">
-					<ProtoAgentPanel
-						round={round?.round ?? null}
-						open={openCount}
-						prompt={review.prompt}
-						busy={review.busy}
-						error={review.busy === null && review.error ? review.error : null}
-						enabled={review.enabled}
-						started={review.started}
-						itemHref={hrefOf}
-						onprompt={(text) => (review.prompt = text)}
-						onrefine={() => void review.ask("refine")}
-						onimplement={() => void review.ask("implement")}
-					/>
-					<section class="p-card pad" data-proto-selected>
-						<h2 class="p-field-label">{selected ? "Clip" : "Screen"}</h2>
-						{#if selected ?? player.screen}
-							{@const clip = (selected ?? player.screen)!}
-							<div class="p-int-name">{clipName(clip)}</div>
-							<dl class="p-dl">
-								<dt>File</dt><dd class="p-mono p-ell">{clip.src}</dd>
-								<dt>At</dt><dd>{clock(clip.startMs)} for {clock(clip.durationMs)}</dd>
-								{#if clip.capture}<dt>Kind</dt><dd>A capture of the page as it is today</dd>{/if}
-							</dl>
-							{#if clip.transcript}<p class="p-c3 transcript">{clip.transcript}</p>{/if}
-						{:else}
-							<p class="p-c3">Nothing at the playhead.</p>
-						{/if}
-					</section>
-				</div>
-				{#if phone}{@render inspector()}{/if}
-				{#if review.presenting}
-					<Present
-						title={open.title}
-						round={round?.round ?? null}
-						screen={player.screen}
-						media={player.media}
-						t={player.t}
-						duration={player.duration}
-						paused={!player.playing}
-						phone={player.phone}
-						markers={review.markers}
-						pins={review.pins}
-						focused={comments.focused}
-						pinning={review.pinning}
-						pending={review.pending}
-						pinDraft={comments.drafts["new:pin"] ?? ""}
-						pinBusy={comments.busy === "start:new:pin"}
-						ontoggle={() => player.toggle()}
-						onseek={(ms) => player.seek(ms)}
-						onnext={() => player.next()}
-						onprev={() => player.prev()}
-						onexit={() => review.present(false)}
-						onkey={presentKey}
-						onpinning={(on) => review.setPinning(on)}
-						onstage={(x, y) => review.dropPin(x, y)}
-						onpindraft={(text) => comments.setDraft("new:pin", text)}
-						onsavepin={() => void review.savePin()}
-						oncancelpin={() => review.cancelPin()}
-						onnote={(id) => review.go(id)}
-					>
-						{#snippet side()}{@render commentList()}{/snippet}
-					</Present>
-				{/if}
-			{/if}
-		</div>
+				<ItemStrip items={viewer.items} current={item?.id ?? null} thumb={(clip) => viewer.thumb(clip)} comments={review.countOf} onpick={(id) => viewer.select(id)} />
+			</div>
+			{#if phone && reviewable}{@render side()}{/if}
+		{/if}
 
 		{#snippet aside()}
-			{#if open.opened && !phone}{@render inspector()}{/if}
+			{@render side()}
 		{/snippet}
 	</ObjectPage>
 </div>
 
-{#snippet inspector()}
-	<ProtoInspector inside={insideText(clips)} size={details.size} copies={details.copies} links={backlinks.result} org={slug} inProject={project?.id ?? null} cache={objectsCache}>
-		{#snippet comments()}
-			<div class="review">
-				<div class="tabs"><Segmented items={TABS} value={review.tab} onchange={(v) => review.setTab(v as ReviewTab)} size="sm" label="Review" /></div>
-				{#if review.tab === "comments"}
-					{@render commentList()}
-				{:else}
-					<ProtoRounds view={review.tab} rounds={review.rounds} current={round?.round ?? null} said={review.changes.said} screens={review.changes.screens} onpick={(n) => pickRound(String(n))} onscreen={(id) => player.seekClip(id)} />
-				{/if}
-			</div>
-		{/snippet}
-	</ProtoInspector>
+{#snippet rounds()}
+	{#if roundTabs.length > ROUND_TABS}
+		<Select value={String(roundNo ?? "")} options={roundTabs.toReversed()} onchange={(v) => viewer.setRound(Number(v))} size="sm" label="Round" hideLabel />
+	{:else if roundTabs.length > 1}
+		<Segmented items={roundTabs} value={String(roundNo ?? "")} onchange={(v) => viewer.setRound(Number(v))} size="sm" role="radio" label="Round" />
+	{/if}
 {/snippet}
 
-{#snippet commentList()}
-	<ProtoComments
-		notes={review.notes}
-		t={player.t}
-		round={round?.round ?? null}
-		enabled={review.enabled}
-		focused={comments.focused}
-		drafts={comments.drafts}
-		busy={comments.busy}
-		error={comments.error ?? review.error}
-		showResolved={comments.showResolved}
-		resolvedCount={comments.resolvedCount}
-		picked={review.picked}
-		{made}
-		making={review.busy === "items"}
-		pinning={review.pinning}
-		ongo={(id) => review.go(id)}
-		ondraft={(key, text) => comments.setDraft(key, text)}
-		oncomment={() => void review.commentNow()}
-		onreply={(id) => void comments.reply(id)}
-		onresolve={(id, on) => void comments.setResolved(id, on)}
-		onpick={(id) => review.togglePick(id)}
-		onpickall={(on) => review.pickAll(on)}
-		onmakeitems={() => void review.makeItems()}
-		onshowresolved={(on) => (comments.showResolved = on)}
-		onpin={(on) => {
-			if (on && !review.presenting) review.present(true);
-			review.setPinning(on);
-		}}
-	/>
+{#snippet side()}
+	<div class="side">
+		{#if TABS.length > 1}<div class="tabs"><Segmented items={TABS} value={review.tab} onchange={(v) => (review.tab = v as ReviewTab)} size="sm" label="Review" /></div>{/if}
+		{#if review.tab === "rounds"}
+			<ProtoRounds rounds={review.rounds} current={roundNo} said={review.changes.said} screens={review.changes.screens} onpick={(n) => viewer.setRound(n)} onscreen={(id) => viewer.select(id)} />
+		{:else if review.tab === "details"}
+			<ProtoInspector inside={insideText(viewer.items)} size={details.size} copies={details.copies} links={backlinks.result} org={slug} inProject={project?.id ?? null} cache={objectsCache} />
+		{:else}
+			<ProtoComments
+				notes={review.notes}
+				screen={item ? clipName(item) : null}
+				enabled={!open.opened || review.enabled}
+				focused={comments.focused}
+				drafts={comments.drafts}
+				busy={comments.busy}
+				error={comments.error ?? (review.busy === null ? review.error : null)}
+				showResolved={comments.showResolved}
+				resolvedCount={review.resolvedCount}
+				{made}
+				making={review.busy?.startsWith("item:") ? review.busy.slice(5) : null}
+				ongo={showComment}
+				ondraft={(k, text) => comments.setDraft(k, text)}
+				oncomment={() => void review.saveWhole()}
+				onreply={(id) => void comments.reply(id)}
+				onresolve={(id, on) => void comments.setResolved(id, on)}
+				onmakeitem={(id) => void review.makeItem(id)}
+				onshowresolved={(on) => (comments.showResolved = on)}
+			/>
+		{/if}
+		{#if review.enabled && review.tab !== "details"}
+			<ProtoAgentPanel
+				round={roundNo}
+				open={review.open}
+				prompt={review.prompt}
+				busy={review.busy}
+				started={review.started}
+				itemHref={hrefOf}
+				onprompt={(text) => (review.prompt = text)}
+				onrefine={() => void review.ask("refine")}
+				onimplement={() => void review.ask("implement")}
+			/>
+		{/if}
+	</div>
 {/snippet}
 
 <style>
@@ -404,137 +404,41 @@
 		height: 100%;
 		min-height: 0;
 	}
-	.view {
-		padding: 16px 20px 20px;
+	.viewer {
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
-		min-width: 0;
-	}
-	.stack {
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-	.title {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-		flex-wrap: wrap;
-	}
-	.name {
-		min-width: 0;
-		flex: 1;
-	}
-	.name h1 {
-		margin: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.name .p-ext {
-		font-weight: 400;
-	}
-	.title-acts {
-		display: flex;
-		gap: 6px;
-		margin-left: auto;
-	}
-	.kinds {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		flex-wrap: wrap;
-		min-width: 0;
-	}
-	.kinds > :global(.p-seg) {
-		max-width: 100%;
-		overflow-x: auto;
-	}
-	.shots-head {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
-	.shots .p-shots {
-		margin-top: 6px;
-		overflow-x: auto;
-	}
-	.p-shot {
-		flex: 0 0 140px;
-		text-align: left;
-		background: none;
-		border: 0;
-		color: inherit;
-		cursor: pointer;
-	}
-	.p-shot-thumb {
-		display: block;
-		background: var(--media-bg);
-	}
-	.p-shot-thumb img {
-		position: absolute;
-		inset: 0;
-		width: 100%;
 		height: 100%;
-		object-fit: cover;
+		min-width: 0;
+		min-height: 0;
+		background: var(--bg);
 	}
-	.p-shot-thumb .p-tile-ext {
-		position: absolute;
-		right: 6px;
-		bottom: 6px;
+	.note {
+		padding: 20px;
 	}
-	.ph {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		color: var(--media-text-3);
-	}
-	.more {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 12px;
-		align-items: start;
-	}
-	.pad {
-		padding: 12px 14px;
+	.side {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-	}
-	h2 {
-		margin: 0;
-	}
-	.review {
-		display: flex;
-		flex-direction: column;
+		height: 100%;
 		min-height: 0;
 	}
 	.tabs {
-		padding: 8px 12px;
+		flex: none;
+		padding: 8px 14px;
 		border-bottom: 1px solid var(--line);
 	}
-	.transcript {
-		margin: 0;
-		white-space: pre-wrap;
-	}
-	@media (max-width: 960px) {
-		.more {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	.phone-rounds {
+		flex: none;
+		padding: 8px 12px;
+		overflow-x: auto;
+		border-bottom: 1px solid var(--line);
 	}
 	@media (max-width: 640px) {
-		.view {
-			padding: 12px;
+		.viewer {
+			height: min(72vh, 620px);
 		}
-		.note {
-			display: none;
-		}
-		.p-shot {
-			flex-basis: 112px;
+		.side {
+			height: auto;
+			border-top: 1px solid var(--line);
 		}
 	}
 </style>

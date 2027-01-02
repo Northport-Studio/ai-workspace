@@ -9,7 +9,6 @@ const lookups: RedirectLookups = {
 		return of.task === "tsk_1" ? "ACME-7" : null;
 	},
 	docSlug: async (_ws, doc) => (doc === "doc_1" ? "launch-plan" : null),
-	canvasName: async (_ws, sheet) => (sheet === "sht_1" ? "roadmap" : null),
 	prototypeSlug: async (_ws, block) => (block === "blk_1" ? "onboarding" : null),
 	runAutomation: async (_ws, run) => (run === "run_1" ? "nightly" : null),
 };
@@ -41,7 +40,7 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/c/fix-login/overview", "/north/ACME/items/ACME-12", "container");
 		await goes("/north/w/main/c/fix-login/git", "/north/ACME/items/ACME-12?tab=changes", "container");
 		await goes("/north/w/main/c/fix-login/ports", "/north/ACME/items/ACME-12?tab=preview", "container");
-		await goes("/north/w/main/c/fix-login/sheet", "/north/ACME/items/ACME-12?tab=canvas", "container");
+		await goes("/north/w/main/c/fix-login/sheet", "/north/ACME/items/ACME-12", "container");
 		await goes("/north/w/main/c/fix-login/talk", "/north/ACME/items/ACME-12", "container");
 		await goes("/north/w/main/c/fix-login?tab=progress", "/north/ACME/items/ACME-12?tab=plan", "container");
 		await goes("/north/w/main/c/fix-login/spec", "/north/ACME/items/ACME-12?tab=plan", "container");
@@ -93,7 +92,7 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/mods/docs?doc=doc_1&comment=th_1", "/north/ACME/docs/launch-plan?comment=th_1", "docs-mod");
 		await goes("/north/ACME/mods/docs/launch-plan", "/north/ACME/docs/launch-plan", "docs-mod");
 		// A mod that stays a mod keeps its page.
-		await stays("/north/ACME/mods/calendar");
+		await stays("/north/ACME/mods/jira");
 		expect(foldedModRedirect("north", "ACME", "jira")).toBeNull();
 	});
 	test("tickets: the items list", () => goes("/north/w/main/tickets", "/north/ACME/items", "tickets"));
@@ -101,10 +100,14 @@ describe("redirects (DM40)", () => {
 		await goes("/north/w/main/projects", "/north/ACME/items", "projects");
 		await goes("/north/w/main/projects?closed=1", "/north/ACME/items?status=done", "projects");
 	});
-	test("canvas: a sheet is a named canvas", async () => {
-		await goes("/north/w/main/canvases/sht_1", "/north/ACME/canvas/roadmap", "canvas");
-		await goes("/north/w/main/canvases/sht_unknown", "/north/ACME/canvas/sht_unknown", "canvas");
-		await goes("/north/w/main/canvases/main", "/north/ACME/canvas", "canvas");
+	test("removed-app: Calendar, Studio and Canvas open the project's home, in every shape their addresses had", async () => {
+		for (const old of ["calendar", "calendar/2026-10", "studio", "studio/ep_1", "canvas", "canvas/sht_1", "mods/calendar", "mods/studio/settings"]) {
+			await goes(`/north/ACME/${old}`, "/north/ACME", "removed-app");
+			await goes(`/north/all/${old}`, "/north/all", "removed-app");
+			await goes(`/north/w/main/${old}`, "/north/ACME", "removed-app");
+		}
+		await goes("/north/w/main/canvases", "/north/ACME", "removed-app");
+		await goes("/north/w/main/canvases/sht_1", "/north/ACME", "removed-app");
 	});
 	test("doc: a doc by its slug, the comment kept", () => goes("/north/w/main/docs/doc_1?sheet=sht_1&comment=c9", "/north/ACME/docs/launch-plan?comment=c9", "doc"));
 	test("inbox: the org's inbox for the project, its params kept", () => goes("/north/w/main/inbox?t=th1&m=m2", "/north/inbox?project=ACME&t=th1&m=m2", "inbox"));
@@ -163,7 +166,6 @@ describe("redirects (DM40)", () => {
 	test("search: Files with the query", () => goes("/north/w/main/search?q=login", "/north/ACME/files?q=login", "search"));
 	test("mod-page: a mod's page under the project", async () => {
 		await goes("/north/w/main/crm/contacts", "/north/ACME/crm/contacts", "mod-page");
-		await goes("/north/w/main/calendar", "/north/ACME/calendar", "mod-page");
 		await goes("/north/w/main/feedback/f1", "/north/ACME/feedback/f1", "mod-page");
 		await goes("/north/w/main/settings/processes", "/north/ACME/settings/processes", "settings-project");
 	});
@@ -217,11 +219,17 @@ describe("redirects (DM40)", () => {
 		await goes("/north/settings/profile", "/north/settings/account", "settings-section");
 		await goes("/north/settings/context", "/north/settings/agent-context", "settings-section");
 	});
+	test("settings-section: a topic that had a You and an Org section has one", async () => {
+		for (const [old, now] of [["my-features", "features"], ["personal-mods", "mods"], ["github-accounts", "github"], ["logins", "integrations"], ["personal-api-keys", "api-keys"], ["models", "agents"]]) {
+			await goes(`/north/settings/${old}`, `/north/settings/${now}`, "settings-section");
+			await stays(`/north/settings/${now}`);
+		}
+	});
 	test("settings-account: an account tab is its own section", async () => {
 		await goes("/north/settings/account?tab=security", "/north/settings/security", "settings-account");
-		await goes("/north/settings/account?tab=github", "/north/settings/github-accounts", "settings-account");
-		await goes("/north/settings/account?tab=api-keys", "/north/settings/personal-api-keys", "settings-account");
-		await goes("/north/settings/account?tab=integrations", "/north/settings/logins", "settings-account");
+		await goes("/north/settings/account?tab=github", "/north/settings/github", "settings-account");
+		await goes("/north/settings/account?tab=api-keys", "/north/settings/api-keys", "settings-account");
+		await goes("/north/settings/account?tab=integrations", "/north/settings/integrations", "settings-account");
 		await goes("/north/settings/account?tab=nonsense", "/north/settings/account", "settings-account");
 		await stays("/north/settings/account");
 	});

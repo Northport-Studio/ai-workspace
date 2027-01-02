@@ -5,7 +5,7 @@ description: Every change to a project's files is saved in git. Look back at a p
 section: How-to
 group: Run a project
 order: 11
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/\[org\]/\[scope\]/history/**
   - apps/web/src/lib/history/**
@@ -14,13 +14,13 @@ covers:
   - apps/runner/src/git/ops.ts
 ---
 
-Everything in a project is plain files in a git repository on its machine: docs as Markdown, canvases, uploads as they are. Every change is saved there, so you can always look back and go back.
+Everything in a project is plain files in a git repository on its machine: docs as Markdown, uploads as they are. Every change is saved there, so you can always look back and go back.
 
 Repositories are separate. Their code lives on GitHub and in each piece of work's own branch; see [repositories and git](repositories-and-git.md).
 
 ## Saving happens by itself
 
-You never have to save a doc or a canvas. Yard collects your changes and saves them as one commit 20 seconds after you stop editing. Changes made by people and by agents end up in the same history, each commit with an author and a message.
+You never have to save a doc. Yard collects your changes and saves them as one commit 20 seconds after you stop editing. Changes made by people and by agents end up in the same history, each commit with an author and a message.
 
 ## Looking back
 

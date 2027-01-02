@@ -10,8 +10,6 @@ describe("entityHref", () => {
 		expect(entityHref("task:tsk_1", base)).toBe(`${base}/plan?ref=task%3Atsk_1`);
 		expect(entityHref("cycle:cyc_1", base)).toBe(`${base}/plan?ref=cycle%3Acyc_1`);
 		expect(entityHref("cycle-goal:cg_1", base)).toBe(`${base}/plan?ref=cycle-goal%3Acg_1`);
-		expect(entityHref("calendar-entry:cal_1", base)).toBe(`${base}/calendar?ref=calendar-entry%3Acal_1`);
-		expect(entityHref("date:2026-12-07", base)).toBe(`${base}/calendar?day=2026-12-07`);
 		expect(entityHref("conversation:cnv_1", base)).toBe(`${base}/inbox?c=cnv_1`);
 		expect(entityHref("conversation-message:cvm_1", base)).toBe(`${base}/inbox?ref=conversation-message%3Acvm_1`);
 		expect(entityHref("monitor:flw_1", base)).toBe(`${base}/monitors/flows/flw_1`);

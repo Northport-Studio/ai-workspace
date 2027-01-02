@@ -91,7 +91,7 @@ export function navRows(mods: readonly ActiveMod[], base: string, path: string |
 
 /**
  * The badges of the rows whose `mod.json` asks for one (`badge`), from the sidebar's counts (`/counts`, keyed by the
- * mod's id: Studio's is new Worth showing and videos to review). A row the counts know nothing of says nothing.
+ * mod's id: what is new in the mod). A row the counts know nothing of says nothing.
  */
 export function countBadges(mods: readonly ActiveMod[], count: (app: string) => number): Record<string, NavBadge> {
 	const out: Record<string, NavBadge> = {};

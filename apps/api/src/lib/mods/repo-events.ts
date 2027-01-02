@@ -1,8 +1,7 @@
 /**
  * Mod actions on a repository's events: an action listed `on: [repo.tag]` runs when a tag is pushed to a GitHub
  * repository of the workspace, with `$tag` (`name`, `version`, `repo`) in its scope. It runs as an owner of the org
- * (there is no project and no one who asked), approved like a project event. A mod with built-in work on a new tag
- * (the Studio's outdated check) does it after its actions.
+ * (there is no project and no one who asked), approved like a project event.
  */
 import { and, asc, eq } from "drizzle-orm";
 import { orgMember, repo, workspace, workspaceRepo } from "../../db/schema/index.ts";
@@ -10,14 +9,10 @@ import type { AppDeps } from "../../deps.ts";
 import { versionOfTag } from "../actions/triggers.ts";
 import { activeMods, type ModPlace } from "./catalog.ts";
 import { runModAction, type RunDeps } from "./runner.ts";
-import { markOutdated } from "./studio-builds.ts";
-
-/** Work a By Yard mod does in code on a new tag, after its `repo.tag` actions. */
-const ON_TAG: Record<string, (deps: RunDeps, place: ModPlace, tag: string) => Promise<unknown>> = { studio: markOutdated };
 
 export interface RepoTagRun {
 	workspaceId: string;
-	/** The actions that ran, and the mods whose built-in work did. */
+	/** The actions that ran. */
 	ran: string[];
 }
 
@@ -42,11 +37,6 @@ export async function runRepoTag(deps: RunDeps, fullName: string, tag: string): 
 					console.error(JSON.stringify({ tag: "mod_repo_event_failed", action: name, workspaceId: row.workspaceId, error: String(err) })),
 				);
 				ran.push(name);
-			}
-			const builtIn = entry.source === "byyard" ? ON_TAG[entry.id] : undefined;
-			if (builtIn) {
-				await builtIn(deps, place, tag).catch((err) => console.error(JSON.stringify({ tag: "mod_repo_event_failed", mod: entry.id, workspaceId: row.workspaceId, error: String(err) })));
-				ran.push(entry.id);
 			}
 		}
 		runs.push({ workspaceId: row.workspaceId, ran });

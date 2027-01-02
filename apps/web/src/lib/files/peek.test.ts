@@ -2,8 +2,7 @@
 import { describe, expect, test } from "bun:test";
 import type { FileCopy } from "@yard/shared/contract";
 import { toRow } from "./listing.ts";
-import { folderCount, folderSummary, treeRows } from "./peek.ts";
-import { objectGroups } from "./project-objects.svelte.ts";
+import { folderCount, folderSummary, insideSummary, treeRows } from "./peek.ts";
 import { folderSync, syncMachines, syncStatus } from "./sync.ts";
 
 const entry = (path: string, dir = false) => toRow({ path, name: path.split("/").at(-1)!, dir, size: 1, mtimeMs: 1 });
@@ -17,6 +16,15 @@ describe("folder peek", () => {
 		expect(folderSummary([entry("p/.env")])).toBe("Empty");
 		expect(folderSummary([entry("p/.env")], true)).toBe("1 file");
 		expect(folderCount([entry("p/.env"), entry("p/a")])).toBe(1);
+	});
+
+	test("a listing that says what is inside gives the words without reading the folder", () => {
+		const row = (names: string[], total = names.length) => ({ path: "a", inside: { names, total } });
+		expect(insideSummary(row(["logo/", "icons/", "x.txt", ".env"]))).toBe("icons, logo · 1 file");
+		expect(insideSummary(row([]))).toBe("Empty");
+		expect(insideSummary(row(["a.png"], 340))).toBe("340 entries");
+		expect(insideSummary({ path: "a" })).toBeNull();
+		expect(insideSummary({ path: "goals", place: { kind: "system", what: "What goal agents planned" } })).toBe("What goal agents planned");
 	});
 
 	test("expanded folders show their entries under them, one level deeper", () => {
@@ -58,27 +66,6 @@ describe("sync", () => {
 	});
 });
 
-describe("yard objects", () => {
-	test("counts each kind, leaving out deleted ones", () => {
-		const groups = objectGroups(
-			[
-				{ bundleKind: "doc", deleted: false },
-				{ bundleKind: "doc", deleted: true },
-				{ bundleKind: "item", deleted: false },
-			],
-			2,
-			(app) => `/o/p/${app}`,
-			"/o/p/files/repos",
-		);
-		expect(groups.map((g) => [g.label, g.count, g.href])).toEqual([
-			["docs", 1, "/o/p/docs"],
-			["prototypes", 0, "/o/p/prototypes"],
-			["items", 1, "/o/p/items"],
-			["automations", 0, "/o/p/automations"],
-			["repos", 2, "/o/p/files/repos"],
-		]);
-	});
-});
 
 describe("meta files and the toolbar's chips", () => {
 	test("a bundle's checked file names its schema", async () => {

@@ -43,7 +43,7 @@
 	</section>
 	{#if system.org}
 		<div class="p-setting wide" data-appearance="features-moved">
-			<span class="p-c3">The features you hide for yourself are under <a href="/{system.org}/settings/my-features">Features</a>.</span>
+			<span class="p-c3">The features you hide for yourself are under <a href="/{system.org}/settings/features">Features</a>.</span>
 		</div>
 	{/if}
 </div>

@@ -33,6 +33,8 @@
 		steps: readonly DeployStep[];
 		result: HostedApp | null;
 		error: string | null;
+		/** What to do about the error, when it is somewhere else ("Open Computers"). */
+		fix?: { label: string; href: string } | null;
 		ontitle: (value: string) => void;
 		onrunner: (id: string) => void;
 		onsubdomain: (value: string) => void;
@@ -217,7 +219,7 @@
 		{/if}
 
 		{#if p.error}
-			<div class="p-alert danger" role="alert" data-deploy-error><div>{p.error}</div></div>
+			<div class="p-alert danger" role="alert" data-deploy-error><div>{p.error}</div>{#if p.fix}<Button size="sm" icon="server" href={p.fix.href} data-deploy-fix>{p.fix.label}</Button>{/if}</div>
 		{/if}
 	</div>
 

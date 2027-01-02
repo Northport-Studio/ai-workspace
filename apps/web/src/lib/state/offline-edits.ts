@@ -47,7 +47,7 @@ export function announceOfflineApplied(host: OfflineEditsHost, payload: unknown)
 	const event = readOfflineApplied(payload);
 	const ref = event ? parseDocId(event.docId) : null;
 	if (!event || !ref || ref.workspaceId !== host.workspaceId || !host.canEdit) return;
-	const where = ref.container ? ` on the canvas of ${host.projectTitle(ref.container)}` : "";
+	const where = ref.container ? ` in ${host.projectTitle(ref.container)}` : "";
 	const text = `Applied ${event.applied} ${event.applied === 1 ? "change" : "changes"} made while the computer was away${where}`;
 	const sha = event.restoreSha;
 	if (!sha) return host.toast(text, "default");
@@ -59,7 +59,7 @@ export function announceOfflineApplied(host: OfflineEditsHost, payload: unknown)
 			run: () =>
 				void unwrap(api.POST("/v1/workspaces/{ws}/history/{sha}/revert", { params: { path: { ws: host.workspaceId, sha } }, body: ref.container ? { container: ref.container } : {} })).then(
 					() => {
-						host.toast(`Undone: the canvas${where} is back to how it was before ${event.applied === 1 ? "that change" : "those changes"}.`, "default");
+						host.toast(`Undone: the work${where} is back to how it was before ${event.applied === 1 ? "that change" : "those changes"}.`, "default");
 						host.reload(ref.container);
 					},
 					(err) => host.toast(`The changes could not be undone. ${errorText(err)}`, "error"),

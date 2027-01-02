@@ -1,16 +1,15 @@
 ---
 title: Stats
 slug: features/stats
-description: Ask your database a question on a canvas, approve the query an agent writes for it, and keep the answer as a number, a graph or a table.
+description: Ask your database a question on the Insights page, approve the query an agent writes for it, and keep the answer as a number, a graph or a table.
 section: How-to
 group: Plan in docs
 order: 22
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/lib/canvas/stat-blocks.svelte.ts
   - apps/web/src/lib/canvas/block-chats.svelte.ts
   - apps/web/src/lib/canvas/StatFormHost.svelte
-  - apps/web/src/lib/canvas/StatDialogs.svelte
   - apps/web/src/lib/canvas/blocks/Stat.svelte
   - packages/shared/ui/canvas/StatBlock.svelte
   - packages/shared/ui/canvas/StatForm.svelte
@@ -22,16 +21,15 @@ covers:
   - packages/monitors/src/personal.ts
   - packages/monitors/src/sql-columns.ts
   - apps/api/src/lib/chat/block-chats.ts
-  - apps/web/src/lib/canvas/CanvasApp.svelte
 ---
 
-A **stat** is a block on a canvas: one question to a database of yours, shown
-as a number, a line or bar graph, or a table. You add one the way you add a
-note, and it stays on the canvas with its last answer.
+A **stat** is one question to a database of yours, shown as a number, a line or
+bar graph, or a table. Stats are cards on a project's **Insights** page, each
+with its last answer.
 
 ## Add a stat {#add}
 
-On any canvas choose **Add**, then **Stat**. The form asks for three things:
+On the **Insights** page choose **Add a stat**. The form asks for three things:
 
 - **Database**: a PostgreSQL database connected to the project, or
   **Connect a database** to add one. Use a read-only user. The address and
@@ -42,13 +40,13 @@ On any canvas choose **Add**, then **Stat**. The form asks for three things:
 - **Question**: in plain words, such as "How many teams signed up this week?".
 - **Show as**: **Let the result decide**, **Number**, **Graph** or **Table**.
 
-**Ask** puts the block on the tab at once. It says **Working** while an agent
+**Ask** puts the card on the page at once. It says **Working** while an agent
 writes the query, with what the agent is doing.
 
 ## Approve the query {#approve}
 
 Nothing an agent wrote runs against your data until a person approves it.
-When the agent has a query, the block shows it, names the database, and
+When the agent has a query, the card shows it, names the database, and
 offers **Approve and run**. **Edit the query** lets you change the SQL first;
 saving your version approves it.
 
@@ -59,20 +57,21 @@ most 10 000 rows.
 
 ## Change a stat {#change}
 
-A stat's menu ("…" on the selected block, or a right-click) has:
+A card's **…** menu (or a right-click) has:
 
 | Entry | What it does |
 | --- | --- |
-| Change the question | The new question goes to the stat's agent and comes back as a new query to approve. The answer you have stays on the block until you approve the new one. |
 | Edit the query | Change the SQL yourself. Saving it approves it, and it runs. |
-| Show as | Number, graph or table. Only the drawing changes; nothing runs. |
 | Run again | Runs the approved query now. |
-| Refresh | **Only when I run it**, **Every hour** or **Every day**. |
-| Open its log | Shows the stat's agent at work, see below. |
-| Delete | Removes the block and its query. |
+| Only when I run it, Every hour, Every day | How often it runs by itself. |
+| What the AI may read | Per column of its result, see [below](#field-access). |
+| All tables in Settings | The same choice for every table of the project's databases. |
+| Delete stat | Removes the stat and its query, after asking. |
 
+To change the question, ask the stat's agent in its log (see below): it comes
+back with a new query to approve, and the answer you have stays until then.
 
-A stat that fails stays on the canvas and shows the error. **Ask the agent to
+A stat that fails stays on the page and shows the error. **Ask the agent to
 fix it** sends the error to the stat's agent, which proposes a corrected
 query for you to approve.
 
@@ -82,34 +81,21 @@ Every stat has a chat of its own, apart from the project's chats. **Open
 its log** shows it in the chat panel, titled with the stat's name: the
 agent's messages, the commands it ran, and the query it handed in. The
 line under the composer reads "Reads this stat", and what you write there goes to
-that stat's agent. Closing the log puts it away; the block keeps it,
-and it is there again after a reload.
+that stat's agent. It is there again after a reload.
 
-A stat that is working says so on the canvas, and a query that waits for you
+A stat that is working says so on its card, and a query that waits for you
 reads **Approve**.
-
-## Insight boards from before {#insight-boards}
-
-Insights used to be insight boards under Monitors. Each of them is now a
-canvas of the project with the board's name, listed under **Canvases**, with
-one stat per card, already approved and with its last result. The old address
-of an insight board opens its canvas.
 
 ## The Insights page {#insights}
 
 **Insights** shows the project's stats as cards, at `/<org>/<KEY>/insights`, each with
 the tables its query reads and when it last ran. The cards are every stat of
-the project on a canvas you can open. **Add source** connects a PostgreSQL database
+the project. **Add source** connects a PostgreSQL database
 (its address is sealed), and the sources are listed under the cards with
 **Rename**, **Read tables again** and **Remove**. With a source and no stat
 yet, **Add a stat** asks the first question; the query waits on its card until
 you approve it. A bar graph whose bars are steps one after another is drawn
 with the bars on their side.
-
-A card's **…** menu on this page has **Edit the query**, **What the AI may
-read** (below) and **All tables in Settings**. The rest of a stat's menu
-(Change the question, Show as, Run again, Refresh, Delete) is on its block
-on the canvas.
 
 Insights is part of Yard, and can be turned off for the organization or for
 one project in **Settings › Features** (see [Features you can turn
@@ -120,9 +106,9 @@ stats are kept until it is on again.
 The chat is part of the page. From a window 1150px wide it is a fixed column
 at the right, headed **Ask about Insights**: it cannot be floated or
 minimised. On a narrower window the chat button opens it as a sheet. Its
-first context chip is **Stats: Every canvas**, so a
+first context chip is **Stats**, so a
 question is asked about the stats on the page; **Edit context** adds a
-repository or blocks from any canvas, to ask about the numbers together with
+repository or other things of the project, to ask about the numbers together with
 the code. The button reads **Ask**. Asking for a new stat there makes one
 the usual way, with a query for you to approve. See
 [chat](chat.md#pages-with-their-own-chat).

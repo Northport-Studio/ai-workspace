@@ -6,6 +6,7 @@
 import { activityText } from "@yard/shared/chat";
 import type { ConversationDto, ConversationMessageDto } from "@yard/shared/contract";
 import { api, unwrap } from "#lib/api.ts";
+import type { AgentChoice } from "#lib/chat/chat-model.ts";
 import { ChatRegistry } from "#lib/chat/chat.svelte.ts";
 import type { ChatController } from "#lib/chat/chat-controller.svelte.ts";
 import { hub } from "#lib/realtime/hub.ts";
@@ -37,11 +38,32 @@ export function httpItemConversation(): ItemConversationDeps {
 export class ItemAgentSide {
 	#registry: ChatRegistry | null = null;
 	#workspace: string | null = null;
+	#container: string | null = null;
 	controller = $state.raw<ChatController | null>(null);
+	/** My own chat of the box is open: there is nothing more to look for. */
+	settled = $state(false);
 
-	constructor(private readonly user: () => { id: string; name: string } | null) {}
+	/** The box's chats were looked up: whether there is an agent to write to is known. */
+	looked = $state(false);
+
+	constructor(
+		private readonly user: () => { id: string; name: string } | null,
+		/** The agent a message goes to, when it is not the chat's default. */
+		private readonly choice: () => AgentChoice = () => ({}),
+	) {}
+
+	/** The item shown has no box (or is another one): its chat is not shown on it. */
+	leave(): void {
+		this.#container = null;
+		this.controller = null;
+		this.settled = false;
+		this.looked = false;
+	}
 
 	async open(workspaceId: string, containerId: string): Promise<void> {
+		if (this.#container === containerId && this.settled) return;
+		if (this.#container !== containerId) this.leave();
+		this.#container = containerId;
 		if (this.#workspace !== workspaceId) {
 			this.#registry?.dispose();
 			const ws = workspaceId;
@@ -50,12 +72,16 @@ export class ItemAgentSide {
 		}
 		const registry = this.#registry!;
 		const tabs = registry.tabs(containerId);
-		await tabs.load();
+		// Chats that cannot be read leave the people's thread to show.
+		await tabs.load().catch(() => false);
+		if (registry !== this.#registry || this.#container !== containerId) return;
 		const id = tabs.mineId ?? tabs.roomSelected;
-		if (!id || registry !== this.#registry) return;
+		this.looked = true;
+		if (!id) return;
 		const controller = registry.controller(id, containerId);
 		if (!controller.loaded) void controller.load();
 		this.controller = controller;
+		this.settled = id === tabs.mineId;
 	}
 
 	chat(): ItemAgentChat | null {
@@ -67,7 +93,7 @@ export class ItemAgentSide {
 			chatId,
 			messages: c.messages.map((m) => ({ ...m, chatId: chatId ?? "" })),
 			live: c.status === "running" && c.live ? { text: c.live.text, step: step ? activityText(step) : null, card: runCard({ activity: c.live.activity, subagents: c.live.subagents, live: true }) } : null,
-			send: (text, attachments) => c.send(text, { attachments }),
+			send: (text, attachments) => c.send(text, { ...this.choice(), attachments }),
 		};
 	}
 
@@ -75,6 +101,6 @@ export class ItemAgentSide {
 		this.#registry?.dispose();
 		this.#registry = null;
 		this.#workspace = null;
-		this.controller = null;
+		this.leave();
 	}
 }

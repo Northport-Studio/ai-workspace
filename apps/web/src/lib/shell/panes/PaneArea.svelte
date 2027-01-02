@@ -6,7 +6,7 @@
 	 * caller's (`content`). While on the page it provides the `pane.*` commands of the registry it is given.
 	 */
 	import type { Snippet } from "svelte";
-	import { DocTabs, Icon, SplitView } from "@yard/shared/ui";
+	import { ContextMenu, DocTabs, Icon, SplitView, type ContextMenuItem } from "@yard/shared/ui";
 	import type { CommandRegistry } from "#lib/commands/registry.svelte.ts";
 	import { PANE_ZOOM, panesOf, zoneAt, type PaneLeaf, type PaneNode, type PaneSide, type PaneSplit } from "#lib/workspace/layout.ts";
 	import type { PaneState } from "./panes.svelte.ts";
@@ -19,12 +19,20 @@
 		registry?: CommandRegistry;
 		/** The open or close of a tab was asked for by the strip's own buttons. */
 		onclosed?: (key: string) => void;
+		/** The shell's own actions, at the end of the strip that touches the top right corner. */
+		corner?: Snippet;
 		class?: string;
 	}
 
-	let { panes, content, registry, onclosed, class: klass = "" }: Props = $props();
+	let { panes, content, registry, onclosed, corner, class: klass = "" }: Props = $props();
 
 	const many = $derived(panes.panes.length > 1);
+	/** The pane in the top right corner. */
+	const cornerPane = $derived.by(() => {
+		let n: PaneNode = panes.tree;
+		while (n.kind !== "pane") n = n.axis === "x" ? n.children.at(-1)! : n.children[0]!;
+		return n.id;
+	});
 
 	$effect(() => {
 		if (!registry) return;
@@ -42,6 +50,31 @@
 		];
 		return () => offs.forEach((off) => off());
 	});
+
+	// ── A tab's menu ────────────────────────────────────────────────
+	let aimed = $state<string | null>(null); // ui-state: the tab right-clicked
+	const tabMenu = $derived.by((): ContextMenuItem[] => {
+		if (!aimed) return [];
+		const pinned = panes.pinned.includes(aimed);
+		return [
+			{ id: "close", label: "Close", icon: "x" },
+			{ id: "others", label: "Close others" },
+			{ id: "after", label: "Close to the right" },
+			{ id: "sep", separator: true },
+			{ id: "pin", label: pinned ? "Unpin" : "Pin", icon: "pin" },
+			{ id: "right", label: "Move to a split", icon: "columns-2", disabled: !panes.canSplit },
+			...(panes.closed.length ? [{ id: "sep2", separator: true }, { id: "reopen", label: "Reopen closed tab", icon: "undo-2" as const, shortcut: registry?.keysOf("pane.reopen") }] : []),
+		];
+	});
+	function tabAction(id: string, pane: string) {
+		const key = aimed;
+		if (!key) return;
+		if (id === "close" && panes.closeTab(key, { force: true })) onclosed?.(key);
+		else if (id === "others" || id === "after") panes.closeOthers(key, id);
+		else if (id === "pin") panes.togglePin(key);
+		else if (id === "right") panes.drop(key, pane, { side: "right" });
+		else if (id === "reopen") void panes.reopen();
+	}
 
 	// ── Dragging a tab ──────────────────────────────────────────────
 	let drag = $state<{ key: string; from: string; x: number; y: number; moved: boolean } | null>(null); // ui-state: the tab being dragged
@@ -104,6 +137,7 @@
 		onpointerdown={() => panes.focus(pane.id)}
 	>
 		<div data-pane-strip class="flex-none" class:pane-over={over?.pane === pane.id && over.side === "strip"} onpointerdown={(e) => down(e, pane.id)}>
+			<ContextMenu items={tabMenu} label="Tab actions" onselect={(id) => tabAction(id, pane.id)} oncontextmenucapture={(e: MouseEvent) => (aimed = (e.target as Element).closest<HTMLElement>("[data-doc-tab]")?.dataset.docTab ?? pane.active)}>
 			<DocTabs
 				{tabs}
 				active={pane.active ?? ""}
@@ -121,8 +155,10 @@
 					{#if many}
 						<button type="button" class="p-ib sm" title="Close pane" aria-label="Close pane" onclick={() => panes.closePane(pane.id)}><Icon name="x" size={14} class="p-i" /></button>
 					{/if}
+					{#if pane.id === cornerPane}{@render corner?.()}{/if}
 				{/snippet}
 			</DocTabs>
+			</ContextMenu>
 		</div>
 		<div data-pane-body class="relative min-h-0 flex-1 overflow-auto" style:zoom={zoom === PANE_ZOOM.normal ? undefined : `${zoom}%`}>
 			{@render content(pane.active, pane)}
@@ -161,6 +197,10 @@
 	.pane-area.is-dragging {
 		cursor: grabbing;
 		user-select: none;
+	}
+	/* The strip is the main area's only bar: as tall as the sidebar's head beside it. */
+	.pane-area :global(.p-doctabs) {
+		height: 44px;
 	}
 	.pane-over {
 		box-shadow: inset 0 -2px 0 var(--accent);

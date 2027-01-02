@@ -5,7 +5,7 @@ description: Keep research docs with sources and examples, share them across pro
 section: How-to
 group: Plan in docs
 order: 31
-updated: 2027-01-01
+updated: 2027-01-02
 covers:
   - apps/api/src/lib/research/**
   - apps/api/src/v1/research.ts

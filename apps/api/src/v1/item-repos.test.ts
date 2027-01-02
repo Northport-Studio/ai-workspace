@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { Item } from "@yard/shared/contract";
 import { container, repo, workspaceRepo } from "../db/schema/index.ts";
+import { adoptContainer } from "../lib/items/sync.ts";
 import { createTestApp, type TestApp, type TestUser } from "../testing/harness.ts";
 
 let t: TestApp;
@@ -41,9 +42,10 @@ beforeAll(async () => {
 	]);
 	// No runner: what the box is made with is recorded, and a bare container row stands for it.
 	let n = 0;
-	t.deps.containers.create = (async (ws: { id: string }, actor: { id: string }, body: { repos: { repoId: string; mode: string }[] }) => {
+	t.deps.containers.create = (async (ws: { id: string }, actor: { id: string }, body: { repos: { repoId: string; mode: string }[] }, opts: { itemId: string }) => {
 		made.push(body);
 		const [row] = await db.insert(container).values({ workspaceId: ws.id, slug: `box-${++n}`, title: "Box", instructions: "x", status: "ready", createdBy: actor.id }).returning();
+		await adoptContainer(db, opts.itemId, row!.id);
 		return row!;
 	}) as never;
 });

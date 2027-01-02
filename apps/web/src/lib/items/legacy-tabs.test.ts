@@ -19,7 +19,7 @@ describe("old project tabs on the item page (W26)", () => {
 	test("the folded names", () => {
 		expect(legacyTab("talk")).toEqual({ tab: "conversation", more: null, mod: null });
 		expect(legacyTab("ports")?.tab).toBe("preview");
-		expect(legacyTab("sheet")?.tab).toBe("canvas");
+		expect(legacyTab("sheet")?.tab).toBe("conversation");
 		expect(legacyTab("attached")).toEqual({ tab: "more", more: "context", mod: null });
 		expect(legacyTab("mod:board/kanban")).toEqual({ tab: "more", more: "mods", mod: "board/kanban" });
 		expect(legacyTab("nonsense")).toBeNull();
@@ -27,7 +27,8 @@ describe("old project tabs on the item page (W26)", () => {
 	});
 
 	test("the page's ?tab=: today's tabs stay, old ones become theirs, unknown ones Conversation", () => {
-		expect(itemTabParam("canvas")).toBe("canvas");
+		// The item's Canvas tab was removed: its address opens what the item has in its context.
+		expect(itemTabParam("canvas")).toBe("context");
 		expect(itemTabParam("changes")).toBe("changes");
 		expect(itemTabParam("files")).toBe("files");
 		expect(itemTabParam("mod:board/kanban")).toBe("mod:board/kanban");

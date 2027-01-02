@@ -125,9 +125,11 @@ describe("shell frame", () => {
 		const width = 1440;
 		const frame = new ShellFrame({ prefs: prefs(), storage: memory(), width: () => width });
 		expect(frame.parts).toEqual({ preview: true });
-		frame.setFeaturesOff(["preview", "calendar"]);
+		// Photos is off until the server says otherwise, so it never shows for a moment.
+		expect([...frame.featuresOff]).toEqual(["photos"]);
+		frame.setFeaturesOff(["preview", "insights"]);
 		expect(frame.parts).toEqual({ preview: false });
-		expect(frame.featuresOff.has("calendar")).toBe(true);
+		expect(frame.featuresOff.has("insights")).toBe(true);
 		expect(frame.sidebarDocked).toBe(true);
 		frame.toggleSidebar();
 		expect(frame.sidebarOpen).toBe(false);

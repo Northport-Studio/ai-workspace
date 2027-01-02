@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Preferences } from "@yard/shared/contract";
 import type { Snippet } from "svelte";
 import { RIGHT_PANEL, ShellFrame } from "../frame.svelte.ts";
-import { shellCrumbs, type CrumbInput } from "./crumbs.ts";
+
 import { menusFrom } from "./menubar.ts";
 import { PanelState, type PanelObject } from "./panel.svelte.ts";
 import { ChromeSlots } from "./slots.svelte.ts";
@@ -129,55 +129,6 @@ describe("right panel", () => {
 	});
 });
 
-describe("breadcrumbs", () => {
-	const scopes = [
-		{ scope: "all", name: "All projects", hue: null },
-		{ scope: "p1", name: "Web", hue: 2 },
-		{ scope: "p2", name: "API", hue: 5 },
-	];
-	const input = (over: Partial<CrumbInput> = {}): CrumbInput => ({
-		org: { slug: "acme", name: "Acme" },
-		orgs: [
-			{ slug: "acme", name: "Acme" },
-			{ slug: "other", name: "Other" },
-		],
-		scopes,
-		scope: "p1",
-		linkScope: "p1",
-		app: "items",
-		hrefOf: (app, scope) => `/acme/${scope ?? "all"}/${app}`,
-		scopeHref: (scope) => `/acme/${scope}/items`,
-		...over,
-	});
-
-	test("org, scope and app, each with its siblings; the last is not a link", () => {
-		const crumbs = shellCrumbs(input());
-		expect(crumbs.map((c) => c.label)).toEqual(["Acme", "Web", "Items"]);
-		expect(crumbs[0]!.menu.map((m) => [m.label, m.current])).toEqual([
-			["Acme", true],
-			["Other", false],
-		]);
-		expect(crumbs[1]!.menu.map((m) => m.href)).toEqual(["/acme/all/items", "/acme/p1/items", "/acme/p2/items"]);
-		expect(crumbs[1]!.menu.find((m) => m.current)?.label).toBe("Web");
-		const apps = crumbs[2]!.menu;
-		expect(apps.find((m) => m.current)?.label).toBe("Items");
-		expect(apps.some((m) => m.label === "Home")).toBe(false);
-		expect(crumbs[2]!.href).toBeUndefined();
-	});
-
-	test("an object's crumb carries its siblings", () => {
-		const crumbs = shellCrumbs(input({ object: { title: "Fix login", siblings: [{ label: "Fix login", href: "/a", current: true }, { label: "Ship it", href: "/b", current: false }] } }));
-		expect(crumbs.at(-1)).toMatchObject({ label: "Fix login" });
-		expect(crumbs.at(-1)!.menu).toHaveLength(2);
-		expect(crumbs.at(-2)!.href).toBe("/acme/p1/items");
-	});
-
-	test("one org: no org menu; no scope crumb on the org's own apps", () => {
-		const crumbs = shellCrumbs(input({ orgs: [{ slug: "acme", name: "Acme" }], scope: null, app: "inbox" }));
-		expect(crumbs[0]!.menu).toEqual([]);
-		expect(crumbs.map((c) => c.label)).toEqual(["Acme", "Inbox"]);
-	});
-});
 
 describe("menu bar", () => {
 	test("groups runnable commands by menu, in menu order, with their keys", () => {
@@ -197,18 +148,18 @@ describe("menu bar", () => {
 });
 
 describe("page chrome", () => {
-	test("pages add sidebar sections, foot rows, status items and the head; each take-back removes only its own", () => {
+	test("pages add sidebar sections, foot rows, status items and their list; each take-back removes only its own", () => {
 		const slots = new ChromeSlots();
-		const head = (() => {}) as unknown as Snippet;
-		const off = slots.set("page:items", { sections: [{ key: "agents", label: "Agents on Shed", rows: [{ key: "claude", label: "Claude", count: "2 running" }] }], foot: [{ key: "folder", label: "Open folder", icon: "folder" }], items: [{ key: "fail", label: "1 test failing", tone: "err" }], head });
+		const side = (() => {}) as unknown as Snippet;
+		const off = slots.set("page:items", { sections: [{ key: "agents", label: "Agents on Shed", rows: [{ key: "claude", label: "Claude", count: "2 running" }] }], foot: [{ key: "folder", label: "Open folder", icon: "folder" }], items: [{ key: "fail", label: "1 test failing", tone: "err" }], side });
 		slots.set("mod-views", { items: [{ key: "m", label: "Mod" }] });
 		expect(slots.sections.map((s) => s.label)).toEqual(["Agents on Shed"]);
 		expect(slots.foot.map((r) => r.key)).toEqual(["folder"]);
 		expect(slots.items.map((i) => i.key)).toEqual(["fail", "m"]);
-		expect(slots.head).toBe(head);
+		expect(slots.side).toBe(side);
 		off();
 		expect(slots.sections).toEqual([]);
-		expect(slots.head).toBeNull();
+		expect(slots.side).toBeNull();
 		expect(slots.items.map((i) => i.key)).toEqual(["m"]);
 	});
 });

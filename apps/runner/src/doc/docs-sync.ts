@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type Block, docsMap, embedTitles, labelEmbeds, pageFragment, readBlocks, readDocs, renameDoc, updateBlock } from "@yard/shared/canvas";
+import { addDoc, type Block, docsMap, getDoc, embedTitles, labelEmbeds, pageFragment, readBlocks, readDocs, renameDoc, updateBlock } from "@yard/shared/canvas";
 import { applyMarkdownToFragment, fragmentToMarkdown } from "@yard/shared/doc";
 import { merge3, resolveHunks } from "@yard/shared/merge";
 import { safeCopy, safeList, safeMkdir, safeRead, safeReadText, safeRemove } from "../fs/safe.ts";
 import { log } from "../log.ts";
 import { type CanvasDoc, type DocStoreDeps, filesDir, hash } from "./canvas-doc.ts";
 import { layoutVersion } from "../fs/layout.ts";
-import { DOCS_DIR, DOCS_INDEX, docFiles, docFileText, docMetaFile, docMetaText, docOfFile, formerFiles, parseDocIndex, readDocFile } from "./docs-files.ts";
+import { bundleOfDocFile, DOC_BUNDLES_DIR, DOC_PAGE, DOCS_DIR, DOCS_INDEX, docFiles, docFileText, type DocIndexEntry, docMetaFile, docMetaText, docOfFile, formerFiles, parseDocIndex, readDocFile, readDocMeta } from "./docs-files.ts";
 
 /** How the store writes a file of a canvas (see `DocStore.write` and `DocStore.put`). */
 export interface DocWriter {
@@ -178,6 +178,47 @@ export function pollDocs(entry: CanvasDoc): void {
 			if (title && title !== meta.title && title !== "Untitled") renameDoc(doc, meta.id, title, "file");
 		}, "file");
 	}
+	if (version === 2) adoptNewBundles(entry, taken);
+}
+
+/** Doc bundles taken in per look; the rest come with the next. */
+const MAX_NEW_DOCS = 50;
+
+/**
+ * Layout v2: a bundle in `.yard/docs/` that no doc has (`<slug>.ydoc/index.md`, written by an agent or by hand, or moved
+ * back from the Trash) becomes a doc of its own and keeps its folder. Its id is the one its `.meta/meta.json` says,
+ * when no doc has that; else a new one. Its name is its `# Title`, or the folder's. A bundle the index still lists is
+ * one that is just being deleted. A document still to be replaced by the API's copy (`fresh`) takes no id from a file:
+ * that copy may hold the same doc.
+ */
+function adoptNewBundles(entry: CanvasDoc, taken: ReadonlySet<string>): void {
+	const { doc, dir } = entry;
+	const index = parseDocIndex(entry.metas.get(DOCS_INDEX) ?? null) ?? [];
+	const listed = new Set(index.map((e) => e.file));
+	const added: DocIndexEntry[] = [];
+	for (const name of safeList(dir, DOC_BUNDLES_DIR).sort()) {
+		const file = `${DOC_BUNDLES_DIR}/${name}/${DOC_PAGE}`;
+		if (!bundleOfDocFile(file) || taken.has(file) || listed.has(file)) continue;
+		const text = safeReadText(dir, file);
+		if (!text?.trim()) continue;
+		const said = readDocMeta(safeReadText(dir, docMetaFile(file)!));
+		if (said && entry.fresh) continue;
+		const { title, page } = readDocFile(text);
+		const stem = name.replace(/\.ydoc$/, "").replace(/[-_]+/g, " ").trim();
+		doc.transact(() => {
+			const known = said && !getDoc(doc, said.id) ? said : null;
+			const meta = addDoc(doc, { ...(known ? { id: known.id } : { by: "Agent", byId: "agent:" }), title: (title ?? (stem.charAt(0).toUpperCase() + stem.slice(1))).slice(0, 200) }, "file");
+			if (known?.archived) docsMap(doc).set(meta.id, { ...meta, archived: true, ...(known.movedTo ? { movedTo: known.movedTo } : {}) });
+			applyMarkdownToFragment(pageFragment(doc, meta.id), page, "file");
+			added.push({ ...meta, file });
+			log.info("doc_bundle_adopted", { doc: entry.id, docId: meta.id, path: file });
+		}, "file");
+		entry.files.set(file, hash(text));
+		entry.texts.set(file, text);
+		if (added.length >= MAX_NEW_DOCS) break;
+	}
+	// The next write-out names docs' folders by the index: these keep theirs. (Not as it is on disk, so it is written.)
+	if (added.length) entry.metas.set(DOCS_INDEX, JSON.stringify([...index, ...added]));
 }
 
 /**

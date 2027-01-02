@@ -4,6 +4,80 @@ Finished work and settled decisions taken out of [roadmap.md](roadmap.md). The r
 is left to build or to prove; when a change there finishes something, its entry moves here. The git history has the
 details, and the docs describe how each thing works now.
 
+## 0.78.0: Calmer navigation, and one way to do each thing (2027-01-02)
+
+### Getting around
+
+- **One navigation.** Each app's list is in the sidebar: Chat no longer has a bar of its own beside it, and the
+  crumb row above every page is gone. The page's buttons sit at the end of the tab strip.
+- **Tabs behave like a browser's.** Middle click closes one, a right-click has Close others, Pin and Move to a split,
+  moving around inside an app stays in its tab, and a tab never gets too small to read. Links have a right-click menu.
+- **Pages stay put.** What was read before shows at once and is refreshed behind it: inbox, chats, docs, code, files
+  and settings no longer go blank or jump when you move between them. Picking a project shows at once.
+- An address without a page says so inside the app, with a way home. One focus ring, on the composer. Shortcuts are
+  written for the computer in use (Ctrl on Windows).
+
+### Chat, Ask and the inbox
+
+- **Ask is a chat.** The panel on the right talks to an agent in the project's folder: it answers, changes things
+  itself, or makes an item when the work needs one. It can be opened in Chat and is still there after a reload.
+- The agent chat has a Send button again; while the agent works it reads Queue.
+- An inbox message about an item shows what the agent said, with one button to open the item.
+
+### Items
+
+- The conversation stays where it is while an agent works: scroll, selection and draft are kept. The page no longer
+  reads itself again in circles (each read used to announce a change).
+- The list has fixed columns and one plain state per item, and does not reorder while it is read. The board is
+  Planned, Agents working, Needs you, Done. The next step floats over the message box. The head is smaller and the
+  description is hidden until there is one.
+- Starting an item no longer uses up a second number, and Start work gives the agent the whole brief, not only the
+  title. Replies go to the agent working on the item and carry its name.
+
+### Files, prototypes and feedback
+
+- **Files shows your own files.** Items' folders are under Items by key and title, clones under Repositories, and
+  Yard's own folders behind System folders. A file opens full width at its own address, with previous and next, open
+  in a new tab, and back to where you were. Right-click menus, Move to…, and a Recent list that works.
+- **Prototypes open in a viewer, not a player.** Pan, zoom at the pointer, Fit and 100%, and a strip of the round's
+  screens. Comment on a point or drag over an area (`C`). The timeline and Present are gone. Refining an older round
+  never writes over a newer one.
+- Feedback has a wider page, and the title and prompt can be edited before an item is made.
+
+### Automations and apps
+
+- **An automation an agent writes shows up as a draft**, with what it needs, and never runs until someone turns it on.
+  Turn on asks for a missing secret first. A broken one is listed with its problem. Schedules read as words.
+- Automations and Prototypes show what agents are making right now, with a link to the item.
+- Script steps run on Windows computers: every one ended with 127 there. Needs runner 0.78.0.
+- A demo can be made in a project on the old folder layout.
+
+### Docs, runs and code
+
+- **The Docs home** shows a preview of each doc, with groups, a filter and a list view. Switching docs keeps the list in
+  place. A project that is still being set up is waited for, where the page used to end in an error.
+- **Agents can make docs** with `yard doc create`, are told where each doc's file really is, and a doc folder one
+  writes by hand is listed too. Needs runner 0.78.0.
+- Runs are named after their item or chat, and a row opens the chat.
+- Code keeps its folders open, and no longer asks git about folders without a repository over and over.
+
+### Settings
+
+- One entry per topic, with "For you" and "For everyone" parts, in the sidebar, which keeps its place. "Logins" is now
+  "Integrations". Photos is off until it is turned on in Settings → Features; projects that have photos keep it.
+
+### Removed
+
+- **Calendar, the video Studio and the Canvas page.** Old links open the project's home. Their data is kept until
+  someone approves deleting it; what existed only on a canvas has no page any more.
+
+### Fixed
+
+- The Runs pages answered 500 for a period, and 404 for the queue of a person's own computer.
+- A doc can be moved to the Trash and restored; it always answered 409.
+- Closing an item on a Windows computer waits for a program that still has its folder open, where it failed at once.
+- The browser tests run on Windows (with Node installed), as do `check:docs` and `check:source`.
+
 ## 0.77.0: Merge review fixes (2027-01-01)
 
 Remote permission answers are atomic, and runner dispatch records prevent duplicate execution after a restart.

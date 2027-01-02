@@ -113,6 +113,11 @@
 	.saved.offline {
 		color: var(--warning);
 	}
+	/* With a count the button is as wide as both. */
+	.meta :global([data-object-comments]:has(.count)) {
+		width: auto;
+		padding: 0 6px;
+	}
 	.count {
 		margin-left: 2px;
 		font-size: var(--text-sm);

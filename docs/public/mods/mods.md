@@ -5,7 +5,7 @@ description: A mod is an add-on to Yard, an integration or a custom addition any
 section: Reference
 group: Mods
 order: 1
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - mods/**
   - packages/shared/src/contract/mod.ts
@@ -29,7 +29,7 @@ A mod is an add-on to Yard: an integration, such as Jira, or a custom addition a
 - **Systems**: steps that run on their own, when a service calls a webhook or on a schedule.
 - **Rules**: text added to the agent's prompt while the mod is on.
 
-Yard's own parts are not mods. Items, Docs, Files, Runs, Automations, Apps, Prototypes, the composer, the sidebar, messages and checklists are always there; Calendar, Insights, Feedback and Preview can be turned off in **Settings › Features** (see [Features you can turn off](../features/features.md)).
+Yard's own parts are not mods. Items, Docs, Files, Runs, Automations, Apps, Prototypes, the composer, the sidebar, messages and checklists are always there; Insights, Feedback, Preview, Research and Photos can be switched in **Settings › Features** (see [Features you can turn off](../features/features.md)).
 
 ## The Mods page
 
@@ -112,7 +112,7 @@ Through the API, the same refusal is `409 mod_needs_off` or `409 mod_needed_by`.
 
 ### Yard's own parts
 
-The sidebar, the composer, messages and checklists are always on. Calendar, Insights, Feedback and Preview are switched in **Settings › Features**, not here. See [Features you can turn off](../features/features.md).
+The sidebar, the composer, messages and checklists are always on. Insights, Feedback, Preview, Research and Photos are switched in **Settings › Features**, not here. See [Features you can turn off](../features/features.md).
 
 ### Changes an agent makes
 

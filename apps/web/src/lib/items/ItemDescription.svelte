@@ -1,8 +1,8 @@
 <script lang="ts">
 	/*
-	 * An item's Description (wave 21) at the top of its page: the Markdown read as Chat draws it (pictures, references
-	 * as chips), folded to a few lines when long with Show more; Edit opens the Docs editor on a copy, Save keeps it as
-	 * the next version. Stateless: `ItemDescriptionState` (description.svelte.ts) holds it.
+	 * An item's Description (wave 21) at the top of its conversation: one line with its first words until it is opened,
+	 * then the Markdown as Chat draws it (pictures, references as chips); Edit opens the Docs editor on a copy, Save
+	 * keeps it as the next version. An item without one has only a quiet "Add description". Stateless: `ItemDescriptionState` (description.svelte.ts) holds it.
 	 */
 	import { Alert, Button, Icon } from "@yard/shared/ui";
 	import { renderMarkdown } from "#lib/chat/markdown.ts";
@@ -15,6 +15,8 @@
 	interface Props {
 		description: ItemDescriptionState;
 		fileHref?: (path: string) => string | null;
+		/** Where a code span or a link in the text leads, when it names a file that exists; default: as `fileHref`. */
+		textHref?: (text: string) => string | null;
 		/** Where a picture's path loads from. */
 		fileSrc?: (path: string) => string | null;
 		/** The person editing, for the editor's caret. */
@@ -23,14 +25,19 @@
 		place?: ObjectChipPlace | null;
 	}
 
-	let { description: d, fileHref, fileSrc, place = null, user = { name: "You", color: "var(--accent)" } }: Props = $props();
+	let { description: d, fileHref, textHref, fileSrc, place = null, user = { name: "You", color: "var(--accent)" } }: Props = $props();
+
+	let root = $state<HTMLElement | null>(null); // ui-state: the block, brought into view when its editor opens
+	$effect(() => {
+		if (d.editing) root?.scrollIntoView({ block: "nearest" });
+	});
 
 	const LoadedEditor = $derived(richEditor()); // ui-state: the editor, once its chunk has loaded
 	const files = (p: string) => fileHref?.(p) ?? null;
 	const html = $derived(
 		d.text
 			? renderMarkdown(d.text, {
-					fileHref,
+					fileHref: textHref ?? fileHref,
 					workspaceUrl: fileSrc,
 					referenceChip: (ref) => referenceChipOf(ref, { fileHref: files, place: place ?? undefined }),
 					objectChip: (ref) => (place ? objectReferenceChip(ref, { ...place, fileHref: files }) : null),
@@ -40,19 +47,23 @@
 	const meta = $derived(d.description && d.description.version > 0 ? `v${d.description.version}${d.description.updatedBy ? ` · ${d.description.updatedBy.name}` : ""} · ${shortAgo(d.description.updatedAt)}` : null);
 </script>
 
-<section class="desc" class:editing={d.editing} aria-label="Description" data-item-description={d.editing ? "editing" : d.text ? "read" : "empty"}>
-	<div class="head">
-		<Icon name="file-text" size={14} />
-		<b>Description</b>
-		{#if meta && !d.editing}<span class="p-c3 meta" data-item-description-meta>{meta}</span>{/if}
-		<span class="grow"></span>
-		{#if d.editing}
-			<Button size="sm" variant="ghost" onclick={d.cancel} disabled={d.saving} data-item-description-cancel>Cancel</Button>
-			<Button size="sm" variant="primary" loading={d.saving} onclick={() => void d.save()} data-item-description-save>{d.conflict ? "Save again" : "Save"}</Button>
-		{:else if d.canEdit && d.text}
-			<Button size="sm" variant="ghost" icon="pencil" onclick={d.edit} data-item-description-edit>Edit</Button>
-		{/if}
-	</div>
+<section class="desc" class:editing={d.editing} aria-label="Description" bind:this={root} data-item-description={d.editing ? "editing" : d.text ? "read" : "empty"}>
+	{#if d.editing || d.text}
+		<div class="head">
+			{#if d.editing}
+				<b>Description</b>
+				<span class="grow"></span>
+				<Button size="sm" variant="ghost" onclick={d.cancel} disabled={d.saving} data-item-description-cancel>Cancel</Button>
+				<Button size="sm" variant="primary" loading={d.saving} onclick={() => void d.save()} data-item-description-save>{d.conflict ? "Save again" : "Save"}</Button>
+			{:else}
+				<button type="button" class="open" aria-expanded={!d.folded} onclick={d.toggle} data-item-description-more>
+					<Icon name={d.folded ? "chevron-right" : "chevron-down"} size={14} /><b>Description</b>
+					{#if d.folded}<span class="lead p-c3">{d.lead}</span>{:else if meta}<span class="p-c3 lead" data-item-description-meta>{meta}</span>{/if}
+				</button>
+				{#if d.canEdit && !d.folded}<Button size="sm" variant="ghost" icon="pencil" onclick={d.edit} data-item-description-edit>Edit</Button>{/if}
+			{/if}
+		</div>
+	{/if}
 	{#if d.error}<Alert tone={d.conflict ? "warning" : "danger"} title={d.conflict ? "A newer version was saved" : "Not saved"}>{d.error}</Alert>{/if}
 	{#if d.editing && d.fragment}
 		<div class="editor" data-item-description-editor>
@@ -61,14 +72,9 @@
 			{/if}
 		</div>
 	{:else if d.text}
-		<div class="body md p-prose" class:folded={d.folded} data-item-description-body>{@html html}</div>
-		{#if d.long}
-			<Button size="sm" variant="ghost" icon={d.expanded ? "chevron-up" : "chevron-down"} class="more" onclick={d.toggle} data-item-description-more>{d.expanded ? "Show less" : "Show more"}</Button>
-		{/if}
+		{#if !d.folded}<div class="body md p-prose" data-item-description-body>{@html html}</div>{/if}
 	{:else if d.canEdit}
-		<button type="button" class="empty p-c3" onclick={d.edit} data-item-description-add><Icon name="plus" size={13} />Add a description</button>
-	{:else}
-		<p class="empty p-c3">No description.</p>
+		<button type="button" class="empty p-c3" onclick={d.edit} data-item-description-add><Icon name="plus" size={13} />Add description</button>
 	{/if}
 </section>
 
@@ -79,11 +85,27 @@
 		flex: none;
 		gap: var(--s1);
 		min-width: 0;
-		margin: var(--s2) var(--s3);
-		padding: var(--s2) var(--s3);
-		border-radius: var(--r-3);
-		background: var(--panel);
-		box-shadow: inset 0 0 0 1px var(--line);
+	}
+	.open {
+		display: flex;
+		flex: 1;
+		align-items: center;
+		gap: var(--s1);
+		min-width: 0;
+		min-height: 24px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--text-2);
+		font: inherit;
+		text-align: left;
+		cursor: pointer;
+	}
+	.open b {
+		font-weight: 500;
+	}
+	.open:hover {
+		color: var(--text);
 	}
 	.head {
 		display: flex;
@@ -92,7 +114,7 @@
 		min-width: 0;
 		font-size: var(--text-sm);
 	}
-	.meta {
+	.lead {
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -115,13 +137,6 @@
 	.body :global(pre) {
 		max-width: 100%;
 		overflow-x: auto;
-	}
-	.folded {
-		max-height: 9em;
-		overflow: hidden;
-	}
-	.desc :global(.more) {
-		align-self: flex-start;
 	}
 	.editor {
 		min-height: 120px;
@@ -146,8 +161,5 @@
 		background: none;
 		font-size: var(--text-sm);
 		cursor: pointer;
-	}
-	p.empty {
-		cursor: default;
 	}
 </style>

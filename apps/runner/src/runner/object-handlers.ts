@@ -1,4 +1,5 @@
 import { FILE_VERSIONS_FEATURE, OBJECTS_FEATURE, OBJECTS_IMPORT_FEATURE, PHOTO_EDIT_FEATURE, PHOTOS_FEATURE, TRASH_FEATURE } from "@yard/shared/protocol";
+import { parseBundlePath } from "@yard/shared/objects";
 import { importIntoBundle } from "../objects/import.ts";
 import { runInBox } from "../box/driver.ts";
 import { createBundle, writeBundleFile } from "../objects/write.ts";
@@ -23,7 +24,10 @@ const missingTool = (code: number, stderr: string) => code === 127 || /not found
 export function registerObjectHandlers(this: Runner): void {
 	const r = this.registry;
 	const home = (workspaceId: string) => this.account(workspaceId).home;
-	r.method("objects.list", (p) => listBundles(home(p.workspaceId), p.kind));
+	r.method("objects.list", (p) => {
+		if (!p.kind || p.kind === "proto") this.landBundles(p.workspaceId, ["proto"]);
+		return listBundles(home(p.workspaceId), p.kind);
+	});
 	r.method("objects.tree", (p) => bundleTree(home(p.workspaceId), p.bundle));
 	r.method("objects.read", (p) => readBundleFile(home(p.workspaceId), p.bundle, p.path, p.maxBytes));
 	r.method("objects.write", (p) => {
@@ -44,11 +48,14 @@ export function registerObjectHandlers(this: Runner): void {
 	});
 	r.method("objects.trash", (p) => {
 		const account = this.account(p.workspaceId);
-		return trashBundle(account.home, this.owner(account), p.bundle);
+		const move = () => trashBundle(account.home, this.owner(account), p.bundle);
+		return parseBundlePath(p.bundle)?.kind === "doc" ? this.docs.trashDoc({ workspaceId: p.workspaceId, container: null }, p.bundle, move) : move();
 	});
-	r.method("objects.restore", (p) => {
+	r.method("objects.restore", async (p) => {
 		const account = this.account(p.workspaceId);
-		return restoreBundle(account.home, this.owner(account), p.trashed);
+		const restored = restoreBundle(account.home, this.owner(account), p.trashed);
+		if (restored.kind === "doc") await this.docs.rescan({ workspaceId: p.workspaceId, container: null });
+		return restored;
 	});
 
 	/** `trash.*` (plan A12, `trash@1`): the project's trash, what the Files page puts away and brings back. */

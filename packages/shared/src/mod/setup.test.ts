@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { ModSetupFile, type ModSetupFieldStep, type ModSetupMappingStep } from "../contract/mod.ts";
 import { answered, checkModFiles, checkSetupAnswer, mappingRows } from "./index.ts";
 
@@ -52,11 +53,11 @@ describe("field and mapping setup steps", () => {
 
 	test("the Jira mod's own setup checks clean", async () => {
 		const { readdir, readFile } = await import("node:fs/promises");
-		const root = new URL("../../../../mods/jira/", import.meta.url).pathname;
+		const root = `${join(import.meta.dir, "../../../../mods/jira")}/`;
 		const out: Record<string, string> = {};
 		for (const rel of await readdir(root, { recursive: true })) {
 			const text = await readFile(root + rel, "utf8").catch(() => null);
-			if (text !== null) out[rel] = text;
+			if (text !== null) out[rel.replaceAll("\\", "/")] = text;
 		}
 		const checked = checkModFiles(out, parse, "jira");
 		expect(checked.problems).toEqual([]);

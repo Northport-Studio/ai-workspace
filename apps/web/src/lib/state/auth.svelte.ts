@@ -1,6 +1,7 @@
 import type { components } from "@yard/shared/client";
 import { api, ApiRequestError, unwrap } from "#lib/api.ts";
 import { errorText } from "#lib/format/nav.ts";
+import { forget } from "./recall.ts";
 import { passkeyErrorText, usePasskey } from "./webauthn.ts";
 
 export type User = components["schemas"]["User"];
@@ -294,6 +295,7 @@ class AuthState {
 	}
 
 	#signedOut(): void {
+		forget();
 		this.challenge = null;
 		this.user = null;
 		this.orgs = [];

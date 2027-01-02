@@ -44,7 +44,7 @@
 
 	const NOW = new Date("2026-12-30T12:00:00Z");
 	const ago = (m: number) => new Date(NOW.getTime() - m * 60_000).toISOString();
-	const base = { sourceTable: "chat_turn", sourceId: "trn_1", itemId: null, agentAccountId: "agt_1", startedBy: "Mia Lund", machineId: "m_1", location: "remote", queuedAt: null, costCents: 42, tokensIn: 120_000, tokensOut: 9_000, endedAt: null, testsPassed: null, testsFailed: null, diagnosis: null } as const;
+	const base = { sourceTable: "chat_turn", sourceId: "trn_1", itemId: null, chatId: null, about: null, agentAccountId: "agt_1", agentProvider: "claude", startedBy: "Mia Lund", machineId: "m_1", location: "remote", queuedAt: null, costCents: 42, tokensIn: 120_000, tokensOut: 9_000, endedAt: null, testsPassed: null, testsFailed: null, diagnosis: null } as const;
 	const run = (id: string, number: number, title: string, over: Partial<Run> = {}): Run => ({ ...base, id, number, kind: "agent", projectId: "p1", title, status: "succeeded", startedAt: ago(number), durationMs: 184_000, ...over }) as Run;
 	const RUNS: Run[] = [
 		run("r1", 1207, "Keep the ferry's own time zone", { status: "failed", testsPassed: 40, testsFailed: 2, diagnosis: { cause: "box_oom", text: "The box ran out of memory during `bun test` (exit 137). The tests themselves did not fail.", fixes: [{ kind: "retry_on", machineId: "m_2" }, { kind: "retry" }] } }),
@@ -67,6 +67,12 @@
 		current: { total: 241, succeeded: 222, failed: 19, successRate: 0.92, medianDurationMs: 171_000, costCents: 4_210 },
 		previous: { total: 214, succeeded: 190, failed: 24, successRate: 0.89, medianDurationMs: 190_000, costCents: 3_980 },
 		series,
+		kinds: (["agent", "deploy", "test"] as const).map((kind, i) => ({
+			kind,
+			current: { total: [180, 21, 40][i]!, succeeded: [166, 20, 36][i]!, failed: [14, 1, 4][i]!, successRate: [0.92, 0.95, 0.9][i]!, medianDurationMs: 171_000, costCents: 0 },
+			previous: { total: [160, 19, 35][i]!, succeeded: [140, 18, 32][i]!, failed: [20, 1, 3][i]!, successRate: [0.88, 0.95, 0.91][i]!, medianDurationMs: 190_000, costCents: 0 },
+			series: series.map((d) => ({ ...d, runs: Math.round(d.runs * [0.75, 0.1, 0.15][i]!), failed: i === 0 ? d.failed : 0 })),
+		})),
 	};
 	const runsApi: RunsApi = {
 		runs: async () => ({ runs: RUNS, nextBefore: null }),
@@ -74,9 +80,8 @@
 		machines: async () => MACHINES,
 		views: async () => [],
 		saveView: async (_org, body) => ({ id: "v1", ...body }) as never,
-		pins: async () => [],
 		exportUrl: () => "#",
-		load: async (_org, id) => (id === "m_0" ? { cpu: 64, mem: 71 } : { cpu: 38, mem: 52 }),
+		load: async (_org, m) => (m.id === "m_0" ? { cpu: 64, mem: 71 } : { cpu: 38, mem: 52 }),
 		minutes: async () => ({ period: "2026-12", minutes: 212, boxMinutes: 0, included: 600 }),
 	};
 	const detail: RunDetail = {

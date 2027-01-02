@@ -5,9 +5,8 @@ description: Get better results from Yard's agents and keep your apps easy to wo
 section: How-to
 group: Examples and tips
 order: 2
-updated: 2026-12-30
+updated: 2027-01-02
 covers:
-  - apps/web/src/lib/canvas/canvas.svelte.ts
   - apps/web/src/lib/container/**
   - apps/web/src/lib/items/PlanTab.svelte
   - apps/web/src/lib/items/plan.svelte.ts
@@ -65,13 +64,6 @@ Right-click an app in the rail and choose **Hide … from the rail** to put
 it away; the hidden apps are listed in the same menu, under **Hidden
 apps**, to bring back. Mods can add their own apps to the rail.
 
-## Frame by piece of work
-
-Gather everything about one feature (the note, mockups, research links)
-into a [frame](features/groups-and-contexts.md) on a canvas. Selecting the
-frame selects all of it, it moves as one, and the canvas stays readable as
-it grows. `⌘/Ctrl+G` frames the selection.
-
 ## Keep done criteria short and checkable
 
 A good plan has a goal in a sentence or two and done criteria that can
@@ -103,6 +95,6 @@ When an agent is missing context it stops and asks: its step shows
 
 ## Let history be your undo
 
-Everything in docs, on canvases and in notes is saved with history.
+Everything in docs is saved with history.
 Rearrange freely: you can see who changed what and revert from
 [history](features/history.md).

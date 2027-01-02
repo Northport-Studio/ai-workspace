@@ -7,6 +7,27 @@ change; when it finds something new, add it.
 
 ## Open work
 
+### Calmer navigation (0.78.0), the rest
+
+- **Stored data of what was removed** (each step needs approval): the `calendar_entry` table with its
+  `search_document` and `entity_link` rows, Studio's entities, key-value and `mod_install` rows, `canvas_sheet`, the
+  canvas pins, and canvas documents. Content that exists only on a canvas has no page any more: decide on an export
+  before anything is deleted. The canvas entries further down are parked with the page.
+- **The Insights stat menu** has no "Show as" and "Change the question": only the stat's agent does them now.
+- **The shell's first load** reads pins, runners, counts and active mods twice each.
+- **Objects:** the runner emits no `fs.changed` for writes through the objects API, so an open prototype asks every
+  15 seconds. "Made by" is missing for plain files.
+- **Prototypes:** a screen's own page cannot run its scripts (it needs an origin of its own), and files over 4 MB are
+  not shown.
+- **Automations:** one that is on runs its saved flow, but takes its scripts from the project folder as they are: pin
+  them to the version that was turned on, so an agent's later edit does not change what runs. Docs does not show what
+  agents are making (the API has it).
+- **Chats as objects:** attach one chat to several things (a registry kind, a way to attach one, a chip in its head).
+- **Layout v2:** `layout_version` stays 1 for a project made on v2 (`RUNNER_LAYOUT_V2_NEW_HOMES`); only a move sets it.
+  Until then such a project gets no `.meta` mirrors.
+- **Items:** a turn card of Codex has no line counts; an item with a box has a title of at most 80 characters;
+  Feedback's toast opens the list, not the item it made.
+
 ### Yard on Pane (0.73.0), the rest
 
 Done: the frame, every app, Settings, Machines, mod slots, the phone, the site, the docs and admin on Pane; the

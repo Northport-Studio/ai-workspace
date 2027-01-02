@@ -5,7 +5,7 @@ description: The Code app opens a project's home, its worktrees and its referenc
 section: How-to
 group: Run a project
 order: 28
-updated: 2026-12-31
+updated: 2027-01-02
 covers:
   - apps/web/src/routes/(app)/*/*/code/**
   - apps/web/src/lib/project/start-requests.ts
@@ -22,13 +22,15 @@ covers:
 
 ## The column
 
-The left column lists where the project has code, in three groups:
+The column on the left lists where the project has code, in three groups:
 
 - **Project home**: the project's own folder on its machine.
 - **Worktrees**: one row per repository an agent is working on, named after the work (`Fix the login redirect · web`). Each is a branch of its own, so what an agent changes never touches the main checkout.
 - **Reference clones**: the project's repositories as they are on their main branch. These are read only.
 
-Pick a row and the tree below shows its files. A changed file carries git's letter (**A**, **M**, **D**, or **Conflict**), and a dot marks every folder that holds one. The address keeps what you picked (`?root=…&path=…`), so a link opens the same file.
+Pick a row and the tree below shows its files. A changed file carries git's letter (**A**, **M**, **D**, or **Conflict**), and a dot marks every folder that holds one. The address keeps what you picked (`?root=…&path=…`), so a link opens the same file. Folders you opened and files you had open are still there when you come back to Code.
+
+Right-click a file for **Open to the side**, **Show in Files**, **Copy path** and **Copy link**.
 
 A worktree's **⋯** menu has **Rename branch…** and **Remove worktree…**. A branch that was pushed keeps its name. Removing a worktree with uncommitted changes asks first: **Remove and lose them**. See [worktrees](repositories-and-git.md#worktrees-in-the-code-app) for what happens to the branch.
 
@@ -36,7 +38,7 @@ A worktree's **⋯** menu has **Rename branch…** and **Remove worktree…**. A
 
 Files open as tabs. Press `⌘P` (`Ctrl+P`) for **Go to file…** to open one by name, and `⌘S` (`Ctrl+S`) to save. Markdown files open as a preview; switch to the raw text with the toggle at the top.
 
-Under **Changes** at the bottom of the column, write a **Commit message** and press **Commit** to commit what changed in a worktree or the project home. A reference clone has no commit box.
+Under **Changes** at the bottom of the column, once something changed, write a **Commit message** and press **Commit** to commit what changed in a worktree or the project home. A reference clone has no commit box.
 
 ## Suggestions
 

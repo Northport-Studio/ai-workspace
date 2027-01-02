@@ -10,10 +10,10 @@
 	import { page } from "$app/state";
 	import { RunStatus, type Run, type RunDiagnosis, type RunKind, type SavedView } from "@yard/shared/contract";
 	import { timeAgo } from "@yard/shared";
-	import { Icon, IconButton, Menu, MenuDivider, MenuItem, PageShell, type PinnedRow } from "@yard/shared/ui";
+	import { Icon, IconButton, Menu, MenuDivider, MenuItem, PageShell, type ContextMenuItem, type PinnedRow } from "@yard/shared/ui";
 	import { ScopeProjects } from "#lib/files/scope.svelte.ts";
 	import { copyText } from "@yard/shared/ui/dnd/clipboard.ts";
-	import { failingTests, failingText, KIND_LABEL, KINDS, parseViewQuery, rangeOf, runsByProject, type RangeDays } from "#lib/runs/kpis.ts";
+	import { failingTests, failingText, KIND_LABEL, KINDS, parseViewQuery, rangeOf, runsByProject, runLinks, type RangeDays } from "#lib/runs/kpis.ts";
 	import { pageChrome } from "#lib/shell/panel/slots.svelte.ts";
 	import { hueOf } from "#lib/shell/shell.svelte.ts";
 	import RunsOverviewView from "#lib/runs/RunsOverviewView.svelte";
@@ -36,6 +36,7 @@
 	const scope = $derived(page.params.scope ?? "all");
 	const scopes = new ScopeProjects(() => org.org?.id);
 	const project = $derived(scopes.of(scope));
+	const projectId = $derived(project?.id ?? null);
 	const ready = $derived(!!org.org?.id && scopes.loaded && project !== undefined);
 
 	const params = $derived(page.url.searchParams);
@@ -45,7 +46,7 @@
 	const where = $derived(params.get("where") || null);
 	const status = $derived(RunStatus.safeParse(params.get("status")).data ?? null);
 
-	const overview = new RunsOverview(httpRuns(), () => ({ org: org.org?.id ?? null, project: project?.id ?? null, days, kinds, where, status, admin: org.isAdmin }));
+	const overview = new RunsOverview(httpRuns(), () => ({ org: org.org?.id ?? null, project: project?.id ?? null, days, kinds, where, status, admin: org.isAdmin }), undefined, true);
 	// Ask looks at the runs the overview calls out (W39).
 	$effect(() => {
 		const chips = runsAskChips(overview.alerts);
@@ -55,6 +56,27 @@
 	const panel = getPanelState();
 	const fixes = new RunFixes(httpRun());
 	const runHref = (id: string) => `/${slug}/${scope}/runs/${id}`;
+	const linksOf = (run: Run) => runLinks(run, { org: slug, scope, projects: projectKeys });
+
+	function menuOf(run: Run): ContextMenuItem[] {
+		const { about } = linksOf(run);
+		return [
+			...(run.chatId ? [{ id: "chat", label: "Open chat", icon: "message-square" as const }] : []),
+			{ id: "run", label: "Open run", icon: "play" },
+			...(about ? [{ id: "about", label: `Open ${about.id ?? about.title}`, icon: about.icon }] : []),
+			{ id: "sep", separator: true },
+			{ id: "copy", label: "Copy link", icon: "link" },
+			...(panel ? [{ id: "explain", label: "Ask about this run", icon: "bot" as const }] : []),
+		];
+	}
+	function onmenu(id: string, run: Run) {
+		const links = linksOf(run);
+		if (id === "chat") void goto(links.href);
+		else if (id === "run") void goto(links.runHref);
+		else if (id === "about" && links.about) void goto(links.about.href);
+		else if (id === "explain") explain(run, `Run #${run.number}`);
+		else if (id === "copy") void copyText(new URL(links.runHref, page.url.href).href).then((ok) => toasts.show(ok ? "Link copied" : "Could not copy the link"));
+	}
 
 	async function applyFix(run: Run, fix: RunDiagnosis["fixes"][number]) {
 		const machine = fix.machineId ? (overview.machines.find((m) => m.id === fix.machineId)?.name ?? null) : null;
@@ -77,9 +99,8 @@
 	$effect(() => {
 		if (!ready) return;
 		void days;
-		void kinds.join(",");
 		void where;
-		void project;
+		void projectId;
 		untrack(() => void overview.load());
 	});
 	$effect(() => {
@@ -156,7 +177,7 @@
 		};
 	});
 
-	const pinSource = $derived(shell?.pins.pins ?? overview.pins);
+	const pinSource = $derived(shell?.pins.pins ?? []);
 	const pins = $derived<PinnedRow[]>(
 		pinSource.map((p) => {
 			const row = orgPinRow(p, slug, scope);
@@ -226,7 +247,9 @@
 		{onview}
 		onunpin={shell ? (row) => void shell.pins.unpin(row.id) : undefined}
 		onmovepin={shell ? (id, to) => void shell.pins.move(id, to) : undefined}
-		onopen={(id) => void goto(runHref(id))}
+		{linksOf}
+		{menuOf}
+		{onmenu}
 		{runHref}
 		onfix={(run, fix) => void applyFix(run, fix)}
 		fixBusy={(id) => fixes.busyOf(id)}

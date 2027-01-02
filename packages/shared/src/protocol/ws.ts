@@ -92,8 +92,6 @@ export const ServerEventName = z.enum([
 	"unread.changed",
 	/** On the workspace channel: a cycle, goal or task changed, `{ cycleId?, taskId? }`; plan views reload. */
 	"plan.changed",
-	/** A calendar entry changed: `{ entryId }`, on the workspace channel when it is shared, else on its owner's own; calendar views reload. */
-	"calendar.changed",
 	/**
 	 * A sheet of the workspace canvas was added, renamed, moved, deleted or had its access changed: `{ workspaceId }`.
 	 * Nothing about the sheet itself: each tab reads the list again (`GET …/sheets`), which holds only what that person may see.

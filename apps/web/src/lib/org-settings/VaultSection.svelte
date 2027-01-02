@@ -30,7 +30,7 @@
 	}
 </script>
 
-<div class="flex w-full min-w-0 max-w-[640px] flex-col gap-3" data-page="settings-vault">
+<div class="flex w-full min-w-0 flex-col gap-3" data-page="settings-vault">
 	<SettingsHeading
 		first
 		title="Vault"

@@ -2,13 +2,12 @@
   "name": "@yard/mods",
   "private": true,
   "type": "module",
-  "description": "The mods Yard builds in: each folder here is one mod, found by its folder (mod.json, views/, pages/, lib/). This file only lets the pages, their code and their tests resolve what they import (svelte, @yard/shared, the web app's code as @yard/web/lib/*) and runs those tests; it names no mod.",
+  "description": "The mods Yard builds in: each folder here is one mod, found by its folder (mod.json, views/, pages/, lib/). This file only lets the pages, their code and their tests resolve what they import (svelte, @yard/shared) and runs those tests; it names no mod.",
   "scripts": {
     "test": "bun test --pass-with-no-tests"
   },
   "dependencies": {
     "@yard/shared": "workspace:*",
-    "@yard/web": "workspace:*",
     "drizzle-orm": "^0.45.3",
     "svelte": "^5.57.1"
   }

@@ -1,11 +1,12 @@
 /**
  * Writes `.flow` bundles of indexed automations (DM20): `flow.yaml` as the API sends it, the action's files from
  * `actions/<slug>/` (all but `action.yaml`) as `scripts/`, and `.meta/state.json`. Everything goes through the jail.
- * A bundle that has a `flow.yaml` is never overwritten, and a layout v1 home gets nothing: until cut-over the actions
- * repository stays what runs, so the bundle is a copy.
+ * A bundle that has a `flow.yaml` is never overwritten. Until cut-over the actions repository stays what runs, so the
+ * bundle is a copy. A home on layout v1 gets them too: an automation's script steps run from its `scripts/`, so one
+ * without its bundle cannot run them.
  */
 import type { FlowBundleWrite, FlowBundleWriteResult } from "@yard/shared/protocol";
-import { bundleMetaPath, flowBundlePath, layoutVersion } from "../fs/layout.ts";
+import { bundleMetaPath, flowBundlePath } from "../fs/layout.ts";
 import { safeCopy, safeList, safeMkdir, safeReadText, safeWrite } from "../fs/safe.ts";
 
 const MAX_SCRIPT_FILES = 500;
@@ -29,7 +30,7 @@ function copyTree(home: string, from: string, to: string, depth = 0, count = { n
 }
 
 export function writeFlowBundle(home: string, b: FlowBundleWrite): FlowBundleWriteResult {
-	if (layoutVersion(home) !== 2) return { slug: b.slug, state: "skipped", scripts: 0 };
+
 	try {
 		const dir = flowBundlePath(b.slug);
 		if (safeReadText(home, `${dir}/flow.yaml`) !== null) return { slug: b.slug, state: "exists", scripts: 0 };
